@@ -406,16 +406,21 @@ def write(repo, name, text='{}'):
     return name
 
 
-
-@pytest.mark.parametrize('event', ['pull_request', 'merge_group'])
-def test_full_event_range_survives_a_moving_main(tmp_path, monkeypatch, event):
-    repo = init_scratch_repo(tmp_path)
-    name = write(repo, scope.LABELS + '/two words\nsecond.label.json')
+def _commit_label_edit(repo: Path, name: str) -> str:
+    """Return the base commit and leave the edited label at HEAD."""
     git_run(repo, 'add', '.')
     git_run(repo, 'commit', '-qm', 'base')
     base = git_run(repo, 'rev-parse', 'HEAD')
     write(repo, name, '{"changed": true}')
     git_run(repo, 'commit', '-qam', 'label edit')
+    return base
+
+
+@pytest.mark.parametrize('event', ['pull_request', 'merge_group'])
+def test_full_event_range_survives_a_moving_main(tmp_path, monkeypatch, event):
+    repo = init_scratch_repo(tmp_path)
+    name = write(repo, scope.LABELS + '/two words\nsecond.label.json')
+    base = _commit_label_edit(repo, name)
     write(repo, 'README.md', 'later docs commit')
     git_run(repo, 'add', '.')
     git_run(repo, 'commit', '-qm', 'docs')
@@ -435,11 +440,7 @@ def test_full_event_range_survives_a_moving_main(tmp_path, monkeypatch, event):
 def test_shallow_checkout_fetches_only_the_event_base(tmp_path):
     source = init_scratch_repo(tmp_path / 'source')
     name = write(source, scope.LABELS + '/one.label.json')
-    git_run(source, 'add', '.')
-    git_run(source, 'commit', '-qm', 'base')
-    base = git_run(source, 'rev-parse', 'HEAD')
-    write(source, name, '{"changed": true}')
-    git_run(source, 'commit', '-qam', 'label edit')
+    base = _commit_label_edit(source, name)
     clone = tmp_path / 'clone'
     git_run(tmp_path, 'clone', '--depth=1', source.as_uri(), str(clone))
     assert base not in git_run(clone, 'rev-list', '--all')

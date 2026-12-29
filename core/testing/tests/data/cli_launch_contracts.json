@@ -1270,7 +1270,7 @@
     ".github/scripts/runtime_universe.py": "32e40a045708a19a6c797454398c674e3a7baf7a7ffb1c0088b0a04010d544f8",
     ".github/scripts/sandbox_wrapper_tests.py": "62b6476d35234a8a8e117c3e07383bd35743d13e4a0d99433ebf55b4a5693ea9",
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
-    ".github/scripts/tests/test_ci_changed_files.py": "47fa1e0c35a3bb835663434780dd7d60ef141f348a7880e1a32e80579d2eb354",
+    ".github/scripts/tests/test_ci_changed_files.py": "dcc83224be0cfa2f27936dac63d6460dbf9e4e8a9aacb3e61ec585195a09a632",
     ".github/tests/test_ci_test_timings.py": "17833255299eb0e12b3521a23aea72ef3f53044610a8b4a764f41abd6f48db18",
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "ca0e8a7e2230824bb5e581635d195aa71da064106269af6b46376d8b4fa4928c",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "545b77be9891ae80bb8887e05587ad55054dd5de7eaf931fff8c1beacb4b3420",
@@ -55507,19 +55507,43 @@
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "_commit_label_edit",
+      "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage the initial corpus label in the temporary repository."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "_commit_label_edit",
+      "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the original label to establish the base of the event."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "_commit_label_edit",
+      "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Read the base commit ID before editing the label."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "_commit_label_edit",
+      "signature": "456195ba5a592f6a846b9a87cc3b0df4003d038786991420501f152450dbee89",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the label edit separately so each test can compare it with the original label."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "0d3a3a652d57e573a1655184b135a7c17e19ff9503259182a4e78a9e1d5b7587",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Commit only the documentation change so that the latest commit alone would miss the earlier label edit."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_changed_files.py",
-      "scope": "test_full_event_range_survives_a_moving_main",
-      "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the original corpus label to establish the base of the simulated event."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
@@ -55532,10 +55556,10 @@
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
-      "signature": "456195ba5a592f6a846b9a87cc3b0df4003d038786991420501f152450dbee89",
+      "signature": "aa4b6289023e8d522a4a23e5204d1fc25671e02b7b51347225016281462415a1",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Record the label edit in its own commit before the later documentation change."
+      "purpose": "Commit the original label and its edit separately. Keep the first commit ID to check that the label is still selected after origin/main moves to a later documentation commit."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
@@ -55549,17 +55573,9 @@
       "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
-      "count": 2,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the original corpus label and, in a later commit, an unrelated documentation file in the temporary repository."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_changed_files.py",
-      "scope": "test_full_event_range_survives_a_moving_main",
-      "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Read the base commit ID before editing the label so the test can compare the full event range."
+      "purpose": "Stage the later documentation change separately from the label edit."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
@@ -55580,10 +55596,10 @@
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
-      "signature": "2fe18ce95aa000531d36501dad3d306b19522efcbd82f6eec50fcab20a4d8b59",
+      "signature": "62481bcbe4dbabd40fe34aa607eaafe8853f0b4e2680158546b501daaa24936b",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit the edited label so that a shallow clone contains its new contents but lacks the base commit."
+      "purpose": "Commit the original label and its edit separately. Save the first commit ID to check that the shallow clone can retrieve it when comparing the two revisions."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
@@ -55596,26 +55612,10 @@
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
-      "signature": "809987decc60b60d902b3a06833d9d238491dc0f017d14539cf1a162be92669e",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the original label to create the event base that the shallow clone will initially lack."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_changed_files.py",
-      "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "883b74dfecacd7d0176bc3282d33cf940a930c44ea371890ba663f0dc7151527",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Make a depth-one clone of the local test repository so the label checker must retrieve the missing base to compare changes."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_changed_files.py",
-      "scope": "test_shallow_checkout_fetches_only_the_event_base",
-      "signature": "98da925fa51a306c77cf793619f71ff43be467d98e362ae83693a0ad10a5fae0",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the original commit ID for the comparison after cloning only the latest revision."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
@@ -55632,14 +55632,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Ask Git to confirm that the event base is present as a commit after the checker finds the changed label."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_changed_files.py",
-      "scope": "test_shallow_checkout_fetches_only_the_event_base",
-      "signature": "fe06b8ff439f159409a80d4e5403105fda9646662d928aa0fa1f6f474882c47f",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage a sample corpus label in the source repository for the shallow checkout test."
     },
     {
       "path": ".github/tests/test_pytest_progress_diagnostics.py",
