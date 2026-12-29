@@ -251,7 +251,7 @@ def panel_context_history(primary_history: object, member_results: list[dict]) -
     return history
 
 
-def prompt_history(value: object, *, max_bytes: int = 8192) -> str:
+def _prompt_history(value: object, *, max_bytes: int = 8192) -> str:
     """Render whole retained statements, disclosing prompt-budget omissions."""
     history = read_history(value)
     if history is None:
@@ -282,7 +282,7 @@ def prepare_history_presentation(value: object, *, max_bytes: int = 8192) -> tup
 
     history = read_history(value)
     if history is None:
-        return prompt_history(None), []
+        return _prompt_history(None), []
     fingerprints: dict[str, set[str]] = {}
     invalid: set[str] = set()
     for intake in history["intakes"]:
@@ -313,7 +313,7 @@ def prepare_history_presentation(value: object, *, max_bytes: int = 8192) -> tup
     if rejected:
         history["complete"] = False
         history["omissions"].append("invalid-or-conflicting-revision-definition")
-    rendered = prompt_history(history, max_bytes=max_bytes)
+    rendered = _prompt_history(history, max_bytes=max_bytes)
     try:
         displayed = json.loads(rendered)
     except ValueError:

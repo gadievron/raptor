@@ -11,7 +11,7 @@ from core.audit.knowledge_requests import KnowledgeOrigin
 from core.audit.refutation_source import SourceIdentity
 from core.audit.review_claims import (
     MAX_HISTORY_BYTES, MAX_HISTORY_CLAIMS, begin_review, merge_history,
-    prompt_history, read_history, record_intake,
+    _prompt_history, read_history, record_intake,
 )
 
 
@@ -46,7 +46,7 @@ def test_exact_live_intake_reference_and_pre_call_origin_survive_json():
                                     {"version": 1, "role": "review-history-only", "intakes": "wrong"}])
 def test_legacy_or_malformed_history_has_no_live_identity(value):
     assert read_history(value) is None
-    assert "unavailable" in prompt_history(value)
+    assert "unavailable" in _prompt_history(value)
 
 
 def test_partial_history_discloses_candidate_and_byte_caps_without_truncating():
@@ -89,7 +89,7 @@ def test_merge_preserves_separate_snapshots_and_discloses_unmapped_projection():
 
 def test_prompt_budget_preserves_full_statements_or_discloses_their_omission():
     value = record_intake(begin_review(origin(), "attempt"), [claim("x" * 1000) for _ in range(12)])
-    rendered = prompt_history(value, max_bytes=4096)
+    rendered = _prompt_history(value, max_bytes=4096)
     data = json.loads(rendered)
     rows = data["intakes"][0]["claims"]
     assert 0 < len(rows) < 12
