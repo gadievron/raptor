@@ -1,4 +1,5 @@
 import argparse
+from collections.abc import Callable
 import ast
 import hashlib
 import json
@@ -15,15 +16,15 @@ parser.add_argument("site", choices=("demotion", "landlock"))
 parser.add_argument("scenario", choices=("second-error", "second-interrupt", "healthy"))
 parser.add_argument("output", type=Path)
 args = parser.parse_args()
-attempts = []
+attempts: list[str] = []
 def audit(event, values):
     if event.startswith(("subprocess.", "socket.", "ctypes.dlopen", "ctypes.dlsym")) or event in {"os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec", "pty.spawn"}:
         attempts.append(event)
         raise PermissionError("denied suffix proof boundary: " + event)
 sys.addaudithook(audit)
 path, class_name, digest = {
-    "demotion": ("core/sandbox/tests/test_backend_demotion.py", "_Base", "4b9b51ad700dbac6713bc96e65e07f9922dd69947ec6a8115773b8e2de65cafd"),
-    "landlock": ("core/sandbox/tests/test_ll_private_scratch.py", "TestRestrictedLandlockOnlyScratch", "a3f46cec392eea2d8ae823c6028043d5f1347ea045c2d28c1914351d4f899dfc"),
+    "demotion": ("core/sandbox/tests/test_backend_demotion.py", "_Base", "0bb209669325aab5b74f27fff86b207d38fc6926bc34630ff371e4679b085454"),
+    "landlock": ("core/sandbox/tests/test_ll_private_scratch.py", "TestRestrictedLandlockOnlyScratch", "70a52c26eb0f505e460100cfd4483adf5405f11007eb522de17f37d22734ae87"),
 }[args.site]
 source_path = args.root / path
 source = source_path.read_bytes()
@@ -35,12 +36,32 @@ assert not method.decorator_list
 start = next(i for i, n in enumerate(method.body) if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute) and n.value.func.attr == "TemporaryDirectory")
 method.body = method.body[start:]
 assert len(method.body) == 6
-expected_suffix = {'_Base': 'e885eb0df044abe5bb8a4a5de8b61cc07cf8d07e08f5805ce30db0e9a879f3f1', 'TestRestrictedLandlockOnlyScratch': 'bc364e14a465747662d6025ccfa2acb594b6c9ddf5d3692c895ecc5bdaafce8d'}
-assert hashlib.sha256(ast.dump(ast.Module(body=method.body, type_ignores=[]), include_attributes=False).encode()).hexdigest() == expected_suffix[class_name]
+# Keep the six allocation and cleanup statements independently reviewable.
+expected_suffix = {
+    "_Base": '''
+self._tgt = tempfile.TemporaryDirectory(prefix="raptor-dem-t-")
+self.addCleanup(self._tgt.cleanup)
+self._out = tempfile.TemporaryDirectory(prefix="raptor-dem-o-")
+self.addCleanup(self._out.cleanup)
+self.tgt = os.path.realpath(self._tgt.name)
+self.out = os.path.realpath(self._out.name)
+''',
+    "TestRestrictedLandlockOnlyScratch": '''
+self._target = tempfile.TemporaryDirectory(prefix="raptor-tgt-")
+self.addCleanup(self._target.cleanup)
+self._out = tempfile.TemporaryDirectory(prefix="raptor-out-")
+self.addCleanup(self._out.cleanup)
+self.target = os.path.realpath(self._target.name)
+self.out = os.path.realpath(self._out.name)
+''',
+}
+selected = ast.Module(body=method.body, type_ignores=[])
+expected = ast.parse(expected_suffix[class_name])
+assert ast.dump(selected, include_attributes=False) == ast.dump(expected, include_attributes=False)
 assert {n.id for n in ast.walk(method) if isinstance(n, ast.Name)} <= {"self", "tempfile", "os"}
 case = unittest.TestCase()
-allocated = []
-calls = []
+allocated: list[tempfile.TemporaryDirectory[str]] = []
+calls: list[int] = []
 primary = KeyboardInterrupt("owned second allocation refusal") if args.scenario == "second-interrupt" else OSError("owned second allocation refusal")
 def allocate(*positional, **keywords):
     calls.append(len(calls) + 1)
@@ -50,19 +71,23 @@ def allocate(*positional, **keywords):
     directory = tempfile.TemporaryDirectory(*positional, **keywords)
     allocated.append(directory)
     return directory
-namespace = {"tempfile": SimpleNamespace(TemporaryDirectory=allocate), "os": SimpleNamespace(path=SimpleNamespace(realpath=os.path.realpath))}
+namespace: dict[str, object] = {"tempfile": SimpleNamespace(TemporaryDirectory=allocate), "os": SimpleNamespace(path=SimpleNamespace(realpath=os.path.realpath))}
 exec(compile(ast.Module(body=[method], type_ignores=[]), str(source_path), "exec"), namespace)
 caught = None
 result = None
 try:
     try:
-        namespace["setUp"](case)
+        setup = namespace["setUp"]
+        assert callable(setup)
+        setup(case)
     except BaseException as error:
         caught = error
     assert calls == [1, 2]
     assert caught is (None if args.scenario == "healthy" else primary)
     assert len(allocated) == (2 if args.scenario == "healthy" else 1)
-    assert case.doCleanups()
+    # unittest returns the outcome for compatibility, although its stub says None.
+    run_cleanups: Callable[[], object] = case.doCleanups
+    assert run_cleanups()
     remaining = [Path(directory.name).exists() for directory in allocated]
     assert remaining == ([False, False] if args.scenario == "healthy" else [False])
     result = {"site": args.site, "scenario": args.scenario, "scope": "selected allocation suffix only", "primary_identity": caught is primary if caught is not None else None, "remaining_before_rescue": remaining, "forbidden_attempts": attempts}
