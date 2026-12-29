@@ -11,20 +11,24 @@ from unittest.mock import patch
 
 import pytest
 
-with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
-    import ci_test_timings as timings
+from core.testing.module_registry import fresh_module_tree, module_registry_scope
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-for _module in ("ci_test_timings", "junit_durations", "test_scope"):
-    _module_file = sys.modules[_module].__file__
-    assert _module_file is not None
-    assert Path(_module_file).resolve() == SCRIPTS / f"{_module}.py"
+with (
+    module_registry_scope("ci_test_timings", "junit_durations", "test_scope", "codeql_scope"),
+    patch.object(sys, "path", [str(SCRIPTS), *sys.path]),
+):
+    import ci_test_timings as timings
 
+    for _module in ("ci_test_timings", "junit_durations", "test_scope"):
+        _module_file = sys.modules[_module].__file__
+        assert _module_file is not None
+        assert Path(_module_file).resolve() == SCRIPTS / f"{_module}.py"
 
-
-with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
     import test_scope as scope
+
 assert Path(scope.__file__).resolve() == SCRIPTS / 'test_scope.py'
+assert timings.batch_matrix is scope.batch_matrix
 
 
 @pytest.fixture
@@ -202,7 +206,7 @@ def test_placement_preserves_callers_duration_setting(tmp_path, monkeypatch, sel
 def test_placement_passes_existing_map_without_reloading_environment_file(tmp_path, monkeypatch, selected):
     configure(tmp_path, monkeypatch, selected)
     monkeypatch.setattr(timings, "download_timings", lambda *args: {str(selected[0]): 2.5})
-    monkeypatch.setattr(sys.modules["test_scope"], "_load_duration_map",
+    monkeypatch.setattr(scope, "_load_duration_map",
                         lambda: pytest.fail("downloaded timing map reloaded through environment"))
     assert timings.main() == 0
 
@@ -210,9 +214,10 @@ def test_placement_passes_existing_map_without_reloading_environment_file(tmp_pa
 ROOT = Path(__file__).resolve().parents[2]
 
 
-_original_sys_path = sys.path
-try:
-    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+with (
+    module_registry_scope("ci_workflow_yaml"),
+    patch.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]),
+):
     import ci_workflow_yaml as _SOURCE
 
     _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
@@ -222,8 +227,6 @@ try:
     if (_SOURCE.__spec__ is None or _SOURCE.__spec__.origin is None
             or Path(_SOURCE.__spec__.origin).resolve() != _expected_reader):
         raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
 
 
 @pytest.mark.parametrize("selection", [
@@ -333,12 +336,15 @@ def test_original_scope_cli_refuses_ambiguous_full_dispatch(tmp_path, separator)
 
 @pytest.fixture(scope='module')
 def filename_preflight():
-    from core.testing.module_registry import fresh_module_tree
-
     script = SCRIPTS / 'preflight_scope.py'
     borrowed = sys.path
     contents = list(borrowed)
-    with fresh_module_tree("preflight_scope"), patch.object(sys, "path", [str(SCRIPTS), *borrowed]):
+    with (
+        fresh_module_tree("preflight_scope"),
+        module_registry_scope("ci_change_scope", "test_scope", "codeql_scope") as modules,
+        patch.object(sys, "path", [str(SCRIPTS), *borrowed]),
+    ):
+        modules.setdefault("test_scope", scope)
         search_path = sys.path
         expected = list(search_path)
         import preflight_scope
@@ -376,7 +382,13 @@ def test_scoper_import_restores_callers_path(tmp_path, script, failure_kind):
                 raise failure
         return original_import(name, *args, **kwargs)
 
-    with patch.object(sys, "path", borrowed), patch.object(builtins, "__import__", importing):
+    with (
+        module_registry_scope("test_scope", "codeql_scope") as modules,
+        patch.object(sys, "path", borrowed),
+        patch.object(builtins, "__import__", importing),
+    ):
+        # test_impact imports this dispatch module after its own graph import.
+        modules.setdefault("test_scope", scope)
         if failure is None:
             spec.loader.exec_module(module)
             assert Path(module.build_graph.__code__.co_filename).resolve() == SCRIPTS / "codeql_scope.py"

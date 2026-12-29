@@ -6,9 +6,15 @@ from unittest.mock import patch
 
 import pytest
 
-with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
-    import test_ci_test_timings as _timing_tests
+from core.testing.module_registry import module_registry_scope
+
+_TESTS = Path(__file__).resolve().parent
+with (
+    module_registry_scope("test_ci_test_timings", "test_scope", "codeql_scope"),
+    patch.object(sys, "path", [str(_TESTS.parent / "scripts"), str(_TESTS), *sys.path]),
+):
     import test_scope as scope
+    import test_ci_test_timings as _timing_tests
 
 if (_timing_tests.__file__ is None or Path(_timing_tests.__file__).resolve()
         != Path(__file__).with_name("test_ci_test_timings.py").resolve()):
