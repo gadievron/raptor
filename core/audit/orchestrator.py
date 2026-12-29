@@ -1388,6 +1388,8 @@ class ReviewOutcome:
     # context stripped). Deepen re-reviews such outcomes at full
     # context.
     context_reduced: bool = False
+    # Not recorded, because the source changed before this verdict was written.
+    source_changed: bool = False
     # True when this verdict was imported from a prior run's journal
     # entry (matching source hash) instead of a live review.
     # ``reused_from_run`` names the ORIGINAL producing run.
@@ -1749,6 +1751,7 @@ class OrchestratorResult:
     # Functions whose model review failed, with the error class. See
     # core.audit.review_failures.
     failed_reviews: dict[tuple[str, str, int], str] = field(default_factory=dict)
+    reviewed_files: dict[str, set[str]] = field(default_factory=dict)
     prefilter_skipped: int = 0
     prefilter_hits: int = 0
     # Vendored/generated triage decisions (run-summary counters;
@@ -2845,9 +2848,10 @@ def run_orchestrator(
                     errors.append(error)
             RunReviewResources.raise_cleanup_errors(errors)
 
-        review_error = None
+        review_error: BaseException | None = None
+        from .listed_source import CHANGED_DURING_AUDIT, conclude_after_an_edit, forget_listing
         try:
-            return _run_audit_body(
+            concluded = _run_audit_body(
                 config,
                 review_fn,
                 on_progress,
@@ -2860,10 +2864,32 @@ def run_orchestrator(
                 joern_presweep_abort=joern_presweep_abort,
                 review_resources=review_resources,
             )
+            if concluded.terminated_by == "complete" and conclude_after_an_edit(result, config):
+                concluded.terminated_by = CHANGED_DURING_AUDIT
+            return concluded
+        except Exception as error:
+            from core.llm.budget_errors import is_budget_exceeded_error
+            if is_budget_exceeded_error(error) or not conclude_after_an_edit(result, config):
+                review_error = error
+                raise
+            # The later passes take finished reviews up again, and an edit makes
+            # them stop in many places. A resume runs these passes.
+            logger.warning("the audit stopped after source files changed", exc_info=True)
+            from .final_log_flush import FinalAuditLogFlush
+            for log_flush in [hook for hook in _sigterm_flush_hooks if isinstance(hook, FinalAuditLogFlush)]:
+                try:
+                    log_flush()
+                except Exception:
+                    logger.warning("could not write the last log rows", exc_info=True)
+            _write_partial_exports(result, config)
+            result.terminated_by = CHANGED_DURING_AUDIT
+            result.total_duration_s = time.monotonic() - start_time
+            return result
         except BaseException as error:
             review_error = error
             raise
         finally:
+            forget_listing(config.out_dir)
             review_resources.retire(primary_error=review_error, after=_retire_existing_run_resources)
     except BaseException as error:
         _startup_error = error
@@ -3262,6 +3288,9 @@ def _review_one_function_impl(
 
     # ── Read-only aliases ──────────────────────────────────────────────
     checklist = shared.checklist
+    # A verdict without a model call is recorded under this name as well.
+    from .listed_source import note_reviewed_file, require_listed_source
+    require_listed_source(checklist, config.target_path, gap)
     context_map = shared.context_map
     with shared._evidence_lock:
         evidence_index = shared.evidence_index
@@ -4374,6 +4403,8 @@ def _review_one_function_impl(
     review_fn = _knowledge_review_for_run(config, knowledge_runtime, review_fn)
     from .ordinary_generation_transition import before_original_replacement
     before_original_replacement(_prior_outcome,ctx)
+    # The file can have been edited while the request was prepared.
+    require_listed_source(checklist, config.target_path, gap)
 
     # ── LLM review ────────────────────────────────────────────────────
     review_start = time.monotonic()
@@ -4466,6 +4497,9 @@ def _review_one_function_impl(
         cache_write_tokens=getattr(outcome, "cache_write_tokens", 0),
         wall_time_s=time.monotonic() - review_start,
     )
+    # Or while the model had it: then the answer is about other source. It is paid.
+    require_listed_source(checklist, config.target_path, gap)
+    note_reviewed_file(result, config.target_path, gap["file"])
 
     # ── Folded spec inference: merge the response's contract ─────────
     # Continuation calls (clean-check, refinement) rebuild their
@@ -9708,6 +9742,8 @@ def _define_original_audit_body():
             return result
 
         checklist = _prep["checklist"]
+        from .listed_source import remember_listing
+        remember_listing(config.out_dir, checklist)
         context_map = _prep["context_map"]
         flow_traces = _prep["flow_traces"]
         variant_targets = _prep["variant_targets"]
@@ -10637,6 +10673,8 @@ def _define_original_audit_body():
                               else review_deferral_reason(refusal.reason))
                     deferred = ReviewOutcome(gap["file"], gap["name"], "deferred",
                                              reason, line=gap.get("line_start", 0))
+                    from .review_failures import note_refused_review
+                    note_refused_review(result, gap, refusal.reason)
                     with result._lock:
                         if reason not in result.processing_limitations:
                             result.processing_limitations.append(reason)
@@ -10945,9 +10983,16 @@ def _define_original_audit_body():
             # flush what exists, write the partial exports, and return so the
             # CLI can write the salvage report and mark the lifecycle
             # interrupted.
-            if is_sigterm_requested():
+            # The same when a file with finished reviews was edited meanwhile: the
+            # passes below take those reviews up again. A resume runs the passes.
+            from .listed_source import (
+                CHANGED_DURING_AUDIT, conclude_after_an_edit, name_changed_source)
+            name_changed_source(result, checklist, config.target_path)
+            _edited = conclude_after_an_edit(result, config)
+            if is_sigterm_requested() or _edited:
                 return _sigterm_salvage(
-                    result, config, collector, start_time, final_log_flush=final_log_flush)
+                    result, config, collector, start_time, final_log_flush=final_log_flush,
+                    terminated_by="sigterm" if is_sigterm_requested() else CHANGED_DURING_AUDIT)
 
             # --- Journal checkpoint: post-review-drain segment boundary ---
             # The executor has returned, the batched pass joined its pool,
@@ -13574,6 +13619,37 @@ _run_audit_body = _define_original_audit_body()
 del _define_original_audit_body
 
 
+def _write_partial_exports(result: OrchestratorResult, config: OrchestratorConfig) -> None:
+    """The findings, diagnostics and costs of an audit that ends early."""
+    try:
+        from .findings_export import export_findings, write_graded_findings
+
+        graded = export_findings(
+            list(result.outcomes),
+            evidence_index=None,
+            attack_chains=None,
+            out_dir=config.out_dir,
+            assessment_target=config.target_path,
+        )
+        write_graded_findings(graded, config.out_dir,
+                              prepared_claim_pipeline=getattr(config, "prepared_claim_pipeline", None))
+    except Exception:
+        logger.debug("salvage: graded export failed", exc_info=True)
+
+    try:
+        write_tier_diagnostics(
+            result.tier_counters, config.out_dir,
+            channel_health=_channel_health_snapshot(config),
+        )
+    except Exception:
+        logger.debug("salvage: tier diagnostics failed", exc_info=True)
+
+    try:
+        _reconcile_cost_ledgers(config, result)
+    except Exception:
+        logger.debug("salvage: ledger reconciliation failed", exc_info=True)
+
+
 def _sigterm_salvage(
     result: OrchestratorResult,
     config: OrchestratorConfig,
@@ -13581,8 +13657,11 @@ def _sigterm_salvage(
     start_time: float,
     *,
     final_log_flush: Any = None,
+    terminated_by: str = "sigterm",
 ) -> OrchestratorResult:
     """Bounded SIGTERM conclusion: flush and export what exists.
+
+    Also used when source files changed while the audit ran (*terminated_by*).
 
     Runs the durable tail only — collector flush (journal fsync +
     buffered audit-log rows), corrective re-journal of final statuses,
@@ -13592,11 +13671,11 @@ def _sigterm_salvage(
     is best-effort: one failed export must not cost the rest.
     """
     logger.warning(
-        "SIGTERM salvage: flushing journal/ledgers and writing "
+        "%s salvage: flushing journal/ledgers and writing "
         "partial exports (%d outcomes harvested)",
-        len(result.outcomes),
+        "SIGTERM" if terminated_by == "sigterm" else terminated_by, len(result.outcomes),
     )
-    result.terminated_by = "sigterm"
+    result.terminated_by = terminated_by
     result.total_duration_s = time.monotonic() - start_time
 
     if collector is not None:
@@ -13626,34 +13705,7 @@ def _sigterm_salvage(
     except Exception:
         logger.debug("salvage: re-log pass failed", exc_info=True)
 
-    try:
-        from .findings_export import export_findings, write_graded_findings
-
-        graded = export_findings(
-            list(result.outcomes),
-            evidence_index=None,
-            attack_chains=None,
-            out_dir=config.out_dir,
-            assessment_target=config.target_path,
-        )
-        write_graded_findings(graded, config.out_dir,
-                              prepared_claim_pipeline=getattr(config, "prepared_claim_pipeline", None))
-    except Exception:
-        logger.debug("salvage: graded export failed", exc_info=True)
-
-    try:
-        write_tier_diagnostics(
-            result.tier_counters, config.out_dir,
-            channel_health=_channel_health_snapshot(config),
-        )
-    except Exception:
-        logger.debug("salvage: tier diagnostics failed", exc_info=True)
-
-    try:
-        _reconcile_cost_ledgers(config, result)
-    except Exception:
-        logger.debug("salvage: ledger reconciliation failed", exc_info=True)
-
+    _write_partial_exports(result, config)
     return result
 
 
@@ -15808,6 +15860,10 @@ def _build_context(
         caller_contract=getattr(config, "caller_contract_context", True),
         integer_abi=config.integer_abi if config.integer_abi is not None else "unknown",
     )
+
+    # Every review request is built here, so none can hold the lines of other code.
+    from .listed_source import require_listed_source
+    require_listed_source(checklist, config.target_path, gap, ctx.get("source") or "")
 
     if evidence_index:
         key = f"{gap['file']}:{gap['name']}"
@@ -35922,7 +35978,7 @@ def _rejournal_final_statuses(
         if (_retained_original_ticket(outcome) is not None
                 and _CALLER_PANEL_LOOKUP_BINDING[2]('original_caller_retained_DATA_current')(result,config,outcome)):
             continue  # Keep immutable old rows; saved retention is DATA only.
-        if outcome.status == "error":
+        if outcome.status in ("error", "deferred"):
             continue
         key = make_function_key(outcome.file, outcome.function)
         line = site_line(outcome.line)

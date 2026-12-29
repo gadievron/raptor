@@ -180,7 +180,7 @@
     "core/audit/tests/test_expanded_semgrep.py": "75628b772a66b7db38a3237ea68c579c2d3cbd42cb44b3ba0e4c2a135e319be5",
     "core/audit/tests/test_fail_open_census.py": "74660e6516cfa10f407a279747f0012b4bb568c988c94f4a57dafc3219a57c97",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
-    "core/audit/tests/test_finalize_interrupt_lifecycle.py": "3fefb8ac0479c43ee360f26a2f3dea0e792bebe228841d89fb218604c5360975",
+    "core/audit/tests/test_finalize_interrupt_lifecycle.py": "fdc02048dcc16fd713b81e3070881f7e35204dfaf81c6e7ddce53921cde203ba",
     "core/audit/tests/test_finalize_report_delivery.py": "e5970ccdbb4f0f1f49d0755400c071153261d424041b097d6cb8b56f0188e982",
     "core/audit/tests/test_fix_history.py": "e5bf83ecacf5d3449ce5dae38d985b367f2f0f48b59c04a63e82b45f4947e4dd",
     "core/audit/tests/test_gaps_build_env.py": "5f76ae55b05fb9a0f0982066f7f45017a84eeaa3bff532ff0584957a339e1206",
@@ -203,7 +203,7 @@
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
     "core/audit/tests/test_model_body_markers.py": "ff31d5c9a7938dbd3d9c5896577b7ac237921c9279ea38265f18aa10d2552edc",
-    "core/audit/tests/test_no_review_succeeded.py": "99a476340fbdf05e5f6e4eb4aed267962b43095378299b6a7fefc9eca9d3a18d",
+    "core/audit/tests/test_no_review_succeeded.py": "c675c521e298d38987f2d70c381b929e586a41618e46ccb17033f71fb795b171",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
     "core/audit/tests/test_original_native_binary_actual_cli.py": "28eac0662e1e04e6a9d0ffaa0e716d84d099bafab313d3d87a4c13e11535e05e",
@@ -797,7 +797,7 @@
     "core/testing/sockets.py": "3c2866121070de8d5a7d469401ca8b4961faf1da7164613bbae3e47d56164c77",
     "core/testing/spawn_kwargs.py": "016f9282bb9a81cde38e7b5eb1d57bf832ad2ec6f00627d746d36a1b330fe451",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
-    "core/testing/stand_in_model.py": "edcaf98e11f57f2298944f93e9fecee07babb59444a7a7445c8ae08632af181d",
+    "core/testing/stand_in_model.py": "c655241468342c44a39bba631eaa8c82f92cf979e61b3be51fb81fbe9088b561",
     "core/testing/standalone_cli.py": "a00ff0c938adac88d0d0f2402abc7a121963ab69006b0a032efdcc503448c6c3",
     "core/testing/state_isolation.py": "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493",
     "core/testing/streams.py": "19b6db0179c7f81141e53626e5f0a825277f032aad8827498bcf9615281de03e",
@@ -1374,7 +1374,8 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    "core/audit/tests/test_listed_source.py": "6e75f799bcc6e8cb53822291c97333f9f45e80989891938be3c5a0bd3974106a"
   },
   "sites": [
     {
@@ -57587,6 +57588,14 @@
     },
     {
       "path": "core/audit/tests/test_finalize_interrupt_lifecycle.py",
+      "scope": "test_a_run_with_a_function_without_a_review_is_not_completed",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test loads the audit command as a module into its own process, so no other program is started. It gives the last step of an audit a result in which one function has no review, and checks that the command calls the audit not complete, names the function and prints how to resume. The step that records the state of the run is replaced by a stand-in, and no audit, model or scanner is started."
+    },
+    {
+      "path": "core/audit/tests/test_finalize_interrupt_lifecycle.py",
       "scope": "test_the_report_of_a_limit_stop_with_held_cost_does_not_say_completed",
       "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
       "count": 1,
@@ -57704,6 +57713,46 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run audit setup with a key directory writable by other users. Check that the message names the directory, its permissions and the correction while leaving the permissions unchanged."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_group_request_never_holds_lines_of_other_code",
+      "signature": "0bc1254f9f74f95826b041d9438bf00970f025fc698bbde4bad83a1dad65e4fb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of 24 very small functions, which RAPTOR sends to the model in groups, and edits the source file while the model has a request. It checks that no result is recorded for lines that now hold other code, and that the audit names the functions without a review and ends as interrupted. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished",
+      "signature": "cb32f65464587f505a07f4f06bbacb9d9e7e1f3f5f03058e65022b065172dc70",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of three small functions and edits the source file while the model reviews one of them. It checks that the audit keeps the finished reviews, names each function without one and ends as interrupted, and that a resume finishes it. Between the two it runs the command that makes the list of functions again. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command has a time limit."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished",
+      "signature": "0bc1254f9f74f95826b041d9438bf00970f025fc698bbde4bad83a1dad65e4fb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of three small functions and edits the source file while the model reviews one of them. It checks that the audit keeps the finished reviews, names each function without one and ends as interrupted, and that a resume finishes it. Between the two it runs the command that makes the list of functions again. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command has a time limit."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished",
+      "signature": "d0d6a457e6bce096b883f47996a19542e5a9c56eabc1037e9e2b2ebe27a05211",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of three small functions and edits the source file while the model reviews one of them. It checks that the audit keeps the finished reviews, names each function without one and ends as interrupted, and that a resume finishes it. Between the two it runs the command that makes the list of functions again. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command has a time limit."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_second_review_during_an_edit_records_nothing_about_other_code",
+      "signature": "0bc1254f9f74f95826b041d9438bf00970f025fc698bbde4bad83a1dad65e4fb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of three small functions and edits the source file while the model reviews one of them for the second time. It checks that no result is recorded for lines that now hold other code. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
     },
     {
       "path": "core/audit/tests/test_no_review_succeeded.py",

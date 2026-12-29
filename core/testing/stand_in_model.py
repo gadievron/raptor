@@ -6,7 +6,8 @@ schema, reporting a NULL dereference. ``mode`` can be changed at any time:
 reason), ``key`` (rejected API key), ``junk``
 (answers that fit no schema), or ``junk:<function>`` for such answers only to
 reviews of that function. ``clean`` names functions that it judges clean; they
-state that they rely on ``callee``. ``reviews`` lists the reviewed functions.
+state that they rely on ``callee``. ``reviews`` lists the reviewed functions,
+``groups`` those of each request that reviews several short functions at once.
 """
 from __future__ import annotations
 
@@ -66,6 +67,7 @@ class StandInModel:
     def __init__(self, mode="ok", *, clean=(), callee=""):
         self.mode, self.requests = mode, 0
         self.clean, self.callee, self.reviews = frozenset(clean), callee, []
+        self.groups: list[list[str]] = []
         self.on_request = lambda: None
         owner = self
 
@@ -102,6 +104,17 @@ class StandInModel:
                 function = (re.findall(r"^## \S+:(\w+)$", text, re.M) or [""])[-1]
                 if function:
                     owner.reviews.append(function)
+                group = re.search(r"JSON array of exactly \d+ objects", text)
+                if group:
+                    value = [{"file": file, "function": name, "line_start": int(line), "body": "Checked.",
+                              "status": "clean" if name in owner.clean else "suspicious"}
+                             for file, name, line in re.findall(r"\d+\. (\S+?):(\w+):(\d+)-", text)]
+                    owner.groups.append([item["function"] for item in value])
+                    return self.send({
+                        "id": "x", "object": "chat.completion", "created": 1, "model": request["model"],
+                        "choices": [{"index": 0, "finish_reason": "stop", "message": {
+                            "role": "assistant", "content": json.dumps(value)}}],
+                        "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}})
                 if mode.startswith("junk:"):
                     mode = "junk" if mode[5:] == function else "ok"
                 style = {"clean": function in owner.clean, "callee": owner.callee}

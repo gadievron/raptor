@@ -740,8 +740,12 @@ from .ordinary_commit import _bind_original_journal_layout
 _bind_original_journal_layout(ReviewJournalEntry, tuple(f.name for f in dataclass_fields(ReviewJournalEntry)))
 
 
+#: Status of a review whose request was never sent. Such a review has no verdict.
+NOT_SENT = "deferred"
+
+
 def is_mechanical_echo(entry: Any) -> bool:
-    """True for post-loop mechanically-minted rows.
+    """True for post-loop mechanically-minted rows, and for reviews never sent.
 
     Two writers journal LLM-free rows after the review loop, both
     counted into the post-loop mechanical tally and neither an LLM
@@ -755,16 +759,21 @@ def is_mechanical_echo(entry: Any) -> bool:
 
     Naive verdict counts that include either kind inflate by one row
     per mechanical finding, and coverage credit for either retires a
-    never-reviewed function. Accepts a :class:`ReviewJournalEntry` or
+    never-reviewed function. The same holds for a :data:`NOT_SENT` row, which
+    earlier versions wrote. Accepts a :class:`ReviewJournalEntry` or
     a raw journal dict — the single counting/screening rule for every
     summary and coverage consumer.
     """
     if isinstance(entry, dict):
         strategies = entry.get("strategies")
         body = entry.get("body")
+        verdict = entry.get("verdict")
     else:
         strategies = getattr(entry, "strategies", None)
         body = getattr(entry, "body", None)
+        verdict = getattr(entry, "verdict", None)
+    if verdict == NOT_SENT:
+        return True
     strategies = strategies or []
     return (
         "post-loop-mechanical" in strategies
@@ -3014,7 +3023,7 @@ def reviewed_set(out_dir: Path) -> set[str]:
     """
     return {
         e.key for e in load_entries(out_dir)
-        if e.verdict not in ("error", "dark")
+        if e.verdict not in ("error", "dark", NOT_SENT)
     }
 
 

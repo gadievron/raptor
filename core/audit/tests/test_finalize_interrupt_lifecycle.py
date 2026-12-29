@@ -149,6 +149,23 @@ def test_a_limit_stop_is_resumable_while_reviews_are_open(
     assert ("--max-cost USD" in shown) is (limit == "Spending")
 
 
+def test_a_run_with_a_function_without_a_review_is_not_completed(
+        finalize_env, capsys, _private_finalize_run):
+    from core.audit.review_failures import FILENAME
+    mod = _load_cli()
+    out_dir, result = finalize_env
+    (out_dir / FILENAME).write_text(json.dumps({"succeeded": 1, "failed": [
+        {"file": "a.c", "function": "f", "line": 3, "reason": "model_call_limit"}]}))
+    calls: list[list[str]] = []
+    _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
+    result.terminated_by = "complete"
+    assert mod._finalize_run(out_dir, result, "") == 0
+    shown = capsys.readouterr().out
+    assert "interrupt" in calls[0] and "Audit NOT complete" in shown
+    assert "Missing: model review of a.c:f (model call limit)" in shown
+    assert f"Resume with: libexec/raptor-audit resume {out_dir}" in shown
+
+
 @pytest.mark.parametrize("stop", ["max_cost_usd", "llm_budget_exceeded"])
 @pytest.mark.parametrize("held", [[], [{"attempt_id": "a", "estimated_usd": 0.2}]])
 def test_the_report_of_a_limit_stop_with_held_cost_does_not_say_completed(

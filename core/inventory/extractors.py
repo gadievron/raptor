@@ -5751,6 +5751,10 @@ _TS_PROBE_LANGUAGES = (
 
 _cached_ts_languages: list[str] | None = None
 
+#: What a user runs in the RAPTOR folder to add the parsers. Without
+#: ``--inexact``, uv removes the packages of every other extra.
+GRAMMARS_INSTALL_COMMAND = "uv sync --locked --inexact --extra grammars"
+
 
 def _get_ts_languages() -> list[str]:
     """Return list of languages with tree-sitter grammars installed. Cached."""

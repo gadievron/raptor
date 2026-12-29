@@ -1,0 +1,451 @@
+"""A review is sent only while the lines still hold the listed function."""
+import ast
+import json
+import re
+import shlex
+import subprocess
+import sys
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from core.audit.knowledge_calls import KnowledgeCallRefused
+from core.audit.listed_source import (
+    SOURCE_CHANGED, listed_source_current, name_changed_source, require_listed_source)
+from core.audit.review_availability import review_deferral_reason
+from core.audit.review_failures import (
+    MAX_NAMED, conclude_reviews, load_review_failures, name_failures, note_refused_review)
+from core.audit.source_anchor import parse_source_anchor
+from core.coverage.journal import ReviewJournalEntry, append_entry
+from core.inventory import save_checklist
+from core.inventory.builder import build_inventory
+from core.json import load_json
+from core.testing.stand_in_model import REPO, StandInModel, audit_command
+
+# They get the finished request from a caller that built it with ``_build_context``.
+SENDERS = {
+    ("core/audit/knowledge_runtime.py", "wrap_review"),
+    ("core/audit/late_joern_continuation.py", "dispatch"),
+    ("core/audit/live_sink_continuation.py", "dispatch"),
+    ("core/audit/multi_review.py", "build_task_factory"),
+    ("core/audit/orchestrator.py", "_multi_pass_review"),
+    ("core/audit/orchestrator.py", "_timeout_reduced_retry"),
+}
+# They ask about several functions or a data flow and give no function a verdict.
+QUESTIONS = {
+    ("core/audit/discovery.py", "run_assumption_mining"),
+    ("core/audit/discovery.py", "run_contract_discovery"),
+    ("core/audit/discovery.py", "run_focused_lens_sweep"),
+    ("core/audit/discovery.py", "run_state_machine_discovery"),
+    ("core/audit/discovery.py", "run_workflow_discovery"),
+    ("core/audit/orchestrator.py", "_review_flow_traces"),
+}
+CODE = "def one(x):\n    return x + 1\n\n\ndef two(x):\n    return x * 2\n"
+
+
+@pytest.fixture
+def listed(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    unit = target / "unit.py"
+    unit.write_text(CODE)
+    checklist = build_inventory(str(target), str(tmp_path / "list"))
+    gaps = {item["name"]: {"file": "unit.py", **{k: item[k] for k in ("name", "line_start", "line_end")}}
+            for item in checklist["files"][0]["items"] if item["kind"] == "function"}
+    return target, unit, checklist, gaps
+
+
+def test_unchanged_functions_pass(listed):
+    target, unit, checklist, gaps = listed
+    assert all(listed_source_current(checklist, target, gap) for gap in gaps.values())
+    unit.write_text(CODE.replace("x * 2", "x * 3"))
+    assert listed_source_current(checklist, target, gaps["one"])
+
+
+@pytest.mark.parametrize("text", [
+    CODE.replace("x * 2", "x * 3"), "import os\n\n" + CODE, "", None])
+def test_other_code_in_these_lines_is_refused(listed, text):
+    target, unit, checklist, gaps = listed
+    unit.unlink() if text is None else unit.write_text(text)
+    assert not listed_source_current(checklist, target, gaps["two"])
+    with pytest.raises(KnowledgeCallRefused) as refused:
+        require_listed_source(checklist, target, gaps["two"])
+    assert refused.value.reason == SOURCE_CHANGED
+    assert "Source code changed" in review_deferral_reason(SOURCE_CHANGED)
+
+
+def test_a_function_without_measured_end_needs_the_unchanged_file(listed):
+    target, unit, checklist, gaps = listed
+    gap = {**gaps["one"], "line_end": None}
+    assert listed_source_current(checklist, target, gap)
+    unit.write_text(CODE + "\n")
+    assert not listed_source_current(checklist, target, gap)
+
+
+def test_a_file_that_is_not_in_the_list_cannot_be_checked(listed):
+    target, _unit, checklist, gaps = listed
+    assert listed_source_current(None, target, gaps["one"])
+    assert listed_source_current({"files": [{"path": "unit.py"}]}, target, gaps["one"])
+    assert listed_source_current(checklist, target, {**gaps["one"], "file": "other.py"})
+
+
+def test_a_function_of_a_compiled_program_is_checked_elsewhere(tmp_path):
+    gap = {"file": "binary:/tool", "name": "main", "line_start": 0}
+    assert listed_source_current(
+        {"files": [{"path": "binary:/tool", "sha256": "0" * 64, "items": []}]}, tmp_path, gap)
+
+
+@pytest.mark.parametrize("count", [1, MAX_NAMED + 3])
+def test_a_refused_function_counts_as_not_reviewed(tmp_path, count):
+    result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+    for number in range(count):
+        note_refused_review(result, {"file": "unit.py", "name": f"f{number}", "line_start": number + 1},
+                            SOURCE_CHANGED)
+    conclude_reviews(tmp_path, result, resumed=False)
+    assert result.terminated_by == "no_review_succeeded"
+    lines = name_failures(load_review_failures(tmp_path))
+    assert lines[0] == ("model review of unit.py:f0 "
+                        "(its source code changed after the function list was made)")
+    assert len(lines) == min(count, MAX_NAMED + 1)
+    assert count == 1 or lines[-1].startswith("model reviews of 3 more functions")
+
+
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+def test_an_earlier_failure_follows_the_function_to_its_new_line(tmp_path):
+    def conclude(resumed, *names):
+        result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+        for name in names:
+            note_refused_review(result, {"file": "unit.py", "name": name, "line_start": 5}, SOURCE_CHANGED)
+        conclude_reviews(tmp_path, result, resumed=resumed)
+        failures = load_review_failures(tmp_path)
+        return failures and [(row["function"], row["line"]) for row in failures["failed"]]
+
+    assert conclude(False, "gone", "two") == [("gone", 5), ("two", 5)]
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "unit.py").write_text("import os\n\n\n" + CODE)
+    listed = build_inventory(str(target), str(tmp_path / "list"))
+    save_checklist(tmp_path, listed)
+    two = next(item for item in listed["files"][0]["items"] if item["name"] == "two")
+    assert conclude(True) == [("two", 8)]
+    append_entry(tmp_path, ReviewJournalEntry(
+        ts="2026-01-01T00:00:00Z", source_hash=two["span_hash"], file="unit.py", function="two",
+        line_start=8, line_end=9, verdict="clean", model="m", run_id="r", body="checked"))
+    assert conclude(True) is None
+
+
+A = "class A:\n    def run(self, x):\n        return x + 1\n\n\n"
+B = "class B:\n    def run(self, x):\n        return x + 2\n\n\n"
+C = "class C:\n    def run(self, x):\n        return x + 3\n\n\n"
+TWICE = "class D:\n    def run(self, x):\n        return 4\n\n    def run(self, x):\n        return {}\n\n\n"
+
+
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+@pytest.mark.parametrize("imported", [False, True])
+@pytest.mark.parametrize("before, failing, after, reviewed, open_ones", [
+    # Both moved, and both, one or none of them have a review.
+    (A + B, [2, 7], "#\n" + A + B, [3, 8], []),
+    (A + B, [2, 7], "#\n" + A + B, [3], [8]),
+    (A + B, [2, 7], "#\n" + A + B, [], [3, 8]),
+    # One now stands on the old line of the other.
+    (A + B, [7], "#\n" * 5 + A + B, [7], [12]),
+    (A + B, [7], "#\n" * 5 + A + B, [12], []),
+    # One was removed: the failed one, or the other one.
+    (A + B, [2], B, [2], []),
+    (A + B, [7], B, [], [2]),
+    (A + B, [2, 7], "#\n" + B, [3], []),
+    # One was added, before or after.
+    (A, [2], C + A, [2], [7]),
+    (A, [2], C + A, [7], []),
+    # They changed places.
+    (A + B, [2], B + A, [2], [7]),
+    (A + B, [2], B + A, [7], []),
+    # One was edited.
+    (A + B, [2, 7], A + B.replace("x + 2", "x * 2"), [2], [7]),
+    (A + B, [2, 7], "#\n" + A + B.replace("x + 2", "x * 2"), [8], [3]),
+    # Nothing but the text tells them apart, or, once that was edited, nothing.
+    (TWICE.format(5), [5], "#\n" + TWICE.format(5), [3], [6]),
+    (TWICE.format(5), [5], "#\n" + TWICE.format(5), [6], []),
+    (TWICE.format(5), [5], "#\n" + TWICE.format(6), [3], [6]),
+    (TWICE.format(5), [5], "#\n" + TWICE.format(6), [6], [3]),
+    (TWICE.format(5), [5], "#\n" + TWICE.format(6), [3, 6], []),
+    # All are gone.
+    (A + B, [2, 7], CODE, [], []),
+])
+def test_functions_of_one_name_are_told_apart_after_an_edit(
+        tmp_path, before, failing, after, reviewed, open_ones, imported):
+    from core.audit.source_anchor import make_source_anchor
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "other.py").write_text("#\n" + A)
+
+    def make_list(text):
+        (target / "unit.py").write_text(text)
+        save_checklist(tmp_path, build_inventory(str(target), str(tmp_path / "list")))
+
+    def conclude(resumed, lines=()):
+        result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+        for line in lines:
+            note_refused_review(result, {"file": "unit.py", "name": "run", "line_start": line}, SOURCE_CHANGED)
+        conclude_reviews(tmp_path, result, resumed=resumed)
+        rows = (load_review_failures(tmp_path) or {"failed": ()})["failed"]
+        assert result.terminated_by == ("complete" if not rows else result.terminated_by)
+        return [row["line"] for row in rows]
+
+    def review(file, line):
+        listed = load_json(tmp_path / "list" / "checklist.json")
+        record = next(row for row in listed["files"] if row["path"] == file)
+        span = next(item["span_hash"] for item in record["items"] if item.get("line_start") == line)
+        append_entry(tmp_path, ReviewJournalEntry(
+            ts="2026-01-01T00:00:00Z", source_hash=make_source_anchor(record["sha256"], span), file=file,
+            function="run", line_start=line, line_end=line + 1, verdict="clean", model="m", run_id="r",
+            body="checked", **({"reused": True, "reused_from_run": "other"} if imported else {})))
+
+    make_list(before)
+    review("other.py", 3)
+    for line in {2, 7} - set(failing) if "class B" in before else ():
+        review("unit.py", line)
+    assert conclude(False, failing) == failing
+    make_list(after)
+    for line in reviewed:
+        review("unit.py", line)
+    assert conclude(True) == open_ones
+    for line in open_ones:
+        review("unit.py", line)
+    assert conclude(True) == []
+
+
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+@pytest.mark.parametrize("failed_again", [False, True])
+def test_a_verdict_of_another_run_settles_an_earlier_failure(tmp_path, failed_again):
+    result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+    gap = {"file": "unit.py", "name": "two", "line_start": 5}
+    note_refused_review(result, gap, SOURCE_CHANGED)
+    conclude_reviews(tmp_path, result, resumed=False)
+    append_entry(tmp_path, ReviewJournalEntry(
+        ts="2026-01-01T00:00:00Z", source_hash="0" * 12, file="unit.py", function="two", line_start=5,
+        line_end=6, verdict="clean", model="m", run_id="r", body="checked", reused=True, reused_from_run="other"))
+    result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+    if failed_again:
+        note_refused_review(result, {**gap, "name": "one", "line_start": 1}, SOURCE_CHANGED)
+    conclude_reviews(tmp_path, result, resumed=True)
+    failures = load_review_failures(tmp_path)
+    assert [row["function"] for row in failures["failed"]] == ["one"] if failed_again else failures is None
+
+
+def test_an_edit_is_the_reason_of_every_failure_that_it_causes(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "unit.py").write_text(CODE)
+    listed = build_inventory(str(target), str(tmp_path / "list"))
+    items = {item["name"]: item for item in listed["files"][0]["items"]}
+    one, two = (("unit.py", name, items[name]["line_start"]) for name in ("one", "two"))
+    result = SimpleNamespace(
+        failed_reviews={one: "native_completion"}, _lock=threading.Lock(), outcomes=[
+            SimpleNamespace(file=two[0], function=two[1], line=two[2], status="error")])
+    name_changed_source(result, listed, target)
+    assert result.failed_reviews == {one: "native_completion"}
+    (target / "unit.py").write_text("import os\n" + CODE)
+    name_changed_source(result, listed, target)
+    assert result.failed_reviews == {one: SOURCE_CHANGED, two: SOURCE_CHANGED}
+
+
+UNITS = "import subprocess\n" + "".join(f"""
+
+def handle_{number}(name, limit):
+    total = 0
+    for item in range(limit):
+        total += subprocess.call("echo " + name + str(item + {number}), shell=True)
+    return total
+""" for number in range(3))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("edited_at", [1, 2])
+def test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished(tmp_path, edited_at):
+    tmp_path.chmod(0o700)
+    target, out = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    unit = target / "unit.py"
+    unit.write_text(UNITS)
+    names = [f"handle_{number}" for number in range(3)]
+    with StandInModel(clean=names) as model:
+        def edit():
+            if model.requests == edited_at:  # While the model has the request.
+                unit.write_text("import os\n\n\n" + UNITS)
+
+        model.on_request = edit
+        done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model",
+                             "gpt-4.1-mini", "--max-workers", "1", "--max-cost", "5")
+        text = done.stdout + done.stderr
+        assert done.returncode == (1 if edited_at == 1 else 0), text[-3000:]
+        assert "Source files changed" in text or "Fix the cause" in text
+        assert load_json(out / ".raptor-run.json")["status"] == "interrupted"
+        open_ones = {row["function"] for row in load_review_failures(out)["failed"]}
+        assert len(open_ones) == 4 - edited_at and len(model.reviews) == edited_at
+        for name in open_ones:
+            assert f"Missing: model review of unit.py:{name} (its source code changed" in text
+        listing = re.search(r"First make it again: libexec/raptor-build-checklist (.+?) \.", text)
+        again = re.search(r"Resume with: libexec/raptor-audit (.+)", text)
+        subprocess.run([sys.executable, str(REPO / "libexec" / "raptor-build-checklist"),
+                        *shlex.split(listing[1])], check=True, capture_output=True, timeout=300,
+                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path / "home"),
+                            "XDG_DATA_HOME": str(tmp_path / "data"), "_RAPTOR_TRUSTED": "1"})
+        model.reviews.clear()
+        done = audit_command(tmp_path, model, *shlex.split(again[1]))
+    assert done.returncode == 0 and "Terminated: complete" in done.stdout, done.stderr[-3000:]
+    assert set(model.reviews) == open_ones
+
+
+def _listed_and_recorded(out, file="unit.py"):
+    """The hash in the function list and those of the recorded reviews, per function."""
+    listed = {item["name"]: item["span_hash"] for row in load_json(out / "checklist.json")["files"]
+              if row["path"] == file for item in row["items"] if item.get("span_hash")}
+    recorded, journal = {}, out / "review-journal.jsonl"
+    for row in map(json.loads, journal.read_text().splitlines() if journal.exists() else ()):
+        if row["line_start"] and row["file"] == file:
+            bound = parse_source_anchor(row["source_hash"])
+            recorded.setdefault(row["function"], set()).add(bound[1] if bound else row["source_hash"])
+    return listed, recorded
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("edited_at", ["request", "answer"])
+def test_a_group_request_never_holds_lines_of_other_code(tmp_path, edited_at):
+    """Short functions are reviewed together in one request."""
+    tmp_path.chmod(0o700)
+    target, out = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    unit = target / "unit.js"
+    code = "".join(f"function small_{number}() {{\n  return {number};\n}}\n\n" for number in range(24))
+    unit.write_text(code)
+    names = [f"small_{number}" for number in range(24)]
+    with StandInModel(clean=names) as model:
+        def edit():
+            if model.requests == (1 if edited_at == "request" else 2):
+                unit.write_text("function added() {\n  return 1;\n}\n\n" + code)
+
+        model.on_request = edit
+        done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model",
+                             "gpt-4.1-mini", "--max-workers", "1", "--max-cost", "5")
+    text = done.stdout + done.stderr
+    assert model.groups, text[-3000:]
+    listed, recorded = _listed_and_recorded(out, "unit.js")
+    assert all(hashes == {listed[name]} for name, hashes in recorded.items())
+    failed = {row["function"] for row in load_review_failures(out)["failed"]}
+    assert failed and not failed & set(recorded)
+    assert load_json(out / ".raptor-run.json")["status"] == "interrupted"
+    assert "its source code changed after the function list was made" in text and "Resume with" in text
+
+
+@pytest.mark.slow
+def test_a_second_review_during_an_edit_records_nothing_about_other_code(tmp_path):
+    tmp_path.chmod(0o700)
+    target, out = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    unit = target / "unit.py"
+    unit.write_text(UNITS)
+    with StandInModel() as model:
+        def edit():
+            if len(model.reviews) == 3:  # The first request after the three first reviews.
+                unit.write_text("import os\n\n\n" + UNITS)
+
+        model.on_request = edit
+        done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model",
+                             "gpt-4.1-mini", "--max-workers", "1", "--max-cost", "5")
+    text = done.stdout + done.stderr
+    assert done.returncode == 0, text[-3000:]
+    assert unit.read_text() != UNITS and "Terminated: source_changed" in done.stdout
+    assert load_json(out / ".raptor-run.json")["status"] == "interrupted"
+    listed, recorded = _listed_and_recorded(out)
+    assert recorded and all(hashes == {listed[name]} for name, hashes in recorded.items())
+
+
+def _calls(tree, wanted):
+    """The outermost function around each call of a function named in *wanted*."""
+    found = set()
+    for top in tree.body:
+        for owner in top.body if isinstance(top, ast.ClassDef) else [top]:
+            for node in ast.walk(owner):
+                if isinstance(node, ast.Call):
+                    name = getattr(node.func, "attr", getattr(node.func, "id", None))
+                    if name in wanted:
+                        found.add(getattr(owner, "name", "module"))
+    return found
+
+
+def test_every_review_request_is_built_by_the_shared_function():
+    """A new place that builds a request has to use ``_build_context``, which checks the source."""
+    builders, senders = set(), set()
+    files = [REPO / "libexec" / "raptor-audit", *(REPO / "core").rglob("*.py"), *(REPO / "packages").rglob("*.py")]
+    for path in files:
+        if "tests" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "assemble_context" not in text and "review_fn" not in text:
+            continue
+        tree, name = ast.parse(text), str(path.relative_to(REPO))
+        builders |= {(name, owner) for owner in _calls(tree, {"assemble_context"})}
+        building = _calls(tree, {"_build_context"})
+        senders |= {(name, owner) for owner in _calls(tree, {"review_fn", "batch_review_fn"}) - building}
+    # The command ``raptor-audit context`` prints the source for a person and asks no model.
+    assert builders == {("core/audit/orchestrator.py", "_build_context"), ("libexec/raptor-audit", "cmd_context")}
+    assert senders == SENDERS | QUESTIONS
+
+
+def test_a_review_that_was_never_sent_does_not_replace_a_review(tmp_path):
+    from core.coverage.journal import (
+        ReviewJournalEntry, append_entry, entry_earns_function_coverage, is_mechanical_echo,
+        load_entries)
+    for verdict, second in (("clean", 1), ("deferred", 2)):
+        append_entry(tmp_path, ReviewJournalEntry(
+            ts=f"2026-01-01T00:00:0{second}+00:00", run_id="r", file="a.py", function="f", line_start=1,
+            line_end=2, verdict=verdict, source_hash="0" * 12))
+    rows = load_entries(tmp_path)
+    assert [row.verdict for row in rows] == ["clean", "deferred"]
+    assert [is_mechanical_echo(row) for row in rows] == [False, True]
+    assert [entry_earns_function_coverage(row) for row in rows] == [True, False]
+
+
+def test_no_row_is_written_for_a_review_that_was_never_sent(tmp_path):
+    from core.audit.collector import append_journal_for_outcome
+    from core.audit.orchestrator import ReviewOutcome
+    outcome = ReviewOutcome("a.py", "f", "deferred", body="source_changed_since_listing")
+    assert append_journal_for_outcome(out_dir=tmp_path, target_path=tmp_path, run_id="r",
+                                      outcome=outcome, gap={"line_start": 1}) is None
+    assert not (tmp_path / "review-journal.jsonl").exists()
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+def test_the_one_place_that_builds_a_request_refuses_changed_lines(tmp_path, ending):
+    from core.audit.orchestrator import _build_context
+    from core.audit.pipeline import AuditPipelineOpts, ReviewMode, _build_orchestrator_config
+    target, out = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    out.mkdir()
+    unit = target / "unit.py"
+    unit.write_bytes(CODE.replace("\n", ending).encode())
+    checklist = build_inventory(str(target), str(out))
+    gap = {**next(item for item in checklist["files"][0]["items"] if item["name"] == "two"), "file": "unit.py"}
+    config = _build_orchestrator_config(
+        AuditPipelineOpts(target_path=target, out_dir=out), None, ["captured"], ReviewMode.SECURITY)
+    config.enable_session_context = False
+    assert "return x * 2" in _build_context(config, gap, checklist, None)["source"]
+    unit.write_bytes(("import os\n\n" + CODE).encode())
+    with pytest.raises(KnowledgeCallRefused, match=SOURCE_CHANGED):
+        _build_context(config, gap, checklist, None)
+
+
+def test_the_user_is_told_that_parsers_avoid_needless_refusals(monkeypatch):
+    from core.audit.listed_source import advise_on_unknown_ends
+    monkeypatch.setattr("core.inventory.extractors._get_ts_languages", lambda: ["go"])
+    checklist = {"files": [{"path": f"a.{language}", "language": language, "items": [
+        {"name": "f", "line_start": 1, "line_end": end}]}
+        for language, end in (("ruby", None), ("go", None), ("perl", None), ("python", 2))]}
+    failures = {"failed": [{"file": f"a.{language}", "function": "f", "reason": SOURCE_CHANGED}
+                           for language in ("go", "perl", "python")]}
+    assert advise_on_unknown_ends(checklist, failures) == ""
+    failures["failed"].append({"file": "a.ruby", "function": "f", "reason": SOURCE_CHANGED})
+    advice = advise_on_unknown_ends(checklist, failures)
+    assert "(ruby)" in advice and "uv sync --locked --inexact --extra grammars" in advice

@@ -5,7 +5,7 @@ These values describe scheduling, never evidence or publication authority.
 _ALLOWED = {
     "deepen_stranded": frozenset(("below_sloc_floor", "duplicate_hypothesis", "unknown_reason")),
     "deepen_unadjudicated": frozenset(("dispatch_error", "budget_exhausted",
-        "max_cost_usd", "llm_budget_exceeded", "max_seconds", "sigterm",
+        "max_cost_usd", "llm_budget_exceeded", "max_seconds", "sigterm", "source_changed",
         "shutdown", "environment", "several_models_or_passes", "unknown_reason")),
 }
 

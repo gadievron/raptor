@@ -2625,9 +2625,19 @@ def _pipeline_failed(out_dir: Path, exc: BaseException, what: str) -> None:
         cause = ("the saved settings, the target path or the cost records do not match the "
                  "progress record of this audit. Finished reviews stay in the folder. Restore "
                  "the original settings file (audit-run-config.json) and target path")
+    if type(exc).__name__ == "SourceFoundationUnavailable":
+        from core.audit.listed_source import edited_files
+        from core.audit.resume import load_run_config
+        from core.inventory import read_checklist
+        edited = edited_files(read_checklist(out_dir), Path(
+            (load_run_config(out_dir) or {}).get("target_path") or out_dir))
+        if edited:
+            cause = ("source files changed while the audit ran: " + ", ".join(sorted(edited)[:20])
+                     + f". The function list has to be made again: {_checklist_command(out_dir)} . "
+                     f"Then resume with --allow-drift ({cause})")
     if type(exc).__name__ not in cause:
         cause = f"{type(exc).__name__}: {cause}" if cause else type(exc).__name__
-    print(f"error: audit pipeline failed: {sanitise_for_terminal(cause, max_len=300)}", file=sys.stderr)
+    print(f"error: audit pipeline failed: {sanitise_for_terminal(cause, max_len=2000)}", file=sys.stderr)
     logging.getLogger(__name__).debug("audit pipeline failed", exc_info=exc)
     if not _interrupted_without_signing(out_dir):
         _lifecycle_fail(out_dir, f"{what}: {cause}")
@@ -2705,7 +2715,11 @@ def _finalize_run(
     if result.terminated_by in _LIMIT_STOP_REASONS:
         limit_progress = run_scope_coverage(out_dir)
     limit_stop = limit_progress is not None and limit_progress[0] < limit_progress[1]
-    interrupted = (held_budget_stop or limit_stop
+    # And a run in which a function that was due got no model review at all.
+    from core.audit.review_failures import (
+        describe_failures, load_review_failures, name_failures)
+    review_failures = load_review_failures(out_dir)
+    interrupted = (held_budget_stop or limit_stop or review_failures is not None
                    or result.terminated_by in _INTERRUPTED_STOP_REASONS)
     _final_status = "interrupted" if interrupted else "completed"
     processing_limitations = getattr(result, "processing_limitations", None)
@@ -2804,8 +2818,6 @@ def _finalize_run(
     mech = getattr(result, "post_loop_mechanical", 0)
     mech_s = f" (+{mech} mechanical post-loop)" if mech else ""
     segment_s = f" (segment {segment})" if segment else ""
-    from core.audit.review_failures import describe_failures, load_review_failures
-    review_failures = load_review_failures(out_dir)
     errors = max(result.errors, len(review_failures["failed"]) if review_failures else 0)
     headline = ("Audit NOT complete" if interrupted
                 else "Audit complete")
@@ -2816,6 +2828,8 @@ def _finalize_run(
     if review_failures:
         print(f"Model reviews {describe_failures(review_failures)}. These "
               f"functions are not reviewed and have no verdict.", flush=True)
+        for unreviewed in name_failures(review_failures):
+            print(sanitise_for_terminal(f"Missing: {unreviewed}", max_len=400), flush=True)
     reused = getattr(result, "reused_from_prior", 0)
     if reused:
         origin = "this run's prior segments" if segment else "prior runs"
@@ -2937,6 +2951,12 @@ def _finalize_run(
             _int_reason = "SIGTERM — salvage report written"
             _int_line = "Interrupted by SIGTERM — salvage report written."
             _int_exit = 130
+        elif result.terminated_by == "source_changed":
+            _int_reason = "source files changed while the audit ran"
+            if review_failures:
+                _int_reason += f" — {describe_failures(review_failures)}"
+            _int_line = _int_reason[0].upper() + _int_reason[1:] + "."
+            _int_exit = 0
         elif held_budget_stop:
             _held = sum(row["estimated_usd"] for row in interrupted_calls)
             _int_reason = (f"spending limit reached, with ${_held:.4f} reserved for "
@@ -2964,6 +2984,11 @@ def _finalize_run(
             _int_line = _int_reason[0].upper() + _int_reason[1:] + "."
             if _limit == "spending":
                 _int_line += " A resume needs a higher limit (--max-cost)."
+            _int_exit = 0
+        elif result.terminated_by not in _INTERRUPTED_STOP_REASONS and review_failures:
+            _int_reason = (f"{len(review_failures['failed'])} function(s) without a model review — "
+                           f"{describe_failures(review_failures)}")
+            _int_line = _int_reason[0].upper() + _int_reason[1:] + "."
             _int_exit = 0
         else:
             _fault = (
@@ -3006,9 +3031,20 @@ def _finalize_run(
                 + (f": {detail}" if detail else ""),
                 file=sys.stderr, flush=True,
             )
+        _edited = ""
+        if result.terminated_by == "source_changed" or review_failures and any(
+                row["reason"] == "source_changed_since_listing" for row in review_failures["failed"]):
+            _int_line += (" The function list does not fit the present source. First make it "
+                          f"again: {_checklist_command(out_dir)} .")
+            if review_failures:
+                from core.audit.listed_source import advise_on_unknown_ends
+                from core.inventory import read_checklist
+                _advice = advise_on_unknown_ends(read_checklist(out_dir), review_failures)
+                _int_line += f" {_advice}" if _advice else ""
+            _edited = " --allow-drift"
         print(
             f"{_int_line} "
-            f"Resume with: libexec/raptor-audit resume {shlex.quote(str(out_dir))}"
+            f"Resume with: libexec/raptor-audit resume {shlex.quote(str(out_dir))}{_edited}"
             + (" --max-cost USD" if interrupted_by_spending else ""),
             # Callers such as /agentic show an error's stderr.
             file=sys.stderr if _int_exit == 1 else None,
@@ -3060,7 +3096,7 @@ def _finalize_run(
 # stop reason itself is on the console ("Terminated: <reason>") and in
 # the run summary.
 _INTERRUPTED_STOP_REASONS = frozenset({
-    "sigterm", "environment", "no_review_succeeded",
+    "sigterm", "environment", "no_review_succeeded", "source_changed",
 })
 _LIMIT_STOP_REASONS = frozenset({"llm_budget_exceeded", "max_cost_usd", "max_seconds"})
 _COMPLETED_STOP_REASONS = frozenset({
@@ -3068,7 +3104,19 @@ _COMPLETED_STOP_REASONS = frozenset({
     "llm_budget_exceeded",
     "max_cost_usd",
     "max_seconds",
+    "reviews_missing",
 })
+
+
+def _checklist_command(out_dir: Path) -> str:
+    """The command that makes the function list of this audit again."""
+    from core.audit.resume import load_run_config
+    from core.inventory import read_checklist
+    target = (load_run_config(out_dir) or {}).get("target_path") or "TARGET"
+    scope = (read_checklist(out_dir) or {}).get("scope") or ()
+    return sanitise_for_terminal(shlex.join([
+        "libexec/raptor-build-checklist", str(target), str(out_dir),
+        *(f"--scope={entry}" for entry in scope)]), max_len=2000)
 
 
 def _exit_code_for(terminated_by: str) -> int:

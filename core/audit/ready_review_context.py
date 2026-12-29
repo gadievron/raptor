@@ -1,6 +1,8 @@
 """Offer already-ready, occurrence-bound context before one review reservation."""
 from __future__ import annotations
 
+from core.llm.budget_errors import LLMCallAdmissionRefused
+
 from .callee_assessment_context import (
     build_callee_assessment_bundle,
     index_callee_outcomes,
@@ -245,7 +247,7 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
                 frame = ReadyReviewFrame(ctx, prior, scopes)
                 cache[key] = (signature, frame)
             ctx = frame.context()
-        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, LLMCallAdmissionRefused):
             # Optional preparation never turns unavailable inputs into an
             # accepted context, nor aborts unrelated initial reviews.
             continue

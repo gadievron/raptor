@@ -1785,17 +1785,26 @@ def _process_glance_batch_inner(
     if committed_keys is None:
         committed_keys = set()
 
-    contexts = []
-    for task in tasks:
-        ctx = _build_context(
-            config, task.gap,
-            shared.checklist, shared.context_map,
-            shared.evidence_index,
-        )
-        contexts.append(ctx)
+    from .knowledge_calls import KnowledgeCallRefused
+    from .listed_source import listed_source_current, note_reviewed_file
 
+    # A function that is refused here stays out of the request. The individual
+    # path below refuses it as well, and records why.
+    contexts: list[Any] = []
+    for task in tasks:
+        try:
+            contexts.append(_build_context(
+                config, task.gap,
+                shared.checklist, shared.context_map,
+                shared.evidence_index,
+            ))
+        except KnowledgeCallRefused:
+            contexts.append(None)
+
+    asked = [ctx for ctx in contexts if ctx is not None]
     try:
-        outcomes = batch_review_fn(contexts, config)
+        answers = iter(batch_review_fn(asked, config) if asked else ())
+        outcomes = [None if ctx is None else next(answers, None) for ctx in contexts]
     except Exception as exc:  # noqa: BLE001 — ordinary batch failure falls back to individual reviews
         if _is_required_study_source_failure(exc):
             raise
@@ -1803,8 +1812,15 @@ def _process_glance_batch_inner(
         outcomes = None
 
     for i, task in enumerate(tasks):
-        if outcomes and i < len(outcomes) and outcomes[i].status != "error":
-            outcome = outcomes[i]
+        outcome = outcomes[i] if outcomes else None
+        if (outcome is not None and outcome.status != "error"
+                and not listed_source_current(shared.checklist, config.target_path, task.gap)):
+            # Edited while the model had it. The answer is paid, but not a verdict.
+            with result._lock:
+                result.total_cost_usd += outcome.cost_usd or 0.0
+            outcome = None
+        if outcome is not None and outcome.status != "error":
+            note_reviewed_file(result, config.target_path, task.gap["file"])
             outcome.line = task.gap.get("line_start", 0)
 
             # ── Glance-suspicious escalation ──────────────────────
@@ -1942,6 +1958,8 @@ def _process_glance_batch_inner(
                         task.gap["file"], task.gap["name"], exc_info=True,
                     )
             committed_keys.add(task.key)
+            if outcome.source_changed is True:
+                outcome.status = "error"
             _tally_outcome(result, outcome)
             if on_progress:
                 on_progress(review_idx + i, total, outcome)

@@ -120,7 +120,7 @@ class TestGlanceBatchWiring:
 
         outcome = types.SimpleNamespace(
             status="finding", file="binary:fixture", function="f",
-            cost_usd=0.0, line=0,
+            cost_usd=0.0, line=0, source_changed=False,
         )
         task = types.SimpleNamespace(
             gap={"file": "binary:fixture", "name": "f",
@@ -144,7 +144,7 @@ class TestGlanceBatchWiring:
             [task],
             lambda contexts, config: [outcome],
             shared,
-            types.SimpleNamespace(out_dir=tmp_path),
+            types.SimpleNamespace(out_dir=tmp_path, target_path=tmp_path),
             result,
             review_one_fn=lambda *a, **k: None,
             review_fn=None,

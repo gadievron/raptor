@@ -71,7 +71,7 @@ def test_some_failed_completes_and_reports_the_number(tmp_path):
     _review(result, "g", "clean")
     _journal(tmp_path, "g")
     conclude_reviews(tmp_path, result, resumed=False)
-    assert result.terminated_by == "complete"
+    assert result.terminated_by == "reviews_missing"
     report = generate_report(tmp_path, final_status="completed")
     assert report["stats"]["error"] == 1 and report["stats"]["clean"] == 1
     assert "model reviews 1 failed: api_error 1" in report["completeness"]["missing"]
@@ -126,7 +126,7 @@ def test_an_earlier_segment_counts(tmp_path):
     conclude_reviews(tmp_path, first, resumed=False)
     second = _result()
     conclude_reviews(tmp_path, second, resumed=True)
-    assert second.terminated_by == "complete"
+    assert second.terminated_by == "reviews_missing"
     assert [row["function"] for row in load_review_failures(tmp_path)["failed"]] == ["f"]
     third = _result()
     _review(third, "f", "clean")
@@ -203,7 +203,7 @@ def test_real_audit_with_some_failed_reviews_exits_0_and_counts_them(tmp_path):
     with StandInModel("junk:store") as model:
         done, report = _run(tmp_path, model)
     assert done.returncode == 0, done.stderr[-3000:]
-    assert _status(tmp_path) == "completed"
+    assert _status(tmp_path) == "interrupted"
     reviews = report["completeness"]["model_reviews"]
     assert reviews["succeeded"] >= 1
     assert [row["function"] for row in reviews["failed_functions"]] == ["store"]

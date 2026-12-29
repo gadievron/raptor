@@ -20,7 +20,7 @@ from typing import Any, TYPE_CHECKING, cast
 
 from .verification_results import ReviewPublicationScope, VerificationScope
 
-from core.coverage.journal import CLEAN_BASIS_VERDICT
+from core.coverage.journal import CLEAN_BASIS_VERDICT, NOT_SENT
 
 from .journal import (
     ReviewJournalEntry,
@@ -344,6 +344,10 @@ def append_journal_for_outcome(
     if producer is None:
         producer = "audit"
 
+    if outcome.status == NOT_SENT:
+        # The run says so in review-failures.json; a row would hide an earlier review.
+        return None
+
     # Stamp the receiver-qualified name on the outcome so every
     # surface past this chokepoint (audit-log rows, progress lines,
     # post-loop promotion entries) can report ``Class.method`` instead
@@ -609,6 +613,12 @@ def append_journal_for_outcome(
                     gap.get("line_start", 0),
                     gap.get("line_end"),
                 )
+            from .listed_source import verdict_is_for_listed_source
+            if not verdict_is_for_listed_source(out_dir, target_path, gap, h or ""):
+                outcome.source_changed = True
+                logger.warning("no verdict recorded for %s:%s: its source changed meanwhile",
+                               outcome.file, outcome.function)
+                return None
             if h:
                 source_hash = h
     except (ImportError, OSError):

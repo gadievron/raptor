@@ -261,7 +261,7 @@ def generate_report(
             *completeness.get("missing", []), *retained_limitations,
         ]))
         completeness["partial"] = True
-    from .review_failures import describe_failures, load_review_failures
+    from .review_failures import describe_failures, load_review_failures, name_failures
     review_failures = load_review_failures(out_dir)
     if review_failures is not None:
         completeness["model_reviews"] = {
@@ -274,6 +274,7 @@ def generate_report(
             *([] if review_failures["succeeded"]
               else ["not reviewed: no model review succeeded"]),
             f"model reviews {describe_failures(review_failures)}",
+            *name_failures(review_failures),
         ]
         completeness["partial"] = True
     elif final_status == "interrupted" and completeness.get("no_verdicts"):

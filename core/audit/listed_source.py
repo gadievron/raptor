@@ -1,0 +1,200 @@
+"""Is the source of a function still the source that the function list describes?
+
+The list (``checklist.json``) names each function by file, name and lines. When
+a file is edited afterwards, those lines can hold other code. A review of them
+would record a verdict for a function that the model never saw.
+"""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+import re
+from typing import Any
+
+from core.inventory.binary_builder import BINARY_PATH_PREFIX
+from core.staleness import hash_spans_text
+
+from .context import _read_source, fallback_span_end
+from .refutation_source import capture_source_identity
+from .source_anchor import hash_source_spans
+
+logger = logging.getLogger(__name__)
+SOURCE_CHANGED = "source_changed_since_listing"
+#: ``terminated_by`` when source was edited after its review, while the audit ran.
+CHANGED_DURING_AUDIT = "source_changed"
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_NUMBERED = re.compile(r" *[0-9]+  ")
+#: Run folder -> listed files with their hash and items.
+_LISTINGS: dict[str, dict[str, tuple[str | None, list[dict[str, Any]]]]] = {}
+
+
+def _digest(value: Any) -> str | None:
+    return value if isinstance(value, str) and _DIGEST.match(value) else None
+
+
+def _hash_shown(shown: str) -> str:
+    """The span hash of numbered lines as they stand in a review request."""
+    lines = [_NUMBERED.sub("", line, count=1) for line in shown.split("\n")]
+    return hash_spans_text("\n".join(lines) + "\n", [(1, len(lines))])[0]
+
+
+def listed_source_current(checklist: Any, target_path: Path, gap: dict[str, Any],
+                          shown: str | None = None) -> bool:
+    """Whether the lines of *gap* still hold the function it is named after.
+
+    *shown* is the numbered source that goes into the request; then these very
+    lines are compared. True for an unchanged file, and in a changed file for a
+    function whose lines have the listed hash. A file that the list does not
+    describe by hash cannot be checked and passes. Functions of a compiled
+    program have their own check (:mod:`core.audit.review_availability`).
+    """
+    if str(gap.get("file")).startswith(BINARY_PATH_PREFIX):
+        return True
+    files = checklist.get("files") if isinstance(checklist, dict) else None
+    record = next((row for row in files or () if isinstance(row, dict)
+                   and row.get("path") == gap.get("file")), None)
+    listed = _digest(record.get("sha256")) if record is not None else None
+    if record is None or listed is None:
+        return True
+    start = gap.get("line_start")
+    if type(start) is not int or start < 1:
+        start = 1
+    spans = {item.get("span_hash") for item in record.get("items") or () if isinstance(item, dict)
+             and item.get("name") == gap.get("name") and item.get("line_start") == start
+             and item.get("line_end") == gap.get("line_end")} - {None, ""}
+    if shown is not None and _hash_shown(shown) in spans:
+        return True
+    hashes, digest = hash_source_spans(
+        target_path, gap["file"], [(start, fallback_span_end(start, gap.get("line_end")))])
+    if shown is None:
+        return digest == listed or hashes[0] in spans
+    # No listed hash for these lines, or a file with an unusual encoding: the
+    # whole file must be the listed one, and hold what is shown.
+    return digest == listed and shown == _read_source(
+        target_path, gap["file"], gap.get("line_start", 0), gap.get("line_end"))
+
+
+def remember_listing(out_dir: Any, checklist: Any) -> None:
+    """Keep the list that this audit works with, for :func:`verdict_is_for_listed_source`."""
+    if out_dir is not None:
+        _LISTINGS[str(out_dir)] = {
+            row["path"]: (_digest(row.get("sha256")), [
+                item for item in row.get("items") or () if isinstance(item, dict)])
+            for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ()
+            if isinstance(row, dict) and isinstance(row.get("path"), str)}
+
+
+def forget_listing(out_dir: Any) -> None:
+    _LISTINGS.pop(str(out_dir), None)
+
+
+def verdict_is_for_listed_source(
+        out_dir: Any, target_path: Path, gap: dict[str, Any], recorded: str) -> bool:
+    """The last check before a verdict is recorded with the hash *recorded*.
+
+    That hash was made from the present file. It has to be the listed one, or a
+    resume would take a verdict about older lines for one about the present ones.
+    """
+    digest, items = _LISTINGS.get(str(out_dir), {}).get(str(gap.get("file")), (None, []))
+    start = gap.get("line_start")
+    if digest is None or not start or str(gap["file"]).startswith(BINARY_PATH_PREFIX):
+        return True
+    listed = [item for item in items
+              if item.get("name") == gap.get("name") and item.get("line_start") == start]
+    if not listed or recorded and recorded in {item.get("span_hash") for item in listed}:
+        return True
+    ends = [fallback_span_end(start, item.get("line_end")) for item in listed]
+    hashes, now = hash_source_spans(target_path, gap["file"], [(start, end) for end in ends])
+    return now == digest or any(
+        found and found == item.get("span_hash") for found, item in zip(hashes, listed))
+
+
+def name_changed_source(result: Any, checklist: Any, target_path: Path) -> None:
+    """Give the failed reviews of functions whose source changed this reason.
+
+    An edit during a review makes it fail in different places, each with its own
+    technical reason.
+    """
+    with result._lock:
+        failed = set(result.failed_reviews) | {
+            (item.file, item.function, item.line or 0) for item in result.outcomes
+            if item.status in ("error", "deferred") or item.source_changed}
+    files = checklist.get("files") if isinstance(checklist, dict) else None
+    for row in files or ():
+        for item in row.get("items") or ():
+            key = (row.get("path"), item.get("name"), item.get("line_start") or 0)
+            if key in failed and not listed_source_current(checklist, target_path, {**item, "file": key[0]}):
+                with result._lock:
+                    result.failed_reviews[key] = SOURCE_CHANGED
+
+
+def note_reviewed_file(result: Any, target_path: Path, file: str) -> None:
+    """Remember the content of *file* that a finished review relies on."""
+    identity = capture_source_identity(target_path, file)
+    if identity is not None:
+        with result._lock:
+            result.reviewed_files.setdefault(file, set()).add(identity.sha256)
+
+
+def files_changed_since_review(result: Any, target_path: Path) -> list[str]:
+    """Files with finished reviews in this run whose content is another one now."""
+    with result._lock:
+        reviewed = {file: set(contents) for file, contents in result.reviewed_files.items()}
+    changed = []
+    for file, contents in sorted(reviewed.items()):
+        identity = capture_source_identity(target_path, file)
+        if identity is None or contents != {identity.sha256}:
+            changed.append(file)
+    return changed
+
+
+def edited_files(checklist: Any, target_path: Path) -> dict[str, str | None]:
+    """Listed files with other content now: the new SHA-256, None if unreadable or gone."""
+    edited = {}
+    for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ():
+        if (not isinstance(row, dict) or not isinstance(row.get("path"), str)
+                or row["path"].startswith(BINARY_PATH_PREFIX)
+                or not isinstance(row.get("sha256"), str) or not _DIGEST.match(row["sha256"])):
+            continue
+        identity = capture_source_identity(target_path, row["path"])
+        if identity is None or identity.sha256 != row["sha256"]:
+            edited[row["path"]] = identity.sha256 if identity is not None else None
+    return edited
+
+
+def advise_on_unknown_ends(checklist: Any, failures: dict[str, Any]) -> str:
+    """What avoids needless refusals of functions whose end is not in the list."""
+    from core.inventory.extractors import (
+        _TS_PROBE_LANGUAGES, GRAMMARS_INSTALL_COMMAND, _get_ts_languages)
+
+    refused = {(row["file"], row["function"]) for row in failures["failed"] if row["reason"] == SOURCE_CHANGED}
+    languages = {
+        str(row.get("language")) for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ()
+        for item in row.get("items") or ()
+        if (row.get("path"), item.get("name")) in refused and not item.get("line_end")}
+    missing = sorted(languages & set(_TS_PROBE_LANGUAGES) - set(_get_ts_languages()))
+    if not missing:
+        return ""
+    return (f"Without a language parser RAPTOR does not know where functions end ({', '.join(missing)}), so "
+            "any edit of such a file affects all functions in it. Installing the parsers in the RAPTOR "
+            f"folder avoids this: {GRAMMARS_INSTALL_COMMAND} .")
+
+
+def require_listed_source(checklist: Any, target_path: Path, gap: dict[str, Any],
+                          shown: str | None = None) -> None:
+    """Refuse a review of lines that no longer hold the function in the list."""
+    if not listed_source_current(checklist, target_path, gap, shown):
+        from .knowledge_calls import KnowledgeCallRefused
+        raise KnowledgeCallRefused(SOURCE_CHANGED)
+
+
+def conclude_after_an_edit(result: Any, config: Any) -> bool:
+    """Whether source files changed since their reviews; then name what is missing."""
+    from core.inventory import read_checklist
+
+    changed = files_changed_since_review(result, config.target_path)
+    if changed:
+        name_changed_source(result, read_checklist(config.out_dir) if config.out_dir else None,
+                            config.target_path)
+        logger.warning("source files changed while the audit ran: %s", ", ".join(changed[:20]))
+    return bool(changed)

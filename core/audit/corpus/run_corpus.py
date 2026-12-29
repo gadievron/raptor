@@ -1828,7 +1828,8 @@ def _run_audit_on_target(
         terminal = getattr(pipeline_result, "terminated_by", "complete")
         if terminal == "empty_inventory":
             fail_run(out_dir, "empty inventory — no reviewable items", expected_command="audit")
-        elif terminal in {"sigterm", "environment", "no_review_succeeded"}:
+        elif terminal in {"sigterm", "environment", "no_review_succeeded", "reviews_missing",
+                          "source_changed"}:
             interrupt_run(out_dir, str(terminal), expected_command="audit")
         else:
             complete_run(out_dir, expected_command="audit")

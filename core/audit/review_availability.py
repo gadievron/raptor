@@ -26,6 +26,8 @@ _REVIEW_DEFERRAL_REASONS = {
         "Binary occurrence could not be bound to its module; review deferred",
     "binary_view_identity_unavailable":
         "Binary implementation input could not be bound; review deferred",
+    "source_changed_since_listing":
+        "Source code changed after the function list was made; review deferred",
 }
 _ALLOWANCE_DEFERRED = "Knowledge review allowance exhausted"
 CALLEE_FOLLOW_UP_OMITTED = (

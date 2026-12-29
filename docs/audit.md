@@ -433,15 +433,25 @@ The status view shows heartbeat age, spend, and recent activity. Use
 A function whose model review failed stays unreviewed. It gets no verdict, and
 the summary and the report give the number of failed reviews with their error
 classes. `review-failures.json` in the run directory lists the functions.
+The console names them and the cause. An audit that went through its list but has
+such functions ends with "Terminated: reviews_missing" and not with "complete".
+
+A function whose source changed after the function list was made is not reviewed
+either, because its lines can hold other code now. If a file is edited while the
+audit runs, the audit keeps its finished reviews and stops after the present round of
+reviews. The console prints the command
+that makes the list again and the one that resumes the audit.
 
 | Outcome over the whole run | Exit code | Run status |
 |---|---|---|
-| At least one model review succeeded, others failed | 0 | Completed |
+| At least one model review succeeded, others failed or were refused | 0 | Interrupted |
 | Model reviews were due and none succeeded | 1 | Interrupted |
 | Nothing to review, or everything skipped on purpose | 0 | Completed |
 | Stopped by a cost or time limit with reviews still open | 0 | Interrupted |
 | Stopped by a cost or time limit after some reviews failed and none succeeded | 1 | Interrupted |
 
+A run is completed only when every function that was due has a model review. The
+report and the console name the functions without one; a resume reviews them.
 Earlier segments of a resumed run count. A verdict reused from another run does
 not count as a review by this run. When no review succeeded, the report is still
 written and marked as not reviewed. Fix the cause, such as the API key or the
