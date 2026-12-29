@@ -106,6 +106,14 @@ OBSERVE_FILE = ".sandbox-observe.jsonl"
 # sandbox spawn indefinitely.
 _WARM_UP_TIMEOUT_S = 5.0
 
+# A deny event that precedes the attachment is never delivered, and one
+# warm-up workload emits its events only once. Repeat the workload at this
+# interval until one of them is seen.
+_WARM_UP_RETRY_S = 0.5
+
+# Time for all warm-up workloads together in each cleanup step.
+_WARM_UP_REAP_STEP_S = 1.0
+
 # SBPL profile for the warm-up workload. ``(deny default (with
 # report))`` denies every operation AND emits a kext audit event for
 # each denial. The first thing the kernel does after applying the
@@ -475,8 +483,13 @@ _WARM_UP_READ_CHUNK = 64 * 1024
 _MAX_WARM_UP_LINE_BYTES = 1 * 1024 * 1024
 
 
-def _warm_up_log_lines(stream, deadline):
-    """Yield complete bounded lines without blocking past the gate deadline."""
+def _warm_up_log_lines(stream, deadline, tick=None):
+    """Yield complete bounded lines without blocking past the gate deadline.
+
+    With ``tick``, also yield None each time that many seconds have passed.
+    An unfinished line is kept across a tick. The generator ends at the
+    deadline or at the end of the stream.
+    """
     import selectors
 
     fd = stream.fileno()
@@ -488,10 +501,19 @@ def _warm_up_log_lines(stream, deadline):
         os.set_blocking(fd, False)
         selector = selectors.DefaultSelector()
         selector.register(stream, selectors.EVENT_READ)
+        next_tick = deadline if tick is None else time.monotonic() + tick
         while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not selector.select(timeout=remaining):
+            now = time.monotonic()
+            if now >= deadline:
                 return
+            if now >= next_tick:
+                yield None
+                next_tick = time.monotonic() + tick
+                continue
+            if not selector.select(timeout=min(deadline, next_tick) - now):
+                if tick is None:
+                    return
+                continue
             try:
                 chunk = os.read(fd, _WARM_UP_READ_CHUNK)
             except BlockingIOError:
@@ -526,26 +548,37 @@ def _warm_up_log_lines(stream, deadline):
                 os.set_blocking(fd, was_blocking)
 
 
-def _reap_warm_up(proc: subprocess.Popen) -> None:
-    """Bound cleanup of the owned synthetic warm-up process."""
+def _reap_warm_up(*procs: subprocess.Popen) -> None:
+    """Bound cleanup of the owned synthetic warm-up processes.
+
+    Each step has one second for all of them together: wait, terminate, kill.
+    """
+    left = list(procs)
     try:
-        proc.wait(timeout=1.0)
-        return
-    except (subprocess.TimeoutExpired, OSError):
-        pass
-    with contextlib.suppress(OSError):
-        proc.terminate()
-    try:
-        proc.wait(timeout=1.0)
-        return
-    except (subprocess.TimeoutExpired, OSError):
-        pass
-    with contextlib.suppress(OSError):
-        proc.kill()
-    try:
-        proc.wait(timeout=1.0)
-    except (subprocess.TimeoutExpired, OSError):
-        logger.warning("seatbelt audit: could not reap warm-up process", exc_info=True)
+        for action in (None, "terminate", "kill"):
+            if action is not None:
+                for proc in left:
+                    with contextlib.suppress(OSError):
+                        getattr(proc, action)()
+            step_end = time.monotonic() + _WARM_UP_REAP_STEP_S
+            timeout = _WARM_UP_REAP_STEP_S
+            unfinished = []
+            for proc in left:
+                try:
+                    proc.wait(timeout=timeout)
+                except (subprocess.TimeoutExpired, OSError):
+                    unfinished.append(proc)
+                timeout = max(0.0, step_end - time.monotonic())
+            left = unfinished
+            if not left:
+                return
+    except BaseException:
+        for proc in left:
+            with contextlib.suppress(OSError):
+                proc.kill()
+        raise
+    logger.warning(
+        "seatbelt audit: could not reap warm-up process (%d left)", len(left))
 
 
 class LogStreamer:
@@ -1091,8 +1124,10 @@ class LogStreamer:
     def _warm_up_until_attached(self) -> bool:
         """Spawn a synthetic ``sandbox-exec`` workload and drain
         ``log stream`` stdout until we see a kext record from that
-        workload's PID. Returns True when attachment is confirmed,
-        False when the timeout elapsed without a matching record.
+        workload's PID. The workload is repeated while no record
+        arrives, because ``log stream`` can attach after the first one
+        has ended. Returns True when attachment is confirmed, False
+        when the timeout elapsed without a matching record.
 
         The warm-up exits on its own (the deny-default profile blocks
         the loader's image read, so ``sandbox-exec`` returns non-zero
@@ -1122,6 +1157,64 @@ class LogStreamer:
             # a missing binary. Best-effort fallback applies.
             return False
 
+        warm_up = self._spawn_warm_up(sandbox_exec)
+        if warm_up is None:
+            return False
+        warm_ups = [warm_up]
+        target_pids = {warm_up.pid}
+        try:
+            if self._proc is None:
+                raise RuntimeError(
+                    "seatbelt_audit: internal invariant — log-stream proc not started")
+            if self._proc.stdout is None:
+                return False
+            deadline = time.monotonic() + _WARM_UP_TIMEOUT_S
+            # No reader thread exists yet, so the TextIOWrapper has no
+            # buffered input. Read its fd directly; the workload starts
+            # only after this gate, so surplus warm-up bytes are discardable.
+            # One reader serves all attempts: a record can arrive in parts.
+            with contextlib.closing(
+                _warm_up_log_lines(self._proc.stdout, deadline, _WARM_UP_RETRY_S),
+            ) as lines:
+                for line in lines:
+                    if line is None:
+                        warm_ups = [p for p in warm_ups if p.poll() is None]
+                        warm_up = self._spawn_warm_up(sandbox_exec)
+                        if warm_up is not None:
+                            warm_ups.append(warm_up)
+                            target_pids.add(warm_up.pid)
+                        continue
+                    line = line.strip()
+                    if not line:
+                        continue
+                    entry = _decode_log_entry(line)
+                    if entry is None:
+                        continue
+                    msg = entry.get("eventMessage", "")
+                    parsed = _parse_kext_message(msg)
+                    if parsed is None:
+                        continue
+                    # Index 1 of each arm's groups is its PID candidate.
+                    # The warm-up workload's name is ours (sandbox-exec,
+                    # fixed SBPL), so ambiguity is not expected here —
+                    # but "did an event with our PID arrive" is answered
+                    # honestly by accepting a match from either arm.
+                    lazy_groups, greedy_groups = parsed
+                    pid_candidates = [lazy_groups[1]]
+                    if greedy_groups is not None:
+                        pid_candidates.append(greedy_groups[1])
+                    try:
+                        if any(int(p) in target_pids
+                               for p in pid_candidates):
+                            return True
+                    except ValueError:
+                        continue
+            return False
+        finally:
+            _reap_warm_up(*warm_ups)
+
+    def _spawn_warm_up(self, sandbox_exec: str) -> subprocess.Popen | None:
+        """Start one synthetic workload, or return None if it cannot start."""
         try:
             # Pass through ``get_safe_env()`` so the warm-up child
             # doesn't inherit shell-evaluated env vars (``TERMINAL`` /
@@ -1132,7 +1225,7 @@ class LogStreamer:
             # untrusted-repo context — symmetry trumps the small
             # marginal risk here.
             from core.config import RaptorConfig
-            warm_up = subprocess.Popen(
+            return subprocess.Popen(
                 [
                     sandbox_exec, "-p", _WARM_UP_SBPL,
                     "/usr/bin/true",
@@ -1161,54 +1254,7 @@ class LogStreamer:
                 "proceeding without warm-up gate",
                 exc_info=True,
             )
-            return False
-
-        seen = False
-        try:
-            target_pid = warm_up.pid
-            if self._proc is None:
-                raise RuntimeError(
-                    "seatbelt_audit: internal invariant — log-stream proc not started")
-            if self._proc.stdout is None:
-                return False
-            deadline = time.monotonic() + _WARM_UP_TIMEOUT_S
-            # No reader thread exists yet, so the TextIOWrapper has no
-            # buffered input. Read its fd directly; the workload starts
-            # only after this gate, so surplus warm-up bytes are discardable.
-            with contextlib.closing(
-                _warm_up_log_lines(self._proc.stdout, deadline),
-            ) as lines:
-                for line in lines:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    entry = _decode_log_entry(line)
-                    if entry is None:
-                        continue
-                    msg = entry.get("eventMessage", "")
-                    parsed = _parse_kext_message(msg)
-                    if parsed is None:
-                        continue
-                    # Index 1 of each arm's groups is its PID candidate.
-                    # The warm-up workload's name is ours (sandbox-exec,
-                    # fixed SBPL), so ambiguity is not expected here —
-                    # but "did an event with our PID arrive" is answered
-                    # honestly by accepting a match from either arm.
-                    lazy_groups, greedy_groups = parsed
-                    pid_candidates = [lazy_groups[1]]
-                    if greedy_groups is not None:
-                        pid_candidates.append(greedy_groups[1])
-                    try:
-                        if any(int(p) == target_pid
-                               for p in pid_candidates):
-                            seen = True
-                            break
-                    except ValueError:
-                        continue
-        finally:
-            _reap_warm_up(warm_up)
-
-        return seen
+            return None
 
     def _maybe_escalate_credential_path(self, record: dict) -> None:
         """Live stderr escalation for credential-looking path touches.

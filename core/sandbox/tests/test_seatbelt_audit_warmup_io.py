@@ -107,3 +107,109 @@ def test_final_unterminated_line_is_preserved(tmp_path):
             message().decode(),
         ]
         assert os.get_blocking(stream.fileno()) is True
+
+
+class _Workloads:
+    """Warm-up workloads with their own pids; ``on_start`` sees each start."""
+
+    def __init__(self, monkeypatch, on_start=lambda count, pid: None, running=False):
+        self.started = []
+
+        def start(*_args, **_kwargs):
+            pid = 4240 + len(self.started)
+            process = Mock(pid=pid)
+            process.poll.return_value = None if running else 0
+            process.wait.return_value = 0
+            self.started.append(process)
+            on_start(len(self.started), pid)
+            return process
+
+        monkeypatch.setattr(audit, "_WARM_UP_RETRY_S", 0.1)
+        patch_module_attribute(monkeypatch, audit, "subprocess", "Popen", start)
+
+
+def record(pid):
+    return message().replace(b"4242", str(pid).encode()) + b"\n"
+
+
+@pytest.mark.parametrize("attached_from", [1, 3])
+def test_log_stream_that_attaches_late_is_still_confirmed(gate, monkeypatch, attached_from):
+    """Only a workload started after the attachment is reported."""
+    streamer, _stream, writer, _warmup = gate
+    workloads = _Workloads(monkeypatch, lambda count, pid: (
+        os.write(writer, record(pid)) if count >= attached_from else None))
+    assert streamer._warm_up_until_attached() is True
+    assert len(workloads.started) == attached_from
+    assert all(p.poll.called or p.wait.called for p in workloads.started)
+
+
+def test_log_stream_that_never_attaches_is_not_confirmed(gate, monkeypatch):
+    streamer, _stream, _writer, _warmup = gate
+    workloads = _Workloads(monkeypatch)
+    monkeypatch.setattr(audit, "_WARM_UP_TIMEOUT_S", 0.35)
+    assert streamer._warm_up_until_attached() is False
+    assert len(workloads.started) >= 2
+
+
+def test_record_split_across_a_retry_is_reassembled(gate, monkeypatch):
+    """The first workload's only record arrives half before the retry, half after."""
+    streamer, _stream, writer, _warmup = gate
+    whole = record(4240)
+    parts = {1: whole[:40], 2: whole[40:]}
+    workloads = _Workloads(
+        monkeypatch, lambda count, _pid: os.write(writer, parts.get(count, b"")))
+    assert streamer._warm_up_until_attached() is True
+    assert len(workloads.started) == 2
+
+
+def test_rest_of_an_oversized_line_stays_discarded_across_a_retry(gate, monkeypatch):
+    """The tail of a discarded line is no record, although it reads like one."""
+    streamer, _stream, writer, _warmup = gate
+    monkeypatch.setattr(audit, "_MAX_WARM_UP_LINE_BYTES", 256)
+    parts = {1: b"x" * 1000, 2: record(4240)}
+    _Workloads(monkeypatch, lambda count, _pid: os.write(writer, parts.get(count, b"")))
+    monkeypatch.setattr(audit, "_WARM_UP_TIMEOUT_S", 0.35)
+    assert streamer._warm_up_until_attached() is False
+
+
+def test_end_of_the_stream_ends_the_gate_without_another_start(tmp_path, monkeypatch):
+    streamer = audit.LogStreamer(tmp_path)
+    with pipe_streams() as (stream, writer):
+        streamer._proc = SimpleNamespace(stdout=stream)
+        monkeypatch.setattr(probes, "_find_sandbox_binary", lambda name: sys.executable)
+        closing = threading.Timer(0.1, writer.close)
+        workloads = _Workloads(monkeypatch, lambda *_: closing.start())
+        monkeypatch.setattr(audit, "_WARM_UP_RETRY_S", 1.5)
+        started = time.monotonic()
+        assert streamer._warm_up_until_attached() is False
+        closing.join()
+    assert len(workloads.started) == 1
+    assert time.monotonic() - started < 1.5
+
+
+def test_cleanup_time_is_shared_by_all_running_workloads(gate, monkeypatch, caplog):
+    streamer, _stream, _writer, _warmup = gate
+    monkeypatch.setattr(audit, "_WARM_UP_TIMEOUT_S", 0.55)
+    monkeypatch.setattr(audit, "_WARM_UP_REAP_STEP_S", 0.2)
+
+    def stuck(timeout):
+        time.sleep(timeout)
+        raise audit.subprocess.TimeoutExpired("warm-up", timeout)
+
+    workloads = _Workloads(monkeypatch, running=True)
+    original = audit.subprocess.Popen
+
+    def start(*args, **kwargs):
+        process = original(*args, **kwargs)
+        process.wait.side_effect = stuck
+        return process
+
+    patch_module_attribute(monkeypatch, audit, "subprocess", "Popen", start)
+    started = time.monotonic()
+    assert streamer._warm_up_until_attached() is False
+    assert time.monotonic() - started < 0.55 + 3 * 0.2 + 1
+    assert len(workloads.started) >= 3
+    for process in workloads.started:
+        process.terminate.assert_called_once()
+        process.kill.assert_called_once()
+    assert "could not reap warm-up process" in caplog.text
