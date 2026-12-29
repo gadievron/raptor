@@ -710,9 +710,8 @@
     "core/testing/tests/test_cli_launch_inventory.py": "4e3c7cdd879038e9d969f3aa58084a1ed988a33e7496dd7de40ef021f0e89256",
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
-    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
+    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "c753375e9d932cbc674a9d4316d3026e020c742f51c4974e2526b9944f783efa",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "b86700fcffbf400345551dbe71a9097c4a7d0e5b3c6c9d1c1e1f8c10204a1c76",
-    "core/testing/tests/test_compaction_temp_handoff_ownership.py": "7fd1ee33f97426113c16db4114468164da272b0c8630c647a595b62260154dd5",
     "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
@@ -31120,19 +31119,35 @@
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
-      "scope": "test_compact_writer_fixture_owns_guard_before_setup",
+      "scope": "_run_compaction_check",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give the journal compaction guard check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
+      "purpose": "Give the compaction check its own temporary home and private runtime directory without changing the parent environment."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "_run_compaction_check",
+      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected helper in a separate process group with isolated Python, bytecode writes disabled, no standard input and a 20-second timeout. Require exit status 0, empty standard output and standard error, and a UTF-8 JSON report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_compact_writer_fixture_owns_guard_before_setup",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "1aea4215c83d64c1522dd68ac338e9497c7cfa870c26d4332346662acdf22ce4",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that binding failure closes the guard and that normal cleanup closes the temporary descriptor before the guard. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Check that the writer fixture closes its guard once if setup fails while replacing the temporary file functions. On success, check that the guard stays open while the fixture is in use and that cleanup closes the temporary file descriptor before the guard."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_compaction_temp_callback_owns_descriptor_until_return",
+      "signature": "4b3797b49756f3f2137823c22ad1c3a00801fe674f5750194922371c0b6ef942",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that a failed wait makes the callback close the file descriptor before removing the temporary file. On success, check that the caller receives the original open descriptor and path together and cleans up both."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
@@ -31181,22 +31196,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Hold the project’s operation lock and check that the journal sweep refuses to run, identifies the operation holding the lock and creates no index file."
-    },
-    {
-      "path": "core/testing/tests/test_compaction_temp_handoff_ownership.py",
-      "scope": "test_compaction_temp_callback_owns_descriptor_until_return",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the temporary compaction file check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_compaction_temp_handoff_ownership.py",
-      "scope": "test_compaction_temp_callback_owns_descriptor_until_return",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that the callback keeps the file open until handoff and removes it if the wait is refused. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_composite_registry_ownership.py",
