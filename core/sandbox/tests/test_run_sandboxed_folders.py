@@ -103,16 +103,22 @@ def test_program_outside_the_view_cannot_read_a_login(place):
         own.write_text('#!/bin/sh\nexec /bin/cat "$@"\n')
         own.chmod(0o755)
     script = out / "script"
-    script.write_text(f"#!{own}\n")
+    # On macOS a script cannot be the interpreter of another one.
+    script.write_text(f"#!{own}\n" if sys.platform == "linux"
+                      else f'#!/bin/sh\nexec "{own}" "$@"\n')
     script.chmod(0o755)
     allowed = out / "allowed"
     allowed.write_text("allowed-content")
-    control = _run(place, "--output-dir", out, own, allowed)
-    assert control.stdout == "allowed-content", (control.returncode, control.stderr)
     for program in (own, script):
+        control = _run(place, "--output-dir", out, program, allowed)
+        assert control.returncode == 0, (program, control.stderr)
+        expected = "allowed-content"
+        if sys.platform == "linux" and program == script:
+            expected = f"#!{own}\n{expected}"
+        assert control.stdout == expected, (program, control.stderr)
         result = _run(place, "--output-dir", out, program, login)
-        assert result.returncode != 0
         assert DUMMY not in result.stdout + result.stderr
+        assert result.returncode != 0, (program, result.stdout, result.stderr)
     in_login_folder = login.parent / "own-cat"
     shutil.copy("/bin/cat", in_login_folder)
     _refused(_run(place, "--output-dir", out, in_login_folder, login), "program")

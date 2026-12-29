@@ -622,7 +622,7 @@
     "core/sandbox/tests/test_rr_unix_scope.py": "c659ea8f9a7d103e37394fb3b0346ad702fbdf58a7ed2d57c986461e209b3166",
     "core/sandbox/tests/test_run_sandboxed_args.py": "8df2110ba2f83d54395fdca695d12991284dffdf02f887cdfc0d58e51e63a721",
     "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "f798893efbe36261fd92a97a4d88a2069410ff1fbcc59378f366d89fd1f89960",
-    "core/sandbox/tests/test_run_sandboxed_folders.py": "5f1a3a59ec3be177618a2f9698f91282f662ed96fffd5bd672afa58572094d29",
+    "core/sandbox/tests/test_run_sandboxed_folders.py": "43ecb6a2566b272ed37da7ee8225ff317c26d2996a81dd81ad57ffb06367a3f1",
     "core/sandbox/tests/test_run_sandboxed_timeout.py": "dc3f8055e58673c27a2b0aa6861655fcbd1f139abfdc4f8e905b17b82ac0c26d",
     "core/sandbox/tests/test_sandbox.py": "e6d05cb618a1f08b78af5aba3b4723c06beb9cf194acdc0d5ff1f28b2d8b762a",
     "core/sandbox/tests/test_sandbox_attack_scenarios.py": "d19216c8760dfd191c053b701b91bd7c54325c29a825836d514c9d640255b27e",
@@ -58912,10 +58912,10 @@
     {
       "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
       "scope": "test_program_outside_the_view_cannot_read_a_login",
-      "signature": "5ce7478da3657aaf86ba5f764869c91d5ac1b1538e6d76c1828ee7772641a473",
+      "signature": "4a65efac1eb3f76db3fc2baf2debbac69263dc798aacc478aad92d2d99562996",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the project's copy of cat on an allowed file with a 120-second timeout. Check that standard output matches the complete file contents."
+      "purpose": "Run the project's cat program and the script on an allowed file with a 120-second timeout for each run. Require exit status 0 for both. The direct program and the macOS script must print exactly the file contents. On Linux, cat must print the script contents followed by the file contents."
     },
     {
       "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
