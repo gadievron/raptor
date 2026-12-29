@@ -20,6 +20,8 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_canonical_json.py"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -27,7 +29,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 @pytest.fixture(scope="module")
 def det():
     with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
-        import check_canonical_json as mod
+        with module_registry_scope("check_canonical_json", "ast_census", "runtime_universe"):
+            import check_canonical_json as mod
     if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
         raise ImportError("check_canonical_json belongs to a different checkout")
     return mod

@@ -10,13 +10,16 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_vocab_lists.py"
 
 
 @pytest.fixture(scope="module")
 def det():
     with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
-        import check_vocab_lists as mod
+        with module_registry_scope("check_vocab_lists", "ast_census", "runtime_universe"):
+            import check_vocab_lists as mod
     if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
         raise ImportError("check_vocab_lists belongs to a different checkout")
     return mod

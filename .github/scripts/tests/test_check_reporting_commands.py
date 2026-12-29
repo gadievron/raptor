@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 _SCRIPT = _SCRIPTS_DIR / "check_reporting_commands.py"
 
@@ -17,7 +19,8 @@ _SCRIPT = _SCRIPTS_DIR / "check_reporting_commands.py"
 @pytest.fixture(scope="module")
 def gate():
     with patch.object(sys, "path", [str(_SCRIPTS_DIR), *sys.path]):
-        import check_reporting_commands as mod
+        with module_registry_scope("check_reporting_commands", "reporting_command_census"):
+            import check_reporting_commands as mod
     if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
         raise ImportError("check_reporting_commands belongs to a different checkout")
     return mod

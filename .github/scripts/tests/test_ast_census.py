@@ -9,12 +9,15 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 
 @pytest.fixture(scope="module")
 def visitor_module():
     script = Path(__file__).resolve().parents[1] / "ast_census.py"
     with patch.object(sys, "path", [str(script.parent), *sys.path]):
-        import ast_census as module
+        with module_registry_scope("ast_census"):
+            import ast_census as module
     if module.__file__ is None or Path(module.__file__).resolve() != script.resolve():
         raise ImportError("ast_census belongs to a different checkout")
     return module

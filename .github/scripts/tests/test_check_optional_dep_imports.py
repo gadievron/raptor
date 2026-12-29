@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPT = (
     Path(__file__).resolve().parents[1] / "check_optional_dep_imports.py"
 )
@@ -46,7 +48,8 @@ dev = [
 @pytest.fixture(scope="module")
 def det():
     with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
-        import check_optional_dep_imports as mod
+        with module_registry_scope("check_optional_dep_imports"):
+            import check_optional_dep_imports as mod
     if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
         raise ImportError("check_optional_dep_imports belongs to a different checkout")
     return mod

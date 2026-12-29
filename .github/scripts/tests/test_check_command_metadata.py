@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_command_metadata.py"
 
 
@@ -22,7 +24,8 @@ def mod():
     previous_path = sys.path
     try:
         sys.path = [str(_SCRIPT.parent), *previous_path]
-        import check_command_metadata as m
+        with module_registry_scope("check_command_metadata"):
+            import check_command_metadata as m
     finally:
         sys.path = previous_path
     origin = getattr(m, "__file__", None)

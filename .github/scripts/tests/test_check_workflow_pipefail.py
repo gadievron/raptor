@@ -9,6 +9,8 @@ from unittest.mock import patch as _import_path
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_workflow_pipefail.py"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -16,7 +18,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 @pytest.fixture(scope="module")
 def lint():
     with _import_path.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
-        import check_workflow_pipefail as module
+        with module_registry_scope("check_workflow_pipefail", "ci_workflow_yaml"):
+            import check_workflow_pipefail as module
     if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT.resolve():
         raise ImportError("Pipefail helper belongs to a different checkout")
     if (module.__spec__ is None or module.__spec__.origin is None
