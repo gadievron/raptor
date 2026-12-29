@@ -319,7 +319,7 @@ def describe_holder(holder: dict) -> str:
     return f"pid {pid_s}, {op}, started {since}"
 
 
-def holder_liveness(holder: dict) -> tuple[str, str]:
+def _holder_liveness(holder: dict) -> tuple[str, str]:
     """Identity-stamped liveness verdict for a holder stamp:
     ``("alive" | "dead" | "indeterminate", reason)``.
 
@@ -590,7 +590,7 @@ def acquire_run_lock(out_dir: Path, operation: str, *,
     except OSError:
         stale_bytes = True
     if prior or stale_bytes:
-        verdict, reason = holder_liveness(prior)
+        verdict, reason = _holder_liveness(prior)
         if verdict == "alive":
             # Self-held was already ruled out from the handle registry
             # above, so an alive stamp here — even one naming this very

@@ -199,7 +199,7 @@
     "core/audit/tests/test_resume_journal_gate.py": "5e745f3904db21ad4481bf2f7f63b1d17eeb21dea043b137ccff7b7cef1711f3",
     "core/audit/tests/test_resume_max_cost.py": "065d28ebff0b04c1b9764e8a362834a5321b4357fbaa74bfd0dbb66422660b28",
     "core/audit/tests/test_review_cli_toolruns.py": "ac2f0bc20b2e5c89bd22b9fdf73d3b18fb86ffa9b31454bf22f031311c62002e",
-    "core/audit/tests/test_run_lock.py": "5172dbef1e22db4bef39d5377e737308c9ed9bb5ae1ec2209b9318a8ce6ee48d",
+    "core/audit/tests/test_run_lock.py": "b7878949ca9046e1769f9c6fbe2c4df4540b31db8509ed93d6ee4bfe18022fbb",
     "core/audit/tests/test_sanwit_channel.py": "94afd2a5eb8c856f221f1b251b5e8573ba3fbad3d61534692872f81ade2162f0",
     "core/audit/tests/test_sanwit_live.py": "cecadeda61fa8d0eb662770c26f370b6abc765443af5b06bc33241c25d4e43c7",
     "core/audit/tests/test_semantic_consistency_routing.py": "4f9a98f85e14e02afdb7ad2033546f75a3c5211e291f6691891d011540c51aef",

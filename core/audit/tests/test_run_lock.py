@@ -28,7 +28,7 @@ from core.audit.run_lock import (
     RUN_LOCK_NAME,
     AuditRunLocked,
     acquire_run_lock,
-    holder_liveness,
+    _holder_liveness,
     read_holder,
     run_lock_path,
 )
@@ -64,6 +64,7 @@ def _spawn(script: str, *argv: str) -> subprocess.Popen:
     )
     from core.testing.processes import cleanup_on_startup_error
     with cleanup_on_startup_error(proc):
+        assert proc.stdout is not None
         line = proc.stdout.readline()
         assert line.startswith("READY"), f"child failed to start: {line!r}"
         return proc
@@ -71,8 +72,10 @@ def _spawn(script: str, *argv: str) -> subprocess.Popen:
 
 def _finish(proc: subprocess.Popen) -> None:
     if proc.poll() is None:
+        assert proc.stdin is not None
         proc.stdin.close()
         proc.wait(timeout=30)
+    assert proc.stdout is not None
     proc.stdout.close()
 
 
@@ -181,7 +184,7 @@ def test_recycled_pid_never_reads_live(tmp_path):
         "since": "2026-01-01T00:00:00+00:00",
         **_own_identity(),
     }
-    verdict, reason = holder_liveness(stamp)
+    verdict, reason = _holder_liveness(stamp)
     assert verdict == "dead"
     assert "recycled" in reason
     run_dir = tmp_path / "run"
@@ -256,7 +259,7 @@ def test_prior_boot_stamp_of_this_machine_reads_dead():
     live_boot = sessions.boot_id()
     if not machine or not live_boot:
         pytest.skip("no machine/boot identity on this platform")
-    verdict, _ = holder_liveness({
+    verdict, _ = _holder_liveness({
         "pid": 1, "starttime": "12345",
         "boot_id": "00000000-0000-0000-0000-000000000000",
         "machine_id": machine,
@@ -278,7 +281,7 @@ def test_huge_pid_stamp_fails_closed_without_crash(tmp_path):
     read as indeterminate (fail closed), never escape as ValueError/
     OverflowError through the CLI."""
     for planted in ("9" * 5000, 10 ** 30):
-        verdict, _ = holder_liveness({
+        verdict, _ = _holder_liveness({
             "pid": planted, "starttime": "1", "boot_id": "x",
         })
         assert verdict == "indeterminate"
