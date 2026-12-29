@@ -41,7 +41,7 @@
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "34b5988c8618cd10d14e8c827ab12a0a5c0856240da58aedd792720b3743381c",
     ".github/tests/test_aggregate_gate_diagnostics.py": "e87787d7d9c18fa227a4fb7d585664baf6e4ba370dc8512961b941ef35a0bee5",
-    ".github/tests/test_approval_surface_registry.py": "117f5dd930c4991cb9983ef7201c7fd206a3d58ca831aa4c80105766cf5058a9",
+    ".github/tests/test_approval_surface_registry.py": "dad866ea1438f5ba60900ffa26c6b22977b05ca7e277441ce3d78582f39aecf5",
     ".github/tests/test_changed_files_step.py": "79b1012f94ed9f45eb33d57eda9389f021c06f372a15c8ce7cdeafcb7a8efe94",
     ".github/tests/test_check_report_writer_closure.py": "5486109372532579611c34bda283fdead3689bcdf7b56f47a83da950f60ee3f6",
     ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",

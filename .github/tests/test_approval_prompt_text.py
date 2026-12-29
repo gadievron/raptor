@@ -50,3 +50,33 @@ def test_bash_text_filter_skips_unrelated_line_scans(monkeypatch, source):
 
     monkeypatch.setitem(vars(_registry), "_bash_read_has_prompt", unexpected_line_scan)
     assert not _registry._bash_has_prompt(source)
+
+
+def test_registry_keeps_ordered_tuples_and_optional_defaults(tmp_path):
+    path = tmp_path / "surfaces.toml"
+    path.write_text(
+        'member_ids = ["two", "one"]\n[surfaces."file.py"]\n'
+        'lane = "code"\nstatus = "clean"\nnote = "owned"\nmembers = ["two", "one"]\n',
+        encoding="utf-8",
+    )
+    members, entries = _registry._load_registry(path)
+    assert members == ("two", "one")
+    assert entries == {"file.py": _registry.Entry("code", "clean", "owned", members)}
+
+
+@pytest.mark.parametrize("extra, error", [
+    ('prompts = true', TypeError),
+    ('wire_tokens = "single"', TypeError),
+    ('members = [7]', TypeError),
+    ('misspelled = "token"', TypeError),
+    ('[surfaces."file.py"]', ValueError),
+])
+def test_registry_rejects_invalid_fields_and_duplicate_surfaces(tmp_path, extra, error):
+    path = tmp_path / "surfaces.toml"
+    path.write_text(
+        'member_ids = []\n[surfaces."file.py"]\n'
+        'lane = "code"\nstatus = "clean"\nnote = "owned"\n' + extra + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(error):
+        _registry._load_registry(path)

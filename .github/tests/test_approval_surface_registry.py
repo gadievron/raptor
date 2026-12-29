@@ -57,7 +57,8 @@ were invisible to a token-keyed walk. A NEW prompt surface anywhere
 in the tree fails this test until it is adjudicated into the
 registry.
 Render-lane entries (``lane="render"``) feed a prompt that lives in
-another file and are pinned here without being enumerated.
+another file. The approved rows and member list live in
+``data/approval_surfaces.toml``, including render-only entries.
 """
 
 from __future__ import annotations
@@ -67,6 +68,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 import unittest
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -227,305 +229,35 @@ class Entry:
     prompts: int | None = None
 
 
-# The 14 approval surfaces adjudicated as rendering external
-# content. Every id must appear on at least one registry entry's
-# ``members`` (M10 spans three instruction files, M08 two, and each
-# appears on every file carrying it).
-MEMBER_IDS = (
-    "M01-sage-setup-authorize-displays",
-    "M02-boot-payload-review-compare",
-    "M03-stage-a-sandbox-consent",
-    "M04-sage-drift-review-ask",
-    "M05-binary-oracle-provenance-consent",
-    "M06-volatile-target-gate",
-    "M07-codeql-trust-consent",
-    "M08-exploit-next-steps-fork",
-    "M09-map-trace-followup",
-    "M10-completion-forks",
-    "M11-project-destructive-confirms",
-    "M12-startup-check-mismatch-menu",
-    "M13-create-skill-persist-consent",
-    "M14-openant-core-consent",
-    "M15-validation-recovery-fork",
-    "M16-crash-fetch-host-consent",
-    "M17-wsl-consent-grant-ceremony",
-    "M18-wsl-floor-refusal-offer",
-    "M19-review-fp-ceremony",
-)
+def _strings(values: object) -> tuple[str, ...]:
+    if not isinstance(values, list) or not all(isinstance(item, str) for item in values):
+        raise TypeError("expected an array of strings")
+    return tuple(values)
 
 
-REGISTRY: dict[str, Entry] = {
-    # ── code lane ────────────────────────────────────────────────
-    "libexec/raptor-sage-setup": Entry(
-        lane="code", status="sanitised", prompts=3,
-        members=("M01-sage-setup-authorize-displays",),
-        note="boot-payload authorize y/N + review a/r prompts; both "
-             "payload displays route through the nested "
-             "_render_payload_display helper (display-only, "
-             "fail-closed); the review-lane diff is sanitised inside "
-             "boot_payload_review.py",
-        # The render is UNBOUNDED escape_nonprintable with a "| "
-        # frame prefix and a line-count refusal: an approval display
-        # must show everything it stamps (a length cap once elided
-        # long-line tails that were stamped sight-unseen).
-        wire_tokens=('"$payload_diff" | _render_payload_display',
-                     '"$payload" | _render_payload_display',
-                     '"| " + escape_nonprintable(line)'),
-    ),
-    "core/sage/boot_payload_review.py": Entry(
-        lane="render", status="sanitised",
-        members=("M02-boot-payload-review-compare",),
-        note="compare display feeding sage-setup's approve/reject "
-             "prompt; diff lines pass sanitise_for_terminal via _line; "
-             "also registered in _REPORT_WRITER_FILES",
-        wire_tokens=("{_line(line)}",
-                     ".sanitise_for_terminal(s, max_len=2000)"),
-    ),
-    "libexec/raptor-startup-check": Entry(
-        lane="code", status="sanitised", prompts=1,
-        members=("M12-startup-check-mismatch-menu",),
-        note="project-mismatch menu before input(); target paths are "
-             "unconstrained external input, rendered escaped",
-        wire_tokens=('sanitise_for_terminal(str(active["target"]))',
-                     "sanitise_for_terminal(str(caller_dir))",
-                     "({shown_target})", "({shown_caller})"),
-    ),
-    "core/project/cli.py": Entry(
-        lane="code", status="clean", prompts=1,
-        note="destructive-command _confirm prompts render "
-             "operator/machine-named content only (project names are "
-             "_validate_name-constrained)",
-    ),
-    "libexec/raptor-wsl-consent": Entry(
-        lane="code", status="sanitised", prompts=1,
-        members=("M17-wsl-consent-grant-ceremony",),
-        note="host-consent grant ceremony: the typed-confirmation "
-             "prompt follows a display of file-derived evidence "
-             "(kernel identity and family from /proc, marker paths, "
-             "record fields), all routed through the _esc helper "
-             "(sanitise_for_terminal); the prompt string itself is a "
-             "RAPTOR-authored constant",
-        wire_tokens=("{_esc(evidence['kernel_identity'])}",
-                     "{_esc(evidence['kernel_family'])}",
-                     "sanitise_for_terminal(str(text), max_len=256)"),
-    ),
-    "libexec/raptor-review": Entry(
-        lane="code", status="sanitised", prompts=1,
-        members=("M19-review-fp-ceremony",),
-        note="fp --ceremony typed-consent prompt: the evidence "
-             "display renders finding-derived text (title, recorded "
-             "provenance stamp fields) through the _line sanitiser, "
-             "and the finding id joins the typed phrase only when it "
-             "matches the conservative ceremony charset (ASCII "
-             "subset, bounded — confusables refuse); the prompt "
-             "string itself is RAPTOR-authored",
-        wire_tokens=("_CEREMONY_ID_RE.fullmatch(fid)",
-                     "{_line(title, max_chars=200)}",
-                     "parents={_line(str(ctx.get(PARENTS_KEY) or ''), "
-                     "max_chars=120)}"),
-    ),
-    "packages/cve_diff/cve_diff/cli/main.py": Entry(
-        lane="code", status="clean", prompts=1,
-        note="budget-extension typer.confirm; the rendered reason is "
-             "an anchored-alternation regex extraction "
-             "(_BUDGET_REASON_RE), never free error text",
-    ),
-    # ── instruction lane: members (clean — each file instructs the
-    #    display-integrity rule at its fill site; the note names the
-    #    external content each surface renders) ────────────────────
-    "CLAUDE.md": Entry(
-        lane="instruction", status="clean",
-        members=("M05-binary-oracle-provenance-consent",
-                 "M06-volatile-target-gate"),
-        note="provenance-drop consent quotes attacker-chosen binary "
-             "paths; volatile-target gate quotes target paths",
-        wire_tokens=("quoting the warning's paths with non-printables "
-                     "escaped",
-                     "render any quoted target path with non-printables "
-                     "escaped"),
-    ),
-    "core/sage/CLAUDE.md": Entry(
-        lane="instruction", status="clean",
-        members=("M04-sage-drift-review-ask",),
-        note="drift-review approve/reject question filled with "
-             "hostile-SAGE-server diff facts",
-        wire_tokens=("rendered inert first",
-                     "(its display lane already escapes non-printables)"),
-    ),
-    ".claude/skills/exploitability-validation/stage-a-oneshot.md": Entry(
-        lane="instruction", status="clean",
-        members=("M03-stage-a-sandbox-consent",),
-        note="sandbox-removal consent shown the PoC/target's own "
-             "stderr — highest-authority instruction member",
-        wire_tokens=("escape non-printable/control bytes before display",
-                     "only with the escaped excerpt"),
-    ),
-    ".claude/commands/codeql.md": Entry(
-        lane="instruction", status="clean",
-        members=("M07-codeql-trust-consent",),
-        note="trust consent quotes run-output hint text",
-        wire_tokens=("with non-printables escaped",),
-    ),
-    "tiers/exploit-guidance.md": Entry(
-        lane="instruction", status="clean",
-        members=("M08-exploit-next-steps-fork",),
-        note="next-steps fork quotes chain_breaks/constraints, which "
-             "carry raw bytes from executing the hostile binary",
-        wire_tokens=("Escape non-printables when quoting",),
-    ),
-    ".claude/commands/exploit.md": Entry(
-        lane="instruction", status="clean",
-        members=("M08-exploit-next-steps-fork",),
-        note="command file instructing the same next-steps fork as "
-             "tiers/exploit-guidance.md — options built from "
-             "mitigation-analysis output (alternative_targets, chain "
-             "breaks) derived from the analysed hostile binary",
-        wire_tokens=("escape non-printables",),
-    ),
-    ".claude/commands/openant.md": Entry(
-        lane="instruction", status="clean",
-        members=("M14-openant-core-consent",),
-        note="--openant-core consent-gate refusal offered as a "
-             "run-boundary trust choice; the quoted refusal text "
-             "carries the unconstrained argv core path, and the "
-             "instruction requires non-printables escaped at the "
-             "fill site",
-        wire_tokens=("non-printables escaped",),
-    ),
-    ".claude/commands/create-skill.md": Entry(
-        lane="instruction", status="clean",
-        members=("M13-create-skill-persist-consent",),
-        note="'Create this skill?' confirm authorizes writing a "
-             "persistent .claude/skills/*/SKILL.md that auto-loads "
-             "into future sessions (a standing-instruction grant); "
-             "the preview shown at the consent moment is LLM-authored "
-             "from session content, which in a scan session carries "
-             "target-derived text",
-        wire_tokens=("render it with non-printables escaped",),
-    ),
-    ".claude/skills/code-understanding/map.md": Entry(
-        lane="instruction", status="clean",
-        members=("M09-map-trace-followup",),
-        note="trace follow-up labels options with entry-point "
-             "names/paths from the scanned target",
-        wire_tokens=("render them with non-printables escaped",),
-    ),
-    ".claude/commands/agentic.md": Entry(
-        lane="instruction", status="clean",
-        members=("M10-completion-forks",),
-        note="completion fork fills descriptions with finding "
-             "ids/paths",
-        wire_tokens=("render them with non-printables escaped.",),
-    ),
-    ".claude/commands/validate.md": Entry(
-        lane="instruction", status="clean",
-        members=("M10-completion-forks",),
-        note="completion fork fills descriptions with finding "
-             "ids/paths",
-        wire_tokens=("render them with non-printables escaped.",),
-    ),
-    ".claude/skills/exploitability-validation/stage-1-outputs.md": Entry(
-        lane="instruction", status="clean",
-        members=("M10-completion-forks",),
-        note="post-run fork fills descriptions with finding "
-             "ids/files/statuses",
-        wire_tokens=("render them with non-printables escaped",),
-    ),
-    ".claude/commands/project.md": Entry(
-        lane="instruction", status="clean",
-        members=("M11-project-destructive-confirms",),
-        note="clean/adopt confirms preview arbitrary directory "
-             "listings",
-        wire_tokens=("render entries with non-printables escaped and "
-                     "cap the listing length explicitly",),
-    ),
-    "tiers/validation-recovery.md": Entry(
-        lane="instruction", status="clean",
-        members=("M15-validation-recovery-fork",),
-        note="recovery-outcome fork offered at the completion fork "
-             "quotes failure/error excerpts from the target and "
-             "tooling; mid-pipeline recovery itself is report-and-"
-             "continue, never a blocking ask",
-        wire_tokens=("render them with non-printables escaped",
-                     "gate with `libexec/raptor-may-ask` first",
-                     "Non-interactive fallback",),
-    ),
-    ".claude/agents/crash-analysis-agent.md": Entry(
-        lane="instruction", status="clean",
-        members=("M16-crash-fetch-host-consent",),
-        note="denied-attachment-host consent quotes a hostname and "
-             "denial excerpt derived from the hostile tracker page; "
-             "non-interactive fallback keeps the denial",
-        wire_tokens=("with non-printables escaped",
-                     "Gate with `libexec/raptor-may-ask`",
-                     "Non-interactive fallback",),
-    ),
-    "core/sandbox/instructions/wsl-recovery.md": Entry(
-        lane="instruction", status="clean",
-        members=("M18-wsl-floor-refusal-offer",),
-        note="refusal-boundary offer quotes the floor refusal text "
-             "(carries kernel-derived detail); the option commands "
-             "are RAPTOR-authored constants, the grant is executed "
-             "only by the operator at their own TTY, and the "
-             "non-interactive fallback is the already-printed "
-             "refusal",
-        wire_tokens=("Quote the refusal",
-                     "non-printables escaped",
-                     "libexec/raptor-may-ask",
-                     "Non-interactive fallback",),
-    ),
-    # ── instruction lane: adjudicated clean (no external content) ─
-    "tiers/recovery.md": Entry(
-        lane="instruction", status="clean",
-        note="remedy fork options are RAPTOR-authored constants "
-             "(sandbox tier labels, RAPTOR's own refusal text)",
-    ),
-    ".claude/skills/oss-forensics/orchestration/SKILL.md": Entry(
-        lane="instruction", status="clean",
-        note="clarify questions ask for missing operator input; no "
-             "external content rendered",
-    ),
-    ".claude/skills/oss-forensics/github-archive/SKILL.md": Entry(
-        lane="instruction", status="clean",
-        note="BigQuery cost-threshold asks render numeric dry-run "
-             "estimates",
-    ),
-    ".claude/commands/scorecard.md": Entry(
-        lane="instruction", status="clean",
-        note="model-name clarify question asks for missing operator "
-             "input (the ambiguous name the operator themselves "
-             "typed); no external content rendered",
-    ),
-    ".claude/agents/oss-investigator-gh-archive-agent.md": Entry(
-        lane="instruction", status="clean",
-        note="doctrine-compliant mention only: the file states the "
-             "dispatched subagent CANNOT ask and names the "
-             "github-archive skill's non-interactive fallback it "
-             "applies instead",
-    ),
-    ".claude/commands/audit.md": Entry(
-        lane="instruction", status="clean",
-        note="Step 2a library-source missing-packages prompt fills "
-             "option descriptions with package names, install hints, "
-             "and target paths from raptor-detect-libraries JSON; "
-             "non-interactive fallback proceeds without library "
-             "source",
-        wire_tokens=("non-printables escaped",
-                     "libexec/raptor-may-ask",
-                     "Non-interactive fallback",),
-    ),
-    "docs/environment.md": Entry(
-        lane="instruction", status="clean",
-        note="end-user documentation describing the interactivity "
-             "gate; not an agent instruction surface",
-    ),
-    "docs/sandbox.md": Entry(
-        lane="instruction", status="clean",
-        note="end-user documentation describing the sandbox-floor "
-             "remedy fork (the tiers/recovery.md surface); not an "
-             "agent instruction surface",
-    ),
-}
+def _load_registry(path: Path) -> tuple[tuple[str, ...], dict[str, Entry]]:
+    with path.open("rb") as stream:
+        data = tomllib.load(stream)
+    if data.keys() != {"member_ids", "surfaces"} or not isinstance(data["surfaces"], dict):
+        raise ValueError("expected member_ids and a surfaces table")
+
+    registry = {}
+    for rel, fields in data["surfaces"].items():
+        if not isinstance(fields, dict):
+            raise TypeError(f"{rel} requires a surface table")
+        for key in ("members", "wire_tokens"):
+            if key in fields:
+                fields[key] = _strings(fields[key])
+        entry = Entry(**fields)
+        if not all(isinstance(item, str) for item in (entry.lane, entry.status, entry.note)):
+            raise TypeError(f"{rel} requires text for lane, status and note")
+        if entry.prompts is not None and type(entry.prompts) is not int:
+            raise TypeError(f"{rel} requires an integer prompt count")
+        registry[rel] = entry
+    return _strings(data["member_ids"]), registry
+
+
+MEMBER_IDS, REGISTRY = _load_registry(Path(__file__).with_name("data") / "approval_surfaces.toml")
 
 
 def _git_files() -> list[str]:
