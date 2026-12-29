@@ -837,8 +837,7 @@
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
     "core/testing/tests/test_tempfile_view_path_ownership.py": "0a10250d8f7fa24ec933b36deb1e563fa565b9eb22aa12298448a4d0485c2dbc",
     "core/testing/tests/test_throttle_acquire_worker_ownership.py": "967936f7a210b88885b1138b24016ad92372f2fef9194d06b17369b84099631b",
-    "core/testing/tests/test_throttle_restore_worker_ownership.py": "fa2b8f834db70fc407e9341a377f47460acea208caa91402f8811266c90bfc0e",
-    "core/testing/tests/test_throttle_signal_worker_ownership.py": "878117bba7eba0866d499a90691769aec69b03075f1231c929ee5a809f2057b4",
+    "core/testing/tests/test_throttle_signal_worker_ownership.py": "f2a7a76692bec42661435decbfacb76a9918bf314fe1271722ca89972ad546ce",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
     "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
     "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
@@ -34658,65 +34657,49 @@
       "purpose": "Run six workers and check that at most two hold slots at once. Verify this both with an initial limit of two and after a rate limit reduces capacity from four to two."
     },
     {
-      "path": "core/testing/tests/test_throttle_restore_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise a waiting caller while the clock is restored and check that both the holder and waiter finish. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_throttle_restore_worker_ownership.py",
+      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "_exercise",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the concurrency clock restoration check. Keep the parent's session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for the throttle worker check. Keep the parent’s session settings out of the child environment."
     },
     {
-      "path": "core/testing/tests/test_throttle_restore_worker_ownership.py",
-      "scope": "test_actual_restore_worker_fault_releases_holder_and_waiter",
-      "signature": "c80ae82efeb39e3b7820bea527969e9675b7d48e6d8076dcc149c8e9a060f0f3",
+      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
+      "scope": "_exercise",
+      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Simulate a failure during clock restoration and check that both the holder and the waiting worker stop."
+      "purpose": "Run the cooldown or signal check in isolated Python with no input. Give the child its own process group and a 40-second timeout. Require a clean exit and the matching success message."
     },
     {
-      "path": "core/testing/tests/test_throttle_restore_worker_ownership.py",
+      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
+      "scope": "test_actual_restore_worker_fault_releases_holder_and_waiter",
+      "signature": "3066e6fc937af18ddd8653649b7afed49c9c348925f7b72c01b01f22cf0b05a9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interruption while starting or joining the worker holding a slot or the worker waiting for one. Verify that every worker that started finishes and no slot remains occupied."
+    },
+    {
+      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "test_original_clock_restore_admits_waiter_before_slot_release",
-      "signature": "68af9d3662b5df4fa6a15dd14c5ed55458f0a8713f25a0b60191c4c8552052c4",
+      "signature": "62182b5fddd3ba0b10182c4580af7a7a0d2c823615e567835e75d55c869f3c95",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Advance the simulated clock past the cooldown and verify that capacity returns to two workers. Check that the waiting worker enters before the first worker releases its slot."
     },
     {
       "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise concurrent signals and check that a fault leaves no started worker running. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the concurrent signal delivery check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "test_actual_signal_worker_fault_retires_started_threads",
-      "signature": "c80ae82efeb39e3b7820bea527969e9675b7d48e6d8076dcc149c8e9a060f0f3",
+      "signature": "717b65d48ba060ceb020c3a19a5c29638e6ca2d3d9eca412387974b933cb9cc9",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Introduce an error during signal delivery and check that every started thread finishes."
+      "purpose": "Simulate an error or interruption while starting or joining a worker that reports rate limit events. Verify that every worker that started finishes and contributes 50 events to the counter."
     },
     {
       "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "test_original_four_workers_preserve_all_two_hundred_signals",
-      "signature": "68af9d3662b5df4fa6a15dd14c5ed55458f0a8713f25a0b60191c4c8552052c4",
+      "signature": "2aba3f92dae3ef017d3a523f5d5035b33960917a99e8477005be82fa62e2a14c",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Have four workers report 50 rate limit events each. Verify that all workers finish without errors and the counter reaches 200."
