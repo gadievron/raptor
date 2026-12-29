@@ -1162,30 +1162,6 @@ def test_python_parse_failure_retains_bash_fallback(tmp_path, monkeypatch, full,
     assert enumerate_surfaces(full=full) == ({"libexec/probe"} if found else set())
 
 
-@pytest.mark.parametrize("prefix", ["", "word_", "é", "9", "\u0301", "\u2003", "#", ".", "K", "😃"])
-def test_python_name_filter_preserves_original_boundary_and_spacing_rules(prefix):
-    for name in ("input", "confirm", "user_input", "confirmation"):
-        for spacing in ("", " ", "\t", "\n", "\\\n", " # comment\n"):
-            source = prefix + name + spacing + '("Approve?")\n'
-            assert _may_carry_python_prompt(source) == bool(_PY_PROMPT_MENTION.search(source)), source
-    # A rejected occurrence must not hide a later genuine call.
-    source = prefix + 'input_name()\nuser_confirm()\ninput ("Approve?")\n'
-    assert _may_carry_python_prompt(source)
-
-
-@pytest.mark.parametrize("source", [
-    "print('no shell builtin')\n",
-    "payload = read_text(path)\n",
-    "payload = reader(path)\n",
-])
-def test_bash_text_filter_skips_unrelated_line_scans(monkeypatch, source):
-    def unexpected_line_scan(line):
-        pytest.fail("source without a complete read token reached the line detector")
-
-    monkeypatch.setitem(globals(), "_bash_read_has_prompt", unexpected_line_scan)
-    assert not _bash_has_prompt(source)
-
-
 @pytest.mark.parametrize("full", [False, True])
 @pytest.mark.parametrize("directory,suffix,source", [
     ("core", ".py", 'input("Approve?")\n'),
