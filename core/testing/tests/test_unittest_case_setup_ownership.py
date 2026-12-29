@@ -11,7 +11,7 @@ from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
 
 
-def _check_setup_projection(tmp_path: Path, mode: str, script_name: str) -> None:
+def _check_setup_projection(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
     root = Path(__file__).resolve().parents[3]
     helper = Path(__file__).with_name(script_name)
     result_path = tmp_path / "result.json"
@@ -45,6 +45,16 @@ def _check_setup_projection(tmp_path: Path, mode: str, script_name: str) -> None
     assert payload["body_calls"] == payload["teardown_calls"] == int(not failed)
     assert payload["path_effect_calls"] == 1
     assert payload["forbidden_attempts"] == []
+    return payload
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_gateway_directory(tmp_path, mode):
+    gateway = _check_setup_projection(tmp_path, mode, "_gateway_setup_ownership.py")
+    failed = mode == "error"
+    assert gateway["config_instance_constructed"] is (not failed)
+    assert gateway["owned_fixture_marker_created"] is (not failed)
 
 
 @pytest.mark.slow

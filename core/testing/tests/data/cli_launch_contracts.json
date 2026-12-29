@@ -738,7 +738,6 @@
     "core/testing/tests/test_foreign_import_worker_ownership.py": "9942f2b515079773cad93b1a0f419f614365b5054900339e517b9dfced90d062",
     "core/testing/tests/test_foreign_registry_mock_worker_ownership.py": "3c1cc3b19fc0f75b0a0ea313733c68363e090a738e353f8e015b02cf7a7db92d",
     "core/testing/tests/test_frida_log_path_adoption_ownership.py": "2001cfd7755ee9498a551f45675f1f808319ea133371178c3f186eb8aa649469",
-    "core/testing/tests/test_gateway_setup_ownership.py": "2ec484d50dadffe20298574144f756a9ab2764569f7d3053e8ce4a4a2c163437",
     "core/testing/tests/test_git_hermeticity.py": "5bc6019e66d4056c97096446f69a02092d88783c69ad393f0dc676d1c8e20bd6",
     "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
@@ -794,7 +793,7 @@
     "core/testing/tests/test_review_delegate_fixture_scope.py": "59d4b09098bf0942ca81726ad59663ffac75106a1209ae781f1f62d3b9332e07",
     "core/testing/tests/test_runner_cleanup.py": "5b4e9b63792dab2af133b566a4585dd1e5b256ed314e37ac133767dcbfe26e23",
     "core/testing/tests/test_runtime_fault_fixture_scope.py": "de61b9b0749f3641da4d6ad0c3e8292240b81d0318ef98626fc9b71c57f7946f",
-    "core/testing/tests/test_unittest_case_setup_ownership.py": "8bb4358a1e4da055550c7a803eb68b9d67df354790df79611be982e9c863b8aa",
+    "core/testing/tests/test_unittest_case_setup_ownership.py": "d1213d981ab3ac3a83f802789c49737a66400dbf0dfddbed8d4275454252ba15",
     "core/testing/tests/test_sage_memory_setup_ownership.py": "8931159179fc693a3a168d3676ab504d2a28f7c000304d7378581d7c7bfd3873",
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
     "core/testing/tests/test_scorecard_guard_owner.py": "5ae2d804bc49e1017cbdb27e2ae1693ac15cac308855f09f13c99ad5f5d52206",
@@ -32048,22 +32047,6 @@
       "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a path conversion error closes the log descriptor and removes the temporary file before fallback cleanup. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
-      "path": "core/testing/tests/test_gateway_setup_ownership.py",
-      "scope": "test_setup_error_retires_gateway_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the gateway setup check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_gateway_setup_ownership.py",
-      "scope": "test_setup_error_retires_gateway_directory",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that the gateway test directory is gone before fallback cleanup after both successful setup and a simulated error. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
       "path": "core/testing/tests/test_git_hermeticity.py",
       "scope": "_init",
       "signature": "e88b5e1736cd0bc2b8a14addcafab17a7415f8ec68ae9a207d47386a1be0c2a1",
@@ -33806,6 +33789,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the helper with Python -I -B, no input and a 20-second timeout for the child in its own process group. After it exits, reject any output or result file over 65,536 bytes. Require exit code 0 and empty stdout and stderr."
+    },
+    {
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "test_setup_error_retires_gateway_directory",
+      "signature": "7a1bf40d8f0bd878b8fb7d489d4242335fd5c2aa5beee266b1ca93de02bd7a6b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that gateway setup creates the configuration object and the empty scanner.py marker only on success. Require the original exception on failure and removal of the temporary directory before fallback cleanup in both cases."
     },
     {
       "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
