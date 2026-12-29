@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-22T13:10:39Z",
+    "fetched_at": "2026-12-29T14:12:08Z",
     "license": "Public Domain (US Government work)",
     "name": "CISA KEV",
     "provenance": "CISA Known Exploited Vulnerabilities Catalog. Public Domain; embedded verbatim.",
@@ -2075,7 +2075,7 @@
     "CVE-2017-12231": {
       "date_added": "2022-03-03",
       "kev": true,
-      "product": "IOS software",
+      "product": "IOS Software",
       "ransomware_use": false,
       "vendor": "Cisco"
     },
@@ -2341,7 +2341,7 @@
     "CVE-2017-6744": {
       "date_added": "2022-03-03",
       "kev": true,
-      "product": "IOS software",
+      "product": "IOS Software",
       "ransomware_use": false,
       "vendor": "Cisco"
     },
@@ -2957,7 +2957,7 @@
     "CVE-2018-7600": {
       "date_added": "2021-11-03",
       "kev": true,
-      "product": "Drupal Core",
+      "product": "Drupal core",
       "ransomware_use": true,
       "vendor": "Drupal"
     },
@@ -5078,7 +5078,7 @@
     "CVE-2021-20038": {
       "date_added": "2022-01-28",
       "kev": true,
-      "product": "SMA 100 Appliances",
+      "product": "SMA100 Appliances",
       "ransomware_use": true,
       "vendor": "SonicWall"
     },
@@ -11119,14 +11119,14 @@
     "CVE-2025-8875": {
       "date_added": "2025-08-13",
       "kev": true,
-      "product": "N-Central",
+      "product": "N-central",
       "ransomware_use": false,
       "vendor": "N-able"
     },
     "CVE-2025-8876": {
       "date_added": "2025-08-13",
       "kev": true,
-      "product": "N-Central",
+      "product": "N-central",
       "ransomware_use": false,
       "vendor": "N-able"
     },
@@ -11445,6 +11445,13 @@
       "ransomware_use": false,
       "vendor": "Google"
     },
+    "CVE-2026-125615": {
+      "date_added": "2026-12-23",
+      "kev": true,
+      "product": "Movable Type",
+      "ransomware_use": false,
+      "vendor": "Six Apart"
+    },
     "CVE-2026-12569": {
       "date_added": "2026-06-25",
       "kev": true,
@@ -11592,12 +11599,26 @@
       "ransomware_use": false,
       "vendor": "JetBrains"
     },
+    "CVE-2026-138442": {
+      "date_added": "2026-12-22",
+      "kev": true,
+      "product": "ServiceNow AI Platform",
+      "ransomware_use": false,
+      "vendor": "ServiceNow"
+    },
     "CVE-2026-139934": {
       "date_added": "2026-12-04",
       "kev": true,
       "product": "Azure API Management (APIM)",
       "ransomware_use": false,
       "vendor": "Microsoft"
+    },
+    "CVE-2026-139968": {
+      "date_added": "2026-12-28",
+      "kev": true,
+      "product": "Movable Type",
+      "ransomware_use": false,
+      "vendor": "Six Apart"
     },
     "CVE-2026-140097": {
       "date_added": "2026-12-11",
@@ -11633,6 +11654,20 @@
       "product": "AI Guardrails and Red Team",
       "ransomware_use": false,
       "vendor": "F5"
+    },
+    "CVE-2026-144980": {
+      "date_added": "2026-12-23",
+      "kev": true,
+      "product": "Movable Type",
+      "ransomware_use": false,
+      "vendor": "Six Apart"
+    },
+    "CVE-2026-145459": {
+      "date_added": "2026-12-22",
+      "kev": true,
+      "product": "iOS and iPadOS",
+      "ransomware_use": false,
+      "vendor": "Apple"
     },
     "CVE-2026-145693": {
       "date_added": "2026-12-07",
@@ -11718,6 +11753,13 @@
       "ransomware_use": false,
       "vendor": "Acronis"
     },
+    "CVE-2026-152654": {
+      "date_added": "2026-12-28",
+      "kev": true,
+      "product": "SMA1000 Appliances",
+      "ransomware_use": false,
+      "vendor": "SonicWall"
+    },
     "CVE-2026-15409": {
       "date_added": "2026-07-14",
       "kev": true,
@@ -11759,6 +11801,27 @@
       "product": "MiCollab",
       "ransomware_use": false,
       "vendor": "Mitel"
+    },
+    "CVE-2026-155261": {
+      "date_added": "2026-12-28",
+      "kev": true,
+      "product": "Rocket Terminal Emulator",
+      "ransomware_use": false,
+      "vendor": "Rocket Software"
+    },
+    "CVE-2026-156441": {
+      "date_added": "2026-12-23",
+      "kev": true,
+      "product": "CatDV",
+      "ransomware_use": false,
+      "vendor": "Quantum"
+    },
+    "CVE-2026-156442": {
+      "date_added": "2026-12-23",
+      "kev": true,
+      "product": "CatDV",
+      "ransomware_use": false,
+      "vendor": "Quantum"
     },
     "CVE-2026-1603": {
       "date_added": "2026-03-09",
@@ -11833,7 +11896,7 @@
     "CVE-2026-20122": {
       "date_added": "2026-04-20",
       "kev": true,
-      "product": "Catalyst SD-WAN Manger",
+      "product": "Catalyst SD-WAN Manager",
       "ransomware_use": false,
       "vendor": "Cisco"
     },
