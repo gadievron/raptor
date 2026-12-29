@@ -13,11 +13,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.testing.tests._osv_fixture_sources import database_setup
+from core.testing.tests._osv_fixture_sources import MATCHING_HTTP_SHA256, database_setup
 
 ROOT = Path(__file__).resolve().parents[3]
 PINS = {
-    "_ZipServingHttp": "8cf2fd7503e8c0105429580c8ce6e454ae4a6602edf7cc90cb07f29ccfddf857",
+    "_ZipServingHttp": MATCHING_HTTP_SHA256,
     "_make_zip": "9bf0ff9c8d98d74a4ca960a5849857d9e3b3277c764a7510f158326842fb309e",
     "_record": "f69858cd2a7ce813b52e8c70c73677ffa7b4c53cefa1c415e96be2cf440419d2",
     "test_suffixed_debian_record_ingests_and_matches": "051d7321c012793b090f7e74b0ac1a91d1f9ef4f785242438e32af776aab743a",

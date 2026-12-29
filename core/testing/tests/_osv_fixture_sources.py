@@ -13,6 +13,9 @@ OFFLINE_HELPERS = MappingProxyType({
     "_osv": "3299ea1897f88336e8fb589319b4061876d40576b8511ab8cc949f25014a0b9c",
 })
 
+# The matching test module defines its own HTTP fixture.
+MATCHING_HTTP_SHA256 = "8cf2fd7503e8c0105429580c8ce6e454ae4a6602edf7cc90cb07f29ccfddf857"
+
 DATABASE_SETTINGS = (
     "_DEFAULT_TTL = 24 * 3600",
     "_BUSY_TIMEOUT_SECONDS = 60",
