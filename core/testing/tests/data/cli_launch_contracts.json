@@ -773,10 +773,9 @@
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
     "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
-    "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "b916cd30175555221b9bf534b516793d9aadd3d8c07a1cbce6203ec14a378b02",
+    "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "6790b2446f02811dd5254dcfd4b0a0c2755cd9368c4780917de36477aea63da8",
     "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
     "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "61ce11fb16c96be47a5003ae31471aa62ab42a1da2ab6ca51be87afa78383eb4",
-    "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py": "a3c6d2d26adf48d25eec204aa84723bbf57f407e73d09086d4a65c74903d6ddd",
     "core/testing/tests/test_poc_security_fixture_scope.py": "cd3694a40b1a704468285d149c2b9d3af513911b713a704ed6f4bbd1ee24a2f5",
     "core/testing/tests/test_process_cleanup_unwind.py": "92b9641469c8946ccf34f3b3653358f2d1e4bd78a38ef6c770f4d19c651c77b0",
     "core/testing/tests/test_process_fault_binding_ownership.py": "a5b3d63f332ac970848cf0166abe93e627bb0fa85ceb06957e75e74fbff00c0a",
@@ -33108,7 +33107,7 @@
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check pipe binding or outer tracker cleanup in isolated Python with no input. Capture both streams, set a 40-second timeout for the child in its own process group and require a clean exit and the expected message."
+      "purpose": "Run the selected pipe binding, tracking or cleanup check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
@@ -33116,7 +33115,7 @@
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for each pipe binding or outer tracker check. Keep the parent's session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for each pipe binding, tracking or cleanup check. Keep the parent’s session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
@@ -33149,6 +33148,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the outer tracker stays in place during a simulated write failure and that both pipe ends close, even if leaving the inner context raises an error or is interrupted."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
+      "scope": "test_unpublished_pipe_pair_retired_after_observer_failure",
+      "signature": "3ca505dd0301c43ae67aaf33bcbf3d6c2f49d0693e03d5b748e6a405e84b1ca2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interrupt before or after reading metadata for either end of a new pipe. Check that cleanup closes both ends when the failure prevents the caller from receiving them."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
+      "scope": "test_original_pipe_unwind_and_transfer_controls",
+      "signature": "511e38b29ccaab0cd552651aaf512c0893fcec5a09a41d98993666d2b0477adb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "If setup fails, check that cleanup tries to close every pipe end even when one close fails. If setup succeeds, check that the caller can still send data through both pipes."
     },
     {
       "path": "core/testing/tests/test_pipe_setup_cleanup.py",
@@ -33213,30 +33228,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the trace pipe setup checks with simulated process operations and verify cleanup of both pipe ends."
-    },
-    {
-      "path": "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py",
-      "scope": "test_original_pipe_unwind_and_transfer_controls",
-      "signature": "511e38b29ccaab0cd552651aaf512c0893fcec5a09a41d98993666d2b0477adb",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "If setup fails, check that cleanup tries to close every pipe end even when one close fails. If setup succeeds, check that the caller can still send data through both pipes."
-    },
-    {
-      "path": "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py",
-      "scope": "test_unpublished_pipe_pair_retired_after_observer_failure",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that both ends of the pipe close if the observer fails before handoff. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py",
-      "scope": "test_unpublished_pipe_pair_retired_after_observer_failure",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the pipe cleanup check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_poc_security_fixture_scope.py",
