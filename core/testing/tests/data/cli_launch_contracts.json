@@ -1376,7 +1376,8 @@
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
     "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4",
-    "core/audit/tests/test_stored_model_answers.py": "a310efceaca5997041b38be320f9d37105761cb8156f56c05b9c4c1f358bfa6b"
+    "core/audit/tests/test_stored_model_answers.py": "a310efceaca5997041b38be320f9d37105761cb8156f56c05b9c4c1f358bfa6b",
+    "core/inventory/tests/test_unchanged_files_without_workers.py": "6ca8ba2e0d9547428b4ede156353822018f01e7f7d95ca97488e4b1f9e3aaa5d"
   },
   "sites": [
     {
@@ -59522,6 +59523,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "The function audits two copies of a small program at the same time, one audit for each copy, so that the test can count how often the model is asked. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/inventory/tests/test_unchanged_files_without_workers.py",
+      "scope": "test_file_that_hangs_the_parser_does_not_block_a_later_list",
+      "signature": "43a923bfbaf21fd755416c5455a3844911017fa81d100473f214ec5750648ed2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run a small Python script that makes the list of functions twice, with one file on which the parser never ends. Check that both lists leave out only this file and name the reason. The script works on small files in a temporary folder and is stopped after at most 400 seconds."
     },
     {
       "path": "core/llm/tests/test_cache_key_after_launch.py",

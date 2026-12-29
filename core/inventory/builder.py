@@ -940,10 +940,32 @@ def build_inventory(
             total_items += len(result['items'])
             total_sloc += result.get('sloc', 0)
 
-    if parallel and len(file_list) > 10:
+    pooled = file_list
+    if parallel and len(file_list) > 10 and old_files_by_path:
+        # Starting workers and handing them the old entries of a large tree
+        # takes far longer than hashing it. Entries that are only taken over
+        # are therefore made here, and the workers get the other files.
+        in_place, pooled = _split_by_content(file_list, target, old_files_by_path)
+        for filepath, old_entry in in_place:
+            try:
+                taken_over = _process_one_with_gap_context(
+                    filepath, target, exclude_patterns, skip_generated, old_entry,
+                    allow_unreachable, macro_config, build_tus, crate_modules, True)
+            except Exception:  # noqa: BLE001 — a worker records the fault
+                logger.debug("inventory: %s left to a worker", filepath, exc_info=True)
+                pooled.append(filepath)
+            else:
+                _collect_result(taken_over)
+
+    # Every file that has to be parsed goes to a worker, even a single one: only
+    # there does a file that hangs the parser end at a time limit.
+    if parallel and len(file_list) > 10 and pooled:
+        # Of the old entries, a worker can only use that of its own files.
+        pooled_paths = {_relative_name(fp, target) for fp in pooled}
         initargs = (
             target, exclude_patterns, skip_generated,
-            old_files_by_path, allow_unreachable,
+            {path: entry for path, entry in old_files_by_path.items() if path in pooled_paths},
+            allow_unreachable,
             macro_config, build_tus, crate_modules,
         )
         # Prefer forkserver, NEVER unprobed fork: builds run inside
@@ -959,7 +981,7 @@ def build_inventory(
         # failure mode under file-less ``__main__`` (stdin-heredoc
         # drivers — the sweep's own shape) is lazy: the constructor
         # succeeds and the first submit dies.
-        pool = _make_extractor_pool(initargs)
+        pool = _make_extractor_pool(initargs, max_workers=min(MAX_WORKERS, len(pooled)))
         # Process-pool workers run with stdio detached (see
         # _init_inventory_worker), so their own per-file WARNING (with
         # traceback) never reaches the console and the future SUCCEEDS
@@ -988,7 +1010,7 @@ def build_inventory(
             except ValueError:
                 return str(fp)
 
-        futures = {submit_fn(fp): fp for fp in file_list}
+        futures = {submit_fn(fp): fp for fp in pooled}
 
         def _on_done(future) -> None:
             nonlocal skipped
@@ -1112,7 +1134,7 @@ def build_inventory(
         # parse_origin a budget-abandoned parse records an
         # ``<unattributed content sha256:…>`` gap, and digest-keyed
         # records dedupe distinct same-content files into one record.
-        for filepath in file_list:
+        for filepath in pooled:
             _collect_result(
                 _process_one_with_gap_context(
                     filepath, target, exclude_patterns, skip_generated,
@@ -1379,6 +1401,47 @@ _BUILDER_KEYS = frozenset({
     'source_unchanged', 'changes_since_last', 'unread_files'})
 _UNREAD = frozenset({'unreadable', 'stat_failed', 'open_failed_or_symlink', 'processing_error'})
 _MAX_UNREAD_ITEMS = 100_000
+
+
+class _NeedsParsing(Exception):
+    """The old entry of a file is not enough; a worker has to parse the file."""
+
+
+def _relative_name(filepath: Path, target: Path) -> str:
+    return str(filepath.relative_to(target) if target.is_dir() else filepath.name)
+
+
+def _split_by_content(
+    files: list[Path], target: Path, old_files: dict[str, Any],
+) -> tuple[list[tuple[Path, dict[str, Any]]], list[Path]]:
+    """Divide *files* into those with the content of their old entry and the rest.
+
+    The first list holds each file with a copy of its old entry, because the
+    old list is still compared with the new one. This is only a choice of
+    where a file is processed: the processing hashes the content again.
+    """
+    import pickle
+
+    from core.atomic_fs import open_hardened_read
+    from core.source.streams import owned_fd
+
+    unchanged, rest = [], []
+    for filepath in files:
+        name = _relative_name(filepath, target)
+        entry = old_files.get(name)
+        same = False
+        if entry is not None:
+            try:
+                with owned_fd(open_hardened_read(filepath), close_fd=os.close) as fd:
+                    with os.fdopen(fd, "rb", closefd=False) as stream:
+                        same = sha256_bytes(stream.read(MAX_FILE_BYTES + 1)) == entry["sha256"]
+            except OSError:
+                pass  # The usual processing records why it cannot be read.
+        if same:
+            unchanged.append((filepath, {name: pickle.loads(pickle.dumps(entry))}))
+        else:
+            rest.append(filepath)
+    return unchanged, rest
 
 
 def _cannot_be_read(target: Path, path: str) -> bool:
@@ -1879,11 +1942,13 @@ def _process_single_file(
     macro_config: object | None = None,
     build_tus: frozenset | None = None,
     crate_modules: frozenset | None = None,
+    reuse_only: bool = False,
 ) -> dict[str, Any] | None:
     """Process a single file for the inventory.
 
     If old_files contains an entry for this file with a matching SHA-256,
     the old entry is returned as-is (skipping tree-sitter parsing).
+    With *reuse_only*, a file that would have to be parsed raises _NeedsParsing.
 
     Returns:
         File info dict, exclusion record (with _excluded flag), or None if skipped.
@@ -2027,6 +2092,8 @@ def _process_single_file(
         # Content-based routing: .h headers with C++ markers parse as
         # C++ (class methods / templates otherwise silently drop);
         # .inc fragments route to php / asm / c by content.
+        if reuse_only and sha256_bytes(raw_bytes) != (old_files or {}).get(rel_path, {}).get('sha256'):
+            raise _NeedsParsing(rel_path)
         language = refine_language(language, str(filepath), content)
 
         # YAML is in the inventory for GitHub workflow files (jobs /
@@ -2152,6 +2219,8 @@ def _process_single_file(
                 if language == 'php':
                     cg = old_entry.get('call_graph')
                     if isinstance(cg, dict) and 'includes' not in cg:
+                        if reuse_only:
+                            raise _NeedsParsing(rel_path)
                         try:
                             fresh = extract_call_graph_php(content)
                             if fresh.includes_extracted:
@@ -2468,6 +2537,8 @@ def _process_single_file(
                 }
         return record
 
+    except _NeedsParsing:
+        raise  # Not a fault of the file: a worker parses it.
     except Exception as exc:
         logger.warning("Failed to process %s", filepath, exc_info=True)
         # Recorded, not silent: the file stays visible in the artifact
