@@ -96,6 +96,7 @@ def _config(home):
     config.chmod(0o600)
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("where", ["session", "terminal"])
 def test_beside_a_config_the_user_may_name_them(lab, where):
     """The program is found by name and by path, with the Python beside it."""
