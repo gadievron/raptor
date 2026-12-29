@@ -14,7 +14,7 @@ from core.reporting.results import result_blocks
 from core.reporting.summary import build_operator_summary
 
 
-def finding_block(finding, reference=None):
+def _finding_block(finding, reference=None):
     from .report import _tier_title
     tier = _tier_title(finding.get("evidence_tier", "heuristic"))
     children = [Block("table", columns=["Attribute", "Value"], rows=[
@@ -193,8 +193,8 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
         ]))
     if findings:
         blocks.append(Block("section", title="Findings", children=[
-            *(finding_block(f, references[id(f)]) for f in production),
-            *(Block("section", title=f"{_TREE_CLASS_GROUP_LABELS[tree]} findings ({len(group)})", children=[finding_block(f, references[id(f)]) for f in group]) for tree, group in grouped),
+            *(_finding_block(f, references[id(f)]) for f in production),
+            *(Block("section", title=f"{_TREE_CLASS_GROUP_LABELS[tree]} findings ({len(group)})", children=[_finding_block(f, references[id(f)]) for f in group]) for tree, group in grouped),
         ]))
     dark = report.get("dark_findings", [])
     if dark:
