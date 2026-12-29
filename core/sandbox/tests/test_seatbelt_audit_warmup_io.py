@@ -232,6 +232,24 @@ def test_refused_profile_ends_the_gate_and_is_named(gate, monkeypatch, caplog):
     assert "refused the warm-up profile" in caplog.text
 
 
+def test_refusal_after_a_running_poll_stops_retries(gate, monkeypatch, caplog):
+    streamer, _stream, _writer, _warmup = gate
+    workloads = _Workloads(monkeypatch, running=True)
+
+    def retry_ticks(*_args):
+        # The first workload exits just after a poll reports it running.
+        workloads.started[0].poll.side_effect = [None, 65]
+        yield None
+        yield None
+
+    monkeypatch.setattr(audit, "_warm_up_log_lines", retry_ticks)
+    assert streamer._warm_up_until_attached() is False
+    assert "refused the warm-up profile" in caplog.text
+    assert len(workloads.started) == 2
+    for process in workloads.started:
+        process.wait.assert_called_once()
+
+
 @pytest.mark.darwin_native
 @pytest.mark.skipif(sys.platform != "darwin", reason="needs sandbox-exec")
 def test_sandbox_exec_accepts_the_warm_up_profile():

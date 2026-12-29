@@ -1179,13 +1179,19 @@ class LogStreamer:
             ) as lines:
                 for line in lines:
                     if line is None:
-                        if any(p.poll() == _PROFILE_REFUSED for p in warm_ups):
-                            logger.warning(
-                                "seatbelt audit: sandbox-exec refused the "
-                                "warm-up profile; the log stream cannot be "
-                                "confirmed on this macOS version")
-                            return False
-                        warm_ups = [p for p in warm_ups if p.poll() is None]
+                        # A second poll could discard a newly refused profile.
+                        running = []
+                        for proc in warm_ups:
+                            status = proc.poll()
+                            if status == _PROFILE_REFUSED:
+                                logger.warning(
+                                    "seatbelt audit: sandbox-exec refused the "
+                                    "warm-up profile; the log stream cannot be "
+                                    "confirmed on this macOS version")
+                                return False
+                            if status is None:
+                                running.append(proc)
+                        warm_ups = running
                         warm_up = self._spawn_warm_up(sandbox_exec)
                         if warm_up is not None:
                             warm_ups.append(warm_up)
