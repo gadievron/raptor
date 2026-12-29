@@ -11,20 +11,30 @@ from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
-CFG = {'producer_source_sha256': '1c40f97da627860fef5c469319e3552135ec2a007c29c0c0ed81c882ed79a319', 'prefix_declaration_sha256': '26190f2453f534001013245536db7e603069d7119dd24f72823a34baba3198af', 'prefix': '.~journal-compact-'}
+CFG = {
+    'producer_source_sha256': '60de1773985027aa1d1488e39b7bacd57ab8de7a0a9d615b19dae7a3754e61c9',
+    'prefix': '.~journal-compact-',
+}
 CFG['root'] = sys.argv[1]
 assert sys.flags.isolated and sys.dont_write_bytecode and sys.flags.optimize == 0
 root = Path(CFG['root'])
 source = root / 'core/coverage/tests/test_compaction_storage_lifecycle.py'
 producer = root / 'core/coverage/journal_compact.py'
-assert hashlib.sha256(producer.read_bytes()).hexdigest() == CFG['producer_source_sha256']
+producer_bytes = producer.read_bytes()
+assert hashlib.sha256(producer_bytes).hexdigest() == CFG['producer_source_sha256']
 mode = sys.argv[2]
 assert mode in {'wait_refusal', 'healthy'}
 output = Path(sys.argv[3])
 work = output.parent / 'owned-work'
 work.mkdir(mode=0o700)
-owned, closed, unlinked, signals, waits, order, attempts = [], [], [], [], [], [], []
-temps = []
+owned: list[tuple[tuple[int, str], os.stat_result]] = []
+closed: list[int] = []
+unlinked: list[str] = []
+signals: list[bool] = []
+waits: list[int] = []
+order: list[str] = []
+attempts: list[str] = []
+temps: list[Path] = []
 base_close, base_unlink = os.close, os.unlink
 
 def audit(event, args):
@@ -33,9 +43,9 @@ def audit(event, args):
         raise PermissionError('outside owned compaction callback projection')
 sys.addaudithook(audit)
 
-producer_text = producer.read_text()
+producer_text = producer_bytes.decode('utf-8')
 prefix = next(n for n in ast.parse(producer_text).body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '_COMPACT_TMP_PREFIX' for t in n.targets))
-assert hashlib.sha256(ast.get_source_segment(producer_text, prefix).encode()).hexdigest() == CFG['prefix_declaration_sha256']
+assert ast.get_source_segment(producer_text, prefix) == '_COMPACT_TMP_PREFIX = ".~journal-compact-"'
 assert ast.literal_eval(prefix.value) == CFG['prefix']
 
 def allocate(*args, **kwargs):
@@ -79,7 +89,9 @@ caller_retired = []
 try:
     returned = None
     try:
-        returned = namespace[fn.name](prefix=CFG['prefix'], suffix='.jsonl', dir=str(work))
+        held_temp = namespace[fn.name]
+        assert callable(held_temp)
+        returned = held_temp(prefix=CFG['prefix'], suffix='.jsonl', dir=str(work))
     except BaseException as error:
         assert mode == 'wait_refusal' and type(error) is AssertionError
         cursor = error.__traceback__
