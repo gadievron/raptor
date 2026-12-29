@@ -597,7 +597,7 @@
     {
       "source": "packages/fuzzing/libfuzzer_runner.py",
       "entrypoints": [
-        "LibFuzzerRunner.run"
+        "_sandbox_run"
       ],
       "contracts": [
         "packages/fuzzing/tests/test_untrusted_execution_floor.py::test_consumer_obeys_real_floor_resolution"

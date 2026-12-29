@@ -43,7 +43,7 @@ def consumer(tmp_path, monkeypatch, request):
     elif name == 'libfuzzer':
         runner = libfuzzer_runner.LibFuzzerRunner(binary, output_dir=output, max_total_time=1)
         invoke = runner.run
-        seam = (libfuzzer_runner, '_sandbox_run')
+        seam = (libfuzzer_runner, '_run_in_sandbox')
     elif name == 'cargo-build':
         runner = cargofuzz_runner.CargoFuzzRunner.__new__(cargofuzz_runner.CargoFuzzRunner)
         runner.crate_dir, runner.output_dir, runner._cargo_target_dir = source, output, output/'build'
@@ -54,14 +54,14 @@ def consumer(tmp_path, monkeypatch, request):
         runner._build_env = lambda: {}
         runner._locate_built_binary = lambda: binary
         invoke = runner._build_fuzz_target
-        seam = (libfuzzer_runner, '_sandbox_run')
+        seam = (libfuzzer_runner, '_run_in_sandbox')
     elif name == 'jvm-build':
         runner = jazzer_runner.JazzerRunner.__new__(jazzer_runner.JazzerRunner)
         runner.project_dir, runner.output_dir, runner.build_timeout = source, output, 5
         runner.build_tool = 'maven'
         runner._build_readable_paths = runner._jvm_tool_paths = lambda: []
         invoke = lambda: runner._run_build(['/usr/bin/true'], env={}, writable_paths=[])
-        seam = (libfuzzer_runner, '_sandbox_run')
+        seam = (libfuzzer_runner, '_run_in_sandbox')
     elif name == 'synthesized-build':
         detector = build_detector.BuildDetector(source)
         invoke = lambda: detector._dry_run(binary, language='c')
