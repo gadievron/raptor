@@ -12,11 +12,11 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
-CFG = {'source_sha256': '58063283371222943c4857815f9ba2e729a3d5d0224f813cfd98561e0ab33f74', 'prelude_sha256': '52b7e01b897040814a822de5f97642e30d5dc2dfe2d34eadd124b70c59879428'}
-CFG['root'] = sys.argv[1]
+_SOURCE_SHA256 = "6c26926c7a8770eec8c3911cb8d1321de114b089948ae5910b8022d8d13838ee"
 assert sys.flags.isolated and sys.dont_write_bytecode and sys.flags.optimize == 0
-source = Path(CFG['root']) / 'core/coverage/tests/test_compact_writer_ownership.py'
-assert hashlib.sha256(source.read_bytes()).hexdigest() == CFG['source_sha256']
+source = Path(sys.argv[1]) / 'core/coverage/tests/test_compact_writer_ownership.py'
+raw = source.read_bytes()
+assert hashlib.sha256(raw).hexdigest() == _SOURCE_SHA256
 mode = sys.argv[2]
 assert mode in {'binding_error', 'healthy'}
 output = Path(sys.argv[3])
@@ -25,11 +25,16 @@ work.mkdir(mode=0o700)
 journal = work / 'opaque-journal-input'
 journal.write_bytes(b'owned opaque prefix input\n')
 original = journal.read_bytes()
-owned, closed, binding_calls, history, attempts, close_order = [], [], [], [], [], []
+owned: list[tuple[str, int, str, os.stat_result]] = []
+closed: list[int] = []
+binding_calls: list[str] = []
+history: list[tuple[ModuleType, str, object]] = []
+attempts: list[str] = []
+close_order: list[str] = []
 primary = MemoryError('controlled private binding allocation refusal')
 base_open, base_close = os.open, os.close
 consumer = ModuleType('_owned_compact_fixture_consumer')
-consumer.tempfile, consumer.os = tempfile, os
+consumer.__dict__.update(tempfile=tempfile, os=os)
 initial = {'tempfile': consumer.tempfile, 'os': consumer.os}
 
 def audit(event, args):
@@ -66,7 +71,7 @@ def close(fd):
 
 view = ModuleType('_owned_fixture_os')
 view.__dict__.update(vars(os))
-view.open, view.close = open_guard, close
+view.__dict__.update(open=open_guard, close=close)
 
 class Patch:
     def setattr(self, target, name, value):
@@ -88,21 +93,32 @@ class Patch:
             target, name, value = history.pop()
             setattr(target, name, value)
 
-text = source.read_text()
+text = raw.decode()
 fn = next(n for n in ast.parse(text).body if isinstance(n, ast.FunctionDef) and n.name == 'rewrite')
 assert len(fn.decorator_list) == 1 and ast.unparse(fn.decorator_list[0]) == 'pytest.fixture'
-assert hashlib.sha256('\n'.join(ast.get_source_segment(text, n) for n in fn.body[:3]).encode()).hexdigest() == CFG['prelude_sha256']
+assert ast.unparse(fn.args) == 'tmp_path, monkeypatch, _owned_coverage_key_metadata'
+assert not any(isinstance(n, ast.Name) and n.id == '_owned_coverage_key_metadata' for n in ast.walk(fn))
+assert tuple(ast.get_source_segment(text, n) for n in fn.body[:3]) == (
+    '_reemission_run(tmp_path, n_functions=1, n_segments=3)',
+    'journal = tmp_path / JOURNAL_FILENAME',
+    'original = journal.read_bytes()',
+)
 assert ast.unparse(fn.body[0]).startswith('_reemission_run(tmp_path,')
 assert ast.unparse(fn.body[1]) == 'journal = tmp_path / JOURNAL_FILENAME'
 assert ast.unparse(fn.body[2]) == 'original = journal.read_bytes()'
 fn.decorator_list = []
 fn.body = fn.body[3:]
+# The real fixture owns metadata for the journal setup above. Only the guard
+# and cleanup region runs here, with opaque input and no metadata consumer.
+fn.args.args = fn.args.args[:2]
 dynamic_tempfile = ModuleType('_owned_dynamic_fixture_tempfile')
-dynamic_tempfile.mkstemp = allocate_dynamic
+dynamic_tempfile.__dict__['mkstemp'] = allocate_dynamic
 namespace = {'Path': Path, 'journal': journal, 'original': original, 'compact': consumer, 'os': view, 'tempfile': dynamic_tempfile, 'io': io, 'SimpleNamespace': SimpleNamespace, 'ExitStack': ExitStack}
 exec(compile(ast.Module(body=[fn], type_ignores=[]), str(source), 'exec', flags=__future__.annotations.compiler_flag, dont_inherit=True), namespace)
 patch = Patch()
-generator = namespace[fn.name](work, patch)
+rewrite = namespace[fn.name]
+assert callable(rewrite)
+generator = rewrite(work, patch)
 record = None
 try:
     yielded = None
@@ -118,6 +134,7 @@ try:
         assert generator.gi_frame is None and closed == [guard_fd] and not history
     else:
         assert generator.gi_frame is not None and not closed
+        assert type(yielded) is dict
         assert yielded['root'] == work and yielded['journal'] == journal and yielded['original'] == original
         assert yielded['guard'] == guard_fd and yielded['live'] == set()
         current = os.fstat(guard_fd)
