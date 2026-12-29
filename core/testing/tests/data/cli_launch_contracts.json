@@ -697,10 +697,9 @@
     "core/testing/tests/test_binary_discovery_recorder_scope.py": "f9daab3b4183b39f2dc7724d57b9bab4df81d654e27d3ec7afcdb8a67442399f",
     "core/testing/tests/test_borrowed_worker_owner.py": "5ad8cdb0ee97cacc6645d79bb99a68c9e1b3f32cddeb438e891f08d00b926315",
     "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py": "3f0b817172be9be9f9ddf934204bcc31dda5d5f134ef102cb0bdd77bf05a3791",
-    "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "ea09e625ea1866639704071719f0742c2aa2b1c6780754a47ac47cfd9a28ad96",
+    "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "454461b7655d093e28dd1bb272628b458d4ccadf4b9ceb6e2c2484cdd7757f00",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "bf7704c3a92d4fd068167c5bb3312273af48ba4c4c5a0d864c509ba0332d4c5c",
-    "core/testing/tests/test_capture_allocator_observer_setup_ownership.py": "5fa9c6f2801aef91054169ed5f09dfb3a66d78be23db8efff10526dcedcd2a7f",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "2125840adcedb2e8fa0574ed8f5ef8ed99a307126f9638ae0951b70d9638711a",
     "core/testing/tests/test_cc_prompt_file_worker_ownership.py": "4f32c6dd08007487525ea3deffab00c77759920ca4936ba6016994765ce40bdc",
     "core/testing/tests/test_checklist_holder_observer_setup_ownership.py": "875560e17f5a2d0f9d8014df6a0c378fc9be39d76247cb45b0611eda2936f537",
@@ -31001,19 +31000,27 @@
     },
     {
       "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
-      "scope": "test_bridge_allocator_owns_pair_before_observer_metadata",
+      "scope": "_check_allocator",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give each pipe allocation check a private home and scratch directory. Keep the parent’s session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
+      "scope": "_check_allocator",
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that both ends of a newly allocated pair are accounted for before the observer reads their metadata. Require a clean exit and the expected success message."
+      "purpose": "Run the selected pipe allocation check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
       "scope": "test_bridge_allocator_owns_pair_before_observer_metadata",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "signature": "ee84e5ac1dab072fc28d1bf78f5d96a5ccf4fda3646fe00483f55ccc231ebcd5",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the bridge allocation check. Keep the parent's session settings out of the child environment."
+      "purpose": "Check that the bridge fixture owns both ends of a new pipe before reading their metadata. Simulate an error or interrupt just before or after the read for either end."
     },
     {
       "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
@@ -31022,6 +31029,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Simulate a bridge worker failing during construction or startup. Check that the original exception reaches the caller and both pipe ends close exactly once."
+    },
+    {
+      "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
+      "scope": "test_capture_allocator_owns_pair_before_metadata",
+      "signature": "f7c3a6cb6592d301d95df1adb95253ec00f977467fb2fb6deef9c21ab92cd133",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the capture fixture can close both ends of a new pipe if an error or interrupt occurs just before or after reading metadata for either end. Cover both duplication and fixture exit."
+    },
+    {
+      "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
+      "scope": "test_original_capture_allocation_record_and_positive_controls",
+      "signature": "37315a8e8227d63fe510de6e5d6fe27acb19d11ca251ea998e7af155d35447ae",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the capture fixture closes every pipe end it allocates. Simulate failures during the second allocation and before or after recording the first descriptor, and check that each exception reaches the caller unchanged."
     },
     {
       "path": "core/testing/tests/test_bridge_caller_activation_ownership.py",
@@ -31102,30 +31125,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Simulate a generator that creates a named pipe for its output. Check that the worker finishes without blocking, reports that a regular file is required and returns no cached result."
-    },
-    {
-      "path": "core/testing/tests/test_capture_allocator_observer_setup_ownership.py",
-      "scope": "test_capture_allocator_owns_pair_before_metadata",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the capture fixture can close both new descriptors if reading their metadata fails. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_capture_allocator_observer_setup_ownership.py",
-      "scope": "test_capture_allocator_owns_pair_before_metadata",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the capture allocation check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_capture_allocator_observer_setup_ownership.py",
-      "scope": "test_original_capture_allocation_record_and_positive_controls",
-      "signature": "37315a8e8227d63fe510de6e5d6fe27acb19d11ca251ea998e7af155d35447ae",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the capture fixture closes every pipe end it allocates. Simulate failures during the second allocation and before or after recording the first descriptor, and check that each exception reaches the caller unchanged."
     },
     {
       "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
