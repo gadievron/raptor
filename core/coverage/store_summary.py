@@ -194,7 +194,7 @@ def _file_level_tools(records: Iterable[Any], *, repo_root: Path | None = None) 
     }
 
 
-def read_tracking_status(run_dirs) -> dict[str, Any]:
+def _read_tracking_status(run_dirs) -> dict[str, Any]:
     """Health of the LLM read-tracking leg across these runs.
 
     The capture chain has several silent failure points (plugin loads
@@ -229,7 +229,7 @@ def read_tracking_status(run_dirs) -> dict[str, Any]:
     }
 
 
-def format_read_tracking(status: dict[str, Any]) -> str | None:
+def _format_read_tracking(status: dict[str, Any]) -> str | None:
     """One operator-facing line; None when there is nothing to say."""
     if not status.get("runs"):
         return None
@@ -249,7 +249,7 @@ def format_read_tracking(status: dict[str, Any]) -> str | None:
             "a running run")
 
 
-def format_progress_trend(store_path) -> str | None:
+def _format_progress_trend(store_path) -> str | None:
     """Reviewed-count movement across the last completed runs.
 
     Reads the sibling ``coverage-progress.jsonl`` the run lifecycle
@@ -353,16 +353,16 @@ def render_coverage(
         parts = [format_store_view(store_view(store, checklist),
                                    max_gap=200 if detailed else 15)]
         if detailed:
-            table = format_file_breakdown(file_breakdown(store, checklist))
+            table = _format_file_breakdown(_file_breakdown(store, checklist))
             if table:
                 parts.append(table)
         exec_section = format_execution_detail(execution_detail(run_dirs, checklist))
         if exec_section:
             parts.append(exec_section)
-        health = format_read_tracking(read_tracking_status(run_dirs))
+        health = _format_read_tracking(_read_tracking_status(run_dirs))
         if health:
             parts.append(health)
-        trend = format_progress_trend(store_path)
+        trend = _format_progress_trend(store_path)
         if trend:
             parts.append(trend)
         return "\n".join(parts)
@@ -370,7 +370,7 @@ def render_coverage(
     fv = file_level_view(run_dirs)
     if fv.get("tools") or fv.get("runs"):
         out = [format_file_level_view(fv)]
-        health = format_read_tracking(read_tracking_status(run_dirs))
+        health = _format_read_tracking(_read_tracking_status(run_dirs))
         if health:
             out.append(health)
         return "\n".join(out)
@@ -413,7 +413,7 @@ def coverage_view(run_dirs, checklist, store_path, annotations_base=None):
         _build_store(run_dirs, checklist, store_path, annotations_base), checklist)
 
 
-def file_breakdown(store: CoverageStore, checklist: dict[str, Any]) -> list[dict[str, Any]]:
+def _file_breakdown(store: CoverageStore, checklist: dict[str, Any]) -> list[dict[str, Any]]:
     """Per-file rollup for the ``--detailed`` view: item count, llm-reviewed
     reviewable units, examined items, findings, and file coverage %. Sorted
     worst-first by LLM-review ratio so files needing attention surface first."""
@@ -448,8 +448,8 @@ def _defang(value) -> str:
     return sanitise_for_terminal(str(value), max_len=200)
 
 
-def format_file_breakdown(rows: list[dict[str, Any]], max_files: int = 40) -> str:
-    """Render :func:`file_breakdown` as a per-file table ('' if empty)."""
+def _format_file_breakdown(rows: list[dict[str, Any]], max_files: int = 40) -> str:
+    """Render :func:`_file_breakdown` as a per-file table ('' if empty)."""
     if not rows:
         return ""
     from core.security.log_sanitisation import sanitise_for_terminal

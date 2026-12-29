@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import random
 from pathlib import Path
+from types import ModuleType
 
 import core.json.utils as json_utils
 from core.coverage.journal import (
@@ -164,7 +165,7 @@ def _drive_coverage_consumers(run_dir: Path, project_dir: Path,
                               rng: random.Random) -> None:
     from core.coverage.store import CoverageStore
     from core.coverage.store_summary import (
-        format_progress_trend,
+        _format_progress_trend,
         render_coverage,
     )
 
@@ -240,7 +241,7 @@ def _drive_coverage_consumers(run_dir: Path, project_dir: Path,
     trail = project_dir / "coverage-progress.jsonl"
     trail.write_bytes(b"\n".join(
         _hostile_line(rng) for _ in range(4)) + b"\n")
-    format_progress_trend(store_path)
+    _format_progress_trend(store_path)
 
     # `/project clean` consumers walk the same hostile run dir
     # (records + findings) and the hostile checklist — classify,
@@ -260,7 +261,7 @@ def test_intake_containment_generative(tmp_path: Path):
     every run-dir JSON intake — journal, index, findings, checklist,
     coverage records, progress trail — and every consumer survives,
     with never-drop and valid-row survival asserted per trial."""
-    backends = [("stdlib", None)]
+    backends: list[tuple[str, ModuleType | None]] = [("stdlib", None)]
     if json_utils._orjson is not None:
         backends.append(("orjson", json_utils._orjson))
     for backend_name, override in backends:
@@ -284,7 +285,7 @@ def test_intake_containment_generative(tmp_path: Path):
 def test_intake_containment_fixed_hostile_corpus(tmp_path: Path):
     """Every fixed hostile line, alone in a journal next to one valid
     row, on both backends — the deterministic core of the oracle."""
-    backends = [None]
+    backends: list[ModuleType | None] = [None]
     if json_utils._orjson is not None:
         backends.append(json_utils._orjson)
     for n, hostile in enumerate(_FIXED_HOSTILE_LINES):

@@ -131,7 +131,7 @@ def test_rust_cli_marks_preserve_examination_review_and_gap_identity(tmp_path, m
 
 @pytest.mark.usefixtures("_owned_rust_inventory_key_metadata")
 def test_method_review_does_not_credit_same_line_trait_or_changed_layout(tmp_path, monkeypatch):
-    from core.coverage.store_summary import coverage_view, file_breakdown, _build_store
+    from core.coverage.store_summary import coverage_view, _file_breakdown, _build_store
     from core.inventory import build_inventory
 
     target, out, checklist = _build_checklist_cli(tmp_path, monkeypatch)
@@ -147,7 +147,7 @@ def test_method_review_does_not_credit_same_line_trait_or_changed_layout(tmp_pat
     displayed = {(row['file'], row['function']) for row in view['llm_gap_functions']}
     assert ('trait.rs', 'Access') in displayed and ('trait.rs', 'read') not in displayed
     store = _build_store([out], checklist, out / 'coverage.json')
-    trait_row, = [row for row in file_breakdown(store, checklist) if row['path'] == 'trait.rs']
+    trait_row, = [row for row in _file_breakdown(store, checklist) if row['path'] == 'trait.rs']
     assert trait_row['reviewable'] == 2 and trait_row['llm'] == 1
     own = run_cli(str(out), '--mark', 'trait.rs:Access', 'platform/ffi.rs:Api', operator=True)
     assert own.returncode == 0, own.stderr

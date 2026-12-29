@@ -307,7 +307,7 @@
     "core/concepts/study.py::_stamp_related_strategies::unsanitised_llm_value::e": {
       "note": "widened-vocabulary hit in an unregistered writer; triaged residual \u2014 sanitise + register on next functional touch"
     },
-    "core/coverage/store_summary.py::format_file_breakdown::unsanitised_llm_value::path": {
+    "core/coverage/store_summary.py::_format_file_breakdown::unsanitised_llm_value::path": {
       "note": "coverage summary terminal lanes \u2014 filed upstream as the store_summary member; sanitise + register with that fix"
     },
     "core/coverage/store_summary.py::format_file_level_view::unsanitised_llm_value::status": {

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from core.coverage.store import CoverageStore
 from core.coverage.store_summary import (
-    file_breakdown,
+    _file_breakdown,
     format_store_view,
     store_view,
 )
@@ -84,14 +84,14 @@ class TestFileBreakdown:
     def test_stamped_handler_joins_per_file_reviewable(self, tmp_path):
         s = _store(tmp_path)
         s.mark("mod/save.php", 8, 9, "claude:audit")
-        rows = file_breakdown(s, _checklist())
+        rows = _file_breakdown(s, _checklist())
         row = next(r for r in rows if r["path"] == "mod/save.php")
         assert row["items"] == 3
         assert row["reviewable"] == 2
         assert row["llm"] == 1
 
     def test_unstamped_keeps_old_per_file_denominator(self, tmp_path):
-        rows = file_breakdown(
+        rows = _file_breakdown(
             _store(tmp_path), _checklist(handler_stamp=None))
         row = next(r for r in rows if r["path"] == "mod/save.php")
         assert row["reviewable"] == 1

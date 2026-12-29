@@ -17,7 +17,7 @@ def exercise(phase, tmp_path):
     real = threading.Thread
     error = KeyboardInterrupt if "interrupt" in phase else RuntimeError
     fifo = tmp_path / "coverage-progress.jsonl"
-    borrowed = native.format_progress_trend
+    borrowed = native._format_progress_trend
     source = ModuleType("core.source")
     def blocking_open(path, mode):
         assert path == fifo and mode == "rb"
@@ -56,7 +56,7 @@ def exercise(phase, tmp_path):
             return threads
         return builtins.__import__(name, globals, locals, fromlist, level)
     function = native.TestProgressTrend.test_fifo_trail_refused_without_blocking
-    function_view = module_function_view(native, bindings={"_owned_case": function, "format_progress_trend": borrowed if phase == "normal" else view.format_progress_trend}, import_hook=native_import)
+    function_view = module_function_view(native, bindings={"_owned_case": function, "_format_progress_trend": borrowed if phase == "normal" else view._format_progress_trend}, import_hook=native_import)
     assert function_view._owned_case.__code__ is function.__code__
     try:
         yield lambda: function_view._owned_case(native.TestProgressTrend(), tmp_path), workers, done, opening
@@ -65,5 +65,5 @@ def exercise(phase, tmp_path):
             with _retiring_fifo_thread(worker, finished, fifo, writer=False):
                 pass
             assert not worker.is_alive()
-    assert native.format_progress_trend is borrowed
+    assert native._format_progress_trend is borrowed
     assert threading.Thread is real

@@ -388,12 +388,12 @@ def test_coverage_view_none_without_checklist(tmp_path):
 
 
 def test_file_breakdown_counts_and_worst_first(tmp_path):
-    from core.coverage.store_summary import file_breakdown
+    from core.coverage.store_summary import _file_breakdown
     s = _store(tmp_path)
     s.import_inventory_meta(_CHECKLIST)
     s.mark("a.c", 0, 20, "claude:audit")       # f1 llm-reviewed
     s.link_finding("a.c", "F1", line=40)       # finding in f2
-    rows = file_breakdown(s, _CHECKLIST)
+    rows = _file_breakdown(s, _CHECKLIST)
     by_path = {r["path"]: r for r in rows}
     assert by_path["a.c"]["items"] == 2
     assert by_path["a.c"]["reviewable"] == 2
@@ -404,13 +404,13 @@ def test_file_breakdown_counts_and_worst_first(tmp_path):
 
 
 def test_format_file_breakdown_table(tmp_path):
-    from core.coverage.store_summary import file_breakdown, format_file_breakdown
+    from core.coverage.store_summary import _file_breakdown, _format_file_breakdown
     s = _store(tmp_path)
     s.import_inventory_meta(_CHECKLIST)
-    table = format_file_breakdown(file_breakdown(s, _CHECKLIST))
+    table = _format_file_breakdown(_file_breakdown(s, _CHECKLIST))
     assert "Per-file" in table
     assert "a.c" in table and "b.c" in table
-    assert format_file_breakdown([]) == ""
+    assert _format_file_breakdown([]) == ""
 
 
 def test_render_coverage_detailed_includes_per_file_table(tmp_path):
@@ -433,48 +433,48 @@ class TestReadTrackingHealth:
 
     def test_no_reads_anywhere_gets_a_hint(self, tmp_path):
         from core.coverage.store_summary import (
-            format_read_tracking,
-            read_tracking_status,
+            _format_read_tracking,
+            _read_tracking_status,
         )
         run = tmp_path / "run-1"
         run.mkdir()
-        line = format_read_tracking(read_tracking_status([run]))
+        line = _format_read_tracking(_read_tracking_status([run]))
         assert "no LLM reads recorded" in line
 
     def test_pending_manifest_reported(self, tmp_path):
         from core.coverage.store_summary import (
-            format_read_tracking,
-            read_tracking_status,
+            _format_read_tracking,
+            _read_tracking_status,
         )
         run = tmp_path / "run-1"
         run.mkdir()
         (run / ".reads-manifest").write_text("/t/a.c\n")
-        line = format_read_tracking(read_tracking_status([run]))
+        line = _format_read_tracking(_read_tracking_status([run]))
         assert "not yet converted" in line
 
     def test_active_when_record_exists(self, tmp_path):
         from core.coverage.store_summary import (
-            format_read_tracking,
-            read_tracking_status,
+            _format_read_tracking,
+            _read_tracking_status,
         )
         run = tmp_path / "run-1"
         run.mkdir()
         (run / "coverage-read.json").write_text("{}")
-        line = format_read_tracking(read_tracking_status([run]))
+        line = _format_read_tracking(_read_tracking_status([run]))
         assert line.startswith("  Read tracking: active")
 
     def test_no_runs_says_nothing(self):
         from core.coverage.store_summary import (
-            format_read_tracking,
-            read_tracking_status,
+            _format_read_tracking,
+            _read_tracking_status,
         )
-        assert format_read_tracking(read_tracking_status([])) is None
+        assert _format_read_tracking(_read_tracking_status([])) is None
 
 
 def test_progress_trend_skips_non_object_json_lines(tmp_path):
     """A valid-JSON ``null`` (or scalar) line must be skipped like a
     malformed one instead of AttributeError-ing the coverage render."""
-    from core.coverage.store_summary import format_progress_trend
+    from core.coverage.store_summary import _format_progress_trend
 
     store_path = tmp_path / "coverage.json"
     progress = tmp_path / "coverage-progress.jsonl"
@@ -482,7 +482,7 @@ def test_progress_trend_skips_non_object_json_lines(tmp_path):
         'null\n'
         '42\n'
         '{"llm_reviewed": 3, "llm_reviewable": 10, "run": "scan_1"}\n')
-    line = format_progress_trend(store_path)
+    line = _format_progress_trend(store_path)
     assert line is not None
     assert "3/10" in line
 
@@ -490,13 +490,13 @@ def test_progress_trend_skips_non_object_json_lines(tmp_path):
 def test_read_tracking_status_accepts_generator_input(tmp_path):
     """run_dirs may arrive as a generator — the runs count must not
     read from an already-consumed iterator (silently reporting 0)."""
-    from core.coverage.store_summary import read_tracking_status
+    from core.coverage.store_summary import _read_tracking_status
 
     d1 = tmp_path / "r1"
     d2 = tmp_path / "r2"
     d1.mkdir()
     d2.mkdir()
-    status = read_tracking_status(d for d in (d1, d2))
+    status = _read_tracking_status(d for d in (d1, d2))
     assert status["runs"] == 2
 
 
@@ -506,7 +506,7 @@ def test_read_tracking_status_accepts_generator_input(tmp_path):
 def test_progress_trend_survives_hostile_rows(tmp_path):
     import json as _json
 
-    from core.coverage.store_summary import format_progress_trend
+    from core.coverage.store_summary import _format_progress_trend
 
     store_path = tmp_path / "coverage.json"
     trail = tmp_path / "coverage-progress.jsonl"
@@ -519,7 +519,7 @@ def test_progress_trend_survives_hostile_rows(tmp_path):
         + _json.dumps({"llm_reviewed": 5, "llm_reviewable": 10,
                        "run": "r2"}) + "\n"
     )
-    line = format_progress_trend(store_path)
+    line = _format_progress_trend(store_path)
     assert line is not None
     assert "5/10" in line
     assert "+5" in line          # forged prev count reads as 0

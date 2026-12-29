@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import tracemalloc
 
-from core.coverage.store_summary import format_progress_trend
+from core.coverage.store_summary import _format_progress_trend
 from core.testing.processes import run_in_process_group as _run_memory_process
 
 
@@ -86,7 +86,7 @@ class TestProgressTrend:
              "llm_reviewable": 100}
             for i in range(1, 4)
         ])
-        line = format_progress_trend(store)
+        line = _format_progress_trend(store)
         assert line is not None
         assert "30/100" in line and "+10" in line
         assert "3 runs recorded" in line
@@ -94,7 +94,7 @@ class TestProgressTrend:
     def test_single_row_trail(self, tmp_path):
         store = self._trail(tmp_path, [
             {"run": "r1", "llm_reviewed": 5, "llm_reviewable": 10}])
-        line = format_progress_trend(store)
+        line = _format_progress_trend(store)
         assert line is not None and "(1 run recorded)" in line
 
     def test_render_memory_is_bounded(self, tmp_path):
@@ -111,7 +111,7 @@ class TestProgressTrend:
             for i in range(20_000)                     # ~11 MB trail
         ]
         store = self._trail(tmp_path, rows)
-        line, peak = _peak(lambda: format_progress_trend(store))
+        line, peak = _peak(lambda: _format_progress_trend(store))
         assert line is not None and "20000 runs recorded" in line
         assert peak < 4 * 1024 * 1024, (
             f"trend render peaked at {peak} bytes — retaining every "
@@ -128,7 +128,7 @@ class TestProgressTrend:
         done = threading.Event()
 
         def _render() -> None:
-            format_progress_trend(tmp_path / "coverage.json")
+            _format_progress_trend(tmp_path / "coverage.json")
             done.set()
 
         t = threading.Thread(target=_render, daemon=True)

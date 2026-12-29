@@ -10,7 +10,7 @@ is structurally outside each one:
 
   * the registry classification itself (llm category, scanned depth),
   * ``store_summary.store_view`` (functions_reviewed / llm gap),
-  * ``store_summary.file_breakdown`` (per-file llm-reviewed column),
+  * ``store_summary._file_breakdown`` (per-file llm-reviewed column),
   * ``store_summary.store_llm_coverage_percent`` (--fail-under gate),
   * the audit gap fold (``core.audit.gaps._build_covered_set``),
   * the record importer (marks land under the scanner label, so every
@@ -24,7 +24,7 @@ import pytest
 from core.coverage.registry import classify
 from core.coverage.store import CoverageStore
 from core.coverage.store_summary import (
-    file_breakdown,
+    _file_breakdown,
     store_llm_coverage_percent,
     store_view,
 )
@@ -77,7 +77,7 @@ def test_openant_marks_never_move_the_fail_under_percent(tmp_path):
 def test_openant_marks_never_count_in_file_breakdown_llm_column(tmp_path):
     s = _store(tmp_path)
     s.mark("src/a.c", 1, 20, "openant")
-    rows = file_breakdown(s, _CHECKLIST)
+    rows = _file_breakdown(s, _CHECKLIST)
     row = next(r for r in rows if r["path"] == "src/a.c")
     assert row["llm"] == 0
     # ... while examined-extent honestly counts the scanner's look.
