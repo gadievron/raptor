@@ -1126,6 +1126,107 @@ def _declares_public_api(text: str) -> bool:
     return False
 
 
+def _visible_markdown(text: str) -> str:
+    """Exclude hidden comments without removing examples of literal comment syntax."""
+    if "<!--" not in text:
+        return text
+    # Read delimiters in order. A comment can contain apparent headings or
+    # fences, and a code example can contain an apparent comment.
+    markup = re.compile(r"(?m)^ {0,3}(?P<fence>`{3,}|~{3,})|\\[\\`<]|(?P<ticks>`+)|<!--")
+    visible: list[str] = []
+    start = cursor = 0
+    while match := markup.search(text, cursor):
+        cursor = match.end()
+        if fence := match["fence"]:
+            closing = re.compile(rf"(?m)^ {{0,3}}{fence}{fence[0]}*[ \t]*\r?$")
+            end = closing.search(text, cursor)
+            if end is None:
+                break
+            cursor = end.end()
+        elif ticks := match["ticks"]:
+            # An inline code span ends at a matching run in the same paragraph.
+            end = re.compile(rf"(?<!`){ticks}(?!`)|\n[ \t]*\r?\n").search(text, cursor)
+            if end and end[0] == ticks:
+                cursor = end.end()
+        elif match[0] == "<!--":
+            visible.append(text[start:match.start()])
+            close = text.find("-->", cursor)
+            cursor = len(text) if close < 0 else close + 3
+            visible.append("\n" * text.count("\n", match.start(), cursor))
+            start = cursor
+    return "".join(visible) + text[start:]
+
+
+def _markdown_declares_public_api(text: str, name: str, import_name: str) -> bool:
+    """Match a declaration on this member or a public section containing it."""
+    member = re.compile(rf"(?<![\w.])(?:{re.escape(name)}|{re.escape(import_name)})\b")
+    sections = [(0, False)]
+
+    def documents_member(block: str) -> bool:
+        for clause in re.split(r"(?<=[.!?;])\s+", block):
+            if not member.search(clause):
+                continue
+            if re.search(_PUBLIC_API_LABEL, clause, re.I):
+                if _declares_public_api(clause):
+                    return True
+            elif sections[-1][1]:
+                return True
+        return False
+
+    # Keep headings in examples out of the documentation hierarchy. Usage
+    # examples are checked independently against the unmodified document.
+    fence = ""
+    in_table = False
+    paragraph: list[str] = []
+    for line in text.splitlines():
+        if fence:
+            if re.fullmatch(rf" {{0,3}}{fence}{fence[0]}*\s*", line):
+                fence = ""
+            continue
+        opening = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        heading = re.fullmatch(r" {0,3}(#{1,6})(?:[ \t]+(.*))?", line)
+        if heading:
+            level, title = len(heading[1]), heading[2] or ""
+        elif paragraph and re.fullmatch(r" {0,3}(?:=+|-+)\s*", line):
+            level, title = (1 if line.lstrip().startswith("=") else 2), " ".join(paragraph)
+            paragraph.clear()
+        else:
+            level, title = 0, ""
+        # A table can omit its outer pipes. Once the delimiter row is
+        # present, each row supplies its own declaration.
+        in_table = "|" in line and (in_table or all(
+            re.fullmatch(r":?-+:?", cell.strip())
+            for cell in line.strip().strip("|").split("|")
+        ))
+        new_item = re.match(r"\s*(?:\||(?:[-*+]|\d+[.)])\s)", line)
+        if opening or level or in_table or new_item or not line.strip():
+            if documents_member(" ".join(paragraph)):
+                return True
+            paragraph.clear()
+        if opening:
+            fence = opening[1]
+        elif level:
+            title = title.strip(" #*:")
+            while sections[-1][0] >= level:
+                sections.pop()
+            public = sections[-1][1]
+            if re.search(_PUBLIC_API_LABEL, title, re.I):
+                # Named headings apply to the title alone. Only a bare
+                # public heading grants membership to subsequent entries.
+                public = bool(re.fullmatch(_PUBLIC_API_LABEL, title, re.I))
+            elif re.match(r"(?:private|internal)\b", title, re.I):
+                public = False
+            sections.append((level, public))
+            if documents_member(title):
+                return True
+        elif in_table:
+            if documents_member(line):
+                return True
+        elif line.strip():
+            paragraph.append(line.strip())
+    return documents_member(" ".join(paragraph))
+
+
 def _has_supported_api_usage(text: str, name: str, import_name: str) -> bool:
     """Keep usage examples distinct from direct instructions not to use an API."""
     pattern = (rf"(?<![\w.]){re.escape(name)}(?=\s*\()"
@@ -1230,6 +1331,9 @@ def _documented_public_api_exceptions(
             lines = iter(raw.splitlines(keepends=True))
             encoding, _ = tokenize.detect_encoding(lambda: next(lines, b""))
         text = raw.decode(encoding)
+        markdown = document.suffix.lower() in {".md", ".markdown"}
+        if markdown:
+            text = _visible_markdown(text)
         # A reviewed quote may join documented usage lines with semicolons;
         # every excerpt must still occur in the pinned document. Formatting
         # line wraps do not change the evidence.
@@ -1246,11 +1350,16 @@ def _documented_public_api_exceptions(
         if not re.search(rf"\b{re.escape(name)}\b", text):
             raise ValueError(f"documentation does not name the exact API: {qualified}")
         documentation_tree = ast.parse(raw) if document.suffix == ".py" else None
-        declaration_text = (
-            _python_public_api_declaration_text(documentation_tree, text, name)
-            if documentation_tree is not None else text
-        )
-        actual_public_section = public_section and _declares_public_api(declaration_text)
+        if markdown:
+            actual_public_section = public_section and _markdown_declares_public_api(
+                text, name, import_name,
+            )
+        else:
+            declaration_text = (
+                _python_public_api_declaration_text(documentation_tree, text, name)
+                if documentation_tree is not None else text
+            )
+            actual_public_section = public_section and _declares_public_api(declaration_text)
         # A Python function definition is not a documented usage example.
         # Only the module documentation can establish supported usage;
         # separately reviewed public-section comments remain valid above.

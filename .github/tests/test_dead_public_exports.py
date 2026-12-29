@@ -494,6 +494,80 @@ class TestDocumentedPublicApiExceptions:
 
 
 class TestDocumentedPublicApiEvidenceForms:
+    @pytest.mark.parametrize("text,quote", [
+        pytest.param("<!-- Public API: dead_public_function_name -->", "Public API",
+                     id="hidden-label"),
+        pytest.param("Register a renderer. <!-- `dead_public_function_name(Renderer(...))` -->",
+                     "dead_public_function_name(Renderer(...))", id="hidden-inline-call"),
+        pytest.param("<!--\n`dead_public_function_name()`\n-->\nUse dead_public_function_name(1).",
+                     "dead_public_function_name()", id="different-visible-example"),
+    ])
+    def test_markdown_quote_must_be_visible(self, tmp_path, text, quote):
+        import hashlib
+        import json
+
+        fixture = TestDocumentedPublicApiExceptions()
+        root, manifest, payload = fixture._fixture(tmp_path)
+        document = root / "docs/public.md"
+        document.write_text(text)
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = quote
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="public API evidence quote is absent"):
+            fixture._helper(root, manifest)
+
+    @pytest.mark.parametrize("text,expected", [
+        ("## Public API\n\nother\n\n## Internal helpers\n\ndead_public_function_name", False),
+        ("## Internal helpers\ndead_public_function_name\n## Public API\nother", False),
+        ("# Public API\n## Private API\ndead_public_function_name", False),
+        ("# Public API: other\n\ndead_public_function_name", False),
+        ("Public API: other.\n\ndead_public_function_name is not a public API.", False),
+        ("- Public API: other\n- Internal: dead_public_function_name", False),
+        ("| other | Public API |\n| dead_public_function_name | internal |", False),
+        pytest.param("Member | Scope\n--- | ---\nother | Public API\n"
+                     "dead_public_function_name | internal", False, id="table-no-leading-pipe"),
+        pytest.param("Member | Scope\n:--- | ---:\ndead_public_function_name | internal\n"
+                     "other | Public API", False, id="table-member-first"),
+        pytest.param("Member | Scope\n--- | ---\ndead_public_function_name | Public API\n"
+                     "other | internal", True, id="table-public-row"),
+        pytest.param("| Member | Scope |\n| --- | --- |\n| other | Public API |\n"
+                     "| dead_public_function_name | internal |", False, id="table-outer-pipes"),
+        pytest.param("Public API: the int | str adapter\nis dead_public_function_name.",
+                     True, id="pipe-in-prose"),
+        ("~~~md\n# Public API\n~~~\n\ndead_public_function_name", False),
+        ("Public API\n==========\nInternal\n--------\ndead_public_function_name", False),
+        ("# Public API\n\n## Clients\n\n- dead_public_function_name", True),
+        ("# Public API\n## Internal\nother\n## Clients\ndead_public_function_name", True),
+        ("# Private API\nother\n# Public API\ndead_public_function_name", True),
+        ("Public API\n==========\n\ndead_public_function_name", True),
+        ("Public API: `dead_public_function_name` is supported.", True),
+        ("The dead_public_function_name helper\nis part of the Public API.", True),
+        pytest.param("Public API: other.\n\n<!--\n# Public API\n-->\n\ndead_public_function_name",
+                     False, id="hidden-heading"),
+        pytest.param("# Public API\n<!--\n## Internal\n-->\n\ndead_public_function_name",
+                     True, id="hidden-private-heading"),
+    ])
+    def test_markdown_public_declaration_scope(self, tmp_path, text, expected):
+        import hashlib
+        import json
+
+        fixture = TestDocumentedPublicApiExceptions()
+        root, manifest, payload = fixture._fixture(tmp_path)
+        document = root / "docs/public.md"
+        document.write_text(text)
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "Public API"
+        manifest.write_text(json.dumps(payload))
+        if expected:
+            assert fixture._helper(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                fixture._helper(root, manifest)
+
     def test_exact_named_public_surface_prose_is_supported(self, tmp_path):
         import hashlib
         import json
