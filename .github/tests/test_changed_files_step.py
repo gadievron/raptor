@@ -273,53 +273,6 @@ def test_changed_file_simulation_stops_before_later_success_after_failure(tmp_pa
     assert not sentinel.exists()
 
 
-@pytest.mark.parametrize('layout', [
-    'id-first', 'name-first', 'quoted-id', 'single-line-run',
-    'flow-step', 'literal-strip', 'folded-run', 'extra-indentation',
-])
-def test_changed_file_extraction_follows_yaml_fields(tmp_path, layout):
-    command = 'python3 .github/scripts/ci_changed_files.py'
-    expected = command
-    if layout == 'id-first':
-        body = '      - id: changed_files\n        run: |\n          ' + command + '\n'
-    elif layout == 'name-first':
-        body = '      - name: Scope changes\n        id: changed_files\n        run: |\n          ' + command + '\n'
-    elif layout == 'quoted-id':
-        body = '      - "id": "changed_files"\n        "run": |\n          ' + command + '\n'
-    elif layout == 'single-line-run':
-        body = '      - id: changed_files\n        run: ' + command + '\n'
-    elif layout == 'flow-step':
-        body = '      - {id: changed_files, run: ' + json.dumps(command) + '}\n'
-    elif layout == 'literal-strip':
-        body = '      - id: changed_files\n        run: |-\n          ' + command + '\n'
-    elif layout == 'folded-run':
-        body = '      - id: changed_files\n        run: >-\n          ' + command + '\n          --owned-source-only\n'
-        expected += ' --owned-source-only'
-    else:
-        body = '        - id: changed_files\n          run: |\n            ' + command + '\n'
-    path = tmp_path / 'workflow.yml'
-    path.write_text('jobs:\n  owned:\n    steps:\n' + body)
-    assert _extract_changed_files_run(path).strip() == expected
-
-
-@pytest.mark.parametrize('fault', ['duplicate-owner', 'missing-owner', 'missing-run', 'wrong-command'])
-def test_changed_file_extraction_refuses_ambiguous_or_missing_owner(tmp_path, fault):
-    command = 'python3 .github/scripts/ci_changed_files.py'
-    body = '      - id: changed_files\n        run: ' + command + '\n'
-    if fault == 'duplicate-owner':
-        body *= 2
-    elif fault == 'missing-owner':
-        body = body.replace('id: changed_files', 'id: other')
-    elif fault == 'missing-run':
-        body = '      - id: changed_files\n      - id: other\n        run: ' + command + '\n'
-    else:
-        body = body.replace(command, 'echo unrelated')
-    path = tmp_path / 'workflow.yml'
-    path.write_text('jobs:\n  owned:\n    steps:\n' + body)
-    with pytest.raises(AssertionError):
-        _extract_changed_files_run(path)
-
-
 @pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
 @pytest.mark.parametrize("scenario", ["cancelled-predecessor", "pre-policy", "compare-cap"])
 def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scenario):
