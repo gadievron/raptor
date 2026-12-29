@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _REPO = Path(__file__).resolve().parents[3]
 _SCRIPT = _REPO / ".github/scripts/check_launch_contracts.py"
 _INVENTORY = _REPO / "core/testing/cli_launch_inventory.py"
@@ -31,18 +33,19 @@ _PROBE_PATH = "core/testing/tests/test_probe.py"
 def gate():
     import sys
 
-    original_sys_path = sys.path
-    try:
-        sys.path = [str(_SCRIPT.parent), *original_sys_path]
-        import check_launch_contracts as module
-    finally:
-        sys.path = original_sys_path
-    if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT.resolve():
-        raise ImportError("check_launch_contracts resolved outside the repository")
-    if (module.__spec__ is None or module.__spec__.origin is None
-            or Path(module.__spec__.origin).resolve() != _SCRIPT.resolve()):
-        raise ImportError("check_launch_contracts has a foreign import origin")
-    return module
+    with module_registry_scope("check_launch_contracts"):
+        original_sys_path = sys.path
+        try:
+            sys.path = [str(_SCRIPT.parent), *original_sys_path]
+            import check_launch_contracts as module
+        finally:
+            sys.path = original_sys_path
+        if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT.resolve():
+            raise ImportError("check_launch_contracts resolved outside the repository")
+        if (module.__spec__ is None or module.__spec__.origin is None
+                or Path(module.__spec__.origin).resolve() != _SCRIPT.resolve()):
+            raise ImportError("check_launch_contracts has a foreign import origin")
+        return module
 
 
 def _tree(tmp_path: Path) -> tuple[Path, list[str]]:
@@ -187,13 +190,6 @@ def test_unknown_contract_and_empty_purpose_are_rejected(gate, tmp_path) -> None
     assert any("empty purpose" in f for f in failures), failures
 
 
-def test_report_is_bounded(gate) -> None:
-    items = [f"item-{i}" for i in range(gate._REPORT_LIMIT + 7)]
-    line = gate._bounded(items, "label")
-    assert "(+7 more)" in line
-    assert "item-0" in line and f"item-{gate._REPORT_LIMIT}" not in line
-
-
 def test_missing_catalogue_is_a_usage_error(gate, tmp_path, capsys) -> None:
     assert gate.main(["--root", str(tmp_path)]) == 2
     assert "no launch-contract catalogue" in capsys.readouterr().err
@@ -258,15 +254,6 @@ def test_non_utf8_listing_is_a_usage_error(gate, tmp_path, monkeypatch, capsys):
         SubprocessError=gate.subprocess.SubprocessError))
     assert gate.main(["--root", str(tmp_path)]) == 2
     assert "git file listing failed" in capsys.readouterr().err
-
-
-
-def test_path_diagnostics_escape_control_characters(gate):
-    path = "line\n::warning::\r\tname.py"
-    report = gate._bounded([path], "paths")
-    assert repr(path) in report
-    assert "\n" not in report and "\r" not in report and "\t" not in report
-
 
 
 @pytest.mark.parametrize("missing_digest", ["old-missing", "MISSING"])

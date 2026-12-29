@@ -32,7 +32,7 @@
     ".github/scripts/run_sandbox_wrapper_tests.py": "9ae051589d1b58164dbbc07078c5a25459db6ca3ab8de01610a027a7d7de765a",
     ".github/scripts/sandbox_wrapper_scope.py": "d07358dde0c87843a3866fff4dc45f1a0f705a563ab12ffd35e3e2bcac06f883",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
-    ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
+    ".github/scripts/tests/test_check_launch_contracts.py": "b2cb5dce7e916cdc7c1250a45c37a31185e70ee276f6ade49cc69453033020a6",
     ".github/scripts/tests/test_check_skip_budget.py": "673109ad4df508cc85649eda5bc60d1548f8f97ea40e4d8cbc5d6437f6696b14",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
     ".github/scripts/tests/test_ci_publish_scope.py": "b35c1759a2316f8c7902df4e1926b9da4d3cca79bf9e7226d54bfa0f306b57d6",
