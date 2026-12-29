@@ -711,7 +711,7 @@
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
-    "core/testing/tests/test_compact_writer_worker_ownership.py": "e73002c7b942e3556f22a2fd39d859cbb657cac0930d0808ff4a39f166ae97a4",
+    "core/testing/tests/test_compact_writer_worker_ownership.py": "b86700fcffbf400345551dbe71a9097c4a7d0e5b3c6c9d1c1e1f8c10204a1c76",
     "core/testing/tests/test_compaction_temp_handoff_ownership.py": "7fd1ee33f97426113c16db4114468164da272b0c8630c647a595b62260154dd5",
     "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -746,7 +746,6 @@
     "core/testing/tests/test_iris_store_worker_ownership.py": "1f8dee568a9a35a71364981eac920989f027a1e868ecb5821711ed53dcc5b454",
     "core/testing/tests/test_jail_fixture_ownership.py": "1b961ddfc2ce7af4c3e5e7ea3a4503320bc94d5a0f86e070a0b71a5d9c05787f",
     "core/testing/tests/test_joern_process_fixture_ownership.py": "7a6251bddce5a66c0dfb6fc6d1ccc60bb18189f6d66cb0ef42701faccf4eff28",
-    "core/testing/tests/test_journal_sweep_worker_ownership.py": "66c375a3ce3222b417b6c1de7c970f4c094e07a95d1c3574e4f2589773852418",
     "core/testing/tests/test_journal_tracing_fixture_ownership.py": "8516535bfcc54152c6b36f3c9741ac2f69130644c99c6f6e576a6679605286ed",
     "core/testing/tests/test_json_append_fixture_transfer_ownership.py": "a8aab12a6ff56e3c92bb3c93618db1e8b0a81b1bacae91cc3d809d09eefef8d3",
     "core/testing/tests/test_lifecycle_stub_fixture_ownership.py": "ab320e22da1d87d847b19340ac6271ef9d901ef5a534ad83615ac03ca53c25e2",
@@ -31397,35 +31396,51 @@
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_cleanup_worker",
       "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise the writer during cache cleanup or a simulated fault and check the lifetime of the staging file and worker. Require a clean exit and the expected success message."
+      "purpose": "Run the compact writer or journal sweep check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture both streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_cleanup_worker",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the active compaction writer check. Keep the parent's session settings out of the child environment."
+      "purpose": "Give each compact writer and journal sweep check a temporary home and scratch directory. Keep session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
       "scope": "test_actual_compact_writer_fault_retires_before_fixture_cleanup",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
+      "signature": "6338dfd26d692d07dde217b62481f226c2568485f034a542a33ea845a18f5278",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt the compaction writer and check that it stops before the fixture removes its resources."
+      "purpose": "Simulate a runtime error or interrupt just before or after starting or joining the compact writer. Check that the original exception survives, no worker remains alive and a writer that starts still publishes the staged file with the expected contents."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
       "scope": "test_original_active_staging_file_survives_cache_reap",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
+      "signature": "3bf4c47b4182263bca18e601c9a357b262bf4ffeb4d630da8e52b1265f899fdb",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run cache cleanup while the writer is active. Check that the staging file survives."
+      "purpose": "Run cache cleanup while the compact writer is active. Check that the staging file survives cleanup and becomes the final file with the expected JSON when the writer finishes."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "test_actual_sweep_worker_fault_closes_holder_and_retires_worker",
+      "signature": "a6f06bbacf99c2363554d9b54eae06ce1b817b4823afa4f42b234b3ce665be26",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that a runtime error or interrupt during worker startup or joining is preserved, the lock descriptor closes once and no worker stays alive. The journal sweep never runs if the fault precedes startup, is refused if it follows the join and returns normally in the other two cases."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "test_original_real_held_lock_refusal_and_index_assertions",
+      "signature": "419fc9e2a59830a6ccec108d1c9106ca38225e9130d8c65fe78c4a4541d2e2f0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Hold the project’s operation lock and check that the journal sweep refuses to run, identifies the operation holding the lock and creates no index file."
     },
     {
       "path": "core/testing/tests/test_compaction_temp_handoff_ownership.py",
@@ -32354,38 +32369,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start the test process and track it while simulating a startup failure. Check that cleanup still stops the entire private group."
-    },
-    {
-      "path": "core/testing/tests/test_journal_sweep_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise cleanup with a held journal lock or a worker fault and check that the worker and lock holder are released. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_journal_sweep_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the journal cleanup check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_journal_sweep_worker_ownership.py",
-      "scope": "test_actual_sweep_worker_fault_closes_holder_and_retires_worker",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt journal cleanup and check that the fixture releases the lock holder and joins the worker."
-    },
-    {
-      "path": "core/testing/tests/test_journal_sweep_worker_ownership.py",
-      "scope": "test_original_real_held_lock_refusal_and_index_assertions",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Hold the project’s operation lock and check that the journal sweep refuses to run, identifies the operation holding the lock and creates no index file."
     },
     {
       "path": "core/testing/tests/test_journal_tracing_fixture_ownership.py",

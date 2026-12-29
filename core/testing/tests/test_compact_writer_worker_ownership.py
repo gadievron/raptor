@@ -1,4 +1,5 @@
-"""Compact staging writers retire before their fixture state is restored."""
+"""Check worker retirement during compact file cleanup and journal sweeps."""
+
 from pathlib import Path
 import subprocess
 import sys
@@ -11,25 +12,55 @@ from core.testing.standalone_cli import standalone_cli_env
 pytestmark = pytest.mark.slow
 
 
-def _exercise(tmp_path, error, stage, after):
+def _run_cleanup_worker(
+    tmp_path: Path, error: str, stage: str, after: bool,
+    *, child: str, expected: str,
+) -> None:
     root = Path(__file__).resolve().parents[3]
-    script = Path(__file__).with_name('_compact_writer_workers.py')
+    script = Path(__file__).with_name(child)
     with standalone_cli_env() as env:
         result = run_in_process_group(
-            [sys.executable, '-I', str(script), str(root), str(tmp_path), error, stage, str(after)],
+            [sys.executable, "-I", str(script), str(root), str(tmp_path), error, stage, str(after)],
             timeout=40, env=env, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == 'COMPACT_WRITER_WORKER_OK'
+    assert result.stdout.strip() == expected
 
 
 @pytest.mark.parametrize('error', ['RuntimeError', 'KeyboardInterrupt'])
 @pytest.mark.parametrize('stage', ['start', 'join'])
 @pytest.mark.parametrize('after', [False, True])
 def test_actual_compact_writer_fault_retires_before_fixture_cleanup(error, stage, after, tmp_path):
-    _exercise(tmp_path, error, stage, after)
+    _run_cleanup_worker(
+        tmp_path, error, stage, after,
+        child="_compact_writer_workers.py",
+        expected="COMPACT_WRITER_WORKER_OK",
+    )
 
 
 def test_original_active_staging_file_survives_cache_reap(tmp_path):
-    _exercise(tmp_path, 'none', 'normal', False)
+    _run_cleanup_worker(
+        tmp_path, 'none', 'normal', False,
+        child="_compact_writer_workers.py",
+        expected="COMPACT_WRITER_WORKER_OK",
+    )
+
+
+@pytest.mark.parametrize('error', ['RuntimeError', 'KeyboardInterrupt'])
+@pytest.mark.parametrize('stage', ['start', 'join'])
+@pytest.mark.parametrize('after', [False, True])
+def test_actual_sweep_worker_fault_closes_holder_and_retires_worker(error, stage, after, tmp_path):
+    _run_cleanup_worker(
+        tmp_path, error, stage, after,
+        child="_journal_sweep_workers.py",
+        expected="JOURNAL_SWEEP_WORKER_OK",
+    )
+
+
+def test_original_real_held_lock_refusal_and_index_assertions(tmp_path):
+    _run_cleanup_worker(
+        tmp_path, 'none', 'normal', False,
+        child="_journal_sweep_workers.py",
+        expected="JOURNAL_SWEEP_WORKER_OK",
+    )
