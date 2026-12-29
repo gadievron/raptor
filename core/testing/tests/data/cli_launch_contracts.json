@@ -804,7 +804,7 @@
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
     "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
-    "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
+    "core/testing/tests/test_wallclock.py": "569fc6c79ab60d22eded663387748b2f251dca46c0c612e4d1672064ec434cba",
     "core/testing/tests/test_watchdog_trigger_worker_ownership.py": "86c2c4eccc7c16ecb219c9141311e2b98018e936c1e647d200df5a97cd5c3f92",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
     "core/testing/tests/test_worker_setup_publication_ownership.py": "a805e108b12ab7fd627a999d7e9a9a01c6b2bdedc727a0673c890b5765dd4bcb",
