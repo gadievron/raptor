@@ -463,7 +463,7 @@ def _jvm_exception_context(stdout: str, stderr: str) -> str:
     if not lines:
         return ""
     # Bound the rendered summary too: control characters can expand on escape.
-    summary = escape_nonprintable("\n".join(lines))[:4096]
+    summary = sanitise_for_terminal("\n".join(lines), max_len=4096)
     return "\n--- JVM exception summary (bounded) ---\n" + summary
 
 
