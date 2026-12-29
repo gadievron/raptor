@@ -801,7 +801,6 @@
     "core/testing/tests/test_asan_transport_scope.py": "e65a9d1ef07509ab0b6c4accf32445e888796881e4c0ae11a18976b5b8106a9b",
     "core/testing/tests/test_async_loop_ownership.py": "efb2678bee33e5c1397401b9536903fb443d6af2a98e0fd86acaab711beaa2b5",
     "core/testing/tests/test_audit_cli_recorder_scope.py": "1868bbd0118fc4e8d7dc80c8e63c03fcea203e7fc5a664e7904e712e3822600a",
-    "core/testing/tests/test_audit_fresh_file_ownership.py": "8dc5d46d62030b41a0e2ce9ab91c398d2f87d87d8cd5e8356580b0a1cf579209",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
     "core/testing/tests/test_audit_worker_start_rescue_ownership.py": "f922855c4058669e6044f382da6727660a1fc3366be0da038cb4a03cfffc9b4b",
     "core/testing/tests/test_availability_probe_fixture_scope.py": "616ffda04e6e2a707a7dc79177cbef4079ae845785f2953c63fc5e5b74090c87",
@@ -817,7 +816,7 @@
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
-    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "85abc008dac7ba2209516720567d42093b2f48b72986f10000133e80541d202b",
+    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "6b177257f729da60934372439e1b08accc25495a2df232d7920814350534deb9",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e0565ef9c2e730aa6c5a19a531eb275d17f6663c4fbd840befac9d05c7415293",
     "core/testing/tests/test_composite_registry_ownership.py": "b99dd15c7e1aa80d6c7cea2a45d35a37696a514f89a090ef74eb930bad9cd406",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -31208,38 +31207,6 @@
       "purpose": "Send a harmless marker command to the test runner with a seven-second timeout. Confirm that the audit recorder left unrelated calls alone."
     },
     {
-      "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
-      "scope": "_read_setup_report",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give each file setup check a temporary home, scratch directory and private runtime directory. Set the child’s environment variables for the search path, locale, time zone and Python fault reporting without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
-      "scope": "_read_setup_report",
-      "signature": "335a7f4085be0787ed6d5c8cc98b53c1f106e561a2cad189daa4e6585e6f957c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the selected helper in isolated Python with no input or bytecode writes and a 20-second timeout for the child in its own process group. Even when the helper simulates a failure, require exit status zero, empty standard output and standard error, and a UTF-8 JSON report. Reject any captured stream or report over 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
-      "scope": "test_audit_fresh_file_is_owned_before_write",
-      "signature": "3eedef70d7aad3b6343561e281bfd9fa9087db775c05adedbd874fd0da320e4e",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the audit helper writes two bytes, closes the descriptor once and removes the file before fallback cleanup on success, error or interruption. Only success reaches the setup observer. The other cases must preserve the original exception."
-    },
-    {
-      "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
-      "scope": "test_observation_log_is_owned_before_return",
-      "signature": "b55b462c26eadc1796d2d0c43d1155d516364a481ad552a6b95557e5029ae8c2",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the observation log contains both expected lines and that the descriptor closes once. On success the caller receives the path and removes the log. On error or interruption the original exception must survive and the log must already be gone before fallback cleanup."
-    },
-    {
       "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
       "scope": "_run_worker_case",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
@@ -31602,10 +31569,10 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "_read_writer_report",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "d90d34ce168c3bfa5395f6e6070b8963d902ff418c07f4fa99719a3add3e1cc8",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected script in isolated Python with no bytecode writes or standard input. Give the child its own process group and wait up to 20 seconds for it to exit. Require status 0 and empty output streams before reading the UTF-8 JSON report. Reject either stream or the report if it exceeds 65,536 bytes."
+      "purpose": "Run in isolated Python with no bytecode writes or standard input. Pass the candidate argument only for the audit file and observation log setup checks. Keep the 20-second process group timeout. Require status zero and empty streams before reading the UTF-8 JSON report. Reject each stream or report above 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
@@ -31646,6 +31613,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that converting a new observation log path either hands the log to its caller or closes the descriptor and removes the file before fallback cleanup. Verify the written text on success and the original error on failure."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_audit_fresh_file_is_owned_before_write",
+      "signature": "8cb2ebb176ad250a52509d53c7de6f48ecc9635cc0eb391a8905bd278c7fe7a0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the audit helper writes two bytes, closes the descriptor once and removes the file before fallback cleanup on success, error or interruption. Only success reaches the setup observer. The other cases must preserve the original exception."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_observation_log_is_owned_before_return",
+      "signature": "e69caf39371f6482a9ea46375a5ffcf18f9584f40618aaabc4f4a53a5022103e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the observation log contains both expected lines and that the descriptor closes once. On success the caller receives the path and removes the log. On error or interruption the original exception must survive and the log must already be gone before fallback cleanup."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
