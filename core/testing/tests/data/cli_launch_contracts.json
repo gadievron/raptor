@@ -1349,7 +1349,7 @@
     "core/testing/config_pair.py": "59b5a99d7056e8fcaae47ea231778fa1eb090105f6353d0790c9efcc4b70245a",
     "packages/autonomous/tests/test_exploit_validator_sandbox.py": "2a158cee3a03118ef0c168141577ea05892efee7ace19fd22e13f00434ad394d",
     "packages/llm_analysis/tests/test_exploit_verify_mitigation.py": "0f86c031ac4e3892c57749174a1076740bc330e82c0452b1fbc2b46ca0fc03c3",
-    "core/inventory/tests/test_corpora_tools_beside_config.py": "de6a7d923feec4c25611f368350fa69184b06ee1e2069bec8b89a00414a1a0e5",
+    "core/inventory/tests/test_corpora_tools_beside_config.py": "e0a76034c53777e848b906e24a7573b69916b6b109ff0aad6ff31d6ab37295a3",
     "core/testing/tests/test_credential_free_process.py": "097145e651bd959bb08b99c562322b36717124b31c04596eec34cf025b81cfd1",
     "core/audit/tests/test_generation_import_order.py": "e39ce246d634b1e925ab2aa64f8e8fba3fba7bbb9a7f6e94e4db4d00b4bad48e",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
@@ -54886,7 +54886,7 @@
     {
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
       "scope": "test_llvm_tools_beside_config",
-      "signature": "52def6d50b6d6679d7928b73acf130268ba7f3ea0833e3340fe1f1c0b8208d7e",
+      "signature": "85bf5a3c916d70d0acf6a0fa7c9084c824aaa7b485cab862539d9a0f4ce5a64e",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: LLVM coverage per corpus driver. The other launches build and run a test-owned C++ fixture and check copied tools with fixed commands."

@@ -46,7 +46,8 @@ from pathlib import Path
 from types import SimpleNamespace
 import core.git
 from core.inventory.binary_oracle_corpora import leveldb, regex_rust, snappy
-binary, raw, toolchain, work = map(Path, sys.argv[1:])
+binary, raw, toolchain, work = map(Path, sys.argv[1:5])
+selected = sys.argv[5]
 work = work / ("beside" if Path(os.environ["RAPTOR_CONFIG"]).exists() else "without")
 bindir = toolchain / "lib/rustlib/host/bin"
 regex_rust._rust_sysroot_llvm_bin_cache = str(bindir) if bindir.is_dir() else None
@@ -55,6 +56,8 @@ leveldb._patch_drop_benchmark = leveldb._patch_hidden_values_setup = lambda path
 report = {}
 for module, pattern in ((snappy, "snappy_1"), (leveldb, "leveldb_1"), (regex_rust, "cov-1")):
     name = module.__name__.rpartition(".")[2]
+    if name != selected:
+        continue
     root = work / name
     root.mkdir(parents=True)
     def build(command, **kwargs):
@@ -72,8 +75,9 @@ for module, pattern in ((snappy, "snappy_1"), (leveldb, "leveldb_1"), (regex_rus
     report[name] = [sorted(live), sorted(candidates),
                     hashlib.sha256(merged.read_bytes()).hexdigest(),
                     sorted(path.name for path in root.iterdir())]
-report["demangled"] = [name for name in regex_rust._build_demangle_map(binary).values()
-                       if name.startswith("regex")]
+if selected == "regex_rust":
+    report["demangled"] = [name for name in regex_rust._build_demangle_map(binary).values()
+                           if name.startswith("regex")]
 print(json.dumps(report))
 '''
 
@@ -162,8 +166,10 @@ def test_archive_link_cannot_reach_an_undeclared_file(tmp_path):
         "zlib": [], "libsodium": [], "zstd_holdout": []}
 
 
+@pytest.mark.parametrize("corpus,namespace", [
+    ("snappy", "snappy"), ("leveldb", "leveldb"), ("regex_rust", "regex")])
 @pytest.mark.parametrize("private_toolchain", [False, True])
-def test_llvm_tools_beside_config(tmp_path, private_toolchain):
+def test_llvm_tools_beside_config(tmp_path, private_toolchain, corpus, namespace):
     from core.inventory.binary_oracle_corpora import snappy
     _require("clang++", "nm", "c++filt")
     try:
@@ -187,15 +193,14 @@ def test_llvm_tools_beside_config(tmp_path, private_toolchain):
     subprocess.run([binary], check=True, env={"LLVM_PROFILE_FILE": str(raw)})
     beside, without = reports_with_and_without_config(
         _LLVM_WORKER, tmp_path, str(binary), str(raw), str(toolchain),
-        str(tmp_path / "work"))
+        str(tmp_path / "work"), corpus)
     assert beside == without
-    assert sorted(beside.pop("demangled")) == ["regex::never(int)", "regex::used(int)"]
-    for name, namespace in (("snappy", "snappy"), ("leveldb", "leveldb"),
-                            ("regex_rust", "regex")):
-        live, candidates, _digest, entries = beside[name]
-        assert live == [f"{namespace}::used"]
-        assert candidates == [f"{namespace}::never", f"{namespace}::used"]
-        assert not [entry for entry in entries if entry.startswith(".")]
+    if corpus == "regex_rust":
+        assert sorted(beside["demangled"]) == ["regex::never(int)", "regex::used(int)"]
+    live, candidates, _digest, entries = beside[corpus]
+    assert live == [f"{namespace}::used"]
+    assert candidates == [f"{namespace}::never", f"{namespace}::used"]
+    assert not [entry for entry in entries if entry.startswith(".")]
 
 
 def test_tool_sees_only_declared_paths(tmp_path):
