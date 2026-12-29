@@ -80,10 +80,12 @@ def _git_add_all(root: Path) -> None:
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
 
 
-def _baseline(tmp_path: Path, entries: dict) -> Path:
-    p = tmp_path / "baseline.json"
-    p.write_text(json.dumps({"entries": entries}))
-    return p
+def _run_staged(root: Path, tmp_path: Path, baseline_data: dict | None = None) -> subprocess.CompletedProcess:
+    """Stage the scratch tree and run the checker with a baseline outside it."""
+    _git_add_all(root)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({"entries": {}} if baseline_data is None else baseline_data))
+    return _run(["--root", str(root), "--baseline", str(baseline)])
 
 
 # Whole-tree run: genuinely heavy (the gate walks and AST-audits every
@@ -111,9 +113,7 @@ def test_new_unregistered_writer_fails(tmp_path):
         "def show(finding):\n"
         "    print(finding.get('title'))\n"
     )
-    _git_add_all(root)
-    cp = _run(["--root", str(root),
-               "--baseline", str(_baseline(tmp_path, {}))])
+    cp = _run_staged(root, tmp_path)
     assert cp.returncode == 1, cp.stdout + cp.stderr
     assert "NEW unregistered report-writer finding" in cp.stdout
     assert "evil_writer.py" in cp.stdout
@@ -128,9 +128,7 @@ def test_tool_output_writer_fails(tmp_path):
         "def run(proc):\n"
         "    print(proc.stderr)\n"
     )
-    _git_add_all(root)
-    cp = _run(["--root", str(root),
-               "--baseline", str(_baseline(tmp_path, {}))])
+    cp = _run_staged(root, tmp_path)
     assert cp.returncode == 1
     assert "detail='stderr'" in cp.stdout
 
@@ -142,9 +140,7 @@ def test_sanitised_writer_passes(tmp_path):
         "    print(sanitise_for_terminal(finding.get('title')))\n"
         "    print(sanitise_for_terminal(proc.stderr, max_len=500))\n"
     )
-    _git_add_all(root)
-    cp = _run(["--root", str(root),
-               "--baseline", str(_baseline(tmp_path, {}))])
+    cp = _run_staged(root, tmp_path)
     assert cp.returncode == 0, cp.stdout + cp.stderr
 
 
@@ -154,14 +150,15 @@ def test_baselined_hit_passes_and_stale_warns(tmp_path):
         "def show(finding):\n"
         "    print(finding.get('title'))\n"
     )
-    _git_add_all(root)
-    baseline = _baseline(tmp_path, {
-        "legacy_writer.py::show::unsanitised_llm_value::title":
-            {"note": "triaged residual for the test"},
-        "gone_writer.py::show::unsanitised_llm_value::title":
-            {"note": "already fixed"},
-    })
-    cp = _run(["--root", str(root), "--baseline", str(baseline)])
+    baseline_data = {
+        "entries": {
+            "legacy_writer.py::show::unsanitised_llm_value::title":
+                {"note": "triaged residual for the test"},
+            "gone_writer.py::show::unsanitised_llm_value::title":
+                {"note": "already fixed"},
+        },
+    }
+    cp = _run_staged(root, tmp_path, baseline_data)
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "stale" in cp.stdout
     assert "gone_writer.py" in cp.stdout
@@ -169,11 +166,12 @@ def test_baselined_hit_passes_and_stale_warns(tmp_path):
 
 def test_noteless_baseline_entry_refused(tmp_path):
     root = _scratch_repo(tmp_path)
-    _git_add_all(root)
-    baseline = _baseline(tmp_path, {
-        "x.py::f::unsanitised_llm_value::title": {"note": "TODO: later"},
-    })
-    cp = _run(["--root", str(root), "--baseline", str(baseline)])
+    baseline_data = {
+        "entries": {
+            "x.py::f::unsanitised_llm_value::title": {"note": "TODO: later"},
+        },
+    }
+    cp = _run_staged(root, tmp_path, baseline_data)
     assert cp.returncode != 0
     assert "note" in (cp.stdout + cp.stderr)
 
@@ -186,9 +184,7 @@ def test_mermaid_embed_in_key_free_file_caught(tmp_path):
         "def render(name):\n"
         '    return f"```mermaid\\ngraph LR; {name}\\n```"\n'
     )
-    _git_add_all(root)
-    cp = _run(["--root", str(root),
-               "--baseline", str(_baseline(tmp_path, {}))])
+    cp = _run_staged(root, tmp_path)
     assert cp.returncode == 1, cp.stdout + cp.stderr
     assert "unsanitised_mermaid_embed" in cp.stdout
     assert "in render()" in cp.stdout
@@ -214,9 +210,7 @@ def test_folded_constants_are_findings(tmp_path):
         "def render(n):\n"
         '    return f"``\\x60mermaid\\ngraph LR; {n}\\n```"\n'
     )
-    _git_add_all(root)
-    cp = _run(["--root", str(root),
-               "--baseline", str(_baseline(tmp_path, {}))])
+    cp = _run_staged(root, tmp_path)
     assert cp.returncode == 1, cp.stdout + cp.stderr
     assert "3 NEW" in cp.stdout
     assert "p_adjacent.py" in cp.stdout
@@ -273,9 +267,7 @@ def test_new_bash_script_fails_without_manual_audit_entry(tmp_path):
     script = root / "libexec" / "raptor-new-launcher"
     script.write_text("#!/usr/bin/env bash\necho \"$UNTRUSTED\"\n")
     script.chmod(0o755)
-    _git_add_all(root)
-    cp = _run(["--root", str(root),
-               "--baseline", str(_baseline(tmp_path, {}))])
+    cp = _run_staged(root, tmp_path)
     assert cp.returncode == 1, cp.stdout + cp.stderr
     assert "manual-audit" in cp.stdout
     assert "raptor-new-launcher" in cp.stdout
@@ -287,45 +279,39 @@ def test_bash_script_with_manual_audit_entry_passes(tmp_path):
     script = root / "libexec" / "raptor-new-launcher"
     script.write_text("#!/usr/bin/env bash\necho ok\n")
     script.chmod(0o755)
-    _git_add_all(root)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(json.dumps({
+    baseline_data = {
         "entries": {},
         "bash_manual_audit": {
             "libexec/raptor-new-launcher": {
                 "note": "reviewed: echoes constants only",
             },
         },
-    }))
-    cp = _run(["--root", str(root), "--baseline", str(baseline)])
+    }
+    cp = _run_staged(root, tmp_path, baseline_data)
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "1 bash manual-audit" in cp.stdout
 
 
 def test_noteless_bash_entry_refused(tmp_path):
     root = _scratch_repo(tmp_path)
-    _git_add_all(root)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(json.dumps({
+    baseline_data = {
         "entries": {},
         "bash_manual_audit": {"libexec/x": {"note": "TODO: triage"}},
-    }))
-    cp = _run(["--root", str(root), "--baseline", str(baseline)])
+    }
+    cp = _run_staged(root, tmp_path, baseline_data)
     assert cp.returncode != 0
     assert "missing a real note" in (cp.stdout + cp.stderr)
 
 
 def test_stale_bash_entry_warns_clean(tmp_path):
     root = _scratch_repo(tmp_path)
-    _git_add_all(root)
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(json.dumps({
+    baseline_data = {
         "entries": {},
         "bash_manual_audit": {
             "libexec/raptor-gone": {"note": "reviewed once, now removed"},
         },
-    }))
-    cp = _run(["--root", str(root), "--baseline", str(baseline)])
+    }
+    cp = _run_staged(root, tmp_path, baseline_data)
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "stale bash_manual_audit" in cp.stdout
 

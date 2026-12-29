@@ -43,7 +43,7 @@
     ".github/tests/test_aggregate_gate_diagnostics.py": "e87787d7d9c18fa227a4fb7d585664baf6e4ba370dc8512961b941ef35a0bee5",
     ".github/tests/test_approval_surface_registry.py": "dad866ea1438f5ba60900ffa26c6b22977b05ca7e277441ce3d78582f39aecf5",
     ".github/tests/test_changed_files_step.py": "41b249e4f4b41af995943436d03a8c484b4fd89a951f63ad8c88e43cdeee7ab8",
-    ".github/tests/test_check_report_writer_closure.py": "5486109372532579611c34bda283fdead3689bcdf7b56f47a83da950f60ee3f6",
+    ".github/tests/test_check_report_writer_closure.py": "469b21b96c22a4ee1612e51476384c6f5b1182aced2d0310b8e2c4dc080443e3",
     ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",
     ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
@@ -3977,6 +3977,22 @@
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
+      "scope": "_run_staged",
+      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage all changes in the temporary repository before writing the review baseline outside it. Stop if Git fails."
+    },
+    {
+      "path": ".github/tests/test_check_report_writer_closure.py",
+      "scope": "_run_staged",
+      "signature": "7a23e541c400315ae61910c5ebc1e6035cf6e8d72c56e1535b34323e111ca9eb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the report writer checker on the temporary repository with the supplied baseline or a baseline with no entries. Return its exit status, standard output and standard error to the test."
+    },
+    {
+      "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "_scratch_repo",
       "signature": "20f7102d12d220f9d62bce47336b9ce2e73d92c34244b475165d667a3f682081",
       "count": 1,
@@ -3994,18 +4010,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_baselined_hit_passes_and_stale_warns",
-      "signature": "7a23e541c400315ae61910c5ebc1e6035cf6e8d72c56e1535b34323e111ca9eb",
+      "signature": "91df2823964af9238f0e92c2f12c1c2f0c49b3cdf9804992c32635757c8c33e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that an approved finding passes while a baseline entry for a removed writer produces a warning."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_baselined_hit_passes_and_stale_warns",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the sample legacy writer so the checker can match it against the baseline."
+      "purpose": "Stage a writer with a matching baseline entry and include another entry for a removed writer. Require status 0 and a stale entry warning on standard output that names the removed file."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4018,18 +4026,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_bash_script_with_manual_audit_entry_passes",
-      "signature": "7a23e541c400315ae61910c5ebc1e6035cf6e8d72c56e1535b34323e111ca9eb",
+      "signature": "91df2823964af9238f0e92c2f12c1c2f0c49b3cdf9804992c32635757c8c33e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the approved Bash script passes and that the checker reports one manual review."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_bash_script_with_manual_audit_entry_passes",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the sample Bash command that has a matching review entry."
+      "purpose": "Stage a Bash launcher with a matching manual review entry. Require status 0 and a count of one Bash review on standard output."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4074,18 +4074,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_folded_constants_are_findings",
-      "signature": "9dce0c80889d850790b81623d3300eea29de2ea4f15c6654b1efd86d4737589b",
+      "signature": "a0e9f8765d844e14267d42e7c30b38e7118081b978ea79df5711e616765ed679",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the audit identifies all three report writers even when their strings are formed from adjacent or escaped literals."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_folded_constants_are_findings",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the three sample writers whose output strings require Python to combine or decode literals."
+      "purpose": "Stage three Python writers that use adjacent string literals or escape sequences in field names or a diagram fence. Require exit status 1 and three new findings on standard output naming all three files."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4106,18 +4098,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_mermaid_embed_in_key_free_file_caught",
-      "signature": "9dce0c80889d850790b81623d3300eea29de2ea4f15c6654b1efd86d4737589b",
+      "signature": "a0e9f8765d844e14267d42e7c30b38e7118081b978ea79df5711e616765ed679",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the audit identifies an unsanitized Mermaid diagram in the sample rendering function."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_mermaid_embed_in_key_free_file_caught",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the sample diagram writer so it is included in the report audit."
+      "purpose": "Stage a writer that inserts an unsanitized name into a Mermaid diagram. Require exit status 1 and a message on standard output that flags the Mermaid insertion in the render function."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4130,18 +4114,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_new_bash_script_fails_without_manual_audit_entry",
-      "signature": "9dce0c80889d850790b81623d3300eea29de2ea4f15c6654b1efd86d4737589b",
+      "signature": "a0e9f8765d844e14267d42e7c30b38e7118081b978ea79df5711e616765ed679",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Require the report checker to name the unreviewed Bash command and fail with status 1."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_new_bash_script_fails_without_manual_audit_entry",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the new Bash launcher without adding it to the manual review list."
+      "purpose": "Stage a Bash launcher without a manual review entry. Require exit status 1 and a message on standard output that names the launcher and identifies the manual review requirement."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4154,18 +4130,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_new_unregistered_writer_fails",
-      "signature": "9dce0c80889d850790b81623d3300eea29de2ea4f15c6654b1efd86d4737589b",
+      "signature": "a0e9f8765d844e14267d42e7c30b38e7118081b978ea79df5711e616765ed679",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that an unregistered writer fails the audit with status 1 and a message naming the file and explaining how to register it."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_new_unregistered_writer_fails",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the unregistered Python writer so the audit can discover it."
+      "purpose": "Stage an unregistered Python writer that prints a finding’s title. Require exit status 1 and a message on standard output that flags a new finding, names the file and explains how to register it."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4178,18 +4146,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_noteless_baseline_entry_refused",
-      "signature": "7a23e541c400315ae61910c5ebc1e6035cf6e8d72c56e1535b34323e111ca9eb",
+      "signature": "91df2823964af9238f0e92c2f12c1c2f0c49b3cdf9804992c32635757c8c33e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the report checker rejects a baseline entry missing a review note and explains the omission."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_noteless_baseline_entry_refused",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the initial audit files before supplying a baseline with a missing note."
+      "purpose": "Supply a baseline entry whose review note is only a TODO placeholder. Require a nonzero exit status and a message mentioning the note on standard output or standard error."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4202,18 +4162,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_noteless_bash_entry_refused",
-      "signature": "7a23e541c400315ae61910c5ebc1e6035cf6e8d72c56e1535b34323e111ca9eb",
+      "signature": "91df2823964af9238f0e92c2f12c1c2f0c49b3cdf9804992c32635757c8c33e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that a Bash review without a substantive note fails with an explanation."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_noteless_bash_entry_refused",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the local audit files before checking the incomplete Bash review."
+      "purpose": "Supply a Bash review whose note is only a TODO placeholder. Require a nonzero exit status and a message on standard output or standard error explaining that a substantive note is missing."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4258,18 +4210,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_sanitised_writer_passes",
-      "signature": "9dce0c80889d850790b81623d3300eea29de2ea4f15c6654b1efd86d4737589b",
+      "signature": "a0e9f8765d844e14267d42e7c30b38e7118081b978ea79df5711e616765ed679",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the report writer audit accepts the sample that sanitizes its output."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_sanitised_writer_passes",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the sample writer that sanitizes values before printing them."
+      "purpose": "Stage a writer that sanitizes the finding title and the tool’s standard error before printing them. Require exit status 0 from the report writer checker."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4282,18 +4226,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_stale_bash_entry_warns_clean",
-      "signature": "7a23e541c400315ae61910c5ebc1e6035cf6e8d72c56e1535b34323e111ca9eb",
+      "signature": "91df2823964af9238f0e92c2f12c1c2f0c49b3cdf9804992c32635757c8c33e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that an obsolete Bash review produces a warning without failing the report writer check."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_stale_bash_entry_warns_clean",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the current files without the removed Bash command before checking for obsolete reviews."
+      "purpose": "Supply a manual review for a Bash launcher that is no longer present. Require exit status 0 and a stale Bash review warning on standard output."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4306,18 +4242,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_tool_output_writer_fails",
-      "signature": "9dce0c80889d850790b81623d3300eea29de2ea4f15c6654b1efd86d4737589b",
+      "signature": "a0e9f8765d844e14267d42e7c30b38e7118081b978ea79df5711e616765ed679",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Require the audit to flag the writer's unsanitized standard error output and exit with status 1."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "test_tool_output_writer_fails",
-      "signature": "e26f4ef1918aa2b54d257d6c5a43a15e41d2a33817fbd4a725a43db805ed8821",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the sample writer that repeats a tool's error output in a report."
+      "purpose": "Stage a Python writer that prints a tool’s standard error without sanitizing it. Require exit status 1 and a finding on standard output that identifies stderr."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
