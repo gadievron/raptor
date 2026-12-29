@@ -352,11 +352,12 @@ def _read_original_link(client,key,receipt):
         return None
     # Integrity token is transport metadata, excluded from closed semantic keys.
     body={name:value for name,value in stamped.items() if name!='integrity'}
+    # The content decides, as for a verdict taken over from the journal. A file
+    # that was saved again without changes keeps its completed answers.
     if (frozenset(body)!=_LINK_KEYS or body.get('version')!=1 or type(body.get('version'))is not int
             or body.get('role')!=_LINK_ROLE or body.get('cache_key')!=key
             or body.get('target_root')!=str(receipt.source.root) or body.get('file')!=receipt.source.file
             or body.get('source_sha256')!=receipt.source.source_identity.sha256
-            or body.get('source_version')!=list(receipt.source.source_identity.version)
             or _g_builtin_pin(body.get('configuration'))!=_g_builtin_pin(_configuration(receipt))):
         return None
     payload=_cache_payload(client,key)

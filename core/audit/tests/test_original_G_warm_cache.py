@@ -1,5 +1,6 @@
 """UNRUN real cross-run cache replay; no journal-induced prompt changes hidden."""
 from contextlib import contextmanager
+import os
 from pathlib import Path
 import sys
 import pytest
@@ -46,6 +47,17 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None):
     elif damage=='artifact-removed':
         (retained['config'].out_dir/'ordinary-commits'/
             (row.review_claims[KEY]['commit_id']+'.json')).unlink()
+    if damage=='source-saved-again':
+        # The same bytes in a new file, as an editor or a checkout leaves them.
+        copy=target/'unit.new'
+        copy.write_bytes(before)
+        copy.replace(target/'unit.py')
+    elif damage=='other-content-with-old-times':
+        unit=target/'unit.py'
+        old=unit.stat()
+        before+=b'# another line\n'
+        unit.write_bytes(before)
+        os.utime(unit,ns=(old.st_atime_ns,old.st_mtime_ns))
     replay=tmp_path/'replay'
     replay.mkdir(mode=0o700)
     # Same real source/root, different genuine original lifecycle/output. Its
@@ -86,15 +98,29 @@ def test_actual_sdk_cache_hit_is_past_DATA_with_zero_new_invoice(sdk_clients,tmp
         assert bundle.client.config.primary_model.max_tokens==16
 
 
+@pytest.mark.slow
+def test_answer_is_still_accepted_after_the_source_was_saved_without_changes(sdk_clients,tmp_path):
+    with cross_run_case(sdk_clients,tmp_path,damage='source-saved-again') as (prior,current):
+        runtime,config,ctx,bundle=current
+        second,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(second)
+        row=latest_row(config)
+        assert bundle.state['requests']==[] and bundle.client.reported_spend_usd==0
+        assert row.review_claims[KEY]['predecessor_commit']['descriptor']==prior['row'].review_claims[KEY]
+        assert committed_snapshot(row,out_dir=config.out_dir) is not None
+
+
 # Two genuine client lifecycles plus durable cache/journal I/O belong in
 # the slow tier; keep the default-tier wall-clock budget unchanged.
 @pytest.mark.slow
-@pytest.mark.parametrize('damage',['link-removed','artifact-removed','link-byte-change'])
+@pytest.mark.parametrize('damage',['link-removed','artifact-removed','link-byte-change','other-content-with-old-times'])
 def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(sdk_clients,tmp_path,damage):
     with cross_run_case(sdk_clients,tmp_path,damage=damage) as (prior,current):
         runtime,config,ctx,bundle=current
+        hits=bundle.client.cache_hits
         with pytest.raises(Exception):invoke_actual_processor(runtime,config,bundle)
         assert bundle.state['requests']==[] and bundle.client.reported_spend_usd==0
+        assert bundle.client.cache_hits==hits+1
         assert len(prior['bundle'].state['requests'])==1
         assert prior['bundle'].client.reported_spend_usd==prior['spend']
         assert not bundle.client._attempt_reservation_store.pending()

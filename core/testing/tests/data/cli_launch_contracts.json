@@ -209,7 +209,7 @@
     "core/audit/tests/test_original_native_binary_actual_cli.py": "28eac0662e1e04e6a9d0ffaa0e716d84d099bafab313d3d87a4c13e11535e05e",
     "core/audit/tests/test_original_native_binary_callee.py": "d65164c882b5d1d2bf67c5086bd4b5a63b7d603320f0492d12d4da6640228918",
     "core/audit/tests/test_original_native_binary_pipeline.py": "c6653dc1181ce2fabd2c61249879e6a2212bd58e9abcbb448bb2d14b0184f73e",
-    "core/audit/tests/test_original_ordinary_source_producer.py": "d29ed4b3df86e85658221a59e0d4f1a2e0b54764d1479d137b9d60cf5b4ad833",
+    "core/audit/tests/test_original_ordinary_source_producer.py": "152099b4ce92c6a64865d520948ed335d026cce2cebe7a3e68a989265fd58f0d",
     "core/audit/tests/test_original_primary_admission_currentness.py": "386e33e4fb93197a8595c6adccee395912d8e246272c62d73bd69d14790a54c8",
     "core/audit/tests/test_original_primary_source_foundation.py": "894eaee5a67adb8fa12066efdcefd3ae2787d705871275762702a6aff8ea89ae",
     "core/audit/tests/test_original_source_callee_followup.py": "2d50acceedfe2f3c9b456ad6f927141b228396b889d05f69b3aca609d34f30ca",

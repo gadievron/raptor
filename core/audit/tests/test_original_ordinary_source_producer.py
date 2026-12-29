@@ -57,8 +57,9 @@ def original_native_case(sdk_clients, tmp_path, *, study_job_call_limit=2, token
         target.mkdir(parents=True)
         (target / "unit.py").write_text(source)
     else:
-        # Reuse real unchanged bytes/root; never rewrite-and-waive source version.
-        assert (target / "unit.py").read_bytes() == source.encode()
+        # Reuse the real root and its reviewed function. The caller may have added
+        # lines below it; it then decides what that means for the review.
+        assert (target / "unit.py").read_bytes().startswith(source.encode())
     out = tmp_path / "run"
     sdk_kwargs = dict(run_dir=out, max_calls=8, token_cap=token_cap)
     if enable_caching:
