@@ -10,16 +10,33 @@ from types import SimpleNamespace
 
 import pytest
 
+
+_EXPECTED_IDENTITY = '''BUILD_ID = "fa1544052f2d4bfa87d3d3bfb1b7b9f4aa11c0de"
+ANCHOR16 = BUILD_ID[:16]'''
+
+# Match the exact reader text and any assignments or assertions
+# immediately after it. An empty tail must match an empty selection.
 CASES = [
     {
         "index": 0,
-        "reader_sha256": "1f53b4d7d1aeb2716781af62f37f068353f954c238dcc95ceddaa6a5aa2f1bce",
-        "tail_sha256": "da692901b013042c7ffcdf8eb8ddaeb09d2c98041cc4c3c4e656f9fa2c4eca4b",
+        "reader": '''with closing(sqlite3.connect(result.graph_path)) as conn:
+            with conn:
+                rows = conn.execute(
+                    "SELECT name, props_json FROM nodes WHERE kind='function'",
+                ).fetchall()''',
+        "tail": '''props = {name: json.loads(blob) for name, blob in rows}
+assert props["main"]["fid"] == f"{ANCHOR16}:0x1000"''',
     },
     {
         "index": 1,
-        "reader_sha256": "91ebb93f24c9784a0bc61b0faced696d07ddada348984fc9c089e94635208325",
-        "tail_sha256": "316c474a60abf2a4b1d006b1d37fc3007fd69feac8adced4f5d1a7b198ba5860",
+        "reader": '''with closing(sqlite3.connect(result.graph_path)) as conn:
+            with conn:
+                blob = conn.execute(
+                    "SELECT props_json FROM nodes WHERE kind='binary'",
+                ).fetchone()[0]''',
+        "tail": '''binary_props = json.loads(blob)
+assert binary_props["build_id"] == BUILD_ID
+assert binary_props["image_base"] == 0x400000''',
     },
 ]
 
@@ -48,16 +65,10 @@ def exercise(case, deny, expected_closed, tmp_path):
         if not isinstance(n, (ast.Assign, ast.Assert)):
             break
         tail.append(n)
-    assert (
-        hashlib.sha256(ast.get_source_segment(text, block).encode()).hexdigest()
-        == case["reader_sha256"]
-    )
-    assert (
-        hashlib.sha256(
-            "\n".join(ast.get_source_segment(text, n) for n in tail).encode()
-        ).hexdigest()
-        == case["tail_sha256"]
-    )
+    assert ast.get_source_segment(text, block) == case["reader"]
+    assert "\n".join(
+        ast.get_source_segment(text, n) for n in tail
+    ) == case["tail"]
     identity = [
         n
         for n in tree.body
@@ -67,13 +78,10 @@ def exercise(case, deny, expected_closed, tmp_path):
             for t in n.targets
         )
     ]
-    assert (
-        len(identity) == 2
-        and hashlib.sha256(
-            "\n".join(ast.get_source_segment(text, n) for n in identity).encode()
-        ).hexdigest()
-        == "235638b2274eb25bd3feca6aab87e0b9063a333e06d77a9d4043ab944448a7b6"
-    )
+    assert len(identity) == 2
+    assert "\n".join(
+        ast.get_source_segment(text, n) for n in identity
+    ) == _EXPECTED_IDENTITY
     namespace = {"json": json, "closing": closing}
     exec(
         compile(ast.Module(body=identity, type_ignores=[]), str(source), "exec"),
