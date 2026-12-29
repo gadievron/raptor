@@ -1314,7 +1314,7 @@
     ".github/tests/test_witness_writer_process_isolation.py": "b6c9214a873c577650fc06a6609867a05e117e1a5077dce732f168314f925343",
     "core/testing/key_metadata.py": "28bcf05f22b944ec0eb4594bac7c24c78f9079338e5f87a2db506a80c3e80789",
     "core/testing/tests/test_key_metadata_lifetime.py": "be1472f050bc28053c71420cd7313b4cc50a99aa0c4668a153b05def857e8c16",
-    ".github/tests/test_audit_verification_process_isolation.py": "654e85da10ba1852adbb32fb024e44371b84972815e0c8e191f459db8c816af5",
+    ".github/tests/test_audit_verification_process_isolation.py": "7b3e95867970d0978e2a3f21df8c7b3ef14af3e7ab26ca1537c9c972a2a0b1e7",
     ".github/tests/test_orchestration_owner_process_isolation.py": "4c332a712ae32af7b9e9add14f351fff478fea67fedb1d90c16662bd8a4134e2",
     ".github/tests/test_original_route_process_isolation.py": "9ff4b6feaad3bc64c11534f3d1ef851430a11dc65095cf150a0759bf98d501fb",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
@@ -52897,14 +52897,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_witness_writer_process_isolation.py:test_unaffected_fast_batch_does_not_launch_writer: bounded fake pytest child/report fixture exercises original inline workflow process/PID/JUnit controls; exact source and fixture command are pinned. No real KEY/native body or hosted admission claim."
-    },
-    {
-      "path": ".github/tests/test_audit_verification_process_isolation.py",
-      "scope": "",
-      "signature": "add58a342555a1b1c9374efc94a369948b2c365719ea33cb45d8ae8aeee90efd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_audit_verification_process_isolation.py:: scoped fake interpreter/report fixture and original inline workflow loader; exact command/source and original limits are pinned. No real audit/native body, confinement probe or hosted admission claim."
     },
     {
       "path": ".github/tests/test_audit_verification_process_isolation.py",

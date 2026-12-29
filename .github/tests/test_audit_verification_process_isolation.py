@@ -1,20 +1,30 @@
 """Owned fake-child controls for the 21-case audit workflow partition."""
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('owned_audit_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+SCRIPTS = ROOT / ".github/scripts"
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import ci_workflow_yaml as SOURCE
+
+SPEC = SOURCE.__spec__
 assert SPEC is not None and SPEC.loader is not None
-SOURCE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SOURCE)
+EXPECTED_READER = (SCRIPTS / "ci_workflow_yaml.py").resolve()
+if SOURCE.__file__ is None or Path(SOURCE.__file__).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader belongs to a different checkout")
+if SPEC.origin is None or Path(SPEC.origin).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader has a foreign import origin")
+
 MODULE = 'core/audit/tests/test_dark_verify.py'
 NODES = ['core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms', 'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes', 'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_llm_client_is_noop', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_dark_outcomes_is_noop', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_matched_exception_does_not_establish_a_defect', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_dark', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_refuted_witness_never_demotes_tool_backed_finding', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_llm_claimed_finding', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_clean_outcome_in_expanded_cwe_not_eligible', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unsupported_language_skipped', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unparseable_llm_response_stays_dark', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_persists_results_json', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe_dispatch_eligibility', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe190_eligible', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe134_eligible', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe416_eligible', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe457_eligible', 'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_non_dark_verify_cwe_skipped', 'core/audit/tests/test_dark_verify.py::TestExecuteWitnessSourcePathContainment::test_in_root_symlink_not_rejected', 'core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt']
 WORKFLOWS = [('tests.yml', 'python-unit-tests-fast'), ('nightly_shuffled.yml', 'shuffled-fast')]
