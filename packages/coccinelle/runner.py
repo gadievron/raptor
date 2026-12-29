@@ -392,6 +392,19 @@ def _spatch_tool_paths(spatch: str | None) -> list[str]:
     return paths
 
 
+def _without_virtual_environments(path: str) -> str:
+    """*path* minus the program folders of Python virtual environments.
+
+    spatch embeds the Python it was built with, and that Python takes its
+    prefix from the first ``python3`` on PATH. An activated environment is
+    foreign to it, and in the read-restricted sandbox its ``pyvenv.cfg`` can
+    be visible but unreadable, which ends every rule with a script block.
+    """
+    return os.pathsep.join(
+        folder for folder in path.split(os.pathsep)
+        if not os.path.exists(os.path.join(folder, os.pardir, "pyvenv.cfg")))
+
+
 def _sandboxed_run(cmd, **kwargs):
     """Default subprocess runner: spatch inside core.sandbox with
     network blocked.
@@ -423,6 +436,10 @@ def _sandboxed_run(cmd, **kwargs):
     # sandbox's "unfiltered caller env" warning does not apply — and
     # would otherwise fire once per spatch invocation.
     kwargs.setdefault("env_caller_filtered", True)
+    env = kwargs.get("env")
+    if env and env.get("PATH"):
+        kwargs["env"] = {
+            **env, "PATH": _without_virtual_environments(env["PATH"])}
     return sandbox_run(
         cmd,
         block_network=True,
