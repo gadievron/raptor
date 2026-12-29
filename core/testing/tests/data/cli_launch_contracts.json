@@ -692,8 +692,7 @@
     "core/testing/tests/test_atomic_fifo_finalizer_ownership.py": "26b7947b0b5a1248fddc859cf6d91e1fd3256b7715822af562ca9d40ceab92ae",
     "core/testing/tests/test_audit_cli_recorder_scope.py": "1868bbd0118fc4e8d7dc80c8e63c03fcea203e7fc5a664e7904e712e3822600a",
     "core/testing/tests/test_audit_fresh_file_ownership.py": "48795564619a1747826e33aa3d9addd2cf95b21ffa9e147e349f80dde337ec82",
-    "core/testing/tests/test_audit_multi_worker_start_rescue_ownership.py": "3ded01f0e491aafc90277674f33acb1d0d0cbbe36fe2c89e696937831a8690ef",
-    "core/testing/tests/test_audit_worker_start_rescue_ownership.py": "5531e3d51f7587c8c737f9a46aad6b83413395a29950df94cbc8240c85455e33",
+    "core/testing/tests/test_audit_worker_start_rescue_ownership.py": "f922855c4058669e6044f382da6727660a1fc3366be0da038cb4a03cfffc9b4b",
     "core/testing/tests/test_availability_probe_fixture_scope.py": "2686b91fbbc17fea0c2690a822337244c407de7e926e9a652b88b3b09bd3ca0a",
     "core/testing/tests/test_binary_discovery_recorder_scope.py": "f9daab3b4183b39f2dc7724d57b9bab4df81d654e27d3ec7afcdb8a67442399f",
     "core/testing/tests/test_borrowed_worker_owner.py": "5ad8cdb0ee97cacc6645d79bb99a68c9e1b3f32cddeb438e891f08d00b926315",
@@ -30853,36 +30852,36 @@
       "purpose": "Give the new audit file check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
     },
     {
-      "path": "core/testing/tests/test_audit_multi_worker_start_rescue_ownership.py",
-      "scope": "test_audit_multi_worker_rescue_preserves_partial_start_failure",
-      "signature": "1142ad32321ca53212be742781f806f4afb7c7300180dc49fbc6fba0879b97c1",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a partial startup failure is preserved while the fixture stops the workers that already started. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_audit_multi_worker_start_rescue_ownership.py",
-      "scope": "test_audit_multi_worker_rescue_preserves_partial_start_failure",
+      "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
+      "scope": "_run_worker_case",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the audit worker group check. Keep the parent's session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for the worker startup check. Keep the parent’s session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
+      "scope": "_run_worker_case",
+      "signature": "1142ad32321ca53212be742781f806f4afb7c7300180dc49fbc6fba0879b97c1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the startup check for one or more workers in isolated Python with no input. Give the child its own process group and a 20-second timeout. Require a clean exit and the expected success message."
+    },
+    {
+      "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
+      "scope": "test_audit_multi_worker_rescue_preserves_partial_start_failure",
+      "signature": "b2ff9bc3fe6902907a3ddf5870d1869f01ad90a86f0f1d35f47a00c043c915f4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the Python helper in isolation with no input. Use a separate process group and a 20-second timeout for the child. Check that a partial startup failure is preserved while the fixture stops the workers that already started. Require a clean exit and the expected success message."
     },
     {
       "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
       "scope": "test_audit_worker_start_failure_preserves_primary_and_restores_state",
-      "signature": "1142ad32321ca53212be742781f806f4afb7c7300180dc49fbc6fba0879b97c1",
+      "signature": "4254f985cb81774c20d5f07eb6916a44a8bd25a840e908a9970a81ef8f8178be",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that cleanup restores the previous state without replacing the worker startup error. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
-      "scope": "test_audit_worker_start_failure_preserves_primary_and_restores_state",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the audit worker startup check. Keep the parent's session settings out of the child environment."
+      "purpose": "Run the Python helper in isolation with no input. Use a separate process group and a 20-second timeout for the child. Check that cleanup restores the previous state without replacing the worker startup error. Require a clean exit and the expected success message."
     },
     {
       "path": "core/testing/tests/test_availability_probe_fixture_scope.py",
