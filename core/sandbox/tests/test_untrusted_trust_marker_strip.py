@@ -214,6 +214,35 @@ def test_networked_keep_trust_markers_disables_strip(monkeypatch, tmp_path):
     assert "_RAPTOR_KEEP_TRUST_MARKERS" not in env
 
 
+def _dispatch_child_env(tmp_path, **mode):
+    (tmp_path / "output").mkdir()
+    result = _ctx.run(
+        ["/usr/bin/env"], output=str(tmp_path / "output"),
+        env={"PATH": "/usr/bin:/bin", "CLAUDECODE": "1",
+             "_RAPTOR_SCRATCH_AUTH": "packet", "_RAPTOR_LAUNCH_METADATA": "/packet"},
+        keep_trust_markers_for_dispatch=True,
+        capture_output=True, text=True, timeout=60, **mode,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "CLAUDECODE=1" in result.stdout
+    return result.stdout
+
+
+def test_sandboxed_dispatch_child_gets_no_scratch_authority(tmp_path):
+    """The packet names a process and a folder that the sandbox hides."""
+    _require_sandbox()
+    (tmp_path / "target").mkdir()
+    env = _dispatch_child_env(
+        tmp_path, target=str(tmp_path / "target"), restrict_reads=True)
+    assert "packet" not in env
+
+
+@pytest.mark.credential_free_process
+def test_dispatch_child_without_a_sandbox_keeps_scratch_authority(tmp_path):
+    env = _dispatch_child_env(tmp_path, disabled=True)
+    assert "_RAPTOR_SCRATCH_AUTH=packet" in env
+
+
 def test_networked_keep_from_untrusted_parent_propagates_nothing(
     monkeypatch, tmp_path,
 ):

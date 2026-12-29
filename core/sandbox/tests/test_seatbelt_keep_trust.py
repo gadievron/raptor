@@ -68,6 +68,22 @@ class TestSpawnLevel:
         assert r.stdout == ("CC=1 RT=1 SP=12345 ST=tok-under-test"), (
             f"keep-trust dispatch lost markers: {r.stdout!r}")
 
+    @pytest.mark.parametrize("keep", [True, False])
+    def test_scratch_authority_never_reaches_the_target(
+            self, tmp_path, monkeypatch, keep):
+        monkeypatch.setattr(_macos_spawn, "SANDBOX_EXEC",
+                            _fake_sandbox_exec(tmp_path))
+        out = tmp_path / "out"
+        out.mkdir()
+        r = _macos_spawn.run_sandboxed(
+            ["/usr/bin/env"], **spawn_kwargs(output=str(out),
+            env={**_DISPATCH_ENV, "_RAPTOR_SCRATCH_AUTH": "packet",
+                 "_RAPTOR_LAUNCH_METADATA": "/packet"},
+            keep_trust_markers=keep,
+            capture_output=True, text=True, timeout=15,))
+        assert r.returncode == 0 and "PATH=" in r.stdout
+        assert "packet" not in r.stdout
+
     def test_default_still_strips_markers(self, tmp_path, monkeypatch):
         """The keep lane must not weaken the default: without the
         kwarg the shim applies the full strip tuple as before."""

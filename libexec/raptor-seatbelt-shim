@@ -571,10 +571,13 @@ def main() -> int:
         # consent nonce strips on BOTH arms: trust markers and consent
         # nonces are different authorities, and a dispatched child must
         # not inherit a live disable-consent it could replay on a
-        # composed RAPTOR invocation.
+        # composed RAPTOR invocation. The launcher's scratch authority
+        # strips on both arms too: it cannot be verified in here, and
+        # the spawn side selects the child's temporary folder.
         _strip = (
             ("_RAPTOR_STATUS_FD", "_RAPTOR_DEATH_FD",
-             "RAPTOR_NO_SANDBOX_NONCE") if keep_trust_markers
+             "RAPTOR_NO_SANDBOX_NONCE", "_RAPTOR_SCRATCH_AUTH",
+             "_RAPTOR_LAUNCH_METADATA") if keep_trust_markers
             else ("_RAPTOR_STATUS_FD", "_RAPTOR_DEATH_FD",
                   "_RAPTOR_TRUSTED", "CLAUDECODE",
                   "_RAPTOR_JOERN_TMP_BASE", "_RAPTOR_SERVICE_TMP_BASE",

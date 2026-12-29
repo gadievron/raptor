@@ -5530,10 +5530,20 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # inherit a live disable-consent it could replay on a
             # composed RAPTOR invocation (same contract as the
             # seatbelt shim's keep arm).
+            _not_for_dispatch = {"_RAPTOR_KEEP_TRUST_MARKERS",
+                                 "RAPTOR_NO_SANDBOX_NONCE"}
+            if not effectively_disabled:
+                # The launcher's scratch authority names an issuer by
+                # host pid and a session directory this sandbox does not
+                # grant. Neither can be verified inside, and a stale
+                # packet is refused, not ignored. The sandbox selects the
+                # child's temporary folder itself. A disabled sandbox has
+                # no such boundary, so the authority stays valid there.
+                _not_for_dispatch |= {"_RAPTOR_SCRATCH_AUTH",
+                                      "_RAPTOR_LAUNCH_METADATA"}
             _env_for_target = {
                 k: v for k, v in kwargs["env"].items()
-                if k not in ("_RAPTOR_KEEP_TRUST_MARKERS",
-                             "RAPTOR_NO_SANDBOX_NONCE")
+                if k not in _not_for_dispatch
             }
         elif _untrusted_workload:
             from core.config import RaptorConfig as _RC
