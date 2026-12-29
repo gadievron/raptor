@@ -146,3 +146,30 @@ def test_review_import_owns_interpreter_environment(tmp_path, monkeypatch, file,
     _assert_caller(before)
     expected = {"error": RuntimeError, "interrupt": KeyboardInterrupt}.get(outcome)
     assert caught is None if expected is None else isinstance(caught, expected), repr(caught)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("stale_launch", [False, True])
+@pytest.mark.parametrize("key", ["PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONUSERBASE"])
+@pytest.mark.parametrize("value", [None, "", "/owned/interpreter-override"],
+                         ids=["missing", "empty", "borrowed"])
+def test_review_parser_child_preserves_parent(tmp_path, monkeypatch, key, value, stale_launch):
+    if value is None:
+        monkeypatch.delenv(key, raising=False)
+    else:
+        monkeypatch.setenv(key, value)
+    environment = dict(os.environ)
+    path, values = sys.path, list(sys.path)
+    parser_source = Path(__file__).resolve().parents[3] / "core/audit/tests/test_review_cli_toolruns.py"
+    parser_loader = importlib.machinery.SourceFileLoader("owned_review_parser_probe", str(parser_source))
+    parser_spec = importlib.util.spec_from_loader(parser_loader.name, parser_loader)
+    parser_module = importlib.util.module_from_spec(parser_spec)
+    parser_loader.exec_module(parser_module)
+    with monkeypatch.context() as child_patch:
+        child_patch.setenv("XDG_DATA_HOME", str(tmp_path / "data-home"))
+        parser_module.TestToolsCommand().test_subcommand_registered_in_cli(
+            tmp_path, child_patch, stale_launch,
+        )
+    assert dict(os.environ) == environment
+    assert sys.path is path
+    assert sys.path == values

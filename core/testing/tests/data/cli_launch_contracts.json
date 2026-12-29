@@ -814,8 +814,7 @@
     "core/testing/tests/test_checklist_target_fixture_scope.py": "5527a5a111c335bc9fe5b604a95e99de662ed3014a050d5ec6fd23edcf8abef2",
     "core/testing/tests/test_checklist_timeout_cache_scope.py": "1f46b222e96f110cd81efe77040a7fb12763cb8b84fc9aa303f71b6c17e139f5",
     "core/testing/tests/test_checklist_timeout_runtime_scope.py": "7ffe06714944808bf80a61852e94653962d0402f849de42367838d9ef03ef19a",
-    "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
-    "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
+    "core/testing/tests/test_cli_import_ownership.py": "5a56e51a614c49924f46c46da6112795b70429c92cd207b0d61f40ac02084dd3",
     "core/testing/tests/test_cli_launch_inventory.py": "b8a11b4601707210fc0429535511b9a55f603435d8d35d5f924b9483ec26d8ac",
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
@@ -31576,22 +31575,6 @@
       "purpose": "Send an unrelated marker command through the test runner with a seven-second timeout. Check that the checklist timeout fixture restores the caller's command handlers."
     },
     {
-      "path": "core/testing/tests/test_cli_import_lifetime.py",
-      "scope": "test_review_parser_child_preserves_parent",
-      "signature": "a51038d1233e7c363740028bf4c07b8472b9c8f5b199a3c94d2731aa54620294",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Prepare a loader for the review parser test to examine which interpreter settings reach its child process."
-    },
-    {
-      "path": "core/testing/tests/test_cli_import_lifetime.py",
-      "scope": "test_review_parser_child_preserves_parent",
-      "signature": "f288a7e4629178635b744a4783b9e4d142bba5670a188656a952f2aaa0afca9a",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Load the review parser test in this process and check that the caller's environment and Python import path stay intact."
-    },
-    {
       "path": "core/testing/tests/test_cli_import_ownership.py",
       "scope": "test_collection_time_cli_import_restores_caller",
       "signature": "374eaf71c8d868df1caf12ebc204e7da61d5de2784207a9ffc87352deb9e368d",
@@ -31606,6 +31589,22 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the test module during collection and check that its command line module is available without changing the caller's import state."
+    },
+    {
+      "path": "core/testing/tests/test_cli_import_ownership.py",
+      "scope": "test_review_parser_child_preserves_parent",
+      "signature": "8cfd4fa20f2721e421e78cee10b457a81e2c2555ef4610ec5e6cdb58e7954d8e",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Prepare a loader for the review parser test to examine which interpreter settings reach its child process."
+    },
+    {
+      "path": "core/testing/tests/test_cli_import_ownership.py",
+      "scope": "test_review_parser_child_preserves_parent",
+      "signature": "f06bfb7992f65e66389e5e71d5dbb4c090d5d7a93bd50ed1ec4f3831e9e282bd",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the review parser test in this process and check that the caller's environment and Python import path stay intact."
     },
     {
       "path": "core/testing/tests/test_cli_launch_inventory.py",
