@@ -986,10 +986,10 @@ reference for what each CI tier sets.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `RAPTOR_PYTEST_NO_MOUNT_NAMESPACE` | unset | Set to `1` by the sandbox feature matrix for its stock-docker lane. If the host really has no mount namespace, the tests that `core/testing/credential_free_tests.json` lists for such a host run in a process without a models config. Ignored on a host with mount namespaces. Test-only |
-| `RAPTOR_PYTEST_FRESH_REPORTS` | unset | Internal JSON Lines report-file path passed by `core.testing.fresh_process` to the child pytest session for one marked test. Consumed and removed from the environment during pytest configuration, then retained in that session's stash so nested processes do not inherit the handoff. The child appends serialized phase reports; the parent checks their node IDs, phases and exit status. This path carries reporting data, not permission to reset key state or bypass guards. Not an operator setting. |
-| `RAPTOR_PYTEST_FRESH_ABSENT_CONFIG` | unset | Internal marker for the private, nonexistent models-config path selected by `core.testing.fresh_process` for its reviewed credential-free test cases, paired with the same child `RAPTOR_CONFIG` value. Child pytest configuration consumes and removes this marker, so nested processes do not inherit the handoff; configuration fails if `RAPTOR_CONFIG` does not match it exactly or the path already exists, including as a symlink. The parent configuration and environment stay unchanged. This is not an operator setting, test authorization or permission to bypass credential or native guards. |
-| `RAPTOR_PYTEST_PROGRESS` | unset | Absolute path to the existing supervisor-owned progress file used when loading `core.testing.pytest_progress`. The nightly watchdog creates the file and sets this variable for pytest. The controller appends JSON Lines with test node IDs, phase/outcome metadata, and session status; workers do not write directly. The plugin refuses a missing or relative path, symlink, non-regular file, or writes beyond 64 MiB. Leave unset when the plugin is not loaded. |
+| `RAPTOR_PYTEST_NO_MOUNT_NAMESPACE` | unset | Test-only flag for hosts without mount namespaces. Leave unset outside CI. |
+| `RAPTOR_PYTEST_FRESH_REPORTS` | unset | Report path for an isolated test. Leave unset. |
+| `RAPTOR_PYTEST_FRESH_ABSENT_CONFIG` | unset | Marks a test that requires an absent models configuration. Leave unset. |
+| `RAPTOR_PYTEST_PROGRESS` | unset | Progress file for supervised test runs. Leave unset outside the test runner. |
 | `RAPTOR_TEST_LIVE_LLM` | unset | Exactly `1` lets a pytest session make live (billed) LLM calls. Otherwise the root `conftest.py` force-sets `RAPTOR_CC_TRANSPORT_DISABLED=1` for the whole session — subprocesses inherit it — so live-LLM invocation from tests is explicit opt-in, never a side effect of running a tier. |
 | `RAPTOR_CGROUP_ACCEPTANCE` | unset | Set to `1` to run native session-cleanup acceptance tests in a disposable delegated cgroup. Missing delegation fails the opted-in check; ordinary CI does not require a user service manager. Registered as the manual `delegated-cgroup` native family in `.github/sandbox-wrapper-tests.json`: run `python3 .github/scripts/run_sandbox_wrapper_tests.py --lane native --family delegated-cgroup --include-manual --report-dir <dir>` inside `systemd-run --user --scope -p Delegate=yes`, which sets the variable for you. |
 | `RAPTOR_INSTALL_PROTECTION_ACCEPTANCE` | unset | Set to `1` to run native Linux installation-protection acceptance checks. Requested acceptance fails if required namespaces or mount support are unavailable. Exercised in CI by the `install-protection` native family in `.github/sandbox-wrapper-tests.json` (sandbox-wrapper acceptance lane), which sets the variable itself. |
@@ -1005,15 +1005,9 @@ reference for what each CI tier sets.
 | `RAPTOR_TEST_PROC_VERSION` | `/proc/version` | Launcher test fixture: file the PATH-scrub's WSL kernel-identity check reads when deciding whether to aggregate world-writable interop-mount drops into one summary line. Message shape only — the drop decision is identical either way. |
 | `RAPTOR_TEST_INTEROP_ROOT` | `/mnt` | Launcher test fixture: path prefix treated as the Windows-interop automount root by the same PATH-drop aggregation. Message shape only, same guarantee. |
 
-Two more are session-internal handoffs the controller conftest mints
-and publishes for its own descendants — never set them manually:
-`RAPTOR_GIT_AMBIENT_ENV` (JSON snapshot of the operator git env
-displaced by the git-hermeticity pin, so nested pytest sessions
-restore the true ambient values instead of re-capturing the pinned
-ones) and `RAPTOR_EGRESS_LEAK_DIR` (marker directory through which
-xdist workers report LLM-egress state leaks to their controller).
-`PYTEST_XDIST_WORKER` is pytest-xdist's own contract and is read for
-detection only.
+Leave `RAPTOR_GIT_AMBIENT_ENV`, `RAPTOR_EGRESS_LEAK_DIR` and
+`PYTEST_XDIST_WORKER` unset. The test runner manages the first two.
+The pytest-xdist plugin sets the last one to identify a worker.
 
 Fixture sentinels (`RAPTOR_TEST_*` and similar names that exist only
 as test data, with no behavioural contract to document) are tracked in
