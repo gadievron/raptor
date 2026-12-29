@@ -14,10 +14,15 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-PINS = {
-    "_owned": "fedb394512c4be4f59d0647858a562a7bde03fb388c081ada49621a71719c675",
-    "test_wire_failure_releases_resources_and_partial_state": "e45b45d02e305f9952e36796d4d4af0c71b26bf48011109092178cebf586a958",
-}
+_METHOD_SHA256 = "e45b45d02e305f9952e36796d4d4af0c71b26bf48011109092178cebf586a958"
+_EXPECTED_OWNED = """def _owned(fd, identity):
+    try:
+        stat = os.fstat(fd)
+    except OSError as exc:
+        if exc.errno == errno.EBADF:
+            return False
+        raise
+    return (stat.st_dev, stat.st_ino) == identity"""
 
 
 def _exercise(tmp_path, refusal, expected_closed, reuse):
@@ -33,11 +38,11 @@ def _exercise(tmp_path, refusal, expected_closed, reuse):
     helper = next(
         n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_owned"
     )
-    for n in [method, helper]:
-        assert (
-            hashlib.sha256(ast.get_source_segment(text, n).encode()).hexdigest()
-            == PINS[n.name]
-        )
+    method_source = ast.get_source_segment(text, method)
+    assert method_source is not None
+    assert hashlib.sha256(method_source.encode()).hexdigest() == _METHOD_SHA256
+    assert not helper.decorator_list
+    assert ast.get_source_segment(text, helper) == _EXPECTED_OWNED
     assert (
         method.decorator_list
     )  # Native parametrisation/SDK guard not copied or evaluated.

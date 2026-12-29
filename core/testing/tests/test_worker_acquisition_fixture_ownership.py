@@ -13,10 +13,15 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-PINS = {
-    "_identity": "7cdb0864fe0f8ccf81a584d161ec276778daa4d1a50e5ceec8596759a44769f6",
-    "test_worker_scope_releases_unread_token_and_restores_state": "14f140ece397157669f6a25a819f9073168124593e09351a112b781160f6d842",
-}
+_METHOD_SHA256 = "14f140ece397157669f6a25a819f9073168124593e09351a112b781160f6d842"
+_EXPECTED_IDENTITY = """def _identity(fd):
+    try:
+        stat = os.fstat(fd)
+    except OSError as exc:
+        if exc.errno == errno.EBADF:
+            return None
+        raise
+    return stat.st_dev, stat.st_ino"""
 
 
 def _exercise(tmp_path, refusal, expected_closed, reuse):
@@ -32,11 +37,11 @@ def _exercise(tmp_path, refusal, expected_closed, reuse):
     identity = next(
         n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_identity"
     )
-    for n in [method, identity]:
-        assert (
-            hashlib.sha256(ast.get_source_segment(text, n).encode()).hexdigest()
-            == PINS[n.name]
-        )
+    method_source = ast.get_source_segment(text, method)
+    assert method_source is not None
+    assert hashlib.sha256(method_source.encode()).hexdigest() == _METHOD_SHA256
+    assert not identity.decorator_list
+    assert ast.get_source_segment(text, identity) == _EXPECTED_IDENTITY
     assert (
         method.decorator_list
     )  # Native parametrisation remains source, not copied/executed.
