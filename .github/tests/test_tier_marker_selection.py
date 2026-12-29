@@ -2,25 +2,37 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 
-_YAML_SPEC = importlib.util.spec_from_file_location('tier_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-assert _YAML_SPEC is not None and _YAML_SPEC.loader is not None
-_YAML = importlib.util.module_from_spec(_YAML_SPEC)
-_YAML_SPEC.loader.exec_module(_YAML)
+_READER_PATH = ROOT / ".github/scripts/ci_workflow_yaml.py"
 
 
+def _workflow_reader():
+    with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(_READER_PATH.parent), *sys.path]):
+        import ci_workflow_yaml as reader
 
+    spec = reader.__spec__
+    assert spec is not None and spec.loader is not None
+    if reader.__file__ is None or Path(reader.__file__).resolve() != _READER_PATH:
+        raise ImportError("Workflow reader belongs to a different source tree")
+    if spec.origin is None or Path(spec.origin).resolve() != _READER_PATH:
+        raise ImportError("Workflow reader has a foreign import origin")
+    return reader
+
+
+_YAML = _workflow_reader()
 
 
 def _native_tier_settings(tier):
@@ -130,65 +142,11 @@ def test_tier_runs_both_phases_and_preserves_failures(
         assert reports["pytest-native-junit.xml"] == {"test_integration", "test_slow"}
 
 
-def test_source_intel_job_keeps_scoped_paths_and_bounded_workers():
-    block, markers = _source_intel_settings()
-    assert markers == "(slow or integration) and not corpus"
-    inputs = block['with']
-    assert inputs.get('test_path') == '${{ needs.changes.outputs.source_intel_files }}'
-    assert "contains(needs.changes.outputs.source_intel_files, ' ')" in inputs.get('pytest_args', '')
-    assert "&& '-n 2 --dist loadfile' || ''" in inputs.get('pytest_args', '')
-
-
-
-
-
-
-
-
-@pytest.mark.parametrize('variant,accepted', [
-    ('flow-jobs', True), ('marker-env-decoy', False), ('path-env-decoy', False),
-    ('workers-env-decoy', False), ('wrong-marker', False), ('block', True),
-])
-def test_owned_native_tier_inputs_are_actual_caller_fields(tmp_path, monkeypatch, variant, accepted):
-    import json
-    spec = importlib.util.spec_from_file_location('owned_tier_selection_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
-    text = """jobs:
-  python-unit-tests-source-intel:
-    with:
-      native_pytest_markers: "(slow or integration) and not corpus"
-      test_path: ${{ needs.changes.outputs.source_intel_files }}
-      pytest_args: ${{ contains(needs.changes.outputs.source_intel_files, ' ') && '-n 2 --dist loadfile' || '' }}
-"""
-    if variant == 'flow-jobs':
-        text = json.dumps(reader.load_mapping(text))
-    elif variant.endswith('-env-decoy'):
-        field = {'marker-env-decoy': 'native_pytest_markers', 'path-env-decoy': 'test_path', 'workers-env-decoy': 'pytest_args'}[variant]
-        lines = text.splitlines()
-        moved = next(line for line in lines if line.startswith('      ' + field + ':'))
-        lines.remove(moved)
-        text = '\n'.join(lines) + '\n    env:\n' + moved + '\n'
-    elif variant == 'wrong-marker':
-        text = text.replace('(slow or integration) and not corpus', 'slow')
-    path = tmp_path / '.github/workflows/tests.yml'
-    path.parent.mkdir(parents=True)
-    path.write_text(text)
-    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
-    if accepted:
-        test_source_intel_job_keeps_scoped_paths_and_bounded_workers()
-    else:
-        with pytest.raises((AssertionError, KeyError, ValueError)):
-            test_source_intel_job_keeps_scoped_paths_and_bounded_workers()
-
-
 @pytest.mark.parametrize('branch', [0, 1], ids=['image', 'runner'])
 @pytest.mark.parametrize('variant', ['flow-jobs', 'renamed-labels'])
 def test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior(tmp_path, monkeypatch, branch, variant):
     import json
-    spec = importlib.util.spec_from_file_location('owned_tier_layout_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = _workflow_reader()
     original = (ROOT / '.github/workflows/_tier.yml').read_text()
     ini = (ROOT / 'pytest.ini').read_bytes()
     owned = tmp_path / 'owned-root'

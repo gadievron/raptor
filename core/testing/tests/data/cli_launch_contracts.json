@@ -75,7 +75,7 @@
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
-    ".github/tests/test_tier_marker_selection.py": "66a4897ff0aed083a9a2c6d3a66a6af18ac4f8b58cce5cfe5d0cc0c970cb60fd",
+    ".github/tests/test_tier_marker_selection.py": "a820504788283dcb56fa44e348bdc76998b9ec8a3b908fd14e5c143d7bd1c1dc",
     ".github/tests/test_tier_native_tooling.py": "c23c1e9ff8d3ebc801c5151d3b64ae873642381ed3197b8d0483773021adc4fb",
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_wall_budget_marker.py": "067db6a5d0011cf4ac043c44d38fa349c63c1538a5f06717baa0c160e9f21253",
@@ -52622,35 +52622,11 @@
     },
     {
       "path": ".github/tests/test_tier_marker_selection.py",
-      "scope": "",
-      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_tier_marker_selection.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('tier_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_tier_marker_selection.py",
-      "scope": "test_owned_native_tier_inputs_are_actual_caller_fields",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_native_tier_inputs_are_actual_caller_fields: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_selection_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_tier_marker_selection.py",
       "scope": "test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior",
       "signature": "331bc540dd6b32ef4cd14f9ddcdcb417324a9c6f68896ad5c49238aab4987ad8",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior: Exact controlled tier layout delegates to real tier-shell/self-authored marker-test owner; no repository native-test or standalone-helper claim."
-    },
-    {
-      "path": ".github/tests/test_tier_marker_selection.py",
-      "scope": "test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_layout_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": "core/testing/tests/test_audit_review_cold_import_order.py",

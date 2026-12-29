@@ -9,18 +9,25 @@ from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-with patch.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
-    import ci_workflow_yaml as _workflow_reader
+from core.testing.module_registry import fresh_module_tree
 
-_expected_reader = ROOT / ".github/scripts/ci_workflow_yaml.py"
-if (_workflow_reader.__file__ is None
-        or Path(_workflow_reader.__file__).resolve() != _expected_reader):
-    raise ImportError("Workflow reader belongs to a different source tree")
-if (_workflow_reader.__spec__ is None or _workflow_reader.__spec__.origin is None
-        or Path(_workflow_reader.__spec__.origin).resolve() != _expected_reader):
-    raise ImportError("Workflow reader has a foreign import origin")
-_YAML = _workflow_reader
+ROOT = Path(__file__).resolve().parents[2]
+_READER_PATH = ROOT / ".github/scripts/ci_workflow_yaml.py"
+
+
+def _workflow_reader():
+    with patch.object(sys, "path", [str(_READER_PATH.parent), *sys.path]):
+        import ci_workflow_yaml as reader
+
+    if reader.__file__ is None or Path(reader.__file__).resolve() != _READER_PATH:
+        raise ImportError("Workflow reader belongs to a different source tree")
+    if (reader.__spec__ is None or reader.__spec__.origin is None
+            or Path(reader.__spec__.origin).resolve() != _READER_PATH):
+        raise ImportError("Workflow reader has a foreign import origin")
+    return reader
+
+
+_YAML = _workflow_reader()
 
 
 def _nightly_steps(job_name):
@@ -41,6 +48,51 @@ def _native_tier_settings(tier):
     assert isinstance(markers, str) and markers, f'{tier} must include its native coverage'
     return job, markers
 
+
+def test_source_intel_job_keeps_scoped_paths_and_bounded_workers():
+    block, markers = _native_tier_settings("source_intel")
+    assert markers == "(slow or integration) and not corpus"
+    inputs = block['with']
+    assert inputs.get('test_path') == '${{ needs.changes.outputs.source_intel_files }}'
+    assert "contains(needs.changes.outputs.source_intel_files, ' ')" in inputs.get('pytest_args', '')
+    assert "&& '-n 2 --dist loadfile' || ''" in inputs.get('pytest_args', '')
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('marker-env-decoy', False), ('path-env-decoy', False),
+    ('workers-env-decoy', False), ('wrong-marker', False), ('block', True),
+])
+def test_owned_native_tier_inputs_are_actual_caller_fields(tmp_path, monkeypatch, variant, accepted):
+    import json
+    with fresh_module_tree("ci_workflow_yaml"):
+        reader = _workflow_reader()
+    assert reader.__spec__ is not None and reader.__spec__.loader is not None
+    text = """jobs:
+  python-unit-tests-source-intel:
+    with:
+      native_pytest_markers: "(slow or integration) and not corpus"
+      test_path: ${{ needs.changes.outputs.source_intel_files }}
+      pytest_args: ${{ contains(needs.changes.outputs.source_intel_files, ' ') && '-n 2 --dist loadfile' || '' }}
+"""
+    if variant == 'flow-jobs':
+        text = json.dumps(reader.load_mapping(text))
+    elif variant.endswith('-env-decoy'):
+        field = {'marker-env-decoy': 'native_pytest_markers', 'path-env-decoy': 'test_path', 'workers-env-decoy': 'pytest_args'}[variant]
+        lines = text.splitlines()
+        moved = next(line for line in lines if line.startswith('      ' + field + ':'))
+        lines.remove(moved)
+        text = '\n'.join(lines) + '\n    env:\n' + moved + '\n'
+    elif variant == 'wrong-marker':
+        text = text.replace('(slow or integration) and not corpus', 'slow')
+    path = tmp_path / '.github/workflows/tests.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_source_intel_job_keeps_scoped_paths_and_bounded_workers()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_source_intel_job_keeps_scoped_paths_and_bounded_workers()
 
 
 @pytest.mark.parametrize("tier", ["engine", "source_intel"])
