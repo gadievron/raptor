@@ -518,23 +518,28 @@ class TestMakeSandboxRunner:
         assert str(prefix / "bin") in tool_paths
         assert str(prefix / "lib") in tool_paths
 
-    def test_virtualenv_root_stays_readable(self, tmp_path, monkeypatch):
-        """A venv-installed tool resolves site-packages via the
-        pyvenv.cfg at the venv ROOT — binding only bin/ and lib/ leaves
-        the interpreter blind to its own packages, so the whole
-        (self-contained) venv dir joins tool_paths."""
+    def test_virtualenv_gives_its_own_parts_only(self, tmp_path, monkeypatch):
+        """A venv-installed tool finds its packages through the pyvenv.cfg
+        at the venv root, so that file joins bin/ and lib/. The root itself
+        may also hold the operator's work and stays out."""
         from packages.hypothesis_validation.adapters.base import (
             make_sandbox_runner,
         )
         captured = self._capture_sandbox_kwargs(monkeypatch)
         venv = tmp_path / "venv"
-        (venv / "bin").mkdir(parents=True)
+        for name in ("bin", "lib", "project"):
+            (venv / name).mkdir(parents=True)
         (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
         exe = venv / "bin" / "semgrep"
         exe.write_text("#!/usr/bin/python3\n")
-        runner = make_sandbox_runner(target=tmp_path)
+        target = tmp_path / "src"
+        target.mkdir()
+        runner = make_sandbox_runner(target=target)
         runner([str(exe), "--version"], capture_output=True)
-        assert str(venv) in (captured.get("tool_paths") or [])
+        tool_paths = {str(path) for path in captured.get("tool_paths") or []}
+        assert {str(venv / "bin"), str(venv / "lib"),
+                str(venv / "pyvenv.cfg")} <= tool_paths
+        assert not {str(venv), str(venv / "project")} & tool_paths
 
     def test_rule_file_named_on_cmdline_is_granted(
         self, tmp_path, monkeypatch,

@@ -156,40 +156,16 @@ class ToolEvidence:
         return d
 
 
-def _toolchain_read_dirs(cmd: list[str]) -> list[str]:
-    """Read-allowlist directories for the executable being sandboxed.
+def _toolchain_read_dirs(cmd: list[str]) -> list:
+    """Read-allowlist entries for the executable being sandboxed.
 
     Under ``restrict_reads=True`` only the system dirs, target, output,
     and the sandbox /tmp stay readable — a tool installed under $HOME
     (pip --user semgrep, opam spatch, a downloaded codeql dist) would
-    fail to load. Cover the executable's own directory, its
-    symlink-resolved location (a ``~/.local/bin`` shim often points at
-    a dist elsewhere), and the install layout around it:
-
-    - a virtualenv (``pyvenv.cfg`` beside ``bin/``) is self-contained,
-      so the venv ROOT is the right — and precisely-scoped — grant
-      (the interpreter resolves site-packages via that pyvenv.cfg);
-    - other ``bin/``-rooted layouts get the sibling ``lib``/``share``
-      trees where packages and tool data files live. Deliberately NOT
-      the whole prefix: granting e.g. all of ``~/.local`` would expose
-      unrelated per-user state.
+    fail to load. ``tool_folders`` names what belongs to the tool.
     """
-    dirs: list[str] = []
-    exe = cmd[0] if cmd else ""
-    if not exe or not Path(exe).is_absolute():
-        return dirs
-    for p in (Path(exe), Path(exe).resolve()):
-        parent = p.parent
-        candidates = [parent]
-        if (parent.parent / "pyvenv.cfg").is_file():
-            candidates.append(parent.parent)
-        elif parent.name == "bin":
-            candidates.extend([parent.parent / "lib", parent.parent / "share"])
-        for c in candidates:
-            s = str(c)
-            if s not in dirs and c.is_dir():
-                dirs.append(s)
-    return dirs
+    from core.sandbox.tool_folders import tool_folders
+    return tool_folders(cmd[0]) if cmd else []
 
 
 # Shared tempdir roots: granting one of these WHOLESALE would defeat
@@ -215,7 +191,8 @@ def _cmd_file_grants(
 
     Grants the argument's parent directory (a temp query pack needs
     its sibling qlpack.yml visible too) unless the parent is a shared
-    tempdir root, in which case the grant stays file-granular. Paths
+    tempdir root or a shared folder of the home, in which case the grant
+    stays file-granular. Paths
     under ``skip_prefixes`` (target/output — already bound) are left
     alone. EMPTY files are skipped: the binds are read-only, and an
     empty file named on a RAPTOR-built command line is a pre-created
@@ -223,6 +200,7 @@ def _cmd_file_grants(
     read-only bind over it would make the tool's own write fail.
     Every genuine input (rule/config/query) has content.
     """
+    from core.sandbox.tool_folders import is_shared_folder
     grants: list[str] = []
     for arg in cmd[1:]:
         if not isinstance(arg, str) or not arg.startswith("/"):
@@ -239,7 +217,8 @@ def _cmd_file_grants(
         except OSError:
             continue
         parent = str(p.parent)
-        grant = arg if parent in _SHARED_TMP_ROOTS else parent
+        grant = (arg if parent in _SHARED_TMP_ROOTS or is_shared_folder(parent)
+                 else parent)
         if grant not in grants:
             grants.append(grant)
     return grants
@@ -350,6 +329,8 @@ def make_sandbox_runner(
         scratch = tempfile.TemporaryDirectory(prefix="hv_sandbox_")
         effective_output = Path(scratch.name)
 
+    from core.sandbox.tool_folders import tool_command, with_user_packages
+
     def _bind_runtime(semgrep_runtime=None):
         def _runner(cmd, **kwargs):
             _ = scratch  # keep the fake-HOME scratch dir alive with the closure
@@ -376,6 +357,7 @@ def make_sandbox_runner(
                 tool_dirs = list(semgrep_runtime.tool_paths)
             else:
                 tool_dirs = _toolchain_read_dirs(cmd)
+                cmd = [tool_command(cmd[0]), *cmd[1:]] if cmd else cmd
             skip = tuple(
                 s for s in (str(target),
                             str(effective_output) if effective_output else "")
@@ -398,7 +380,7 @@ def make_sandbox_runner(
                     **cpu_limits_for_wall_time(kwargs["timeout"]),
                     **(kwargs.get("limits") or {}),
                 }
-            return sandbox_run(cmd, **sandbox_kwargs)
+            return sandbox_run(with_user_packages(cmd), **sandbox_kwargs)
 
         setattr(_runner, "with_semgrep_runtime", _bind_runtime)
         return _runner
