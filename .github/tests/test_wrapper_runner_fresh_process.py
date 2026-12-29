@@ -92,19 +92,3 @@ def test_list_is_readonly(tmp_path, monkeypatch, capsys):
     result, calls, report = exercise(tmp_path, monkeypatch, [NODE, OTHER], listing=True)
     assert result == 0 and not calls and not report.exists()
     assert [x['family'] for x in json.loads(capsys.readouterr().out)['selected']] == ['contracts-replay-fresh', 'contracts']
-
-
-@pytest.mark.parametrize('field', ['contracts', 'families'])
-@pytest.mark.parametrize('value', [None, 'not-a-list', {'not': 'a-list'}, [1], ['owned::other', 'owned::other']])
-def test_malformed_selection_lists_refuse_without_fallback(field, value):
-    scripts = Path(__file__).resolve().parents[1] / 'scripts'
-    with patch.object(sys, 'path', [str(scripts), *sys.path]):
-        spec = importlib.util.spec_from_file_location('owned_selection_runner', scripts / 'run_sandbox_wrapper_tests.py')
-        assert spec is not None and spec.loader is not None
-        runner = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner)
-    registry = {'wrappers': [{'contracts': [OTHER]}], 'native': []}
-    selection = {'platform': 'linux', 'contracts': [OTHER], 'families': [], 'full': False}
-    selection[field] = value
-    with pytest.raises(ValueError):
-        runner.selected_targets(registry, selection, 'linux')

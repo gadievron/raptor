@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / '.github/scripts'
 with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
@@ -13,11 +15,18 @@ with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
     import run_sandbox_wrapper_tests as runner
 
 _expected_runner = (SCRIPTS / 'run_sandbox_wrapper_tests.py').resolve()
-if runner.__file__ is None or Path(runner.__file__).resolve() != _expected_runner:
-    raise ImportError('wrapper registry runner belongs to a different checkout')
-if (runner.__spec__ is None or runner.__spec__.origin is None
-        or Path(runner.__spec__.origin).resolve() != _expected_runner):
-    raise ImportError('wrapper registry runner has a foreign import origin')
+OTHER = 'owned::other'
+
+
+def _require_local_runner(runner):
+    if runner.__file__ is None or Path(runner.__file__).resolve() != _expected_runner:
+        raise ImportError('wrapper registry runner belongs to a different checkout')
+    if (runner.__spec__ is None or runner.__spec__.origin is None
+            or Path(runner.__spec__.origin).resolve() != _expected_runner):
+        raise ImportError('wrapper registry runner has a foreign import origin')
+
+
+_require_local_runner(runner)
 
 
 # The wrapper workflow's scope job runs this full registration census before
@@ -144,6 +153,21 @@ def test_injected_sandbox_runner_needs_reviewed_binding(tmp_path):
     assert inventory.registry_errors(tmp_path, registry) == []
     source.write_text(source.read_text() + '\ndef another(state):\n    state.sandbox_run(["false"])\n')
     assert any("entrypoints changed" in error for error in inventory.registry_errors(tmp_path, registry))
+
+
+@pytest.mark.parametrize('field', ['contracts', 'families'])
+@pytest.mark.parametrize('value', [None, 'not-a-list', {'not': 'a-list'}, [1], ['owned::other', 'owned::other']])
+def test_malformed_selection_lists_refuse_without_fallback(field, value):
+    with fresh_module_tree('run_sandbox_wrapper_tests'), patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+        import run_sandbox_wrapper_tests as runner
+    spec = runner.__spec__
+    assert spec is not None and spec.loader is not None
+    _require_local_runner(runner)
+    registry = {'wrappers': [{'contracts': [OTHER]}], 'native': []}
+    selection = {'platform': 'linux', 'contracts': [OTHER], 'families': [], 'full': False}
+    selection[field] = value
+    with pytest.raises(ValueError):
+        runner.selected_targets(registry, selection, 'linux')
 
 
 def test_scoped_runner_keeps_only_registered_platform_targets(tmp_path):
