@@ -1,67 +1,16 @@
-"""An interrupted cleanup wait retains bounded ownership of its child."""
+"""Check cleanup deadlines and error priority using simulated process waits."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack
 import os
 import signal
 import subprocess
-import sys
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from core.testing import processes as module
-
-
-@contextmanager
-def _child(group):
-    process = subprocess.Popen(
-        [sys.executable, "-I", "-c", "import time; time.sleep(60)"],
-        start_new_session=group, env={"PATH": os.defpath},
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
-    kill, wait = process.kill, process.wait
-    try:
-        yield process, kill, wait
-    finally:
-        process.kill, process.wait = kill, wait
-        with module.reap_on_exit(process, process_group=group):
-            pass
-
-
-@pytest.mark.skipif(os.name != "posix", reason="POSIX owned process groups")
-@pytest.mark.parametrize("group", [False, True])
-@pytest.mark.parametrize("after_effect", [False, True])
-@pytest.mark.parametrize("startup", [False, True])
-def test_native_interrupted_wait_reaps_child(group, after_effect, startup):
-    interrupted = KeyboardInterrupt("cleanup wait interrupted")
-    with _child(group) as (process, _kill, wait):
-        calls = []
-
-        def waiting(*, timeout):
-            calls.append(timeout)
-            if len(calls) == 1:
-                if after_effect:
-                    wait(timeout=timeout)
-                raise interrupted
-            return wait(timeout=timeout)
-
-        process.wait = waiting
-        owner = (module.cleanup_on_startup_error(process, process_group=group)
-                 if startup else module.reap_on_exit(process, process_group=group))
-        with pytest.raises(KeyboardInterrupt) as caught:
-            with owner:
-                if startup:
-                    raise LookupError("startup failed")
-        assert caught.value is interrupted
-        assert calls[0] == 5
-        assert len(calls) == (1 if after_effect else 2)
-        if not after_effect:
-            assert 0 <= calls[1] <= calls[0]
-        assert process.returncode is not None
-        with pytest.raises(ChildProcessError):
-            os.waitpid(process.pid, os.WNOHANG)
-        assert all(stream.closed for stream in (process.stdin, process.stdout, process.stderr))
 
 
 def _process(wait):
@@ -139,3 +88,58 @@ def test_signal_error_remains_primary_after_wait_interrupt(drain_fails):
     assert len(calls) == 2
     assert calls[0] == {"timeout": 5}
     assert 0 <= calls[1]["timeout"] <= 5
+
+
+@pytest.mark.parametrize("group", [False, True])
+def test_ready_startup_transfers_process_without_cleanup(group):
+    with ExitStack() as independent:
+        streams = [
+            independent.enter_context(tempfile.TemporaryFile()) for _ in range(3)
+        ]
+        process = SimpleNamespace(
+            stdin=streams[0],
+            stdout=streams[1],
+            stderr=streams[2],
+            poll=Mock(),
+            kill=Mock(),
+            wait=Mock(),
+        )
+        with module.cleanup_on_startup_error(process, process_group=group):
+            pass
+        assert all(not stream.closed for stream in streams)
+        process.poll.assert_not_called()
+        process.kill.assert_not_called()
+        process.wait.assert_not_called()
+
+
+@pytest.mark.parametrize("group", [False, True])
+@pytest.mark.parametrize("error", [PermissionError, OSError, KeyboardInterrupt])
+def test_wait_failure_does_not_mask_signal_failure(group, error, monkeypatch):
+    primary = error("owned signal failed")
+    wait_failure = subprocess.TimeoutExpired("owned wait", 5)
+    with ExitStack() as independent:
+        streams = [
+            independent.enter_context(tempfile.TemporaryFile()) for _ in range(3)
+        ]
+        process = SimpleNamespace(
+            pid=123456,
+            returncode=None,
+            stdin=streams[0],
+            stdout=streams[1],
+            stderr=streams[2],
+            poll=Mock(return_value=None),
+            kill=Mock(side_effect=primary),
+            wait=Mock(side_effect=wait_failure),
+        )
+        monkeypatch.setattr(
+            module,
+            "os",
+            SimpleNamespace(**(vars(os) | {"killpg": Mock(side_effect=primary)})),
+        )
+        with pytest.raises(error) as caught:
+            with module.reap_on_exit(process, process_group=group):
+                pass
+        process.wait.assert_called_once_with(timeout=5)
+        assert caught.value is primary
+        assert caught.value.__cause__ is wait_failure
+        assert all(stream.closed for stream in streams)

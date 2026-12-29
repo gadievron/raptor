@@ -762,11 +762,10 @@
     "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
     "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "61ce11fb16c96be47a5003ae31471aa62ab42a1da2ab6ca51be87afa78383eb4",
     "core/testing/tests/test_poc_security_fixture_scope.py": "cd3694a40b1a704468285d149c2b9d3af513911b713a704ed6f4bbd1ee24a2f5",
-    "core/testing/tests/test_process_cleanup_unwind.py": "92b9641469c8946ccf34f3b3653358f2d1e4bd78a38ef6c770f4d19c651c77b0",
+    "core/testing/tests/test_process_cleanup_unwind.py": "d8e54ca81e5c3cba40b0dfaf091cf913269d32671cb5f316deba5bc9becdd21b",
     "core/testing/tests/test_process_fault_binding_ownership.py": "a5b3d63f332ac970848cf0166abe93e627bb0fa85ceb06957e75e74fbff00c0a",
     "core/testing/tests/test_process_group_probe.py": "b978d14a7a54a166dc27ade8a93b89f3cf3a08914ec45d2c271765797e8f1643",
     "core/testing/tests/test_process_state_guards.py": "ae93ce7fe0936171f470a4c3d436a744462a33756e85e257f231046e478af5e8",
-    "core/testing/tests/test_process_wait_interrupt.py": "bf8254d50f5bb7ab5732c7840a63b9af61ddf8ab7cb7284c26fe0c66511173dc",
     "core/testing/tests/test_project_key_thread_ownership.py": "4c2c93c00c883a5f6d5ad29b6847fc0c0a1f8d5a91f29353f09251c5aa6cf600",
     "core/testing/tests/test_proxy_scope_ownership.py": "92f75d22437e479c9d95a3b2ebd25e593c3f182e404a0fd8d518bdf5dbf62d9a",
     "core/testing/tests/test_r2_launch_fixture_scope.py": "c62086445e4bc21a417361e9c60091ea26c1bd487c187c829b85a455b40e972b",
@@ -32941,6 +32940,22 @@
       "purpose": "Start an isolated Python process with pipes. Verify that even a cleanup error leaves the child collected and its streams closed."
     },
     {
+      "path": "core/testing/tests/test_process_cleanup_unwind.py",
+      "scope": "_child",
+      "signature": "cf82c4b2a17a522d1c6676a5c373531ee36e410767f9077e9395e7850c8a2bf3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Start a sleeping Python child so the wait test can interrupt cleanup with or without a separate process group."
+    },
+    {
+      "path": "core/testing/tests/test_process_cleanup_unwind.py",
+      "scope": "test_native_interrupted_wait_reaps_child",
+      "signature": "2d46735e4829da9e397e6c259f71ae3de216d2aa9e915f442f9d8da94dabf35a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Interrupt cleanup before or after the first wait reaps the child, both on startup failure and on normal exit. Require the original interrupt, a reaped child and closed pipes. Retry only if needed, using at most the time left from the five-second wait."
+    },
+    {
       "path": "core/testing/tests/test_process_fault_binding_ownership.py",
       "scope": "test_actual_process_namespace_publication_fault_restores_bindings",
       "signature": "36b3f73e25cd3115de5adeaeb2da3ef206ce81ff3367af1a4954a414c8e9fc25",
@@ -32987,22 +33002,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run a separate pytest session with a 60-second timeout. Check that teardown preserves the state owned by callers that were present during configuration."
-    },
-    {
-      "path": "core/testing/tests/test_process_wait_interrupt.py",
-      "scope": "_child",
-      "signature": "cf82c4b2a17a522d1c6676a5c373531ee36e410767f9077e9395e7850c8a2bf3",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Start a sleeping Python child so the wait test can interrupt cleanup with or without a separate process group."
-    },
-    {
-      "path": "core/testing/tests/test_process_wait_interrupt.py",
-      "scope": "test_native_interrupted_wait_reaps_child",
-      "signature": "2d46735e4829da9e397e6c259f71ae3de216d2aa9e915f442f9d8da94dabf35a",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Wait for the sample child, interrupt the wait and check that cleanup still collects the process."
     },
     {
       "path": "core/testing/tests/test_project_key_thread_ownership.py",
