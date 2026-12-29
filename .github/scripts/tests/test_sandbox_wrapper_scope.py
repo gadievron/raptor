@@ -120,6 +120,24 @@ def test_opaque_dynamic_import_broadens_runtime_changes(tree, code):
     assert selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
 
 
+@pytest.mark.parametrize(('arguments', 'opaque'), [
+    ('', True),
+    ('"label"', True),
+    ('"label", path', True),
+    ('"label", "core/shared/helper.py"', False),
+], ids=['no-arguments', 'name-only', 'computed-path', 'literal-path'])
+def test_location_import_uses_the_second_argument(tree, arguments, opaque):
+    root, _ = tree
+    path = 'core/one/location_lookup.py'
+    (root / path).write_text(
+        'from importlib.util import spec_from_file_location as locate\n'
+        f'locate({arguments})\n'
+    )
+    dependencies, unresolved = scope.Dependencies(root).direct(path)
+    assert unresolved is opaque
+    assert ('core/shared/helper.py' in dependencies) is (not opaque)
+
+
 def test_literal_dynamic_import_with_module_alias_is_followed(tree):
     root, _ = tree
     path = root / 'core/one/wrapper.py'

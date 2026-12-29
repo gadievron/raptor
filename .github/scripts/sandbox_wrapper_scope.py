@@ -164,7 +164,7 @@ def native_cell_changes(previous: dict | None, current: dict) -> set[tuple[str, 
         return families
 
     old, new = indexed(previous), indexed(current)
-    if old is None or new is None or old.keys() != new.keys():
+    if previous is None or old is None or new is None or old.keys() != new.keys():
         return None
     if {k: v for k, v in previous.items() if k != 'native'} != {k: v for k, v in current.items() if k != 'native'}:
         return None
@@ -215,15 +215,20 @@ def lazy_exports(path: str, tree: ast.Module) -> tuple[dict[str, str], set[int]]
         if not isinstance(table, dict) or not table or not all(isinstance(k, str) for k in table):
             continue
         calls = [n for n in ast.walk(getter) if isinstance(n, ast.Call)]
-        lookups = [n for n in ast.walk(getter) if isinstance(n, ast.Assign)
-                   and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute)
-                   and isinstance(n.value.func.value, ast.Name) and n.value.func.value.id == target.id
-                   and n.value.func.attr == 'get' and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)]
+        lookups = [
+            (n.targets[0], n.value)
+            for n in ast.walk(getter)
+            if isinstance(n, ast.Assign)
+            and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute)
+            and isinstance(n.value.func.value, ast.Name) and n.value.func.value.id == target.id
+            and n.value.func.attr == 'get' and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
+        ]
         imports = [n for n in calls if (getattr(n.func, 'attr', '') == 'import_module'
                                        or isinstance(n.func, ast.Name) and n.func.id == 'import_module')]
         if len(lookups) != 1 or len(imports) != 1 or len(imports[0].args) != 1:
             continue
-        lookup_name = lookups[0].targets[0].id
+        lookup_target, lookup_call = lookups[0]
+        lookup_name = lookup_target.id
         imported = imports[0].args[0]
         module_name = None
         if all(isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str) and (v[1] is None or isinstance(v[1], str)) for v in table.values()):
@@ -253,7 +258,7 @@ def lazy_exports(path: str, tree: ast.Module) -> tuple[dict[str, str], set[int]]
         if any(sum(isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store)
                    for n in ast.walk(getter)) != 1 for name in assigned):
             continue
-        if len(lookups[0].value.args) != 1 or lookups[0].value.keywords:
+        if len(lookup_call.args) != 1 or lookup_call.keywords:
             continue
         if any(isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)
                and isinstance(n.value, ast.Name) and n.value.id == target.id for n in ast.walk(tree)):
@@ -289,15 +294,15 @@ class Dependencies:
     def __init__(self, repo: Path):
         self.repo = repo
         self.roots = frozenset(p.stem for p in discover_root_modules(repo))
-        self.edges = {}
-        self.packages = {}
-        self.opaque_sources = set()
+        self.edges: dict[str, tuple[set[str], bool]] = {}
+        self.packages: dict[str, dict[str, str]] = {}
+        self.opaque_sources: set[str] = set()
         # One immutable checkout per selection, like the existing edge cache.
         # Keep misses too: imported attributes repeatedly probe the same paths.
-        self._module_files = {}
-        self._resolved = {}
-        self._package_trees = {}
-        self._file_checks = {}
+        self._module_files: dict[str, frozenset[str]] = {}
+        self._resolved: dict[str, frozenset[str]] = {}
+        self._package_trees: dict[str, tuple[ast.Module, set[int]]] = {}
+        self._file_checks: dict[str, bool] = {}
 
     def _is_file(self, path: str) -> bool:
         if path not in self._file_checks:
@@ -336,7 +341,7 @@ class Dependencies:
     def resolve(self, module: str) -> set[str]:
         if module in self._resolved:
             return set(self._resolved[module])
-        deps = set()
+        deps: set[str] = set()
         pieces = module.split('.')
         for i in range(1, len(pieces) + 1):
             prefix = '/'.join(pieces[:i])
@@ -397,8 +402,8 @@ class Dependencies:
             elif isinstance(node, ast.ImportFrom):
                 base = node.module or ''
                 if node.level:
-                    parent = Path(path).parts[:-node.level]
-                    base = '.'.join((*parent, base)) if base else '.'.join(parent)
+                    package_parts = Path(path).parts[:-node.level]
+                    base = '.'.join((*package_parts, base)) if base else '.'.join(package_parts)
                 for alias in node.names:
                     if alias.name == '*':
                         modules.extend(self.package_exports(base.replace('.', '/')).values())
@@ -414,12 +419,12 @@ class Dependencies:
                         modules.extend(self.package_exports(base.replace('.', '/')).values())
         for node in attributes:
             parts = []
-            base = node
-            while isinstance(base, ast.Attribute):
-                parts.append(base.attr)
-                base = base.value
-            if isinstance(base, ast.Name):
-                parts = [base.id, *reversed(parts)]
+            receiver: ast.expr = node
+            while isinstance(receiver, ast.Attribute):
+                parts.append(receiver.attr)
+                receiver = receiver.value
+            if isinstance(receiver, ast.Name):
+                parts = [receiver.id, *reversed(parts)]
             else:
                 # Keep the old treatment of calls, subscripts and arbitrary
                 # expressions; only plain dotted names avoid the unparser.
@@ -442,10 +447,11 @@ class Dependencies:
             name = aliases.get(name, name)
             if name in {'import_module', '__import__', 'spec_from_file_location', 'run_path'}:
                 index = 1 if name == 'spec_from_file_location' else 0
-                if len(node.args) <= index or not isinstance(node.args[index], ast.Constant):
+                argument = node.args[index] if len(node.args) > index else None
+                if not isinstance(argument, ast.Constant):
                     opaque = True
-                elif name in {'import_module', '__import__'} and isinstance(node.args[index].value, str):
-                    deps.update(self.resolve(node.args[index].value))
+                elif name in {'import_module', '__import__'} and isinstance(argument.value, str):
+                    deps.update(self.resolve(argument.value))
         for parent in Path(path).parents:
             candidate = (parent / '__init__.py').as_posix()
             if candidate != path and self._is_file(candidate):
@@ -516,7 +522,7 @@ def select(repo: Path, registry: dict, changed: list[str] | None, *, explanation
     if not full and registry_changes:
         explain('Scoped registry coverage: native test cells changed: ' + ', '.join(
             platform + '/' + family for platform, family in sorted(registry_changes)))
-    if not full and not registry_changes and not any(relevant(p) for p in changed):
+    if not full and not registry_changes and changed is not None and not any(relevant(p) for p in changed):
         explain('No platform runners: no wrapper source, dependency or harness inputs changed.')
         return {'include': []}
     graph = Dependencies(repo)
@@ -585,7 +591,7 @@ def main() -> None:
     previous = None
     if changes is not None and REGISTRY_INPUT in changes and _same_registry(current_registry(repo), registry):
         previous = base_registry(repo, base)
-    explanations = []
+    explanations: list[str] = []
     matrix = select(repo, registry, changes, explanations=explanations, previous_registry=previous)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write('run=' + str(bool(matrix['include'])).lower() + '\n')
