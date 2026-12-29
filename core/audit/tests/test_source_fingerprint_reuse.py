@@ -110,21 +110,21 @@ def test_source_hash_foreign_backend_keeps_lookup_encode_call_order_and_error():
     assert calls == ['lookup', 'encode']
 
 
-def test_shared_encoder_changes_invalidate_detector_code_identity():
+def test_shared_encoder_changes_invalidate_detector_code_identity(tmp_path):
     from core.audit import detector_cache
     from core.testing.module_views import module_function_view
 
-    source_bytes = {'core.hash.text': b'owned encoder version one'}
+    assert 'core/hash/text.py' in detector_cache._identity_files(detector_cache._repo_root())
+    for name in detector_cache._IDENTITY_FOLDERS:
+        (tmp_path / name).mkdir()
+    encoder = tmp_path / 'core' / 'text.py'
+    encoder.write_bytes(b'owned encoder version one')
     view = module_function_view(detector_cache, bindings={
-        '_import_closure': lambda *args, **kwargs: frozenset(),
-        '_detector_modules_memo': [],
-        '_module_fp_memo': {},
-        '_module_source_bytes': lambda name: source_bytes.get(name, b'other glue'),
-    })
-    assert 'core.hash.text' in view._detector_modules()
+        '_repo_root': lambda: tmp_path, '_detector_set_memo': []})
     before = view._detector_set_fingerprint()
-    source_bytes['core.hash.text'] = b'owned encoder version two'
-    view._module_fp_memo.clear()
+    encoder.write_bytes(b'owned encoder version two')
+    assert view._detector_set_fingerprint() == before  # Once per process.
+    view._detector_set_memo.clear()
     assert view._detector_set_fingerprint() != before
 
 

@@ -7,11 +7,10 @@ Results ride the prep-cache seam (:mod:`core.audit.prep_cache`) in one
 artifact under ``<out_dir>/prep-cache/``, keyed at three granularities:
 
 - The prep-cache **fingerprint** is the detector-set identity: a hash
-  over the source bytes of every module whose code shapes detector
-  output (including the orchestrator glue that formats descriptions,
-  and this module). Any detector code change invalidates the whole
-  artifact — honest by construction, no per-detector version constants
-  to forget to bump.
+  over the bytes of all of RAPTOR's own files except its tests. Any
+  change to RAPTOR invalidates the whole artifact — honest by
+  construction, with no list of modules or versions to keep current. A
+  resumed audit reuses results only with the same RAPTOR.
 - Each **lane** (condition / structural / cocci) carries an inputs
   digest over the non-per-file data and environment inputs that can
   change its results (sink vocabulary, solver availability, gap
@@ -30,12 +29,11 @@ error and never to a silently-skipped detector.
 
 from __future__ import annotations
 
-import ast
 import dataclasses
 import hashlib
-import importlib
 import json
 import logging
+import os
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -46,7 +44,6 @@ from core.source import open_regular
 from core.source.streams import preserving_stream_error
 
 from .prep_cache import (
-    content_fingerprint,
     content_fingerprint_from_hashes,
     load_prep_cache,
     prep_cache_path,
@@ -66,272 +63,70 @@ DETECTOR_CACHE_FILENAME = "mechanical-detectors-cache.json"
 #: findings-class artifact read budget (_MAX_ARTIFACT_BYTES).
 MAX_CACHE_BYTES = 64 * 1024 * 1024
 
-#: The modules whose FUNCTIONS produce cached records: the condition
-#: chain, the structural cache_ok detectors, the cocci lane (runner +
-#: the dispatch table selecting the standing rules), and the shared
-#: cached-input builders (call-graph extraction; the vocabulary
-#: builder). return_domain and condition_cpg are deliberately absent:
-#: their results never replay from this cache (return_domain always
-#: recomputes; condition_cpg only runs under a live Joern server,
-#: which makes the condition lane uncacheable).
-DETECTOR_ENTRY_POINTS: tuple[str, ...] = (
-    "core.audit.condition_extraction",
-    "core.audit.condition_adequacy",
-    "core.audit.condition_binding",
-    "core.audit.condition_smt",
-    "core.audit.sentinel_collapse",
-    "core.audit.fail_open_detector",
-    "core.audit.pattern_completeness",
-    "core.audit.callsite_consistency",
-    "core.audit.block_sibling_analysis",
-    "core.audit.dispatch_completeness",
-    "core.audit.transform_sequence",
-    "core.audit.value_space_checker",
-    "core.audit.type_confusion",
-    "core.audit.callback_lifetime",
-    "core.audit.auth_witnesses",
-    "core.audit.check_then_create",
-    "core.audit.asn1_template_mismatch",
-    "packages.coccinelle.runner",
-    "core.audit.cwe_dispatch",
-    "core.inventory.call_graph",
-    "core.audit.vocab_packs",
-)
-
-#: Glue outside the entry points' import closure that still shapes
-#: cached bytes: the orchestrator formats descriptions and runs the
-#: attribution loops; this module and the prep-cache seam define the
-#: key and payload semantics.
-_GLUE_MODULES: tuple[str, ...] = (
-    "core.audit.orchestrator",
-    "core.audit.detector_cache",
-    "core.audit.prep_cache",
-    "core.hash.text",  # source-content digest bytes used by the cache keys
-)
-
-#: Modules reachable from the entry points that provably do NOT shape
-#: cached records — pruned from the closure (and from its traversal,
-#: so their private subsystems never over-key the cache). Every entry
-#: needs a reachability witness in the tests: an exemption nothing
-#: imports any more is stale, and a refactor that moves one onto a
-#: result path must be caught in review.
-CLOSURE_EXEMPT: dict[str, str] = {
-    "core.audit.prompt_defence": (
-        "prompt-format-only: imported for sanitise_for_prompt, called "
-        "exclusively from the format_*_for_prompt renderers — never on "
-        "the detect paths whose records this cache replays"
-    ),
-    "core.audit.cross_function_verify": (
-        "Joern-leg-only: imported inside callsite_consistency's "
-        "_extract_callsites_cpg, which runs only with a live server — "
-        "and a live server makes the detector uncacheable"
-    ),
-    "packages.joern.runner": (
-        "Joern-leg-only: imported inside type_confusion's CPG "
-        "confidence-boost leg, which runs only with a live server — "
-        "and a live server makes the detector uncacheable"
-    ),
-}
-
-_IN_REPO_TOP = ("core", "packages")
+#: RAPTOR's own code, rules and data, as folders of its installation.
+_IDENTITY_FOLDERS = ("core", "engine", "libexec", "packages")
+#: Folders below them that never shape a detector record.
+_NO_IDENTITY = frozenset({"__pycache__", "tests"})
 
 
 def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _resolve_module_file(name: str, root: Path) -> Path | None:
-    """In-repo source file for a dotted module name, else None."""
-    if not name or name.split(".")[0] not in _IN_REPO_TOP:
+def _identity_files(root: Path) -> list[str]:
+    """All files of the detector-set identity, relative to *root*, in a fixed order.
+
+    Raises ``OSError`` for a folder that cannot be listed or is a link: what
+    is behind it would be missing from the identity.
+    """
+    def refuse(error: OSError) -> None:
+        raise error
+
+    found: list[str] = []
+    for name in _IDENTITY_FOLDERS:
+        for folder, folders, files in os.walk(root / name, onerror=refuse):
+            folders[:] = [entry for entry in folders if entry not in _NO_IDENTITY]
+            for entry in folders:
+                if os.path.islink(os.path.join(folder, entry)):
+                    raise OSError(f"linked folder: {entry}")
+            found.extend(Path(folder, entry).relative_to(root).as_posix() for entry in files)
+    return sorted(found)
+
+
+_detector_set_memo: list[str] = []
+
+
+def _detector_set_fingerprint() -> str | None:
+    """Hash of the names and bytes of RAPTOR's own files (code identity).
+
+    It covers every file, not only those that a detector imports. To find
+    those, all modules had to be parsed at every start, which took longer
+    than many batteries. ``None`` if a file cannot be read: no result may
+    be reused or kept then. Memoized: the running code does not change.
+    Third-party engines (tree-sitter grammars, z3, spatch) are captured as
+    environment markers in the lane keys instead.
+    """
+    if _detector_set_memo:
+        return _detector_set_memo[0]
+    root = _repo_root()
+
+    def hashes() -> Iterable[tuple[str, str]]:
+        for name in _identity_files(root):
+            stream = open_regular(root / name, "rb")
+            if stream is None:
+                raise OSError(f"no readable regular file: {name}")
+            with preserving_stream_error(stream):
+                yield name, sha256_fileobj(stream, chunk_size=65_536)
+
+    try:
+        fingerprint = content_fingerprint_from_hashes(hashes())
+    except OSError as error:
+        logger.info(
+            "mechanical-detector results are not reused: a file of RAPTOR "
+            "cannot be read (%s)", error)
         return None
-    rel = Path(*name.split("."))
-    candidate = root / rel.with_suffix(".py")
-    if candidate.is_file():
-        return candidate
-    candidate = root / rel / "__init__.py"
-    if candidate.is_file():
-        return candidate
-    return None
-
-
-def _is_type_checking_test(test: ast.expr) -> bool:
-    return (
-        isinstance(test, ast.Name) and test.id == "TYPE_CHECKING"
-    ) or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
-    )
-
-
-def _module_imports(name: str, path: Path, root: Path) -> set[str]:
-    """In-repo modules *name* imports (module-level AND function-local;
-    ``if TYPE_CHECKING:`` bodies excluded — they never execute).
-
-    ``from PKG import sub`` where ``sub`` is a module adds ``PKG.sub``
-    only; when any imported name is not a submodule the package's
-    ``__init__`` is added instead (that is where the name lives).
-    Package-``__init__`` re-export side effects of plain submodule
-    imports are deliberately NOT traversed — the registry tracks the
-    modules whose code the detect paths execute — and dynamic imports
-    are a documented residual: both string-based imports
-    (``importlib.import_module`` on a computed name) and PEP 562 lazy
-    re-exports (module-level ``__getattr__``) are invisible to this
-    AST walk. One detect path traverses a PEP 562 hop today:
-    vocab_packs' ``from core.json import load_json`` resolves through
-    ``core.json.__getattr__`` into ``core.json.utils`` — which stays
-    in the closure anyway via unrelated static importers.
-    """
-    try:
-        tree = ast.parse(
-            path.read_text(encoding="utf-8", errors="replace"),  # raw-open: RAPTOR-owned detector cache dir, written by this module
-        )
-    except SyntaxError:
-        return set()
-    pkg_parts = name.split(".")
-    if path.name != "__init__.py":
-        pkg_parts = pkg_parts[:-1]
-    out: set[str] = set()
-
-    def handle(child: ast.AST) -> None:
-        if isinstance(child, ast.Import):
-            for alias in child.names:
-                if _resolve_module_file(alias.name, root) is not None:
-                    out.add(alias.name)
-        elif isinstance(child, ast.ImportFrom):
-            if child.level:
-                base = pkg_parts[: len(pkg_parts) - (child.level - 1)]
-                mod = ".".join(
-                    base + ([child.module] if child.module else []),
-                )
-            else:
-                mod = child.module or ""
-            if not mod:
-                return
-            any_non_module = False
-            for alias in child.names:
-                sub = f"{mod}.{alias.name}"
-                if _resolve_module_file(sub, root) is not None:
-                    out.add(sub)
-                else:
-                    any_non_module = True
-            if any_non_module and _resolve_module_file(
-                mod, root,
-            ) is not None:
-                out.add(mod)
-
-    def visit(node: ast.AST) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.If) and _is_type_checking_test(
-                child.test,
-            ):
-                for stmt in child.orelse:
-                    handle(stmt)
-                    visit(stmt)
-                continue
-            # Import nodes are statements, and statements live only
-            # in statement lists — an expression subtree (the bulk of
-            # any module's AST) cannot carry one. Pruning those keeps
-            # the walk linear in statements rather than nodes;
-            # excepthandler and match_case are the two non-stmt
-            # wrappers whose children include statement lists.
-            if not isinstance(
-                child, (ast.stmt, ast.excepthandler, ast.match_case),
-            ):
-                continue
-            handle(child)
-            visit(child)
-
-    visit(tree)
-    return out
-
-
-def _import_closure(
-    entries: tuple[str, ...],
-    *,
-    exempt: frozenset[str] = frozenset(),
-    root: Path | None = None,
-) -> frozenset[str]:
-    """Transitive in-repo import closure of *entries*, minus *exempt*
-    (exempt modules are pruned from traversal too, so nothing they
-    privately import enters the closure through them)."""
-    root = root or _repo_root()
-    seen: set[str] = set()
-    queue = [m for m in entries if m not in exempt]
-    while queue:
-        name = queue.pop()
-        if name in seen or name in exempt:
-            continue
-        path = _resolve_module_file(name, root)
-        if path is None:
-            continue
-        seen.add(name)
-        queue.extend(_module_imports(name, path, root) - seen)
-    return frozenset(seen)
-
-
-_detector_modules_memo: list[tuple[str, ...]] = []
-
-
-def _detector_modules() -> tuple[str, ...]:
-    """Every module whose code shapes cached detector records: the
-    entry points, their transitive in-repo import closure, and the
-    glue. Derived, not hand-listed — a detector growing a helper
-    dependency joins the identity automatically, so the registry can
-    never silently rot. The walk costs a few seconds once per process
-    (statement-pruned AST parse of the whole closure, growing with
-    the tree) — small next to the battery it keys. Transitive
-    third-party engines (tree-sitter grammars, z3, spatch) are
-    captured as environment markers in the lane keys instead.
-    """
-    if _detector_modules_memo:
-        return _detector_modules_memo[0]
-    closure = _import_closure(
-        DETECTOR_ENTRY_POINTS, exempt=frozenset(CLOSURE_EXEMPT),
-    )
-    modules = tuple(sorted(closure | set(_GLUE_MODULES)))
-    _detector_modules_memo.append(modules)
-    return modules
-
-
-def _module_source_bytes(name: str) -> bytes:
-    """Source bytes for a registry module. Repo-path resolution first
-    (no import side effects); the ``sys.modules``/import fallback
-    covers test doubles. Unreadable modules hash as an explicit
-    absence marker — their state still participates in the identity.
-    """
-    path = _resolve_module_file(name, _repo_root())
-    if path is None:
-        try:
-            mod = importlib.import_module(name)
-            path = Path(mod.__file__ or "")
-        except Exception:
-            return b"<module-unavailable>"
-    try:
-        return path.read_bytes()  # raw-open: RAPTOR-owned detector cache dir, written by this module
-    except OSError:
-        return b"<module-unavailable>"
-
-
-_module_fp_memo: dict[tuple[str, ...], str] = {}
-
-
-def _detector_set_fingerprint(
-    modules: tuple[str, ...] | None = None,
-) -> str:
-    """Hash of the detector-set modules' source bytes (code identity).
-
-    Module source is immutable within a process, so the result is
-    memoized per module tuple.
-    """
-    if modules is None:
-        modules = _detector_modules()
-    memo = _module_fp_memo.get(modules)
-    if memo is not None:
-        return memo
-    fp = content_fingerprint(
-        (name, _module_source_bytes(name)) for name in modules
-    )
-    _module_fp_memo[modules] = fp
-    return fp
+    _detector_set_memo.append(fingerprint)
+    return fingerprint
 
 
 def _sha_text(text: str) -> str:
@@ -608,7 +403,9 @@ class MechanicalDetectorCache:
     ) -> "MechanicalDetectorCache":
         fingerprint = _detector_set_fingerprint()
         prior: dict[str, Any] = {}
-        if out_dir is not None:
+        if fingerprint is None:
+            out_dir = None  # Nothing is loaded and nothing is saved.
+        if out_dir is not None and fingerprint is not None:
             payload = load_prep_cache(
                 out_dir, DETECTOR_CACHE_FILENAME, fingerprint,
                 label="mechanical-detectors",
@@ -617,7 +414,7 @@ class MechanicalDetectorCache:
                 prior = payload
         return cls(
             Path(out_dir) if out_dir is not None else None,
-            fingerprint, prior,
+            fingerprint or "", prior,
         )
 
     @property

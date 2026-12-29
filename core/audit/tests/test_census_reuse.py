@@ -203,8 +203,8 @@ class TestPrepOrderPin:
 
 # Slow tier: both tests run the REAL mechanical-detector battery, and
 # whichever battery test runs first in a process also pays the
-# once-per-process detector-set fingerprint (an AST parse of the whole
-# detector import closure) — multi-second work that breaches the
+# once-per-process detector-set fingerprint (a hash of all of RAPTOR's
+# own files) — together work that can breach the
 # default-tier budget on loaded runners. The stubbed-battery tests
 # below stay in the default tier.
 @pytest.mark.slow

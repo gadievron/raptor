@@ -15,7 +15,7 @@ standing-cocci leg only walks C files; fixtures are Python).
 from __future__ import annotations
 
 import json
-import sys
+import re
 import textwrap
 import types
 from pathlib import Path
@@ -113,7 +113,7 @@ def _owned_detector_fingerprints():
     with isolated_module_state(
         detector_cache,
         {
-            "_module_fp_memo": {},
+            "_detector_set_memo": [],
         },
     ):
         yield
@@ -164,38 +164,31 @@ def _spy(monkeypatch, module, attr):
     return calls
 
 
-# The real registry is a whole-tree derivation: parsing every module
-# in the detector entry points' import closure costs seconds per
-# process and grows with the tree — and the per-process memo means
-# whichever test triggers it first on a worker pays all of it. The
-# cache contracts under test never depend on the registry's BREADTH,
-# only on fingerprint semantics over some registry, so every test in
-# this file runs against a small pinned registry of real modules
-# (real repo files, real bytes — the hashing semantics stay live).
-# Registry breadth keeps its own pins: the fixture-repo walker test
-# stays in the default tier, and TestClosureRegistry's whole-tree
-# sweeps run in the slow tier against the real derivation via the
-# ``real_registry`` opt-out.
-_PINNED_REGISTRY: tuple[str, ...] = (
-    "core.audit.block_sibling_analysis",
-    "core.audit.detector_cache",
-    "core.smt_solver.session",
-)
+def _installation(root: Path) -> Path:
+    """A small RAPTOR installation: the four folders of its code identity."""
+    for name, text in {
+        "core/audit/detector.py": "X = 1\n", "core/audit/table.json": "{}\n",
+        "core/audit/tests/test_detector.py": "", "core/audit/__pycache__/detector.pyc": "",
+        "engine/rules/rule.cocci": "@r@\n", "libexec/raptor-tool": "#!/bin/sh\n",
+        "packages/tool/runner.py": "Y = 1\n",
+    }.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
 
 
 @pytest.fixture(autouse=True)
-def _pinned_registry(request, monkeypatch):
-    if "real_registry" in request.fixturenames:
-        return
-    monkeypatch.setattr(
-        dc, "_detector_modules", lambda: _PINNED_REGISTRY,
-    )
+def installation(tmp_path_factory, monkeypatch):
+    """The cache rules do not depend on the size of RAPTOR, so hash a small one."""
+    root = _installation(tmp_path_factory.mktemp("installation"))
+    monkeypatch.setattr(dc, "_repo_root", lambda: root)
+    return root
 
 
-@pytest.fixture
-def real_registry():
-    """Opt out of the pinned registry: the whole-tree derivation."""
-    return dc._detector_modules
+def _fingerprint():
+    """As a new process computes it."""
+    dc._detector_set_memo.clear()
+    return _detector_set_fingerprint()
 
 
 class TestGoldenEquivalence:
@@ -385,7 +378,7 @@ class TestDetectorSetIdentity:
         )
         monkeypatch.setattr(
             dc, "_detector_set_fingerprint",
-            lambda modules=None: "bumped-detector-set",
+            lambda: "bumped-detector-set",
         )
         findings, _ = _run(target, out)
         assert len(block_calls) == 1, (
@@ -397,79 +390,124 @@ class TestDetectorSetIdentity:
             for e in entries
         )
 
-    def test_fingerprint_tracks_module_source_bytes(
-        self, tmp_path, monkeypatch,
+    @pytest.mark.parametrize("name", [
+        "core/audit/detector.py", "core/audit/table.json", "engine/rules/rule.cocci",
+        "libexec/raptor-tool", "packages/tool/runner.py"])
+    def test_every_change_of_raptor_changes_the_identity(self, installation, name):
+        path, first = installation / name, _fingerprint()
+        seen = {first}
+        original = path.read_text()
+        path.write_text(original + "# local edit\n")
+        seen.add(_fingerprint())
+        path.rename(path.with_name("renamed"))
+        seen.add(_fingerprint())
+        path.with_name("renamed").unlink()
+        seen.add(_fingerprint())
+        path.write_text(original)
+        path.with_name("added").write_text("")
+        seen.add(_fingerprint())
+        assert len(seen) == 5 and None not in seen
+        path.with_name("added").unlink()
+        assert _fingerprint() == first
+
+    def test_the_contents_of_two_files_cannot_be_exchanged(self, installation):
+        before = _fingerprint()
+        one, two = installation / "core/audit/detector.py", installation / "packages/tool/runner.py"
+        texts = one.read_text(), two.read_text()
+        two.write_text(texts[0])
+        one.write_text(texts[1])
+        assert _fingerprint() != before
+
+    def test_tests_and_bytecode_are_no_part_of_the_identity(self, installation):
+        before = _fingerprint()
+        (installation / "core/audit/tests/test_detector.py").write_text("changed\n")
+        (installation / "core/audit/__pycache__/detector.pyc").write_text("changed\n")
+        assert _fingerprint() == before
+
+    def test_the_place_and_the_order_of_the_files_do_not_matter(self, installation, tmp_path, monkeypatch):
+        before, real_walk = _fingerprint(), dc.os.walk
+
+        def reversed_walk(*args, **kwargs):
+            for folder, folders, files in real_walk(*args, **kwargs):
+                folders.reverse()
+                yield folder, folders, files[::-1]
+
+        copy = _installation(tmp_path / "copy")
+        monkeypatch.setattr(dc, "_repo_root", lambda: copy)
+        monkeypatch.setattr(dc.os, "walk", reversed_walk)
+        assert _fingerprint() == before
+
+    def test_a_protected_installation_is_only_read(self, installation):
+        before = _fingerprint()
+        paths = [installation, *installation.rglob("*")]
+        for path in paths:
+            path.chmod(0o555 if path.is_dir() else 0o444)
+        try:
+            assert _fingerprint() == before
+        finally:
+            for path in paths:
+                path.chmod(0o755 if path.is_dir() else 0o644)
+
+    @pytest.mark.parametrize("fault", ["vanished", "read error", "linked file", "linked folder", "no folder", "fifo"])
+    def test_nothing_is_reused_or_kept_if_a_file_cannot_be_read(
+        self, installation, tmp_path, monkeypatch, fault,
     ):
-        mod_file = tmp_path / "fake_detector_mod.py"
-        mod_file.write_text("X = 1\n")
-        fake = types.ModuleType("raptor_test_fake_detector_mod")
-        fake.__file__ = str(mod_file)
-        monkeypatch.setitem(
-            sys.modules, "raptor_test_fake_detector_mod", fake,
-        )
-        modules = ("raptor_test_fake_detector_mod",)
-
-        dc._module_fp_memo.clear()
-        fp1 = _detector_set_fingerprint(modules)
-        dc._module_fp_memo.clear()
-        assert _detector_set_fingerprint(modules) == fp1
-
-        mod_file.write_text("X = 2\n")
-        dc._module_fp_memo.clear()
-        assert _detector_set_fingerprint(modules) != fp1
-
-    def test_unimportable_module_hashes_as_absent(self):
-        dc._module_fp_memo.clear()
-        fp_absent = _detector_set_fingerprint(
-            ("raptor_test_no_such_module",),
-        )
-        dc._module_fp_memo.clear()
-        assert _detector_set_fingerprint(
-            ("raptor_test_no_such_module",),
-        ) == fp_absent
-
-    def test_registered_module_mutation_invalidates_the_cache(
-        self, tmp_path, monkeypatch,
-    ):
-        """A byte change in a transitive dependency of a detector —
-        one no hand-written registry listed — must flip the
-        detector-set fingerprint and drop every cached entry. A stale
-        SMT-backed record reaching guard_clean_keys skips LLM review,
-        so this is the cache's highest-stakes binding.
-
-        Runs against the pinned registry (which carries the same
-        solver-session dependency); that the REAL derivation registers
-        it is pinned by TestClosureRegistry's slow-tier sweep."""
-        dep = "core.smt_solver.session"
-        assert dep in dc._detector_modules()
-        target = _make_target(tmp_path)
-        out = tmp_path / "out"
+        target, out = _make_target(tmp_path), tmp_path / "out"
         out.mkdir()
-        _run(target, out)
+        fresh, _ = _run(target, out)
+        saved = _cache_file(out).read_bytes()
+
+        path = installation / "core/audit/detector.py"
+        if fault == "vanished":
+            real_files = dc._identity_files
+            monkeypatch.setattr(dc, "_identity_files", lambda root: [*real_files(root), "core/gone.py"])
+        elif fault == "read error":
+            def broken(stream, chunk_size=None):
+                raise OSError("read error")
+            monkeypatch.setattr(dc, "sha256_fileobj", broken)
+        elif fault == "linked file":
+            path.rename(tmp_path / "elsewhere.py")
+            path.symlink_to(tmp_path / "elsewhere.py")
+        elif fault == "linked folder":
+            path.parent.rename(tmp_path / "elsewhere")
+            path.parent.symlink_to(tmp_path / "elsewhere")
+        elif fault == "no folder":
+            (installation / "engine").rename(tmp_path / "engine")
+        else:
+            path.unlink()
+            dc.os.mkfifo(path)
+        assert _fingerprint() is None
 
         block_calls = _spy(
             monkeypatch, "core.audit.block_sibling_analysis",
             "detect_block_sibling_asymmetries",
         )
-        real_bytes = dc._module_source_bytes
+        for count in (1, 2):
+            again, _ = _run(target, out)
+            assert json.dumps(again) == json.dumps(fresh) and len(block_calls) == count
+        assert _cache_file(out).read_bytes() == saved
 
-        def mutated(name: str) -> bytes:
-            data = real_bytes(name)
-            if name == dep:
-                data += b"\n# mutated smt backend\n"
-            return data
-
-        monkeypatch.setattr(dc, "_module_source_bytes", mutated)
-        dc._module_fp_memo.clear()
-        try:
-            findings, _ = _run(target, out)
-        finally:
-            # The memo would otherwise hold the mutated fingerprint
-            # for every later test in this process.
-            dc._module_fp_memo.clear()
-        assert len(block_calls) == 1, (
-            "a mutated registry-module must invalidate the whole cache"
+    def test_a_changed_file_of_raptor_invalidates_the_cache(
+        self, installation, tmp_path, monkeypatch,
+    ):
+        """A stale SMT-backed record that reaches guard_clean_keys skips a
+        review, so this is the cache's highest-stakes binding."""
+        target, out = _make_target(tmp_path), tmp_path / "out"
+        out.mkdir()
+        _run(target, out)
+        block_calls = _spy(
+            monkeypatch, "core.audit.block_sibling_analysis",
+            "detect_block_sibling_asymmetries",
         )
+        dc._detector_set_memo.clear()
+        _run(target, out)
+        assert block_calls == [], "an unchanged RAPTOR reuses the results"
+
+        with (installation / "packages/tool/runner.py").open("a") as stream:
+            stream.write("# changed\n")
+        dc._detector_set_memo.clear()
+        findings, _ = _run(target, out)
+        assert len(block_calls) == 1, "a changed RAPTOR must compute them again"
         assert any(
             e["detector"] == "block_sibling"
             for entries in findings.values()
@@ -477,111 +515,28 @@ class TestDetectorSetIdentity:
         )
 
 
-class TestClosureRegistry:
-    @pytest.mark.slow  # genuine whole-tree sweep: deriving the real
-    # registry parses every module in the detector entry points'
-    # import closure (tens of MB of source) — seconds per process on
-    # a loaded CI runner and growing with the tree. Walker SEMANTICS
-    # keep a default-tier pin via the fixture-repo test below; these
-    # membership pins need the real repo-wide derivation.
-    def test_known_transitive_deps_are_registered(self, real_registry):
-        registry = set(dc._detector_modules())
-        # Deep, function-local, and package-shaped dependencies that a
-        # hand-written registry historically missed. A walker
-        # regression (skipping function-local imports, relative
-        # imports, or package __init__ resolution) fails here.
-        for dep in (
-            "core.smt_solver.availability",   # condition_smt, local
-            "core.smt_solver.session",        # condition_smt, local
-            "core.smt_solver.bitvec",         # condition_smt, local
-            "core.smt_solver.witness",        # condition_smt, local
-            "core.audit.sweep",               # SMT premise gate
-            "core.audit._util",               # fail_open/pattern/dispatch
-            "core.audit.source_view",         # callback_lifetime
-            "core.paths",                     # dispatch confine (pkg)
-            "core.config",                    # z3 child env (pkg)
-            "core.audit.subproc_json",        # z3 child harness
-            "core.audit.condition_classifier",
-            "core.audit.ts_extract",
-            "core.inventory.extractors",
-            "core.inventory._ts_cache",
-            "core.inventory.languages",
-        ):
-            assert dep in registry, dep
+class TestRealInstallation:
+    ROOT = Path(dc.__file__).resolve().parents[2]
 
-    @pytest.mark.slow  # whole-tree sweep — same registry derivation
-    # as the membership pins above.
-    def test_entry_points_and_glue_are_registered(self, real_registry):
-        registry = set(dc._detector_modules())
-        assert set(dc.DETECTOR_ENTRY_POINTS) <= registry
-        assert set(dc._GLUE_MODULES) <= registry
+    def test_the_real_detectors_and_their_dependencies_are_covered(self):
+        files = set(dc._identity_files(self.ROOT))
+        assert {
+            "core/audit/condition_smt.py", "core/audit/orchestrator.py", "core/audit/detector_cache.py",
+            "core/audit/prep_cache.py", "core/hash/text.py", "core/smt_solver/session.py",
+            "core/inventory/extractors.py", "core/inventory/call_graph.py", "core/paths/__init__.py",
+            "core/audit/_function_preparation.py", "core/audit/_util.py", "packages/coccinelle/runner.py",
+        } <= files
+        assert any(name.startswith("engine/coccinelle/") for name in files)
 
-    @pytest.mark.slow  # genuine whole-tree sweep: the UNPRUNED import
-    # closure walks every module reachable from the detector entry
-    # points over the real repo — over the 10s tier budget on a loaded
-    # CI runner and growing with the tree.
-    def test_exempt_modules_are_reachable_but_not_registered(
-        self, real_registry,
-    ):
-        # Reachability witness: an exemption nothing imports any more
-        # is stale and must be removed; a role change (the module
-        # moving onto a cached result path) is caught in review of
-        # this pairing.
-        unpruned = dc._import_closure(dc.DETECTOR_ENTRY_POINTS)
-        registry = set(dc._detector_modules())
-        for name in dc.CLOSURE_EXEMPT:
-            assert name in unpruned, f"stale exemption: {name}"
-            assert name not in registry, name
-
-    def test_walker_semantics_on_a_fixture_repo(self, tmp_path):
-        root = tmp_path / "repo"
-        (root / "core" / "pkg").mkdir(parents=True)
-        (root / "core" / "__init__.py").write_text("")
-        (root / "core" / "pkg" / "__init__.py").write_text(
-            "def util_func():\n    return 1\n",
-        )
-        (root / "core" / "pkg" / "sub.py").write_text("X = 1\n")
-        (root / "core" / "b.py").write_text("Y = 2\n")
-        (root / "core" / "c.py").write_text("Z = 3\n")
-        (root / "core" / "skipme.py").write_text("Q = 4\n")
-        (root / "core" / "a.py").write_text(
-            "from typing import TYPE_CHECKING\n"
-            "if TYPE_CHECKING:\n"
-            "    from core import skipme\n"
-            "from core.pkg import sub, util_func\n"
-            "\n"
-            "def f():\n"
-            "    import core.b\n"
-            "    from .c import Z\n"
-            "    return core.b.Y + Z\n",
-        )
-        closure = dc._import_closure(("core.a",), root=root)
-        assert "core.a" in closure
-        assert "core.b" in closure, "function-local import missed"
-        assert "core.c" in closure, "relative import missed"
-        assert "core.pkg.sub" in closure, "submodule-from missed"
-        assert "core.pkg" in closure, (
-            "package __init__ holding a plain name missed"
-        )
-        assert "core.skipme" not in closure, (
-            "TYPE_CHECKING-only import must not enter the closure"
-        )
-
-    def test_exempt_prunes_traversal(self, tmp_path):
-        root = tmp_path / "repo"
-        (root / "core").mkdir(parents=True)
-        (root / "core" / "__init__.py").write_text("")
-        (root / "core" / "a.py").write_text("import core.mid\n")
-        (root / "core" / "mid.py").write_text("import core.deep\n")
-        (root / "core" / "deep.py").write_text("D = 1\n")
-        pruned = dc._import_closure(
-            ("core.a",), exempt=frozenset({"core.mid"}), root=root,
-        )
-        assert "core.mid" not in pruned
-        assert "core.deep" not in pruned, (
-            "an exempt module's private imports must not enter the "
-            "closure through it"
-        )
+    def test_no_code_outside_the_test_folders_imports_from_them(self):
+        """Such a module would shape results without being in the identity."""
+        found = [
+            name for name in dc._identity_files(self.ROOT)
+            if name.endswith(".py") and not name.endswith("conftest.py") and re.search(
+                r"^\s*(?:from\s+[\w.]*\btests\b[\w.]*\s+import|import\s+[\w.]*\.tests\b|from\s+\.+\s+import\s+tests\b)",
+                (self.ROOT / name).read_text(encoding="utf-8", errors="replace"), re.M)
+        ]
+        assert found == []
 
 
 class TestCorruptionDegradesToRecompute:
@@ -834,7 +789,7 @@ def _owned_selected_condition_cache_key_metadata(request):
     for dependency in (
         "_isolated_mac_keys", "_reset_llm_egress_state",
         "_isolated_scorecard_sidecar", "_owned_call_graph_memo",
-        "_owned_detector_fingerprints", "_pinned_registry",
+        "_owned_detector_fingerprints", "installation",
     ):
         request.getfixturevalue(dependency)
     import os

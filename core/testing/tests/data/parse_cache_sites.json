@@ -15,7 +15,7 @@
     "module": "core.audit.detector_cache",
     "owner": "detector_cache",
     "fields": [
-      "_module_fp_memo"
+      "_detector_set_memo"
     ],
     "lock": null
   },

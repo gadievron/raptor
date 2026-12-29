@@ -20,8 +20,8 @@ import pytest
 # Slow tier (whole module): every test here exercises the real
 # _run_mechanical_detectors battery, and whichever battery test runs
 # first in a process also pays the once-per-process detector-set
-# fingerprint (an AST parse of the whole detector import closure) —
-# multi-second work that breaches the default-tier budget on loaded
+# fingerprint (a hash of all of RAPTOR's own files) —
+# together work that can breach the default-tier budget on loaded
 # runners. Gating individual tests would only move that first-payer
 # cost onto the next battery test in the file, so the whole module
 # rides the slow tier together.

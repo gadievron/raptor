@@ -62,8 +62,8 @@ def _values(row, state, real):
             if parsed is None:
                 pytest.skip('C grammar required for a production parse-cache payload')
             return {field: OrderedDict(real._PARSE_CACHE)}
-    if field == '_module_fp_memo':
-        return {field: {('core.audit.context',): 'owned-fingerprint'} if state == 'warm' else {}}
+    if field == '_detector_set_memo':
+        return {field: ['owned-fingerprint'] if state == 'warm' else []}
     return {field: {('owned', None, None): {'owned.c': {}}} if state == 'warm' else {}}
 
 
