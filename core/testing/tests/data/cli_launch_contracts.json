@@ -44,7 +44,7 @@
     ".github/tests/test_approval_surface_registry.py": "dad866ea1438f5ba60900ffa26c6b22977b05ca7e277441ce3d78582f39aecf5",
     ".github/tests/test_changed_files_step.py": "41b249e4f4b41af995943436d03a8c484b4fd89a951f63ad8c88e43cdeee7ab8",
     ".github/tests/test_check_report_writer_closure.py": "469b21b96c22a4ee1612e51476384c6f5b1182aced2d0310b8e2c4dc080443e3",
-    ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",
+    ".github/tests/test_check_tracked_file_census.py": "5053dd4ae647e22babcfdeceb5e6d848e4d7f79523ec448ccf5b0477ae3801bb",
     ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
@@ -4273,35 +4273,11 @@
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
-      "scope": "TestScratchRepoEndToEnd.test_c1_and_bidi_names_fail_with_inert_output",
-      "signature": "5fc952c829c84b86eba7bb4815a8c535bbc5056a696ce081bbcc8a2578748dca",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage filenames containing control and direction-changing characters in the test repository."
-    },
-    {
-      "path": ".github/tests/test_check_tracked_file_census.py",
-      "scope": "TestScratchRepoEndToEnd.test_content_bearing_gitkeep_fails",
-      "signature": "5fc952c829c84b86eba7bb4815a8c535bbc5056a696ce081bbcc8a2578748dca",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage a nonempty .gitkeep file to check that the repository rejects placeholder files with content."
-    },
-    {
-      "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd.test_gitlink_entry_fails",
       "signature": "47bd46d10e79b7d03ea6cacc6cc2349c181ea4b4fa5342aea2b430e1d5056e87",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Add a submodule entry directly to the test index so the file check can distinguish it from a regular file."
-    },
-    {
-      "path": ".github/tests/test_check_tracked_file_census.py",
-      "scope": "TestScratchRepoEndToEnd.test_non_utf8_name_fails_closed_without_traceback",
-      "signature": "5fc952c829c84b86eba7bb4815a8c535bbc5056a696ce081bbcc8a2578748dca",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage a filename with invalid UTF-8 bytes to check that the file scan fails cleanly."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
@@ -4326,22 +4302,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Initialize a repository without tracked entries to check how the required Git mode handles an empty result."
-    },
-    {
-      "path": ".github/tests/test_check_tracked_file_census.py",
-      "scope": "TestScratchRepoEndToEnd.test_tracked_symlink_fails",
-      "signature": "5fc952c829c84b86eba7bb4815a8c535bbc5056a696ce081bbcc8a2578748dca",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage a symbolic link so the file check can report its actual Git mode."
-    },
-    {
-      "path": ".github/tests/test_check_tracked_file_census.py",
-      "scope": "TestScratchRepoEndToEnd.test_trailing_newline_name_fails",
-      "signature": "5fc952c829c84b86eba7bb4815a8c535bbc5056a696ce081bbcc8a2578748dca",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage a filename ending in a newline to check that the final character survives the Git listing."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
@@ -53465,6 +53425,22 @@
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd._stage_and_check",
+      "signature": "5fc952c829c84b86eba7bb4815a8c535bbc5056a696ce081bbcc8a2578748dca",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage all changes in the temporary repository and stop if Git fails."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd._stage_and_check",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Call the tracked-file checker on the temporary repository after staging. Return its status and captured standard output to the test."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd._gate",
       "signature": "692858680f788c19e5986991de059de750cf17f0ba460d78b554a6b0941a1157",
       "count": 1,
@@ -53474,10 +53450,10 @@
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd.test_c1_and_bidi_names_fail_with_inert_output",
-      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "signature": "3bc187b93b970a85d949e34ef275a27555e750684de4ea5231a0c5f787cf3bfe",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Require status 1 and escaped diagnostics for filenames containing control or bidirectional formatting characters."
+      "purpose": "Stage one filename containing a C1 control character and another containing a right-to-left override. Require status 1 and both names escaped on standard output, with no raw control characters except newlines and no raw right-to-left override."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
@@ -53490,10 +53466,10 @@
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd.test_content_bearing_gitkeep_fails",
-      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "signature": "3bc187b93b970a85d949e34ef275a27555e750684de4ea5231a0c5f787cf3bfe",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that a staged .gitkeep file containing data fails with an explanation."
+      "purpose": "Stage a .gitkeep file containing text. Require status 1 and a diagnostic on standard output that identifies the nonempty placeholder."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
@@ -53506,10 +53482,10 @@
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd.test_non_utf8_name_fails_closed_without_traceback",
-      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "signature": "3bc187b93b970a85d949e34ef275a27555e750684de4ea5231a0c5f787cf3bfe",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Require a clean failure with an encoding diagnostic for a tracked filename containing invalid UTF-8."
+      "purpose": "Stage a file whose name contains a byte that is invalid in UTF-8. Require status 1 and a diagnostic on standard output that says the name is not valid UTF-8."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
@@ -53554,18 +53530,18 @@
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd.test_tracked_symlink_fails",
-      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "signature": "3bc187b93b970a85d949e34ef275a27555e750684de4ea5231a0c5f787cf3bfe",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the file scan rejects a tracked symbolic link and explains the reason."
+      "purpose": "Stage a symbolic link to an existing file. Require status 1 and a diagnostic on standard output that mentions the symlink."
     },
     {
       "path": ".github/tests/test_check_tracked_file_census.py",
       "scope": "TestScratchRepoEndToEnd.test_trailing_newline_name_fails",
-      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "signature": "3bc187b93b970a85d949e34ef275a27555e750684de4ea5231a0c5f787cf3bfe",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that a filename ending in a newline fails the scan and that the diagnostic displays the newline as an escape."
+      "purpose": "Stage a file whose name ends with a newline. Require status 1 and a diagnostic on standard output that identifies the control character and shows the newline as an escape."
     },
     {
       "path": ".github/tests/test_ci_test_timings.py",

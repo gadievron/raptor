@@ -71,6 +71,10 @@ class TestScratchRepoEndToEnd:
         rc = main(["--root", str(repo)])
         return rc, capsys.readouterr().out
 
+    def _stage_and_check(self, scratch_repo: Path, capsys) -> tuple[int, str]:
+        subprocess.run(["git", "-C", str(scratch_repo), "add", "-A"], check=True)
+        return self._gate(scratch_repo, capsys)
+
     def test_clean_scratch_repo_passes(self, scratch_repo, capsys):
         rc, out = self._gate(scratch_repo, capsys)
         assert rc == 0 and "[file-census] clean:" in out
@@ -78,9 +82,7 @@ class TestScratchRepoEndToEnd:
     def test_trailing_newline_name_fails(self, scratch_repo, capsys):
         evil = scratch_repo / "engine/semgrep/rules/evil.yaml\n"
         evil.write_text("rules: []\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(scratch_repo), "add", "-A"],
-                       check=True)
-        rc, out = self._gate(scratch_repo, capsys)
+        rc, out = self._stage_and_check(scratch_repo, capsys)
         assert rc == 1
         assert "control character in file name" in out
         assert "evil.yaml\\x0a" in out  # escaped, never raw
@@ -88,17 +90,13 @@ class TestScratchRepoEndToEnd:
     def test_content_bearing_gitkeep_fails(self, scratch_repo, capsys):
         keep = scratch_repo / "engine/semgrep/rules/.gitkeep"
         keep.write_text("#!/bin/sh\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(scratch_repo), "add", "-A"],
-                       check=True)
-        rc, out = self._gate(scratch_repo, capsys)
+        rc, out = self._stage_and_check(scratch_repo, capsys)
         assert rc == 1 and "content-bearing .gitkeep" in out
 
     def test_tracked_symlink_fails(self, scratch_repo, capsys):
         link = scratch_repo / "engine/semgrep/rules/link.yaml"
         link.symlink_to("ok.yaml")
-        subprocess.run(["git", "-C", str(scratch_repo), "add", "-A"],
-                       check=True)
-        rc, out = self._gate(scratch_repo, capsys)
+        rc, out = self._stage_and_check(scratch_repo, capsys)
         assert rc == 1 and "symlink" in out
 
     def test_gitlink_entry_fails(self, scratch_repo, capsys):
@@ -123,12 +121,10 @@ class TestScratchRepoEndToEnd:
         )
         with open(raw, "wb") as fh:
             fh.write(b"rules: []\n")
-        subprocess.run(["git", "-C", str(scratch_repo), "add", "-A"],
-                       check=True)
         # Fail-closed direction pinned: this must stay a violation —
         # an errors="replace" style "fix" that normalises the name
         # into a matchable one turns undecodable paths into a pass.
-        rc, out = self._gate(scratch_repo, capsys)
+        rc, out = self._stage_and_check(scratch_repo, capsys)
         assert rc == 1 and "not valid UTF-8" in out
 
     def test_c1_and_bidi_names_fail_with_inert_output(
@@ -141,9 +137,7 @@ class TestScratchRepoEndToEnd:
         for fname in ("evil\u009b.yaml", "evil\u202e.yaml"):
             path = scratch_repo / "engine/semgrep/rules" / fname
             path.write_text("rules: []\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(scratch_repo), "add", "-A"],
-                       check=True)
-        rc, out = self._gate(scratch_repo, capsys)
+        rc, out = self._stage_and_check(scratch_repo, capsys)
         assert rc == 1
         assert "evil\\x9b.yaml" in out and "evil\\u202e.yaml" in out
         # Byte-clean output (LC_ALL=C style audit): no live control
