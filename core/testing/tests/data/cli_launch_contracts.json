@@ -717,7 +717,7 @@
     "core/startup/tests/test_cleanup_approval.py": "eec88be78a97806ec6cd3e347829b6aac59a8746dc41c8f1598f6c6e786ca1fe",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
-    "core/startup/tests/test_config_folder.py": "a17920d072a27faa9215cac888bee2ab0c9802087b9ce5bbbc48061657413250",
+    "core/startup/tests/test_config_folder.py": "e2f32d3ac29053d296c744c9d8ee691dae3fccda78db11897599fe88507a23c1",
     "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
     "core/startup/tests/test_install_launcher.py": "3a23d0cc401ab6ed3016edeb0c9d6fac729100996f7bf09b4d556776487519fd",
