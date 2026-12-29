@@ -726,7 +726,7 @@
     "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
-    "core/startup/tests/test_project_path.py": "8e3768052ccc121a840059f7ec01acf16d6e47b62bc5b5f85ec3379d0b77c336",
+    "core/startup/tests/test_project_path.py": "c86e586c6fd001edbe9ff61d93cf34409a350257267e52048c73a96ec179530b",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
@@ -29695,7 +29695,7 @@
       "path": "core/startup/tests/test_project_path.py",
       "purpose": "Starts one shell that loads a private copy of the launchers' shared code and prints PATH. It starts no Python, and it is ended after 30 seconds.",
       "scope": "both.left",
-      "signature": "fd5ace119d7b46808a07a00923a3a4f12586eaacbebe68248d3c0f4ef9c5001e"
+      "signature": "6d8080617f4d35212d505d00b77a0778a04119c287949a6218938166a21cf782"
     },
     {
       "contract": "owned-custom-launch",
@@ -29848,6 +29848,54 @@
       "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_a_recorded_name_with_quotes",
       "signature": "d3de0f73709b76d8fd3d543c80413d37ff42f3374e1f9e85770346090c4f17f9"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 2,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_run_file_in_the_scanned_folder_names_no_target",
+      "signature": "0ab666b08e2dbfdea4f17a9121ed8d5dfe13a609546c22cf3d26a74f332acdb9"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_run_file_in_the_scanned_folder_names_no_target",
+      "signature": "1b81b56cfbf2931aa26699704aa286e188df6653c068b3f0794d23878aa5b4e3"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_run_file_in_the_scanned_folder_names_no_target",
+      "signature": "3790334db31a676f24b890a918705354f5f4eecaf8eac7302951e0c9952e2838"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_run_file_in_the_scanned_folder_names_no_target",
+      "signature": "559f4d04e748c28f4923573a3bb15aa22d056a82042e039eae0d30a883628ea2"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_run_file_in_the_scanned_folder_names_no_target",
+      "signature": "97a484835ee4ce1927df9c0d7a401035c3dc7e71dc5c3ae0b40b7bd26ebec72f"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor up to the start of a stand-in for Claude Code, to check that a run file in the project does not hide the user's copy. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_run_file_of_the_project_does_not_hide_the_users_claude",
+      "signature": "b15637129e137652e6c2cf024d526202bd240cd16a2617fccd50e6ec1a2266fd"
     },
     {
       "contract": "owned-custom-launch",

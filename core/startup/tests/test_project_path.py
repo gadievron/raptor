@@ -563,15 +563,16 @@ def both(tmp_path, home, monkeypatch):
 
     elsewhere = _folder(tmp_path / "elsewhere")
 
-    def left(*arguments, path, start=elsewhere, caller="", session=""):
+    def left(*arguments, path, start=elsewhere, caller="", session="", program="x"):
         words = list(map(str, arguments))
         entries = os.pathsep.join(map(str, path))
         done = subprocess.run(
-            ["/bin/bash", "-euo", "pipefail", "-c", f". '{folder}/strip.sh'; printf %s \"$PATH\"", "x", *words],
+            ["/bin/bash", "-euo", "pipefail", "-c", f". '{folder}/strip.sh'; printf %s \"$PATH\"", program, *words],
             cwd=start, env={"PATH": entries, "HOME": str(home), "RAPTOR_CALLER_DIR": str(caller),
                             "RAPTOR_SESSION_TARGET": str(session)},
             capture_output=True, text=True, timeout=30, check=True)
         monkeypatch.chdir(start)
+        monkeypatch.setattr(sys, "argv", [program, *words])
         monkeypatch.setenv("PATH", entries)
         monkeypatch.setenv("RAPTOR_CALLER_DIR", str(caller))
         monkeypatch.setenv("RAPTOR_SESSION_TARGET", str(session))
@@ -950,3 +951,44 @@ def test_the_programs_know_a_project_by_name(both, project, home, tmp_path):
     for text in ("[]", "{", '{\n  "target": 1\n}', '{\n  "target": "work"\n}'):
         (folder / "x.json").write_text(text)
         assert len(both("-p", "x", path=path)) == 2, text
+
+
+def _record(folder, target):
+    from core.json import save_json
+    save_json(folder / ".raptor-run.json", {"version": 2, "command": "scan", "target_path": str(target)})
+
+
+def test_a_run_file_in_the_scanned_folder_names_no_target(both, home, tmp_path):
+    project, users = _folder(home / "code/x"), _folder(home / ".tools/bin")
+    (project / "program").touch()
+    _folder(project / "src")
+    path = kept = [str(users), "/usr/bin"]
+    for target in (users.parent, home, "/"):
+        _record(project, target)
+        for words in (["--repo", project], [f"--target={project}/"], ["--binary", project / "program"],
+                      ["--flag", "run", "--other", project], ["fix", project], ["--", project]):
+            assert both(*words, path=path) == kept, (target, words)
+        for words in ([project], ["--verbose", project], ["--model", "opus", project], ["--out", tmp_path, project]):
+            assert both(*words, path=path, program="bin/raptor") == kept, (target, words)
+        (project / "package.json").touch()
+        assert both("--repo", project / "src", path=path) == kept, target
+        (project / "package.json").unlink()
+    # The same file in a run folder counts, unless a scan of its target would take the user's tools.
+    assert both("resume", project, path=path) == kept
+    _record(project, users.parent)
+    for words in (["resume", project], ["--out", project], ["--findings", project / "program"], ["--repo", project / "src"]):
+        assert both(*words, path=path) == ["/usr/bin"], words
+    assert both("review", project, path=path, program="bin/raptor") == ["/usr/bin"]
+
+
+@pytest.mark.wall_budget(60)
+def test_a_run_file_of_the_project_does_not_hide_the_users_claude(project, tmp_path):
+    own = _folder(tmp_path / "own")
+    (own / "claude").write_text("#!/bin/sh\necho the user\\'s claude\n")
+    (own / "claude").chmod(0o755)
+    _record(project, "/")
+    for words, start in (([project], _folder(tmp_path / "elsewhere")), ([], project), (["."], project)):
+        done = _run(project, "/bin/bash", _REPO / "bin/raptor", *words, cwd=start, TERM="dumb",
+                    RAPTOR_REGISTRY_HOME=str(tmp_path / "registry"),
+                    PATH=f"{_tools(project)}:{own}:{Path(sys.executable).parent}:/usr/bin:/bin")
+        assert "the user's claude" in done.stdout and _ran(project) == "", done.stderr[-2000:]

@@ -39,6 +39,8 @@ _SYSTEM_FOLDERS = frozenset(map(Path, _NAMES["system"]))
 _SHARED_FOLDERS = frozenset(map(Path, _NAMES["shared"]))
 _NOT_A_TARGET = frozenset(_NAMES["results"])
 _WORD_OPTIONS = frozenset(_NAMES["word"])
+_SCANNED = frozenset(_NAMES["scanned"])
+_SCANS_FIRST = frozenset(_NAMES["scans"])
 # Variables that name a program, or a folder that programs are started from.
 _TOOL_VARIABLES = (
     "CODEQL_CLI", "CODEQL_HOME", "JAVA_HOME", "GHIDRA_INSTALL_DIR", "AFL_PATH", "CC", "CXX", "CPP", "LD", "AR",
@@ -288,16 +290,24 @@ def _leave_out(named: list[tuple[str | Path | None, bool]]) -> list[str]:
     return dropped
 
 
-def _recorded_target(path: str) -> str | None:
-    """The target of the run that *path* is or lies in, for a resume or a fix."""
+def _recorded_target(path: str, *, scanned: bool) -> str | None:
+    """The target of the run that *path* is or lies in, for a resume or a fix.
+
+    A run file in what is *scanned* is the project's own text. A record never
+    takes the user's tools away as a scan of the home folder does.
+    """
     place = Path(os.path.abspath(path))
-    run = next((folder for folder in (place, *place.parents) if os.path.isfile(folder / ".raptor-run.json")), None)
+    folder_scanned = place if os.path.isdir(place) else place.parent
+    run = next((folder for folder in (place, *place.parents) if os.path.isfile(folder / ".raptor-run.json")
+                and not (scanned and (folder == folder_scanned or _has_marker(folder)))), None)
     if run is None:
         return None
     from core.run.metadata import load_run_metadata
     metadata = load_run_metadata(run)
     target = metadata.get("target_path") if isinstance(metadata, dict) else None
-    return target if isinstance(target, str) else None
+    if not isinstance(target, str) or any(_holds_home(place, _home()) for place in _spellings(target)):
+        return None
+    return target
 
 
 def _named_project(name: str | None) -> str | None:
@@ -333,6 +343,7 @@ def at_program_start(arguments: list[str]) -> None:
         (os.environ.get("RAPTOR_SESSION_TARGET"), False), (_named_project(None), True)]
     caller = os.environ.get("RAPTOR_CALLER_DIR", "")
     option = ""
+    scans = Path(sys.argv[0]).name in _SCANS_FIRST
     for argument in arguments:
         value = argument
         if argument.startswith("-"):
@@ -342,12 +353,15 @@ def at_program_start(arguments: list[str]) -> None:
         if option in {"-p", "--project"}:
             named.append((_named_project(value), True))
         is_word = option in _WORD_OPTIONS and os.sep not in value and not value.startswith((".", "~"))
+        scanned = option in _SCANNED or (scans and option not in _NOT_A_TARGET)
         value = value.removeprefix("file://")
         for part in () if is_word else {value, *value.split(",")}:
             for path in {os.path.expanduser(part), os.path.join(caller, part)}:
                 if part and os.path.exists(path):
-                    named.append((_recorded_target(path), True))
+                    named.append((_recorded_target(path, scanned=scanned), True))
                     if option not in _NOT_A_TARGET:
                         named.append((path, True))
+        if argument in _SCANNED or not option:
+            scans = argument in _SCANNED
         option = ""
     _leave_out(named)

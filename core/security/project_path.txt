@@ -67,6 +67,30 @@ results --ffuf-bin
 results --sandbox-tool-path
 results --sandbox-readable-path
 
+# Options and words before what is scanned. A run file (.raptor-run.json) in
+# there is the project's own text and does not name another target.
+scanned --
+scanned --batch-target
+scanned --binary
+scanned --repo
+scanned --sbom-source-root
+scanned --source
+scanned --source-root
+scanned --target
+scanned --target-root
+scanned fix
+scanned run
+
+# Programs whose first argument is what is scanned.
+scans raptor
+scans raptor-build-checklist
+scans raptor-cc-trust-check
+scans raptor-detect-libraries
+scans raptor-sca
+scans raptor-sca-run
+scans raptor-study-loop
+scans raptor-study-prep
+
 # Options whose value is a word: "--languages go" does not mean the folder "go".
 word -m
 word -p

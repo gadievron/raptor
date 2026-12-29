@@ -102,7 +102,7 @@ unset _raptor_strip_var
 _raptor_read_names() {
     local kind name
     _raptor_markers=() _raptor_environments=()
-    _raptor_system=' ' _raptor_shared=' ' _raptor_results=' ' _raptor_words=' '
+    _raptor_system=' ' _raptor_shared=' ' _raptor_results=' ' _raptor_words=' ' _raptor_scanned=' ' _raptor_scans=' '
     while read -r kind name; do
         case "$kind" in
             marker) _raptor_markers+=("$name") ;;
@@ -111,6 +111,8 @@ _raptor_read_names() {
             shared) _raptor_shared="$_raptor_shared$name " ;;
             results) _raptor_results="$_raptor_results$name " ;;
             word) _raptor_words="$_raptor_words$name " ;;
+            scanned) _raptor_scanned="$_raptor_scanned$name " ;;
+            scans) _raptor_scans="$_raptor_scans$name " ;;
         esac
     done < "$1/project_path.txt"
     if [ "${#_raptor_markers[@]}" = 0 ] || [ "${#_raptor_environments[@]}" = 0 ]; then
@@ -282,9 +284,29 @@ _raptor_add_named_project() {
     case "$REPLY" in /*) _raptor_add_target scanned "$REPLY" ;; esac
 }
 
+# The target of the run that path $1 is or lies in. $2 is not empty if the path
+# is scanned: a run file in there is the project's own text. A record never
+# takes the user's tools away as a scan of the home folder does.
+_raptor_add_run() {
+    local at="$1" folder="$1"
+    [ -d "$folder" ] || folder="${folder%/*}/"
+    while [ -n "$at" ]; do
+        if [ -f "$at/.raptor-run.json" ] &&
+                ! { [ -n "$2" ] && { [ "$at" -ef "$folder" ] || _raptor_has_marker "$at"; }; }; then
+            _raptor_recorded "$at/.raptor-run.json" target_path
+            case "$REPLY" in /*) ;; *) return 0 ;; esac
+            if _raptor_resolve "$REPLY" && _raptor_holds_home "$_raptor_real"; then return 0; fi
+            _raptor_add_target scanned "$REPLY"
+            return 0
+        fi
+        at="${at%/*}"
+    done
+}
+
 _raptor_add_arguments() {
-    local argument option= value rest part path at results caller="${RAPTOR_CALLER_DIR:-$_raptor_start}"
+    local argument option= value rest part path results scans= scanned caller="${RAPTOR_CALLER_DIR:-$_raptor_start}"
     case "$caller" in /*) ;; *) caller="$_raptor_start/$caller" ;; esac
+    case "$_raptor_scans" in *" ${0##*/} "*) scans=1 ;; esac
     for argument in "$@"; do
         value="$argument"
         case "$argument" in
@@ -297,6 +319,11 @@ _raptor_add_arguments() {
         case "$_raptor_words" in
             *" $option "*) case "$value" in */*|.*|'~'*) ;; *) option=; continue ;; esac ;;
         esac
+        scanned=
+        if [ -z "$results" ]; then scanned="$scans"; fi
+        case "$_raptor_scanned" in *" $option "*) scanned=1 ;; esac
+        if [ -z "$option" ]; then scans=; fi
+        case "$_raptor_scanned" in *" $argument "*) scans=1 ;; esac
         option=
         value="${value#file://}"
         # The whole value, then each part of a list with commas.
@@ -308,16 +335,7 @@ _raptor_add_arguments() {
                 case "$part" in '') break ;; /*) path="$part" ;; esac
                 [ -e "$path" ] || continue
                 if [ -z "$results" ]; then _raptor_add_target scanned "$path"; fi
-                # The target of the run that the path is or lies in.
-                at="$path"
-                while [ -n "$at" ]; do
-                    if [ -f "$at/.raptor-run.json" ]; then
-                        _raptor_recorded "$at/.raptor-run.json" target_path
-                        case "$REPLY" in /*) _raptor_add_target scanned "$REPLY" ;; esac
-                        break
-                    fi
-                    at="${at%/*}"
-                done
+                _raptor_add_run "$path" "$scanned"
                 case "$part" in /*) break ;; esac
                 [ "$caller" != "$_raptor_start" ] || break
             done
