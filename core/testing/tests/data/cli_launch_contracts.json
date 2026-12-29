@@ -1418,7 +1418,7 @@
     "packages/fuzzing/tests/test_fuzz_to_the_end.py": "4df2691e27ef479e337db2de363cfc345b1812e3b97f1925a0843deaa53ac463",
     "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd",
     "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5",
-    "core/sandbox/tests/test_settings.py": "f75360d9190bd8e3dc033a5f0b0c2a39beb9c5032ad826665c0a92bc3b88e2ae",
+    "core/sandbox/tests/test_settings.py": "9f261e84d614d4d0628ce8a7b8ccfd43f86d595c49f28a0aa7634e555762ef72",
     "core/testing/bound_settings.py": "06d13d63764c4e25d004b7d461d3b38ea796c224d18d20f1d2a4643d617c02eb",
     "packages/fuzzing/tests/test_engine_settings_reach_child.py": "fb4ce25703ac75dc7d04da80fac0a0e5f0936a84ebd8c9ef6b2bedc120210a76",
     "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "f9255cc6fe6746befc569203fc63a5d0cddfdf8876d6bbd431ce81d4596d19cd"

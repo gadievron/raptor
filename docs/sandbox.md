@@ -103,7 +103,7 @@ A tool that needs another setting there gets it in its command: pass the name to
 launch, also without a config. Other local users can see a command line, so only
 bind public values, never a secret; loader (`LD_*`, `DYLD_*`), proxy and
 credential names are refused. A shell starts such a tool, so a missing program
-gives exit code 127, or 126 if it cannot be executed, instead of an exception.
+gives exit code 127 or 126 instead of an exception.
 
 #### An open config folder
 

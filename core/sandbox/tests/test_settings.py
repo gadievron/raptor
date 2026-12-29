@@ -96,8 +96,16 @@ def test_only_the_start_message_of_the_shell_is_removed(tmp_path, kind):
     command = bind_settings([str(program)], {"A": "1"}, ["A"])
     done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           timeout=30)
-    assert done.returncode == (127 if kind == "missing" else 126)
+    assert done.returncode in ((126, 127) if kind == "missing" else (126,))
     assert done.stderr and without_start_error(command, done.stderr) == ""
     own = "sh: 1: exec: /other: not found\ntool: failed\n"
     assert without_start_error(command, done.stderr + own) == own
     assert without_start_error([str(program)], done.stderr) == done.stderr
+
+
+def test_both_start_messages_of_an_old_bash_are_removed():
+    """The shell of macOS reports a missing program twice, with exit code 126."""
+    command = bind_settings(["/opt/tool"], {"A": "1"}, ["A"])
+    message = ("sh: /opt/tool: No such file or directory\n"
+               "sh: line 0: exec: /opt/tool: cannot execute: No such file or directory\n")
+    assert without_start_error(command, message) == ""
