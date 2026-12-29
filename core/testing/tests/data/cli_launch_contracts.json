@@ -556,6 +556,7 @@
     "core/sandbox/tests/test_seatbelt_audit_parse.py": "d27572b33418ff8f1284a6b5564b16c6f557db5a7807e02f5a98fa7e6976c29f",
     "core/sandbox/tests/test_seatbelt_audit_startup.py": "d9132b33a876e6b28858a31dcae3a9f235ef78abfd4f2cf8785eaa732356f572",
     "core/sandbox/tests/test_seatbelt_audit_warmup_cleanup.py": "7d3a1c6887794d76dbe0fe018a34a5e7646b21d23a516ba130b9c880f3cadfb7",
+    "core/sandbox/tests/test_seatbelt_audit_warmup_io.py": "01aca2419557c5faddb306a6a228ccf15dc05834be8d8aeaada9dffe3f8ea42b",
     "core/sandbox/tests/test_seatbelt_resource_lifecycle.py": "4262ec08fb8fed6733a4ff035152a50ec38193e4d1c36c067d07a159928d39a2",
     "core/sandbox/tests/test_seatbelt_shim.py": "445535d1542a9a382dc4993e632c96660477af550b827d90d092945269be776c",
     "core/sandbox/tests/test_seatbelt_shim_drift.py": "56fce5f864fe4c919af425f7c02ac56ad9e38750c8f7887a1ab2815a235aa7c6",
@@ -27575,6 +27576,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/sandbox/tests/test_seatbelt_audit_warmup_cleanup.py:test_real_probe_ignoring_terminate_is_killed_and_reaped: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/sandbox/tests/test_seatbelt_audit_warmup_io.py",
+      "scope": "test_sandbox_exec_accepts_the_warm_up_profile",
+      "signature": "6c924812472a526f152a800b391cfd77d8c9fe76e1027ac5c9a0aa1d948171c3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/sandbox/tests/test_seatbelt_audit_warmup_io.py:test_sandbox_exec_accepts_the_warm_up_profile: runs the system sandbox-exec with the fixed warm-up profile and /usr/bin/true; no RAPTOR command is started."
     },
     {
       "path": "core/sandbox/tests/test_seatbelt_resource_lifecycle.py",

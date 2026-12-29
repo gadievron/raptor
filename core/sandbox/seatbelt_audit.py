@@ -114,14 +114,15 @@ _WARM_UP_RETRY_S = 0.5
 # Time for all warm-up workloads together in each cleanup step.
 _WARM_UP_REAP_STEP_S = 1.0
 
-# SBPL profile for the warm-up workload. ``(deny default (with
-# report))`` denies every operation AND emits a kext audit event for
-# each denial. The first thing the kernel does after applying the
-# profile is the loader's image-read for the target binary — that
-# generates a deny event with the warm-up's PID, which is what we
-# wait for. The workload itself never runs (exec is denied), which
-# keeps the warm-up cheap and side-effect-free.
-_WARM_UP_SBPL = "(version 1)(deny default (with report))"
+# SBPL profile for the warm-up workload. A deny rule reports by itself;
+# sandbox-exec refuses a profile whose deny rule carries ``(with report)``.
+# The profile denies the exec of the target binary, which emits a kext event
+# with the warm-up's PID. The workload itself never runs, which keeps the
+# warm-up cheap and side-effect-free.
+_WARM_UP_SBPL = "(version 1)(deny default)"
+
+# Exit code of sandbox-exec for a profile that it does not accept (EX_DATAERR).
+_PROFILE_REFUSED = 65
 
 # Path to the system sandbox-exec binary. The warm-up resolves it via
 # the trusted-dirs helper (probes._find_sandbox_binary) — never the
@@ -1130,7 +1131,7 @@ class LogStreamer:
         when the timeout elapsed without a matching record.
 
         The warm-up exits on its own (the deny-default profile blocks
-        the loader's image read, so ``sandbox-exec`` returns non-zero
+        the exec of its target, so ``sandbox-exec`` returns non-zero
         in <50ms). We never read its output — the kernel emits the
         kext event regardless, and that's all we need.
 
@@ -1178,6 +1179,12 @@ class LogStreamer:
             ) as lines:
                 for line in lines:
                     if line is None:
+                        if any(p.poll() == _PROFILE_REFUSED for p in warm_ups):
+                            logger.warning(
+                                "seatbelt audit: sandbox-exec refused the "
+                                "warm-up profile; the log stream cannot be "
+                                "confirmed on this macOS version")
+                            return False
                         warm_ups = [p for p in warm_ups if p.poll() is None]
                         warm_up = self._spawn_warm_up(sandbox_exec)
                         if warm_up is not None:

@@ -209,9 +209,8 @@ def test_warm_up_returns_false_when_sandbox_exec_oserror(tmp_path):
 
 def test_warm_up_invokes_sandbox_exec_with_deny_default_profile(tmp_path):
     """The synthetic workload uses a deny-default SBPL profile so the
-    kext deny event fires deterministically. Pin the argv shape — if
-    a future change loosens the profile, we want the test to fail so
-    we re-validate the warm-up still emits an event."""
+    kext deny event fires deterministically. The report modifier must
+    stay away: sandbox-exec refuses it on a deny rule."""
     target_pid = 7000
     lines = [_kext_line(pid=target_pid)]
     streamer = _make_streamer(tmp_path)
@@ -237,8 +236,7 @@ def test_warm_up_invokes_sandbox_exec_with_deny_default_profile(tmp_path):
     argv = captured[0]
     assert argv[0] == "/usr/bin/sandbox-exec"
     assert argv[1] == "-p"
-    assert "deny default" in argv[2]
-    assert "with report" in argv[2]
+    assert argv[2] == "(version 1)(deny default)"
     assert argv[3] == "/usr/bin/true"
 
 

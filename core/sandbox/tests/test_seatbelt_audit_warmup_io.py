@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -213,3 +214,30 @@ def test_cleanup_time_is_shared_by_all_running_workloads(gate, monkeypatch, capl
         process.terminate.assert_called_once()
         process.kill.assert_called_once()
     assert "could not reap warm-up process" in caplog.text
+
+
+def test_refused_profile_ends_the_gate_and_is_named(gate, monkeypatch, caplog):
+    streamer, _stream, _writer, _warmup = gate
+    workloads = _Workloads(monkeypatch)
+    refused = audit.subprocess.Popen
+
+    def start(*args, **kwargs):
+        process = refused(*args, **kwargs)
+        process.poll.return_value = 65
+        return process
+
+    patch_module_attribute(monkeypatch, audit, "subprocess", "Popen", start)
+    assert streamer._warm_up_until_attached() is False
+    assert len(workloads.started) == 1
+    assert "refused the warm-up profile" in caplog.text
+
+
+@pytest.mark.darwin_native
+@pytest.mark.skipif(sys.platform != "darwin", reason="needs sandbox-exec")
+def test_sandbox_exec_accepts_the_warm_up_profile():
+    """It denies the target's exec; a profile error has its own exit code."""
+    result = subprocess.run(
+        ["/usr/bin/sandbox-exec", "-p", audit._WARM_UP_SBPL, "/usr/bin/true"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    assert result.returncode not in (0, audit._PROFILE_REFUSED), result.stderr
+    assert "Operation not permitted" in result.stderr
