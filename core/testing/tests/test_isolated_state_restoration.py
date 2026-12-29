@@ -1,4 +1,4 @@
-"""Isolated logging checks cover handler lifetimes, logger levels and manager caches."""
+"""Check how isolated tests restore borrowed logger, registry and environment state."""
 
 import json
 from pathlib import Path
@@ -11,9 +11,9 @@ from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
 
 
-def _run_logging_case(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
+def _read_guard_report(tmp_path: Path, mode: str, *, child: str) -> dict[str, object]:
     root = Path(__file__).resolve().parents[3]
-    helper = Path(__file__).with_name(script_name)
+    helper = Path(__file__).with_name(child)
     output, errors = tmp_path / "stdout.bin", tmp_path / "stderr.bin"
     result_path = tmp_path / "result.json"
     with output.open("xb") as stdout, errors.open("xb") as stderr:
@@ -23,22 +23,48 @@ def _run_logging_case(tmp_path: Path, mode: str, script_name: str) -> dict[str, 
                 timeout=20, env=env, cwd=root, stdin=subprocess.DEVNULL,
                 stdout=stdout, stderr=stderr,
             )
-    def bounded(path):
+
+    def bounded(path: Path) -> bytes:
         with path.open("rb") as stream:
             value = stream.read(65537)
         assert len(value) <= 65536
         return value
+
     assert result.returncode == 0, bounded(errors).decode()
     assert bounded(output) == bounded(errors) == b""
-    report = json.loads(bounded(result_path))
+    report: dict[str, object] = json.loads(bounded(result_path))
     assert report["mode"] == mode
     return report
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("mode", ["present", "empty", "absent", "override", "error", "interrupt"])
+def test_dispatcher_route_guard_outlives_body_undo(tmp_path, mode):
+    payload = _read_guard_report(tmp_path, mode, child="_dispatcher_route_guard_owner.py")
+    assert payload["selected_body_route_preserved"] and payload["expected_body_outcome_preserved"]
+    assert payload["body_wrapper_drained_before_owner_exit"]
+    assert payload["initial_presence_and_value_restored_before_rescue"]
+    assert payload["late_body_undo_keeps_caller_environment"] and payload["native_fixture_strip_reached"]
+    assert payload["provider_or_socket_never_used"]
+    assert payload["forbidden_attempts"] == [] and payload["independent_environment_rescue_complete"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["normal", "error", "interrupt", "override"])
+def test_scorecard_guard_outlives_body_undo(tmp_path, mode):
+    payload = _read_guard_report(tmp_path, mode, child="_scorecard_guard_owner.py")
+    assert payload["guard_survives_body_undo"] and payload["expected_body_outcome_preserved"]
+    assert payload["body_wrapper_drained_before_owner_exit"] and payload["late_body_undo_keeps_original"]
+    assert payload["deliberate_body_override_supported"] and payload["guard_original_restored_before_rescue"]
+    assert payload["borrowed_registry_identity_preserved"] and payload["actual_source_class_declaration"]
+    assert payload["client_constructor_or_method_never_called"]
+    assert payload["forbidden_attempts"] == [] and payload["independent_class_binding_rescue_complete"]
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize("mode", ["root", "sdk", "named", "root_disabled"])
 def test_logging_fixture_owns_manager_cache(tmp_path, mode):
-    payload = _run_logging_case(tmp_path, mode, "_logging_manager_cache_ownership.py")
+    payload = _read_guard_report(tmp_path, mode, child="_logging_manager_cache_ownership.py")
     assert payload["borrowed_cache_preserved_before_rescue"] and payload["borrowed_cache_object_same"]
     assert payload["private_caches_invalidated"] and payload["disable_filtering_preserved"]
     assert payload["private_shapes_preserved"] and payload["owned_streams_closed_by_source"]
@@ -49,7 +75,7 @@ def test_logging_fixture_owns_manager_cache(tmp_path, mode):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["root", "named", "child", "root_disabled"])
 def test_remaining_logging_fixture_owns_manager_cache(tmp_path, mode):
-    payload = _run_logging_case(tmp_path, mode, "_remaining_logger_manager_ownership.py")
+    payload = _read_guard_report(tmp_path, mode, child="_remaining_logger_manager_ownership.py")
     assert payload["borrowed_cache_preserved_before_rescue"] and payload["borrowed_cache_object_same"]
     assert payload["private_caches_invalidated"] and payload["disable_filtering_preserved"]
     assert payload["private_shapes_preserved"] and payload["owned_streams_closed_by_source"]
@@ -60,7 +86,7 @@ def test_remaining_logging_fixture_owns_manager_cache(tmp_path, mode):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["success", "error", "success_disabled", "error_disabled"])
 def test_inline_health_callback_owns_manager_cache(tmp_path, mode):
-    payload = _run_logging_case(tmp_path, mode, "_inline_health_manager_ownership.py")
+    payload = _read_guard_report(tmp_path, mode, child="_inline_health_manager_ownership.py")
     assert payload["borrowed_cache_preserved_before_restoration"]
     assert payload["private_caches_invalidated"] and payload["disable_filtering_preserved"]
     assert payload["original_levels_and_shapes_restored"]
@@ -71,7 +97,7 @@ def test_inline_health_callback_owns_manager_cache(tmp_path, mode):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["attach_error", "healthy", "body_error"])
 def test_cli_handler_owns_attachment_boundary(tmp_path, mode):
-    payload = _run_logging_case(tmp_path, mode, "_cli_handler_attachment_ownership.py")
+    payload = _read_guard_report(tmp_path, mode, child="_cli_handler_attachment_ownership.py")
     assert payload["expected_exception_or_native_success"]
     assert payload["stream_fd_closed_before_rescue"] and payload["source_close_calls"] == 1
     assert payload["unattached_after_scope"] and payload["borrowed_root_list_restored"]
@@ -84,7 +110,7 @@ def test_cli_handler_owns_attachment_boundary(tmp_path, mode):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["setup_error", "healthy"])
 def test_log_capture_owns_handler_before_setup(tmp_path, mode):
-    payload = _run_logging_case(tmp_path, mode, "_log_capture_setup_ownership.py")
+    payload = _read_guard_report(tmp_path, mode, child="_log_capture_setup_ownership.py")
     assert payload["primary_identity"] is (True if mode == "setup_error" else None)
     assert payload["owned_file_stream_closed_before_rescue"] and payload["source_close_calls"] == 1
     assert payload["stream_live_during_setup"] and payload["borrowed_closed_by_source_finally"]

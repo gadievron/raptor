@@ -823,7 +823,6 @@
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "2704cb8ccba90bc7e5df09941bd09e48195760d4a685c107d1424f2e4e544b2f",
-    "core/testing/tests/test_dispatcher_route_guard_owner.py": "cdc1fbfcf166e6ed697b88c49e2c96ea3f31f9388ee127093d6196ae32b0b103",
     "core/testing/tests/test_egress_fixture_lifetime.py": "b86abb30388539e11057017bc95b50c7af484a171749d40630fe2f06f0f97e48",
     "core/testing/tests/test_expected_crash.py": "f9d3e94045e08ea2b6898d3eefdbe82117b4587942d650f1d40c93092227ef50",
     "core/testing/tests/test_expected_crash_cleanup.py": "1b73970ce9bb52662f75445a1d8905300d07c19e9c5efb3dcc18a221d9343107",
@@ -842,6 +841,7 @@
     "core/testing/tests/test_host_interface_fixture_scope.py": "6d05450ef62f1ba9bf4ae16934fd6f9b6f382cd48c54bb9981617e8fddb95e12",
     "core/testing/tests/test_infile_registry_ownership.py": "fa4bfc140032fb98596099f40b2f999bebda74a637e90d933261e544d5446aae",
     "core/testing/tests/test_interrupt_finalize_recorder_scope.py": "aa1e0723f110fbd52c365d1e817715b2e60276ee6c212faaa1d66ec7d11bc602",
+    "core/testing/tests/test_isolated_state_restoration.py": "e2ec19df266fcfc09509a697bdeebaaac9fc46d2cc219b8aeab13fd09bad2b4d",
     "core/testing/tests/test_jail_fixture_ownership.py": "1b961ddfc2ce7af4c3e5e7ea3a4503320bc94d5a0f86e070a0b71a5d9c05787f",
     "core/testing/tests/test_joern_process_fixture_ownership.py": "7a6251bddce5a66c0dfb6fc6d1ccc60bb18189f6d66cb0ef42701faccf4eff28",
     "core/testing/tests/test_journal_tracing_fixture_ownership.py": "8516535bfcc54152c6b36f3c9741ac2f69130644c99c6f6e576a6679605286ed",
@@ -855,7 +855,6 @@
     "core/testing/tests/test_llm_worker_ownership.py": "0bb7f21fa8f4892114caef8293f2da6a160343815db0d61708a81321d9177a85",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
     "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
-    "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "b15239e3fc5400128be3c8b8b9a0f0ce94da99b1af7ec966205d43b0a72e8766",
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
@@ -31862,38 +31861,6 @@
       "purpose": "Check that the header scan skips a named pipe and reports the missing foo_config.h in b.c. In the CMake case, check that the detector rejects a named pipe at CMakeLists.txt and recognizes a regular project file."
     },
     {
-      "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
-      "scope": "_read_guard_report",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give each guard check a temporary home and scratch directory. Set the child’s command search path, locale and time zone without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
-      "scope": "_read_guard_report",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the selected script in isolated Python with no bytecode writes or standard input. Give the child its own process group and wait up to 20 seconds for it to exit. Require status 0 and empty output streams before reading the JSON report. Reject either stream or the report if it exceeds 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
-      "scope": "test_dispatcher_route_guard_outlives_body_undo",
-      "signature": "9a8991e98b32a04db228ccdf8813ff55ae513bc8c05331cd0d566767e07e16bc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check how the dispatcher guard restores the caller’s route after the test. When the route was initially absent, a direct assignment must survive cleanup of the test’s patches. In all other cases, that cleanup must leave the route unset until the guard restores the original environment."
-    },
-    {
-      "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
-      "scope": "test_scorecard_guard_outlives_body_undo",
-      "signature": "0d10aea93c9555167aa2cd516e97c62fd9a2954eae7543738f49182c6c466b63",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the original registry and scorecard guard are both in place after the test’s patches are undone, even after a deliberate override. The guard must then restore the original flush method. A later undo must leave that method unchanged."
-    },
-    {
       "path": "core/testing/tests/test_egress_fixture_lifetime.py",
       "scope": "test_real_fixture_stack_preserves_caller",
       "signature": "a6bbec8920673a65d020a8f5cda2460487fa190363bf82fe34e118015d191553",
@@ -32486,6 +32453,78 @@
       "purpose": "Use a seven-second marker call to check that the interrupt recorder leaves the caller's command runner in place."
     },
     {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "_read_guard_report",
+      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give each guard check a temporary home and scratch directory. Set the child’s command search path, locale and time zone without changing the parent environment."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "_read_guard_report",
+      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected state check in isolated Python with no bytecode writes or standard input. Give it its own process group and a 20-second timeout. Require status zero, empty output streams and a JSON report for the requested mode. Limit each stream and the report to 65,536 bytes."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_dispatcher_route_guard_outlives_body_undo",
+      "signature": "9a8991e98b32a04db228ccdf8813ff55ae513bc8c05331cd0d566767e07e16bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that a direct assignment in the absent case survives patch cleanup. All other cases, including interruption with no initial route, leave the route unset at that point. The guard then restores the caller’s original environment. A later undo must leave it unchanged."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_scorecard_guard_outlives_body_undo",
+      "signature": "0d10aea93c9555167aa2cd516e97c62fd9a2954eae7543738f49182c6c466b63",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the original registry and scorecard guard are both in place after the test’s patches are undone, even after a deliberate override. The guard must then restore the original flush method. A later undo must leave that method unchanged."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_logging_fixture_owns_manager_cache",
+      "signature": "796d3e970c74362ae3f0333765a27c9533877012c65dc568c56ca2335c07cd53",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the logging fixture preserves the caller’s cache, clears its own cached levels and closes the streams it opened."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_remaining_logging_fixture_owns_manager_cache",
+      "signature": "c98b49875ffe3ede0a8cddf57ed58e0dd1b914ebfce5a60ae4d4f2d7c11a3dcc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that restoring parent and child loggers preserves the original cache and clears the fixture’s private entries."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_inline_health_callback_owns_manager_cache",
+      "signature": "318d50fb3115edd4d9c5dd7f210490747045026d9942c89dbbd42357b323f9bb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the health callback closes its stream and restores the original logger levels, filters and cache."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_cli_handler_owns_attachment_boundary",
+      "signature": "f5a2fb62e4a16846b963eb4aacd82a96b11a0dc114de230a0c7c9009c36e1849",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the command closes its log stream even when attaching a handler fails. Handlers supplied by the caller must remain open."
+    },
+    {
+      "path": "core/testing/tests/test_isolated_state_restoration.py",
+      "scope": "test_log_capture_owns_handler_before_setup",
+      "signature": "93d04b58951a0c3daea37587d97665ac313f33bffb971fc1a08af83e62ac51e8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that log capture keeps the file stream open during setup and closes it once on success or failure. A setup error must retain its identity. Only successful setup publishes RaptorLogger."
+    },
+    {
       "path": "core/testing/tests/test_jail_fixture_ownership.py",
       "scope": "_attach_resources",
       "signature": "98f098489a67ae0939ec83265a00995d930c064d4c1f470d7387887afce843d6",
@@ -32868,62 +32907,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the test with its original functions to establish how the unmodified module resolves names."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "_run_logging_case",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Start the selected logging check in isolated Python with no input. Give the child its own process group and a 20-second timeout. Require a successful exit, empty output streams and a report of at most 65,536 bytes for the selected mode."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "_run_logging_case",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare the logging check’s separate environment with a fixed search path, locale and time zone."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "test_logging_fixture_owns_manager_cache",
-      "signature": "46f43b7c4c6d205503af9e63d70fba5e921e7e6676fc6e3a136e4f2c4eab3107",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the logging fixture preserves the caller’s cache, clears its own cached levels and closes the streams it opened."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "test_remaining_logging_fixture_owns_manager_cache",
-      "signature": "b344f534d8cf1ee01db269d04261b2a92e750d4ce1d81573bff166417aee4803",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that restoring parent and child loggers preserves the original cache and clears the fixture’s private entries."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "test_inline_health_callback_owns_manager_cache",
-      "signature": "d6846d8bb0eb054051d827e4c8b1b28aa98e9bf0695755942ee3a4413a87a89e",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the health callback closes its stream and restores the original logger levels, filters and cache."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "test_cli_handler_owns_attachment_boundary",
-      "signature": "c0b5a2b2ebdb518ae8d8698139531d4dbafa69dace16aaf807af81cef9523266",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the command closes its log stream even when attaching a handler fails. Handlers supplied by the caller must remain open."
-    },
-    {
-      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "test_log_capture_owns_handler_before_setup",
-      "signature": "02232f762af6ac55c15ee2345a3e99fa1e1b3eb703cc20bd1ad52d3629d32412",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that log capture cleans up its own handler whether setup fails before or after the handler becomes available."
     },
     {
       "path": "core/testing/tests/test_memory_flush_worker_ownership.py",
