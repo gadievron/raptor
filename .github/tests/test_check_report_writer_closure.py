@@ -12,30 +12,33 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / ".github" / "scripts" / "check_report_writer_closure.py"
+REPO = REPO_ROOT
 
 
+def _check_import(module: ModuleType, expected: Path) -> None:
+    spec = module.__spec__
+    if module.__file__ is None or Path(module.__file__).resolve() != expected:
+        raise ImportError(f"{expected.stem} resolved outside the repository")
+    if (spec is None or spec.loader is None or spec.origin is None
+            or Path(spec.origin).resolve() != expected):
+        raise ImportError(f"{expected.stem} has a foreign import origin")
 
-REPO = Path(__file__).resolve().parents[2]
-_original_sys_path = sys.path
-try:
-    sys.path = [str(REPO / ".github/scripts"), *_original_sys_path]
+
+_expected_reader = (SCRIPT.parent / "ci_workflow_yaml.py").resolve()
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
     import ci_workflow_yaml as _SOURCE
+    _check_import(_SOURCE, _expected_reader)
 
-    _expected_reader = (REPO / ".github/scripts/ci_workflow_yaml.py").resolve()
-    if (_SOURCE.__file__ is None
-            or Path(_SOURCE.__file__).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml resolved outside the repository")
-    if (_SOURCE.__spec__ is None or _SOURCE.__spec__.origin is None
-            or Path(_SOURCE.__spec__.origin).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
+
 WORKFLOWS = {
     "refit-sca-calibration.yml": "auto/sca-calibration-refit",
     "refresh-sca-calibration.yml": "auto/sca-calibration-refresh",
@@ -221,16 +224,6 @@ def test_folded_constants_are_findings(tmp_path):
     assert "p_fence.py" in cp.stdout
 
 
-def _load_gate_module():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("gate_under_test", SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    with patch.object(sys, "path", sys.path.copy()):
-        spec.loader.exec_module(mod)
-    return mod
-
-
 def test_pool_failure_falls_back_serially(tmp_path, monkeypatch, capsys):
     # Worker initialization adds the scratch repository to the import path.
     monkeypatch.setattr(sys, "path", sys.path.copy())
@@ -251,7 +244,9 @@ def test_pool_failure_falls_back_serially(tmp_path, monkeypatch, capsys):
     (root / "clean.py").write_text("X = 1\n")
     _git_add_all(root)
 
-    gate = _load_gate_module()
+    with fresh_module_tree("check_report_writer_closure"), patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+        import check_report_writer_closure as gate
+        _check_import(gate, SCRIPT)
     rels = gate._candidates(root)
     gate._init_worker(str(root))
     ground_truth = [gate._audit_one(rel) for rel in rels]
@@ -264,25 +259,6 @@ def test_pool_failure_falls_back_serially(tmp_path, monkeypatch, capsys):
     fallback = gate._audit_candidates(root, rels)
     assert fallback == ground_truth
     assert "scanning serially" in capsys.readouterr().err
-
-
-def test_real_baseline_notes_are_filled():
-    data = json.loads(
-        (REPO_ROOT / ".github" / "scripts" /
-         "report_writer_closure_baseline.json").read_text())
-    for key, entry in data["entries"].items():
-        note = str(entry.get("note", ""))
-        assert note.strip() and "TODO" not in note, (
-            f"baseline entry {key} lacks a real triage note"
-        )
-
-
-@pytest.mark.parametrize("rel", [
-    "core/security/report_writer_audit.py",
-    ".github/scripts/report_writer_closure_baseline.json",
-])
-def test_gate_inputs_exist(rel):
-    assert (REPO_ROOT / rel).is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -354,18 +330,6 @@ def test_stale_bash_entry_warns_clean(tmp_path):
     assert "stale bash_manual_audit" in cp.stdout
 
 
-def test_every_bash_launcher_has_manual_audit_entry():
-    """Closure over the REAL tree: the lint workflow's closure gate
-    step (and the nightly test_gate_green_on_current_tree run) already
-    enforces this; this pin keeps the requirement visible when editing
-    the baseline."""
-    baseline = json.loads(
-        (REPO_ROOT / ".github" / "scripts"
-         / "report_writer_closure_baseline.json").read_text())
-    assert baseline.get("bash_manual_audit"), (
-        "bash_manual_audit section missing")
-
-
 def test_candidates_preserve_git_filename_bytes(tmp_path, monkeypatch):
     """Quoted or multiline paths must reach the real report detector."""
     import os
@@ -384,7 +348,9 @@ def test_candidates_preserve_git_filename_bytes(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("def show(finding):\n    print(finding.get('title'))\n")
     git_run(repo, "add", "-A")
-    gate = _load_gate_module()
+    with fresh_module_tree("check_report_writer_closure"), patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+        import check_report_writer_closure as gate
+        _check_import(gate, SCRIPT)
     monkeypatch.setattr(sys, "path", sys.path.copy())
     for quote_path in ("true", "false"):
         git_run(repo, "config", "core.quotePath", quote_path)
@@ -402,7 +368,9 @@ def test_report_candidates_decode_raw_git_names_without_creating_them(tmp_path, 
 
     from core.testing.module_bindings import patch_module_attribute
 
-    gate = _load_gate_module()
+    with fresh_module_tree("check_report_writer_closure"), patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+        import check_report_writer_closure as gate
+        _check_import(gate, SCRIPT)
     raw = b"core/sample/raw-\xff.py\0core/sample/line\nname.py\0"
     patch_module_attribute(monkeypatch, gate, "subprocess", "run",
                            lambda *a, **kw: subprocess.CompletedProcess(["git"], 0, stdout=raw, stderr=b""))

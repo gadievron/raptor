@@ -43,7 +43,7 @@
     ".github/tests/test_aggregate_gate_diagnostics.py": "e87787d7d9c18fa227a4fb7d585664baf6e4ba370dc8512961b941ef35a0bee5",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "79b1012f94ed9f45eb33d57eda9389f021c06f372a15c8ce7cdeafcb7a8efe94",
-    ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
+    ".github/tests/test_check_report_writer_closure.py": "5486109372532579611c34bda283fdead3689bcdf7b56f47a83da950f60ee3f6",
     ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",
     ".github/tests/test_codeql_source_scope.py": "bc312622fb46a1277cf84274de06147c7c94bc93e1014c26bae8d966b30005ac",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
@@ -4023,14 +4023,6 @@
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
-      "scope": "_load_gate_module",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_check_report_writer_closure.py:_load_gate_module: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "_run",
       "signature": "9b57efa6bb918324a27468d080942359a16a5d00f4c75f714328cddb9c16298e",
       "count": 1,
@@ -4096,10 +4088,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_candidates_preserve_git_filename_bytes",
-      "signature": "0fbd0b1fb11c768885a2506cf1f064c163d4bea488cd6e81e2f52c79ebdb91c7",
+      "signature": "d89a376e65e795bf84c86f8d82dd79e07dc1fc0770a45466f5f86a11706bedb2",
       "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_check_report_writer_closure.py:test_candidates_preserve_git_filename_bytes: delegates through reviewed helper(s) _load_gate_module; producer source and this exact caller are pinned."
+      "contract": "non-cli-probe",
+      "purpose": "List tracked names with Git in the scratch repository under each quotePath setting."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4280,10 +4272,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_pool_failure_falls_back_serially",
-      "signature": "0fbd0b1fb11c768885a2506cf1f064c163d4bea488cd6e81e2f52c79ebdb91c7",
+      "signature": "a5070d2ae9a9c3eac1667e1e82537b85c9d8218001c3e2c2a0d983f62e455fc7",
       "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_check_report_writer_closure.py:test_pool_failure_falls_back_serially: delegates through reviewed helper(s) _load_gate_module; producer source and this exact caller are pinned."
+      "contract": "non-cli-probe",
+      "purpose": "List tracked files with Git in the scratch repository for the serial fallback comparison."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
@@ -4304,10 +4296,10 @@
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_report_candidates_decode_raw_git_names_without_creating_them",
-      "signature": "0fbd0b1fb11c768885a2506cf1f064c163d4bea488cd6e81e2f52c79ebdb91c7",
+      "signature": "264cac74d4316c79ed2d3d146dd7ddd0c8812097bdd69d769a92803eca055055",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/tests/test_check_report_writer_closure.py:test_report_candidates_decode_raw_git_names_without_creating_them: delegates through reviewed helper(s) _load_gate_module; producer source and this exact caller are pinned."
+      "purpose": "Parse synthetic null-delimited filename bytes with the report writer candidate reader and an owned subprocess replacement."
     },
     {
       "path": ".github/tests/test_check_report_writer_closure.py",
