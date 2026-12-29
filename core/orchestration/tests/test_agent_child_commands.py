@@ -467,7 +467,8 @@ class _Session:
             models.write_text(json.dumps({"models": [
                 {"provider": "openai", "model": "dummy", "api_key": "dummy-key"}]}))
             models.chmod(0o600)
-        python = stand_in_interpreter(folder / "python", home)
+        # Not beside the project: RAPTOR does not use an environment there.
+        python = stand_in_interpreter(folder / "tools/python", home)
         head = f"REPO = {str(_REPO)!r}\nTARGET = {str(target)!r}\nREPORTED = {_REPORTED!r}\nOVERLAP = {overlap}\n"
         body = f"{head}SOURCE = {head + _SESSION!r}\n{_SESSION}"
         cases = {skill: [(case.argv, case.files) for case in _cases(skill, config)]
