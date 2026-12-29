@@ -48,11 +48,8 @@ with commas inside the array.
 
 **There is no need to amend any other file.**
 
-Python validates the catalog and supplies credential handling, dispatcher
-routes, SDK construction, and model-family handling. Tests exercise explicit
-example registrations, including SDK and raw HTTP forwarding, independently of
-the empty shipped list. Operators do not need to edit Python, test fixtures,
-or environment documentation tables.
+RAPTOR validates the catalog and handles credentials and routing.
+
 The file accepts full-line and inline `//` or `#` comments through the shared
 RAPTOR configuration parser. URLs and comment markers inside strings are
 preserved. Restart RAPTOR after changing the catalog.
