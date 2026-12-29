@@ -83,10 +83,10 @@ def browser_runtime_paths(executable=None):
         selected = Path(executable).resolve()
         bundle = next((p for p in selected.parents if p.suffix == '.app'), None)
         paths.append(bundle or selected.parent)
-    from core.sandbox.python_paths import _home_roots
-    forbidden = {Path(p).resolve() for p in ('/', '/tmp', '/var/tmp', *_home_roots())}
+    from core.sandbox.tool_folders import is_shared_folder
+    forbidden = {Path(p).resolve() for p in ('/', '/tmp', '/var/tmp')}
     for path in paths:
-        if any(path == root or path in root.parents for root in forbidden):
+        if is_shared_folder(path) or any(path == root or path in root.parents for root in forbidden):
             raise ValueError('Browser runtime must be in a dedicated installation directory')
     return [str(path) for path in paths if path.exists()]
 

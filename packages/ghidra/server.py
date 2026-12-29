@@ -303,23 +303,16 @@ class GhidraServer:
             env["GHIDRA_INSTALL_DIR"] = install_dir
 
         # The worker imports pyghidra from THIS interpreter's
-        # environment — its prefix must be readable, alongside the
-        # worker script's package and the Ghidra install. Under a
-        # venv that is TWO roots: sys.prefix (the venv's
-        # site-packages) and sys.base_prefix (the base interpreter's
-        # stdlib). Derived from the prefixes directly — resolving
-        # sys.executable follows the venv symlink to the base
-        # interpreter and lands on the base prefix, not the venv.
-        readable = [
-            str(Path(sys.prefix).resolve()),
-            str(worker.parent),
-        ]
-        if sys.base_prefix != sys.prefix:
-            readable.append(str(Path(sys.base_prefix).resolve()))
+        # environment — its runtime must be readable, alongside the
+        # worker script's package and the Ghidra install. Either may
+        # lie in a folder that holds other files too.
+        from core.sandbox.python_paths import python_runtime_tool_paths
+        from core.sandbox.tool_folders import is_shared_folder
+        readable = [*python_runtime_tool_paths(), str(worker.parent)]
         headless_path = shutil.which("analyzeHeadless")
         if headless_path:
             readable.extend(_install_read_paths(headless_path))
-        elif install_dir:
+        elif install_dir and not is_shared_folder(install_dir):
             readable.append(install_dir)
 
         def _serve() -> None:

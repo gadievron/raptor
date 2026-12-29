@@ -35,6 +35,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from core.sandbox.tool_folders import input_grant
+
 from .heap_ledger import heap_admission
 from .prereqs import _joern_parse_path, joern_tool_paths
 from .tunables import JoernTunables, sandbox_cpu_limits
@@ -149,7 +151,7 @@ def build_ghidra_cpg(
                     capture_output=True,
                     text=True,
                     timeout=timeout,
-                    target=str(binary_path.parent),
+                    **input_grant(binary_path),
                     output=str(output_dir),
                     block_network=True,
                     restrict_reads=True,

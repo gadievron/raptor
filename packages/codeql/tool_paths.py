@@ -6,7 +6,7 @@ def codeql_tool_paths(executable: str | None) -> list[str]:
     if not executable:
         return []
     root = Path(executable).resolve().parent
-    from core.sandbox.python_paths import _home_roots
-    if any(root == home or root in home.parents for home in _home_roots()):
-        raise ValueError('CodeQL needs a dedicated installation directory; refusing to expose HOME or its ancestors')
+    from core.sandbox.tool_folders import is_shared_folder
+    if is_shared_folder(root):
+        raise ValueError('CodeQL needs a dedicated installation directory; refusing to expose HOME, its ancestors or a folder that many programs share')
     return [str(root)]

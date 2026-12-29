@@ -26,6 +26,7 @@ CI).
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 import time
@@ -93,9 +94,10 @@ def _default_runner(
     from core.sandbox import run as _sandbox_run
     from core.sandbox.context import untrusted_fresh_procfs_required
     from core.sandbox.python_paths import python_tool_paths
+    from core.sandbox.tool_folders import file_folder, program_folder
 
     workdir = Path(cwd) if cwd else Path.cwd()
-    readable = {str(Path(cmd[0]).resolve().parent)}
+    readable = {file_folder(Path(cmd[0]).resolve())}
     for arg in cmd[1:]:
         try:
             p = Path(arg)
@@ -110,7 +112,7 @@ def _default_runner(
             # survivable.
             if p.is_symlink() or not p.is_file():
                 continue
-            readable.add(str(p.resolve().parent))
+            readable.add(file_folder(p.resolve()))
         except OSError:
             continue
 
@@ -146,6 +148,7 @@ def _default_runner(
             cmd,
             block_network=True,
             restrict_reads=True,
+            tool_paths=[program_folder(os.path.realpath(cmd[0]))],
             target=str(workdir),
             output=str(workdir),
             readable_paths=sorted(readable),
@@ -514,6 +517,13 @@ def emit_fuzz_coverage(
         )
         return None
     build_dir = Path(build_dir) if build_dir else binary.parent
+    # The replay writes its counters there, and old ones are removed below it.
+    from core.sandbox.tool_folders import is_shared_folder
+    if is_shared_folder(build_dir):
+        logger.warning(
+            "fuzz coverage skipped: %s holds more than this build; build the "
+            "target in a folder of its own", build_dir)
+        return None
     if not has_gcov_instrumentation(build_dir):
         logger.debug(
             "fuzz coverage bridge: no .gcno under %s — skipping",

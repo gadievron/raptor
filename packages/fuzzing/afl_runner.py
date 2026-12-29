@@ -28,7 +28,10 @@ import threading
 # `fuzzer_stats` and `crashes/` from the output directory.
 import time
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
 
 from core.atomic_fs import (
     open_exclusive_artifact,
@@ -188,7 +191,7 @@ class _SandboxedAFLInstance:
         stdout_path: Path,
         stderr_path: Path,
         output_dir: Path,
-        readable_paths: list[str],
+        readable_paths: "list[str | PythonRuntimeAlias]",
         timeout_s: int,
         rootfs: Path | None = None,
     ) -> None:
@@ -1162,11 +1165,10 @@ class AFLRunner:
         if self.sandbox_rootfs is not None:
             readable_paths = []
         else:
-            from core.sandbox.tool_folders import is_shared_folder
+            from core.sandbox.tool_folders import file_folder, program_folder
             readable_paths = [
-                str(item if is_shared_folder(item.parent) else item.parent)
-                for item in map(Path, filter(None, (
-                    self.binary, self.dict_path, self.cmplog_binary, self.custom_mutator)))]
+                *(program_folder(item) for item in (self.binary, self.cmplog_binary) if item),
+                *(file_folder(item) for item in (self.dict_path, self.custom_mutator) if item)]
             readable_paths.append(str(self.corpus_dir))
             # Binary-only campaigns exec the resolved tracer
             # (afl-qemu-trace / afl-frida-trace.so); for installs
@@ -2133,8 +2135,9 @@ class AFLRunner:
                 env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
                 env["HOME"] = "/tmp"
             else:
+                from core.sandbox.tool_folders import program_folder
                 readable_paths = [
-                    str(Path(self.binary).parent),
+                    program_folder(self.binary),
                     str(input_dir),
                 ]
 

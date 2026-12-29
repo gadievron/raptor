@@ -23,6 +23,7 @@ from core.json.bounded import load_json_bounded
 from core.logging import get_logger
 from core.run.workdir import anonymous_workspace
 from core.sandbox import run_untrusted_networked
+from core.sandbox.tool_folders import tool_command, tool_folders
 from core.security.redaction import is_secret_field_name, redact_secrets
 
 from packages.web.harvest import harvest_regular_file
@@ -1230,7 +1231,7 @@ class FfufRunner:
             cmd = self.build_command(config, child_output, config_file=config_file)
             # build_command uses the operator-facing name; swap in the
             # resolved real path for the exec.
-            cmd[0] = binary_path
+            cmd[0] = tool_command(binary_path)
             redacted_cmd = self._redact_command(cmd)
             logger.info("Running sandboxed ffuf: %s", ' '.join(redacted_cmd))
 
@@ -1287,7 +1288,7 @@ class FfufRunner:
                     readable_paths=wordlist_files,
                     proxy_hosts=[target_host],
                     fake_home=True,
-                    tool_paths=[str(Path(binary_path).parent)],
+                    tool_paths=tool_folders(binary_path),
                     caller_label="web-ffuf",
                     timeout=config.max_runtime + grace,
                     capture_output=True,

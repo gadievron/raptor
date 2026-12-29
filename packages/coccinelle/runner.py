@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from itertools import chain, groupby
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.analysis.coccinelle_metadata import (
     RULE_MAX_BYTES as _RULE_MAX_BYTES,
@@ -45,6 +45,9 @@ from core.source import ReadBudgetExceededError, read_text_gated
 from core.source.lines import iter_splitlines
 
 from .models import SpatchMatch, SpatchResult
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
 
 logger = logging.getLogger(__name__)
 
@@ -363,7 +366,7 @@ def contains_script_block(rule_text: str) -> bool:
     return ambiguous or bool(_SCRIPT_BLOCK_RE.search(view))
 
 
-def _spatch_tool_paths(spatch: str | None) -> list[str]:
+def _spatch_tool_paths(spatch: str | None) -> "list[str | PythonRuntimeAlias]":
     """Keep the executable and its identified installed support readable.
 
     The native-host installer uses a bin executable with a sibling

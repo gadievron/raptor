@@ -21,7 +21,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.sandbox._pathpin import _HAVE_O_PATH, PythonRuntimeAlias
+from core.sandbox._pathpin import _HAVE_O_PATH, ExecutableFile, PythonRuntimeAlias
 from core.security.operator_folders import (
     FolderRefused,
     Opened,
@@ -258,6 +258,10 @@ class ReadLimits:
             if by_path else python_tool_paths(selected, path=self._program.path))
         for folder in wanted:
             spelled = os.path.realpath(folder)
+            if isinstance(folder, ExecutableFile):
+                raise FolderRefused(
+                    f"{spelled!r} lies directly in the home folder or in one that "
+                    "many programs share. Move it into a folder of its own.")
             if self._covered(spelled if by_path else _name(folder)):
                 if not by_path and spelled == os.path.dirname(selected):
                     # Readable already, but a tool folder also stays on PATH.

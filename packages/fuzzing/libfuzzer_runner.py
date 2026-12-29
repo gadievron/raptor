@@ -319,7 +319,7 @@ class LibFuzzerRunner:
                     block_network=True,
                     require_fresh_procfs=fresh_procfs,
                     omit_proc_reads=not fresh_procfs,
-                    target=str(self.harness.parent),
+                    target=self._harness_folder(),
                     output=str(self.output_dir),
                     restrict_reads=True,
                     readable_paths=self._readable_paths(),
@@ -421,11 +421,18 @@ class LibFuzzerRunner:
         their runtime directories."""
         return []
 
-    def _readable_paths(self) -> list[str]:
+    def _harness_folder(self) -> str:
+        """The folder of the harness, or the output folder if many programs
+        share it; the harness itself is then a readable path."""
         from core.sandbox.tool_folders import is_shared_folder
-        paths = [
-            str(item if is_shared_folder(item.parent) else item.parent)
-            for item in (self.harness, self.dict_path) if item]
+        folder = self.harness.parent
+        return str(self.output_dir if is_shared_folder(folder) else folder)
+
+    def _readable_paths(self) -> list[str | PythonRuntimeAlias]:
+        from core.sandbox.tool_folders import file_folder, program_folder
+        paths = [program_folder(self.harness)]
+        if self.dict_path:
+            paths.append(file_folder(self.dict_path))
         paths += [str(self.corpus_dir), str(self.output_dir)]
         if self.source_corpus_dir:
             paths.append(str(self.source_corpus_dir))

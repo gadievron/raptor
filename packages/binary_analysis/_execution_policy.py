@@ -4,14 +4,13 @@ from pathlib import Path
 
 
 def crash_execution_policy(directory) -> dict:
-    from core.sandbox.python_paths import _home_roots
+    from core.sandbox.tool_folders import is_shared_folder
     nominal = Path(directory).absolute()
     resolved = nominal.resolve()
-    if any(path == home or path in home.parents
-           for path in (nominal, resolved) for home in _home_roots()):
+    if is_shared_folder(nominal) or is_shared_folder(resolved):
         from core.sandbox import SandboxSetupError
         raise SandboxSetupError('Crash replay requires a dedicated target directory, '
-                         'not HOME or its ancestors; stage the binary in a working directory')
+                         'not HOME, its ancestors or a shared folder; stage the binary in a working directory')
     # Debuggers need ptrace, so run_untrusted(profile='debug') is deliberately
     # unavailable. Use the same floor resolver as the other target-execution
     # consumers while retaining the debugger's narrow seccomp exception.

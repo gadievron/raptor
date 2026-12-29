@@ -109,7 +109,12 @@ def _rust_tool_paths(tool: str) -> list[Path]:
     load libLLVM from there, so the bin directory alone is not enough.
     """
     # Only sysroot candidates are paths: <sysroot>/lib/rustlib/<host>/bin/<tool>
-    return [Path(tool).parents[4]] if os.path.isabs(tool) else []
+    if not os.path.isabs(tool):
+        return []
+    from core.sandbox.tool_folders import is_shared_folder
+    sysroot = Path(tool).parents[4]
+    # A toolchain installed into a shared folder such as ~/.local.
+    return [sysroot / "lib/rustlib"] if is_shared_folder(sysroot) else [sysroot]
 
 
 def _rust_cov_candidates() -> tuple[str, ...]:

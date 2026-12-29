@@ -32,6 +32,7 @@ from core.atomic_fs import write_text_atomically
 from core.logging import get_logger
 from core.run.workdir import anonymous_workspace
 from core.sandbox import run_untrusted_networked
+from core.sandbox.tool_folders import tool_command, tool_folders
 from core.security.redaction import redact_secrets
 from packages.web.execution_policy import WebExecutionPolicy, WebPolicyError
 from packages.web.harvest import harvest_regular_file, harvest_tree
@@ -273,7 +274,7 @@ class ExternalValidatorRunner:
                 tag for tagset in targets.values() for tag in tagset if tag
             })
             cmd = [
-                binary_path,
+                tool_command(binary_path),
                 "-l", str(targets_file),
                 "-t", str(templates_dir),
                 # Supply-chain / posture hard defaults. -dut (disallow
@@ -337,7 +338,7 @@ class ExternalValidatorRunner:
                     readable_paths=[str(templates_dir)],
                     proxy_hosts=proxy_hosts,
                     fake_home=True,
-                    tool_paths=[str(Path(binary_path).parent)],
+                    tool_paths=tool_folders(binary_path),
                     caller_label="web-validator-nuclei",
                     timeout=config.max_runtime,
                     capture_output=True,

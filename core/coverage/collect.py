@@ -221,18 +221,18 @@ def collect_llvm(binary, profdata, env: dict[str, str] | None = None) -> dict[st
     Sandboxed like :func:`collect_gcov` (the binary and profdata are
     attacker-influenced artifacts): the binary's directory is the read
     grant, the profdata's directory an extra readable path."""
+    from core.sandbox.tool_folders import file_folder, input_grant
     from .parsers import parse_lcov
 
     env = dict(env) if env else safe_subprocess_env()
     try:
-        target = str(Path(binary).resolve().parent)
-        prof_dir = str(Path(profdata).resolve().parent)
+        grants = input_grant(Path(binary).resolve(), [file_folder(Path(profdata).resolve())])
     except OSError:
         return {}
     r = _sandboxed_run(
         ["llvm-cov", "export", "-format=lcov",
          f"-instr-profile={profdata}", str(binary)],
-        target=target, readable_paths=[prof_dir], env=env)
+        env=env, **grants)
     if r is None or r.returncode != 0:
         return {}
     r_stdout = (r.stdout or b"").decode("utf-8", "replace")

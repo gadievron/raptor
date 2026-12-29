@@ -1774,7 +1774,8 @@ print(f"Compiled {{ok}}/{{total}} files ({{fail}} failed)")
             from core.build.toolchain import apply_toolchain_env
             apply_toolchain_env(env, ["JAVA_HOME"])
             java_home = env.get("JAVA_HOME")
-            if java_home:
+            from core.sandbox.tool_folders import is_shared_folder
+            if java_home and not is_shared_folder(java_home):
                 readable.append(java_home)
 
         try:

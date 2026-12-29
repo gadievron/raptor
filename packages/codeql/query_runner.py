@@ -409,14 +409,14 @@ class QueryRunner:
 
     def _filesystem_scope(self, out_dir: Path, *, writable=(), readonly=()) -> dict:
         """Limit tool I/O while retaining the operator's CodeQL pack/cache layout."""
-        from core.sandbox.python_paths import _home_roots, python_runtime_tool_paths
+        from core.sandbox.python_paths import python_runtime_tool_paths
+        from core.sandbox.tool_folders import is_shared_folder
 
         def dedicated(path: Path) -> Path:
             path = path.absolute()
-            resolved = path.resolve()
-            if any(candidate == home or candidate in home.parents
-                   for candidate in (path, resolved) for home in _home_roots()):
-                raise ValueError("CodeQL filesystem grants require dedicated directories, not HOME or its ancestors")
+            if is_shared_folder(path):
+                raise ValueError("CodeQL filesystem grants require dedicated directories, "
+                                 "not HOME, its ancestors or a shared folder")
             return path
 
         output = dedicated(Path(out_dir))

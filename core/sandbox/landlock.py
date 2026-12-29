@@ -37,6 +37,7 @@ from collections.abc import Callable
 from . import state
 from ._pathpin import (
     ViewAnchoredPath,
+    ViewAnchoredProgram,
     canonical_bind_path,
     is_per_process_procfs,
     open_pinned,
@@ -123,7 +124,7 @@ class _NetPortAttr(ctypes.Structure):
         ("port", ctypes.c_uint64),
     ]
 
-from ._pathpin import PythonRuntimeAlias
+from ._pathpin import ExecutableFile, PythonRuntimeAlias
 
 
 def _write_mask_for_abi(abi: int) -> int:
@@ -716,7 +717,7 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
             # open and dropping the caller's write grant under the
             # global deny. No redirect announcement either: the bind
             # source pin already validated the inode identity.
-            resolved_paths.append(requested)
+            resolved_paths.append(type(path)(requested))
             continue
         verified = verified_subdir_identity(canonical_bind_path(path))
         if verified is not None:
@@ -1355,14 +1356,18 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
                     # Per-FILE read grants stay exec-less:
                     # none of them (dev nodes, the /etc
                     # minimal files) is a legitimate exec
-                    # target.
+                    # target. The one exception is the selected
+                    # program, which the caller marks as such.
                     path_fd, _is_dir = _open_grant(path, read_or_exec=True, write=False)
                     if _is_dir:
                         access = _read_access | (
                             0 if _exec_exempt(path)
                             else _exec_access)
                     else:
-                        access = _read_file_access
+                        access = _read_file_access | (
+                            _exec_access if isinstance(
+                                path, (ExecutableFile, ViewAnchoredProgram))
+                            else 0)
                     _original_anchor_primary = None
                     try:
                         _exclude_key_grant(path_fd)

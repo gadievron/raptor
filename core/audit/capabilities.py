@@ -69,12 +69,13 @@ def _has_dwarf(binary_path: Path | None) -> bool:
     # absolute path can start with neither `@` nor `-`. The `--` is
     # belt-and-braces for the option case only.
     from core.sandbox import run as _sandbox_run
+    from core.sandbox.tool_folders import input_grant
     try:
         result = _sandbox_run(
             [readelf, "--debug-dump=info", "--dwarf-depth=1",
              "--", str(resolved)],
             block_network=True, restrict_reads=True,
-            target=str(resolved.parent),
+            **input_grant(resolved),
             capture_output=True, timeout=30,
         )
         stdout = result.stdout

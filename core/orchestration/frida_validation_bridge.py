@@ -587,6 +587,7 @@ def _addr2line_batch(binary: Path, addrs: list[int]) -> dict[int, str]:
     if not addrs or _shutil.which("addr2line") is None:
         return {}
     from core.sandbox import run as _sandbox_run
+    from core.sandbox.tool_folders import input_grant
 
     out: dict[int, str] = {}
     argv = (["addr2line", "-e", str(binary)]
@@ -597,7 +598,7 @@ def _addr2line_batch(binary: Path, addrs: list[int]) -> dict[int, str]:
             block_network=True,
             restrict_reads=True,
             stdin=subprocess.DEVNULL,
-            target=str(binary.resolve().parent),
+            **input_grant(binary.resolve()),
             capture_output=True, text=True, timeout=120,
         )
     except Exception:  # noqa: BLE001 — resolution is additive

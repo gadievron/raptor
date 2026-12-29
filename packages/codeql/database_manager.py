@@ -44,6 +44,30 @@ from core.git import get_safe_git_env
 from packages.codeql.temp_env import temporary_command
 
 
+#: What a toolchain consists of when it was unpacked into a folder that other
+#: programs share, such as ~/.local. JAVA_HOME has no such list: its files lie
+#: among those of other programs in lib.
+_TOOLCHAIN_PARTS = {
+    "GOROOT": ("bin", "pkg", "src", "lib/time", "VERSION", "go.env"),
+    "DOTNET_ROOT": ("dotnet", "host", "shared", "sdk", "packs", "sdk-manifests",
+                    "templates"),
+}
+
+
+def _toolchain_grants(name: str, root: Path) -> list[str]:
+    """The toolchain in *root*, or only its own parts of a shared folder."""
+    from core.sandbox.tool_folders import is_shared_folder
+    if not root.is_dir():
+        return []
+    if not is_shared_folder(root):
+        return [str(root)]
+    parts = _TOOLCHAIN_PARTS.get(name, ("bin",))
+    if name == "GOROOT" and not (root / "src/runtime").is_dir():
+        parts = ("bin",)  # only the program lies here, not the toolchain
+    return [str(root / part) for part in parts
+            if (root / part).exists() and not is_shared_folder(root / part)]
+
+
 class _BuildPolicy(TypedDict, total=False):
     require_fresh_procfs: bool
     omit_proc_reads: bool
@@ -2250,9 +2274,10 @@ class DatabaseManager:
                         if any(path == home or path in home.parents
                                for path in (nominal, resolved) for home in _home_roots()):
                             raise ValueError(f"{name} must name a dedicated toolchain directory")
-                        for path in (nominal, resolved):
-                            if path.is_dir() and str(path) not in sandbox_tool_paths:
-                                sandbox_tool_paths.append(str(path))
+                        for path in dict.fromkeys((nominal, resolved)):
+                            for grant in _toolchain_grants(name, path):
+                                if grant not in sandbox_tool_paths:
+                                    sandbox_tool_paths.append(grant)
 
             # The output= bind and its fake-home setup need the
             # workspace to exist before the sandbox call; created here

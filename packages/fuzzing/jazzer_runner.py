@@ -103,7 +103,10 @@ import time
 from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
 
 from core.atomic_fs import open_exclusive_artifact, write_new_text
 from core.config import RaptorConfig
@@ -496,15 +499,15 @@ class JazzerRunner(LibFuzzerRunner):
         env["JAVA_HOME"] = str(self._java_home)
         return env
 
-    def _sandbox_tool_paths(self) -> list[str]:
+    def _sandbox_tool_paths(self) -> list[str | PythonRuntimeAlias]:
         """JVM and jazzer roots the campaign sandbox's read allowlist
         needs beyond the system baseline."""
         from core.sandbox.tool_folders import is_shared_folder, own_folder
-        paths: list[str] = []
+        paths: list[str | PythonRuntimeAlias] = []
         candidates = [
             self._java_home,
             Path(self.jazzer).parent,
-            Path(own_folder(self.jazzer)),
+            own_folder(self.jazzer),
         ]
         for candidate in candidates:
             if candidate is None:
@@ -514,11 +517,11 @@ class JazzerRunner(LibFuzzerRunner):
                 continue
             if is_shared_folder(candidate):
                 continue
-            if candidate.exists() and text not in paths:
-                paths.append(text)
+            if os.path.exists(candidate) and text not in paths:
+                paths.append(text if isinstance(candidate, Path) else candidate)
         return paths
 
-    def _readable_paths(self) -> list[str]:
+    def _readable_paths(self) -> list[str | PythonRuntimeAlias]:
         paths = super()._readable_paths()
         if str(self.project_dir) not in paths:
             paths.append(str(self.project_dir))
@@ -593,7 +596,7 @@ class JazzerRunner(LibFuzzerRunner):
     def _build_readable_paths(self) -> list[str]:
         return [str(self.project_dir), str(self.output_dir)]
 
-    def _jvm_tool_paths(self) -> list[str]:
+    def _jvm_tool_paths(self) -> list[str | PythonRuntimeAlias]:
         """JVM / build-tool roots the build sandbox's read allowlist
         needs beyond the system baseline.
 
@@ -607,11 +610,11 @@ class JazzerRunner(LibFuzzerRunner):
         ``settings.xml`` server credentials beside the repository.
         """
         from core.sandbox.tool_folders import is_shared_folder, own_folder
-        paths: list[str] = []
+        paths: list[str | PythonRuntimeAlias] = []
         candidates = [
             self._java_home,
             Path(self._build_tool_path).parent,  # type: ignore[arg-type]
-            Path(own_folder(self._build_tool_path)),  # type: ignore[arg-type]
+            own_folder(self._build_tool_path),  # type: ignore[arg-type]
         ]
         for candidate in candidates:
             if candidate is None:
@@ -621,8 +624,8 @@ class JazzerRunner(LibFuzzerRunner):
                 continue
             if is_shared_folder(candidate):
                 continue
-            if candidate.exists() and text not in paths:
-                paths.append(text)
+            if os.path.exists(candidate) and text not in paths:
+                paths.append(text if isinstance(candidate, Path) else candidate)
         return paths
 
     def _module_build_dirs(self, marker_names: tuple[str, ...],

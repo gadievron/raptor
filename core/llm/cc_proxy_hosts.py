@@ -473,13 +473,14 @@ def _binary_readable_paths(claude_bin: str | None = None) -> list[str]:
     if not bin_path:
         return []
     link = Path(bin_path)
-    paths = [str(link.parent)]
+    from core.sandbox.tool_folders import file_folder
+    paths = [file_folder(link)]
     try:
         real = link.resolve()
     except OSError:
         return paths
     if real.parent != link.parent:
-        paths.append(str(real.parent))
+        paths.append(file_folder(real))
     return paths
 
 

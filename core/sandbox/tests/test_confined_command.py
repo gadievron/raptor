@@ -102,6 +102,17 @@ def test_a_program_named_by_path_needs_permission(place):
         _limits(place, str(_tool(home / ".claude", "tool")), asked=True)
 
 
+@pytest.mark.parametrize("folder", [".", ".local"])
+def test_a_program_directly_in_a_shared_folder_is_refused(place, monkeypatch, folder):
+    _tmp, home, _record = place
+    (home / folder).mkdir(exist_ok=True)
+    _tool(home / folder, "mytool")
+    monkeypatch.setattr(confined_command, "operator_path", lambda: os.environ["PATH"])
+    monkeypatch.setenv("PATH", f"{home / folder}:/usr/bin:/bin")
+    with pytest.raises(FolderRefused, match="folder of its own"):
+        _limits(place, "mytool")
+
+
 def test_only_an_administrators_installation_is_taken_whole(place, monkeypatch):
     _tmp, home, _record = place
     bin_folder = home / "tools" / "bin"

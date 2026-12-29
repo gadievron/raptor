@@ -1618,6 +1618,11 @@ def _anchor_grants_to_bind_view(
         if isinstance(entry, _pathpin.ViewAnchoredPath):
             anchored.append(entry)
             continue
+        if isinstance(entry, _pathpin.ExecutableFile) and kind == "readable":
+            # Its own bind shows the checked file at the name it is started by.
+            anchored.append(_pathpin.ViewAnchoredProgram(
+                _canonical_bind_path(entry.alias)))
+            continue
         canonical = _canonical_bind_path(str(entry))
         bind_target = anchor_map.get(canonical)
         if bind_target is None:

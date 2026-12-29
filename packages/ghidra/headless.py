@@ -9,10 +9,14 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
 
 from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.settings import bind_settings
+from core.sandbox.tool_folders import file_folder, input_grant, is_shared_folder, own_folder
 from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.run.scratch import scratch_dir
@@ -240,7 +244,7 @@ def _safe_env() -> dict:
     return _bounded_jvm_env(env, memory_bytes, cpus)
 
 
-def _install_read_paths(headless: str) -> list[str]:
+def _install_read_paths(headless: str) -> list[str | PythonRuntimeAlias]:
     """Read-allowlist extras for the sandboxed JVM.
 
     With ``restrict_reads`` the sandbox allows system dirs, /tmp,
@@ -249,10 +253,9 @@ def _install_read_paths(headless: str) -> list[str]:
     ``analyzeHeadless`` symlink to the install root (the wrapper
     lives in ``<install>/support/``).
     """
-    from core.sandbox.tool_folders import is_shared_folder, own_folder
     real = Path(headless).resolve()
     if real.parent.name == "support" and not is_shared_folder(real.parent.parent):
-        paths = [str(real.parent.parent)]
+        paths: list[str | PythonRuntimeAlias] = [str(real.parent.parent)]
     else:
         # A copied/wrapper analyzeHeadless outside <install>/support/
         # — parent.parent could be $HOME (e.g. ~/bin). Grant only the
@@ -577,10 +580,9 @@ def create_project_from_binary(
                 result = _sandbox_run(
                     bind_settings(cmd, env, JVM_SETTINGS, follow_links=True),
                     block_network=True,
-                    target=str(binary_path.parent),
+                    **input_grant(binary_path, _install_read_paths(headless)),
                     output=str(project_dir),
                     restrict_reads=True,
-                    readable_paths=_install_read_paths(headless),
                     capture_output=True,
                     text=True,
                     timeout=timeout,
@@ -906,7 +908,7 @@ def import_enrichments(
                 # must be readable via these scopes.
                 restrict_reads=True,
                 readable_paths=_install_read_paths(headless)
-                + [str(enrichments_path.parent.resolve())],
+                + [file_folder(enrichments_path.resolve())],
                 capture_output=True,
                 text=True,
                 timeout=timeout,

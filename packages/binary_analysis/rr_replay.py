@@ -8,6 +8,7 @@ import tempfile
 from core.config import RaptorConfig
 from core.sandbox import run, SandboxSetupError
 from core.sandbox.python_paths import _home_roots
+from core.sandbox.tool_folders import is_shared_folder
 
 
 def _runtime(env, *, need_debugger=True):
@@ -31,9 +32,9 @@ def _runtime(env, *, need_debugger=True):
             resource = executable.parent.parent/relative
             if resource.is_dir():
                 tools.append(resource)
-    if any(path.resolve() == home or path.resolve() in home.parents
-           for path in tools for home in _home_roots()):
-        raise SandboxSetupError('rr runtime must use a dedicated tool directory, not HOME')
+    if any(is_shared_folder(path) for path in tools):
+        raise SandboxSetupError('rr runtime must use a dedicated tool directory, '
+                                'not HOME or a shared folder')
     return binary, debugger, list(dict.fromkeys(str(path) for path in tools))
 
 

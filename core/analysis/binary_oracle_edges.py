@@ -573,6 +573,7 @@ def _extract_direct_call_edges_impl(
     # ``target`` = the binary's containing directory so Landlock allows
     # the necessary reads; no write paths needed (we capture stdout).
     from core.sandbox import run as _sandbox_run
+    from core.sandbox.tool_folders import input_grant
     try:
         # errors="replace": r2 stdout over a malformed/hostile ELF can
         # carry non-UTF-8 bytes; strict decoding raises
@@ -580,7 +581,7 @@ def _extract_direct_call_edges_impl(
         # below) and would crash the must-not-crash inventory path.
         fns_proc = _sandbox_run(
             ["r2", "-q", "-c", "aaa; aflj", str(binary_path)],
-            target=str(binary_path.parent), block_network=True,
+            **input_grant(binary_path), block_network=True,
             restrict_reads=True,
             capture_output=True, text=True, check=False, timeout=timeout,
             errors="replace",
@@ -662,7 +663,7 @@ def _extract_direct_call_edges_impl(
                 script_file.write("\n".join(script_lines) + "\n")
             proc = _sandbox_run(
                 ["r2", "-q", "-i", script_path, str(binary_path)],
-                target=str(binary_path.parent), output=scratch,
+                **input_grant(binary_path), output=scratch,
                 block_network=True, restrict_reads=True,
                 capture_output=True, text=True, check=False,
                 timeout=timeout, errors="replace",

@@ -8,6 +8,7 @@ import sys
 def run_driver(config, argv):
     from core.sandbox import run
     from core.sandbox.errors import SandboxSetupError
+    from core.sandbox.tool_folders import own_folder
     if (len(argv) != 2 or argv[1] != 'run-driver'
             or Path(argv[0]).resolve() != Path(config['cli']).resolve()):
         raise ValueError('Unexpected Playwright driver arguments')
@@ -52,7 +53,7 @@ def run_driver(config, argv):
                  target=work, output=work, writable_paths=[work],
                  restrict_reads=True, fake_home=False, exclude_tmp_baseline=True,
                  # Directory tool grants carry Landlock EXECUTE; file read grants do not.
-                 tool_paths=[str(Path(config['node']).parent), str(Path(config['cli']).parent), *config['reads']],
+                 tool_paths=[own_folder(config['node']), own_folder(config['cli']), *config['reads']],
                  allowed_tcp_ports=config['ports'], require_fresh_procfs=True,
                  env=env, strict_env=True, strip_trust_markers=True,
                  cwd=work, stdin=0, capture_output=False, start_new_session=True,

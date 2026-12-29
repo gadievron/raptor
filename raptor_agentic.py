@@ -1361,6 +1361,7 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
     """
     from core.atomic_fs import open_exclusive_artifact
     from core.sandbox import run as _sandbox_run
+    from core.sandbox.tool_folders import input_grant
 
     def write_log(path: Path, data: bytes | None) -> None:
         with os.fdopen(open_exclusive_artifact(path, replace=True), "wb") as log:
@@ -1413,9 +1414,8 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
                     proc = _sandbox_run(
                         [str(candidate)],
                         stdin=crash_fh,
-                        readable_paths=[str(input_path)],
+                        **input_grant(candidate, [str(input_path)], started=True),
                         block_network=True,
-                        target=str(candidate.parent),
                         output=scratch,
                         restrict_reads=True,
                         fake_home=True,

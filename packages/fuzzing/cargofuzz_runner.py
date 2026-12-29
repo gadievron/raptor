@@ -83,7 +83,10 @@ import time
 from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
 
 from core.atomic_fs import open_exclusive_artifact, write_new_text
 from core.config import RaptorConfig
@@ -485,7 +488,7 @@ class CargoFuzzRunner(LibFuzzerRunner):
         env["PATH"] = os.pathsep.join(parts)
         return env
 
-    def _rust_tool_paths(self) -> list[str]:
+    def _rust_tool_paths(self) -> list[str | PythonRuntimeAlias]:
         """Rust toolchain roots the build sandbox's read allowlist
         needs beyond the system baseline (/usr, /bin, ...).
 
@@ -504,14 +507,14 @@ class CargoFuzzRunner(LibFuzzerRunner):
         system_prefixes = ("/usr/", "/lib/", "/lib64/", "/etc/",
                            "/bin/", "/sbin/")
         from core.sandbox.tool_folders import is_shared_folder, own_folder
-        paths: list[str] = []
+        paths: list[str | PythonRuntimeAlias] = []
         host_cargo_bin = (
             None if self._host_cargo_home is None
             else self._host_cargo_home / "bin"
         )
         candidates = [
             Path(self.cargo).parent,
-            Path(own_folder(self.cargo)),
+            own_folder(self.cargo),
             # READ-only, and only bin/ (see the docstring — the home
             # root holds credentials.toml); the write scope never
             # includes any of it (hermetic run-local home).
@@ -527,8 +530,8 @@ class CargoFuzzRunner(LibFuzzerRunner):
                 continue
             if is_shared_folder(candidate):
                 continue
-            if candidate.exists() and text not in paths:
-                paths.append(text)
+            if os.path.exists(candidate) and text not in paths:
+                paths.append(text if isinstance(candidate, Path) else candidate)
         return paths
 
     def _build_readable_paths(self) -> list[str]:

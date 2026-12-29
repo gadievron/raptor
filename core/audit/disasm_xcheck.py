@@ -778,6 +778,7 @@ def _run_objdump(binary: Path, lo: int, hi: int) -> tuple[str, bool]:
     (network blocked, list argv, safe env), never a shell string.
     """
     from core.sandbox import run as _sandbox_run
+    from core.sandbox.tool_folders import input_grant
 
     argv = [
         "objdump", "-d", "-M", "intel", "-w",
@@ -788,7 +789,7 @@ def _run_objdump(binary: Path, lo: int, hi: int) -> tuple[str, bool]:
     try:
         proc = _sandbox_run(
             argv, block_network=True, restrict_reads=True,
-            target=str(binary.resolve().parent),
+            **input_grant(binary.resolve()),
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             timeout=PER_ITEM_TIMEOUT_S,

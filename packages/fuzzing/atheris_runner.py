@@ -263,7 +263,7 @@ class AtherisRunner(LibFuzzerRunner):
                 paths.append(path)
         return paths
 
-    def _readable_paths(self) -> list[str]:
+    def _readable_paths(self) -> list[str | PythonRuntimeAlias]:
         paths = super()._readable_paths()
         if self.target_dir is not None:
             paths.append(str(self.target_dir))

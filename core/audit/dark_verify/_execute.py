@@ -1608,7 +1608,9 @@ def _toolchain_read_paths(binary: str | None) -> Sequence[str | PythonRuntimeAli
     paths: list[str] = []
     from core.sandbox.tool_folders import is_shared_folder
     bin_dir = os.path.dirname(resolved)
-    for cand in (bin_dir, os.path.dirname(bin_dir)):
+    # The folder above belongs to the tool only in the usual bin layout.
+    prefix = os.path.dirname(bin_dir) if os.path.basename(bin_dir) == "bin" else ""
+    for cand in (bin_dir, prefix):
         if not cand or not os.path.isdir(cand):
             continue
         if any(cand == p.rstrip("/") or cand.startswith(p)

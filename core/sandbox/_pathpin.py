@@ -91,7 +91,7 @@ import os
 import stat as _stat
 import weakref
 
-__all__ = ["ViewAnchoredPath", "canonical_bind_path",
+__all__ = ["ExecutableFile", "ViewAnchoredPath", "ViewAnchoredProgram", "canonical_bind_path",
            "is_per_process_procfs", "open_pinned"]
 
 
@@ -113,6 +113,12 @@ class ViewAnchoredPath(str):
     assembly for grants it verified against the bind set
     (``_spawn._anchor_grants_to_bind_view``).
     """
+
+    __slots__ = ()
+
+
+class ViewAnchoredProgram(ViewAnchoredPath):
+    """The same for an :class:`ExecutableFile`: this one file may be executed."""
 
     __slots__ = ()
 
@@ -224,7 +230,7 @@ class PythonRuntimeAlias(os.PathLike):
         return hash((self.alias, self.source, self.device, self.inode, self.kind))
 
     def __eq__(self, other):
-        if not isinstance(other, PythonRuntimeAlias):
+        if type(other) is not type(self):
             return NotImplemented
         return (self.alias, self.source, self.device, self.inode, self.kind) == (
             other.alias, other.source, other.device, other.inode, other.kind)
@@ -234,6 +240,27 @@ class PythonRuntimeAlias(os.PathLike):
 
     def __reduce_ex__(self, protocol):
         raise TypeError('Python runtime bindings require same-process sandbox assembly')
+
+
+class ExecutableFile(PythonRuntimeAlias):
+    """The selected program itself, where its folder holds other files too.
+
+    A read grant for a single file carries no right to execute it. This one
+    does, for this very file. Create it only for the program that the launch
+    starts, never for its input or for another file on the list.
+    """
+
+    __slots__ = ()
+
+    @classmethod
+    def capture(cls, alias, source):
+        value = super().capture(alias, source)
+        if not _stat.S_ISREG(value.kind):
+            raise OSError(errno.EINVAL, 'a program must be a regular file')
+        return value
+
+    def __repr__(self):
+        return '<ExecutableFile>'
 
 
 def python_runtime_aliases(paths):

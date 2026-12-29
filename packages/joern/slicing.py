@@ -48,6 +48,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from core.sandbox.tool_folders import input_grant
+
 from .heap_ledger import heap_admission
 from .prereqs import _joern_parse_path, joern_tool_paths
 from .tunables import JoernTunables, sandbox_cpu_limits
@@ -186,7 +188,7 @@ def run_data_flow_slice(
                     capture_output=True,
                     text=True,
                     timeout=timeout,
-                    target=str(cpg_path.parent),
+                    **input_grant(cpg_path),
                     output=str(output_dir),
                     block_network=True,
                     restrict_reads=True,
