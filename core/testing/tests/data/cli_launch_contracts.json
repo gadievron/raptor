@@ -696,7 +696,6 @@
     "core/testing/tests/test_availability_probe_fixture_scope.py": "2686b91fbbc17fea0c2690a822337244c407de7e926e9a652b88b3b09bd3ca0a",
     "core/testing/tests/test_binary_discovery_recorder_scope.py": "f9daab3b4183b39f2dc7724d57b9bab4df81d654e27d3ec7afcdb8a67442399f",
     "core/testing/tests/test_borrowed_worker_owner.py": "5ad8cdb0ee97cacc6645d79bb99a68c9e1b3f32cddeb438e891f08d00b926315",
-    "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py": "3f0b817172be9be9f9ddf934204bcc31dda5d5f134ef102cb0bdd77bf05a3791",
     "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "454461b7655d093e28dd1bb272628b458d4ccadf4b9ceb6e2c2484cdd7757f00",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "bf7704c3a92d4fd068167c5bb3312273af48ba4c4c5a0d864c509ba0332d4c5c",
@@ -749,8 +748,7 @@
     "core/testing/tests/test_joern_process_fixture_ownership.py": "7a6251bddce5a66c0dfb6fc6d1ccc60bb18189f6d66cb0ef42701faccf4eff28",
     "core/testing/tests/test_journal_sweep_worker_ownership.py": "66c375a3ce3222b417b6c1de7c970f4c094e07a95d1c3574e4f2589773852418",
     "core/testing/tests/test_journal_tracing_fixture_ownership.py": "8516535bfcc54152c6b36f3c9741ac2f69130644c99c6f6e576a6679605286ed",
-    "core/testing/tests/test_json_append_fixture_transfer_ownership.py": "666053b72695c14347bdee97fb670a75d584d178d1ae821512ddb8619c194d7e",
-    "core/testing/tests/test_json_reader_fixture_transfer_ownership.py": "ca709ea1ce27c8a74705d970bbc94353a8c0e4a371ae943e0442c96c5f08f313",
+    "core/testing/tests/test_json_append_fixture_transfer_ownership.py": "a8aab12a6ff56e3c92bb3c93618db1e8b0a81b1bacae91cc3d809d09eefef8d3",
     "core/testing/tests/test_lifecycle_stub_fixture_ownership.py": "ab320e22da1d87d847b19340ac6271ef9d901ef5a534ad83615ac03ca53c25e2",
     "core/testing/tests/test_lifecycle_timeout_recorder_scope.py": "47d6b085d874aa4f6e69f2915a0da7377c1105231060b3b99678789be0b2bfed",
     "core/testing/tests/test_live_runner_home_ownership.py": "d7b8d67abaa26db829625a3cee62c519fbc636811facba207baa136338c4fdda",
@@ -30998,38 +30996,6 @@
       "purpose": "Run the cleanup check with one or three local workers. Verify that all are joined, the borrowed thread stays alive and any release or join failure takes precedence over an earlier error or interruption."
     },
     {
-      "path": "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py",
-      "scope": "_exercise",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check which reader descriptor closes when setup fails or the caller reopens the same file. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the bounded file reader check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py",
-      "scope": "test_consumed_reader_generations_preserve_same_inode_reopen",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the reader check after reopening the same file. Verify that cleanup of the old reader leaves the new descriptor open."
-    },
-    {
-      "path": "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py",
-      "scope": "test_observer_metadata_failure_retires_before_handoff",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Stop the reader while recording file metadata. Check that the descriptor closes before it reaches the consumer."
-    },
-    {
       "path": "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py",
       "scope": "_check_allocator",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
@@ -32431,67 +32397,67 @@
     },
     {
       "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_json_transfer",
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check which append descriptor closes when setup fails or the caller reopens the same JSON file. Require a clean exit and the expected success message."
+      "purpose": "Run the selected JSON descriptor check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_json_transfer",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the JSON append check. Keep the parent's session settings out of the child environment."
+      "purpose": "Give each JSON descriptor check a temporary home and scratch directory. Exclude the parent session’s launch settings from the child environment."
     },
     {
       "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
       "scope": "test_consumed_append_generations_preserve_same_inode_reopen",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
+      "signature": "4850f77c4eb6a92dd07fd9deb5c58683b55750152847210a5341dd3a2d7b13c3",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Reopen the same JSON file after the appender takes its descriptor. Check that cleanup leaves the new descriptor alone."
+      "purpose": "After one or two append attempts, reopen the same file with the same descriptor number and check that fixture cleanup leaves it readable. Verify that successful writes keep their records despite a close error and that a write error or interrupt takes precedence and leaves the file empty."
     },
     {
       "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
       "scope": "test_observer_metadata_failure_retires_before_handoff",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
+      "signature": "4850f77c4eb6a92dd07fd9deb5c58683b55750152847210a5341dd3a2d7b13c3",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fail while reading append metadata and check that the new JSON descriptor closes before the appender receives it."
+      "purpose": "Simulate an error or interrupt just before or after reading metadata for the JSON Lines appender. Check that the original exception survives, the fixture closes the descriptor once without passing it to the caller and a separate descriptor remains valid through fixture cleanup."
     },
     {
-      "path": "core/testing/tests/test_json_reader_fixture_transfer_ownership.py",
-      "scope": "_exercise",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
+      "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
+      "scope": "TestJsonReaderFixture.test_consumed_reader_generations_preserve_same_inode_reopen",
+      "signature": "e5f5839359d7a6369cb65ffdca5d0ab5fd21ce5948f372401e039c2b14694b87",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check which read descriptor closes when setup fails or the caller reopens the same JSON file. Require a clean exit and the expected success message."
+      "purpose": "Read the JSON Lines file once or twice and check for the values 0, 1 and 2 or the original read error or interrupt. Verify that the reader closes each descriptor and that fixture cleanup leaves the same file readable when reopened with the same descriptor number."
     },
     {
-      "path": "core/testing/tests/test_json_reader_fixture_transfer_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
+      "scope": "TestJsonReaderFixture.test_observer_metadata_failure_retires_before_handoff",
+      "signature": "e5f5839359d7a6369cb65ffdca5d0ab5fd21ce5948f372401e039c2b14694b87",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the JSON reader check. Keep the parent's session settings out of the child environment."
+      "purpose": "Simulate an error or interrupt just before or after reading metadata for the JSON Lines reader. Check that the original exception survives, the fixture closes the descriptor once without passing it to the caller and a separate descriptor remains valid through fixture cleanup."
     },
     {
-      "path": "core/testing/tests/test_json_reader_fixture_transfer_ownership.py",
-      "scope": "test_consumed_reader_generations_preserve_same_inode_reopen",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
+      "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
+      "scope": "TestBoundedReaderFixture.test_consumed_reader_generations_preserve_same_inode_reopen",
+      "signature": "71471a25c3a379fae14e5cce9a16265ebe7d4aa7365f481ac228acff10f65db7",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Reopen the JSON file after the reader consumes its descriptor and check that the new handle survives cleanup."
+      "purpose": "Read the JSON file once or twice with a 16-byte limit and check for the expected JSON object or the original read error or interrupt. Verify that the reader closes each descriptor and that fixture cleanup leaves the same file readable when reopened with the same descriptor number."
     },
     {
-      "path": "core/testing/tests/test_json_reader_fixture_transfer_ownership.py",
-      "scope": "test_observer_metadata_failure_retires_before_handoff",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
+      "path": "core/testing/tests/test_json_append_fixture_transfer_ownership.py",
+      "scope": "TestBoundedReaderFixture.test_observer_metadata_failure_retires_before_handoff",
+      "signature": "71471a25c3a379fae14e5cce9a16265ebe7d4aa7365f481ac228acff10f65db7",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt the metadata check and require the new JSON read descriptor to close before handoff."
+      "purpose": "Simulate an error or interrupt just before or after reading metadata for the JSON reader with a 16-byte limit. Check that the original exception survives, the fixture closes the descriptor once without passing it to the caller and a separate descriptor remains valid through fixture cleanup."
     },
     {
       "path": "core/testing/tests/test_key_metadata_lifetime.py",
