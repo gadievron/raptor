@@ -6,7 +6,6 @@ import io
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -14,69 +13,32 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 WORKFLOWS = ['tests.yml', 'preflight.yml', 'sandbox-wrappers.yml']
 
-_reader_path = Path(__file__).resolve().parents[1] / 'scripts/ci_workflow_yaml.py'
-with patch.object(sys, 'path', [str(_reader_path.parent), *sys.path]):
-    import ci_workflow_yaml as _workflow_reader
-if (_workflow_reader.__file__ is None
-        or Path(_workflow_reader.__file__).resolve() != _reader_path):
-    raise ImportError('Workflow reader belongs to a different source tree')
-if (_workflow_reader.__spec__ is None or _workflow_reader.__spec__.origin is None
-        or Path(_workflow_reader.__spec__.origin).resolve() != _reader_path):
-    raise ImportError('Workflow reader has a foreign import origin')
-_SOURCE = _workflow_reader
+_expected = Path(__file__).resolve().with_name("test_aggregate_gate_diagnostics.py")
+with fresh_module_tree("test_aggregate_gate_diagnostics"), patch.object(sys, "path", [str(_expected.parent), *sys.path]):
+    import test_aggregate_gate_diagnostics as _process_cases
+
+_spec = _process_cases.__spec__
+if (_process_cases.__file__ is None or Path(_process_cases.__file__).resolve() != _expected
+        or _spec is None or _spec.loader is None or _spec.origin is None
+        or Path(_spec.origin).resolve() != _expected):
+    raise ImportError("Aggregate diagnostics belong to a different source tree")
+
+workflow_source = _process_cases.workflow_source
+source_script = _process_cases.source_script
+needs_spec = _process_cases.needs_spec
 
 
-def workflow_source(name):
-    return (Path(__file__).resolve().parents[1] / 'workflows' / name).read_text()
-
-
-
-def aggregate_job(workflow):
-    jobs = _SOURCE.load_mapping(workflow).get('jobs')
-    assert isinstance(jobs, dict), 'literal workflow jobs required'
-    owners = [body for name,body in jobs.items() if re.fullmatch(r'[\w-]+-passed', name)]
-    assert len(owners) == 1 and isinstance(owners[0], dict), 'missing or ambiguous aggregate gate owner'
-    return owners[0]
-
-
-
-def aggregate_step(workflow):
-    items = aggregate_job(workflow).get('steps')
-    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
-    candidates = [item for item in items if item.get('shell') == 'python']
-    assert len(candidates) == 1, 'missing or ambiguous aggregate Python step'
-    return candidates[0]
-
-
-
-def source_script(workflow):
-    program = aggregate_step(workflow).get('run')
-    assert isinstance(program, str), 'aggregate Python step must own a literal run field'
-    return program
-
+def test_gate_cases_cover_the_process_workflows():
+    assert WORKFLOWS == _process_cases.WORKFLOWS
 
 
 @pytest.fixture(params=WORKFLOWS)
 def gate_script(request):
     return compile(source_script(workflow_source(request.param)), request.param, 'exec')
-
-
-
-def needs_spec(workflow):
-    names = aggregate_job(workflow).get('needs')
-    assert isinstance(names, list) and names and all(isinstance(name, str) for name in names), 'aggregate prerequisites must be explicit'
-    payload = aggregate_step(workflow).get('env', {}).get('NEEDS_JSON')
-    assert isinstance(payload, str), 'the full needs object must not enter the process environment'
-    spec = json.loads(payload)
-    assert set(spec) == set(names), 'result mapping drifted from declared prerequisites'
-    for name, fields in spec.items():
-        assert set(fields) == {'result'}, 'prerequisite outputs must not be forwarded'
-        reference = re.fullmatch(r"\$\{\{ needs\['([^']+)'\]\.result \}\}", fields['result'])
-        assert reference and reference[1] == name, 'result mapped to the wrong prerequisite'
-    return spec
-
 
 
 def run(script, needs, pages=None, error=None, summary_error=None, summary_stream=None):
