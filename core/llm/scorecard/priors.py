@@ -154,9 +154,9 @@ class BetaPrior:
 
     ``alpha`` and ``beta`` must be strictly positive. ``alpha = β = 1``
     is the uniform distribution; ``α = β = 0.5`` is the Jeffreys prior
-    (uninformative under reparametrisation). ``α + β`` is the
-    *strength* — the equivalent sample count the prior is worth, used
-    by ``weak_informative_prior`` and reported by ``strength``.
+    (uninformative under reparametrisation). The ``strength`` property
+    returns ``α + β``, the equivalent number of observations represented
+    by the prior.
     """
     alpha: float
     beta: float
