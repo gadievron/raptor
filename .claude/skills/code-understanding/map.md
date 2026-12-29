@@ -490,6 +490,12 @@ libexec/raptor-enrich-context-map-observe "$WORKDIR" \
     --binary /path/to/binary -- [args...]
 ```
 
+When a model configuration is present or a signing key is in use, the program
+can read system folders, its own folder, the probe output folder and folders
+permitted for the session. Use `--target <dir>` to name another folder.
+The observer can record a file access attempt even when the program cannot
+read the file.
+
 The workdir, binary path and probe arguments ride as argv data —
 never paste them into a `python3 -c` program (the shell expands
 `$(...)` inside a double-quoted block before python runs). The

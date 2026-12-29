@@ -997,6 +997,18 @@ raptor-sandbox-observe -- /usr/bin/true           # human summary
 raptor-sandbox-observe --json -- ./scan-target    # machine-readable profile
 ```
 
+When a model configuration is present or a signing key is in use, the observed
+program can read system folders, its own folder, the `--out` and `--target`
+folders, and folders permitted for the session. See
+[what sandboxed programs may read](security.md#what-sandboxed-programs-may-read).
+
+The profile marks these limits with `reads_restricted`. A recorded path shows
+an access attempt. If the sandbox denies the read, the program may behave
+differently than it would with access to the file.
+
+`raptor-run-sandboxed` runs without a prompt under the same rules. An operator
+who approves arbitrary shell commands for the agent gives up these limits.
+
 Programmatic consumers parse the observe log into an `ObserveProfile`
 (`parse_observe_log`) with `paths_read`, `paths_written`, and
 `connect_targets`; the profile can also be merged into a `/understand`

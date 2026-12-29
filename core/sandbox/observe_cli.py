@@ -24,9 +24,15 @@ Two modes:
     into jq / other tooling. The exit code still reflects the
     spawned command's exit (forwarded through).
 
+Beside a models config or a signing key in use, the command reads only the
+system folders, the run and target folders, its
+own folder, and what the operator permitted for the session. A program that
+looks elsewhere is recorded doing so, but does not get the file, and may
+therefore take another path than it would without limits. The profile says so.
+
 Exit codes:
   - the spawned command's exit code, or 128+signal for signal death
-  - 2 for argument errors or refused sandbox-disable consent
+  - 2 for argument errors, a refused folder or refused sandbox-disable consent
   - 3 when the requested sandbox isolation could not engage
   - 64 (EX_USAGE) when the command to spawn cannot be found
   - 70 (EX_SOFTWARE) when observe-mode fails to engage (e.g. ptrace
@@ -41,6 +47,14 @@ from __future__ import annotations
 import argparse
 from core.json import dumps_artifact
 from core.run.scratch import scratch_dir
+from core.security.operator_folders import (
+    FolderRefused,
+    Opened,
+    Use,
+    authorize,
+    judge_new_folder,
+    nothing_to_guard,
+)
 import subprocess
 import sys
 import tempfile
@@ -49,6 +63,8 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from core.sandbox.confined_command import ReadLimits
 
 _USAGE_EX = 64       # EX_USAGE — bad argv
 _SOFTWARE_EX = 70    # EX_SOFTWARE — observe didn't engage
@@ -125,8 +141,23 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _resolve_run_dir(args: argparse.Namespace,
-                     stack) -> tuple[Path, bool]:
+def _open_named(path: str, use: Use, source: str, stack) -> Opened:
+    """Open a folder that the command line names, or refuse it.
+
+    This command has no pre-approval, so the operator was asked about it. A
+    folder needs no further permission, but those that hold credentials or
+    RAPTOR's own data are never available.
+    """
+    try:
+        opened = authorize(path, use, asked=True)
+    except FolderRefused as error:
+        raise FolderRefused(f"{source}: {error}") from error
+    stack.callback(opened.close)
+    return opened
+
+
+def _resolve_run_dir(args: argparse.Namespace, stack, *,
+                     limited: bool = False) -> tuple[Path, bool]:
     """Pick the run dir based on args, registering cleanup on `stack`.
 
     Returns (path, keep) where keep tells the caller whether to leave
@@ -134,6 +165,11 @@ def _resolve_run_dir(args: argparse.Namespace,
     a default tmpdir is removed unless either was specified.
     """
     if args.out:
+        if limited:
+            try:
+                judge_new_folder(args.out)
+            except FolderRefused as error:
+                raise FolderRefused(f"--out: {error}") from error
         path = Path(args.out).resolve()
         path.mkdir(parents=True, exist_ok=True)
         return path, True
@@ -149,8 +185,16 @@ def _resolve_run_dir(args: argparse.Namespace,
     return path, bool(args.keep)
 
 
+def _advise(limits: ReadLimits) -> None:
+    """Name what the program could not read, and how to continue."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    for line in limits.advice():
+        sys.stderr.write("raptor-sandbox-observe: "
+                         f"{sanitise_for_terminal(line, max_len=1200)}\n")
+
+
 def _format_summary(profile, *, run_dir: Path, kept: bool,
-                    return_code: int | None) -> str:
+                    return_code: int | None, limited: bool = False) -> str:
     """Pretty multi-line summary for the default (non-JSON) mode.
 
     Counts + first-N path samples per category. Avoids dumping every
@@ -173,6 +217,9 @@ def _format_summary(profile, *, run_dir: Path, kept: bool,
     parts.append(f"command exit code: {return_code}")
     if kept:
         parts.append(f"audit-run-dir kept at: {sanitise_for_terminal(str(run_dir))}")
+
+    if limited:
+        parts.append("reads were limited: a listed path may have been refused")
 
     # Surface authentication state before the content: an
     # unauthenticated profile (degraded audit, no per-run nonce)
@@ -250,7 +297,7 @@ def _connect_target_to_dict(target) -> dict:
 
 
 def _profile_to_json(profile, *, run_dir: Path, kept: bool,
-                     return_code: int | None) -> str:
+                     return_code: int | None, limited: bool = False) -> str:
     """JSON output mode — full profile + meta. Stable schema for tooling."""
     payload = {
         "return_code": return_code,
@@ -268,6 +315,9 @@ def _profile_to_json(profile, *, run_dir: Path, kept: bool,
         # audit) — downstream consumers must demote such profiles.
         "nonce_trusted": bool(getattr(profile, "nonce_trusted", True)),
     }
+    if limited:
+        # The listed paths are what the program tried, not what it was given.
+        payload["reads_restricted"] = True
     return dumps_artifact(payload, ensure_ascii=True)
 
 
@@ -324,6 +374,7 @@ def _cli_main(argv: Sequence[str] | None = None) -> int:
     from core.sandbox import (
         run as sandbox_run,
     )
+    from core.sandbox.confined_command import ReadLimits
 
     if args.audit_budget is not None:
         # Same propagation path the main CLI's apply_cli_args uses:
@@ -331,10 +382,30 @@ def _cli_main(argv: Sequence[str] | None = None) -> int:
         from core.sandbox import state as _sbx_state
         _sbx_state._cli_sandbox_audit_budget = int(args.audit_budget)  # type: ignore[assignment]
 
+    # The one decision: with nothing to guard, the command has no read limits.
+    limited = not nothing_to_guard()
+    limits: ReadLimits | None = None
+    options: dict = {"require_no_key": True}
     with contextlib.ExitStack() as stack:
         try:
-            run_dir, kept = _resolve_run_dir(args, stack)
+            run_dir, kept = _resolve_run_dir(args, stack, limited=limited)
             target_dir = Path(args.target).resolve() if args.target else run_dir
+            if limited:
+                # Judged like any other folder: it is made here, below TMPDIR.
+                output = _open_named(str(run_dir), "output folder", "--out", stack)
+                folders, run_dir = [output], Path(output.path)
+                target_dir = run_dir
+                if args.target:
+                    target = _open_named(args.target, "working folder", "--target", stack)
+                    folders.append(target)
+                    target_dir = Path(target.path)
+                limits = ReadLimits(cmd, folders, asked=True)
+                stack.callback(limits.close)
+                options = {**limits.options(), **limits.call_options()}
+        except FolderRefused as exc:
+            sys.stderr.write(
+                f"raptor-sandbox-observe: {sanitise_for_terminal(str(exc), max_len=1200)}\n")
+            return 2
         except OSError as exc:
             sys.stderr.write(
                 "raptor-sandbox-observe: cannot prepare observe directory: "
@@ -359,13 +430,18 @@ def _cli_main(argv: Sequence[str] | None = None) -> int:
                 cmd,
                 target=str(target_dir),
                 output=str(run_dir),
+                **options,
                 observe=True,
                 capture_output=bool(args.json_output),
                 text=False,
                 timeout=args.timeout,
             )
             return_code = result.returncode
+            if limits is not None and return_code != 0:
+                _advise(limits)
         except SandboxSetupError as exc:
+            if limits is not None:
+                _advise(limits)
             # Bound each field separately so a long reason cannot hide the
             # remedy. This CLI boundary never proceeds without isolation.
             message = "; ".join(sanitise_for_terminal(part)
@@ -451,12 +527,12 @@ def _cli_main(argv: Sequence[str] | None = None) -> int:
         if args.json_output:
             sys.stdout.write(_profile_to_json(
                 profile, run_dir=run_dir, kept=kept,
-                return_code=return_code,
+                return_code=return_code, limited=limited,
             ) + "\n")
         else:
             sys.stdout.write(_format_summary(
                 profile, run_dir=run_dir, kept=kept,
-                return_code=return_code,
+                return_code=return_code, limited=limited,
             ) + "\n")
 
         if timed_out:
