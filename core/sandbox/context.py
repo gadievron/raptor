@@ -4319,12 +4319,20 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # dispatch whose environmental fallback could otherwise export it.
         from ._protected_paths import prepare_key_descriptor_exclusion
         from core.security.mac_key import ExistingKeyRefused
+        # The caller applied no read limits because there was nothing to guard.
+        _no_key_expected = kwargs.pop("require_no_key", False) is not False
         try:
             _key_launch_exclusions = prepare_key_descriptor_exclusion(kwargs)
         except (ExistingKeyRefused, OSError) as error:
             raise _errors.SandboxSetupError(
                 "live key custody could not be admitted for child execution"
             ) from error
+        if _no_key_expected:
+            from core.security.operator_folders import nothing_to_guard
+            if _key_launch_exclusions or not nothing_to_guard():
+                raise _errors.LiveKeyModeRefused(
+                    "a models config or signing key appeared while this command was "
+                    "being prepared", "Run the command again.")
         if _key_launch_exclusions and (
                 not restrict_reads or effectively_disabled
                 or not use_sandbox or sys.platform != "linux"):
