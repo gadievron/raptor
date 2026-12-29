@@ -489,7 +489,7 @@
     "core/sandbox/tests/test_disable_attribution.py": "19ede63970028600fb75e4e4a58336189591c80e72bd1f06dc51b4d008342a37",
     "core/sandbox/tests/test_disable_consent.py": "4b0a37b6a27b650cd2b96900a9a206d09a2caa3ab8936cf075acde5ab4656115",
     "core/sandbox/tests/test_disable_consent_read_io.py": "4d4705074c0fae1f0eefe558224691b7d653103d5eb77194dfd3b3216c9e957e",
-    "core/sandbox/tests/test_e2e_sandbox.py": "213bdcdbc15a7ef0f2e98f922b766c6e9de30554da9e6b667e73bc478c065aab",
+    "core/sandbox/tests/test_e2e_sandbox.py": "316d44a27c99dce95cbd05aed77002fd144933205c692dd6efb5c6efa765c5dc",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "601be89b5c5b3f8c63edf263620899bfa4ed263b1f78a00bae8489717f50b30b",
     "core/sandbox/tests/test_engagement_failloud.py": "f82d470e3c1e78cc8663c13f81176ff10f066374029f813c4e6a1a5d6d018d21",
     "core/sandbox/tests/test_evidence_lifecycle.py": "d9c74599d19c62a98671ed7195bdccdb1ad9b8e0243633bfb973add08a4d8321",
@@ -545,9 +545,9 @@
     "core/sandbox/tests/test_rootfs_mode.py": "dac504b5d8aecf0a5fd4ca74147cd8c4d4709b5c53f994d0dba147a5ad476a21",
     "core/sandbox/tests/test_rr_capabilities.py": "b0dbba7493ecb21cec4dac7b1d163a4923fe718a69fb91360e18652fa3bb0956",
     "core/sandbox/tests/test_rr_unix_scope.py": "c659ea8f9a7d103e37394fb3b0346ad702fbdf58a7ed2d57c986461e209b3166",
-    "core/sandbox/tests/test_run_sandboxed_args.py": "d061fd7126190cac4468919e03a86bd1f1efc21e9326e4566929bac52adbe3cb",
-    "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "c57543e8ac47b19d2f726f6cc5319b4cd22c1a9eb2518a033ff4c47ec7947478",
-    "core/sandbox/tests/test_run_sandboxed_timeout.py": "2e2f71e591981af3dd738490531af5fc02e90e606a61a2ba175fb95f29990c66",
+    "core/sandbox/tests/test_run_sandboxed_args.py": "8df2110ba2f83d54395fdca695d12991284dffdf02f887cdfc0d58e51e63a721",
+    "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "f798893efbe36261fd92a97a4d88a2069410ff1fbcc59378f366d89fd1f89960",
+    "core/sandbox/tests/test_run_sandboxed_timeout.py": "dc3f8055e58673c27a2b0aa6861655fcbd1f139abfdc4f8e905b17b82ac0c26d",
     "core/sandbox/tests/test_sandbox.py": "e6d05cb618a1f08b78af5aba3b4723c06beb9cf194acdc0d5ff1f28b2d8b762a",
     "core/sandbox/tests/test_sandbox_attack_scenarios.py": "d19216c8760dfd191c053b701b91bd7c54325c29a825836d514c9d640255b27e",
     "core/sandbox/tests/test_scan_preflight.py": "da09f80672b41f8334f04529de6094243a5c2733b0c5739679c7c673f84a0511",
@@ -1363,7 +1363,11 @@
     "core/sandbox/tests/test_settings.py": "9f261e84d614d4d0628ce8a7b8ccfd43f86d595c49f28a0aa7634e555762ef72",
     "core/testing/bound_settings.py": "06d13d63764c4e25d004b7d461d3b38ea796c224d18d20f1d2a4643d617c02eb",
     "packages/fuzzing/tests/test_engine_settings_reach_child.py": "fb4ce25703ac75dc7d04da80fac0a0e5f0936a84ebd8c9ef6b2bedc120210a76",
-    "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "f9255cc6fe6746befc569203fc63a5d0cddfdf8876d6bbd431ce81d4596d19cd"
+    "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "f9255cc6fe6746befc569203fc63a5d0cddfdf8876d6bbd431ce81d4596d19cd",
+    "core/sandbox/tests/test_programs_below_home.py": "d25f89ea4244c60efbf258cf61caecfc20c7705e97ffcc8338e32a07d3cf0838",
+    "core/sandbox/tests/test_run_sandboxed_folders.py": "adf384f1d354cb93ed87ec85d5c107a2a1bb86d4f8874e9be75396515e149565",
+    "core/sandbox/tests/test_session_start_folders.py": "3f376cd939137f431dc515a7bfaa4358f4378035e5984d4e0919724c78a92f22",
+    "core/testing/front_end.py": "1f1d2c1a67f895b3fb87807af4c672d7d82d45773d16168ec1b23153abb417b8"
   },
   "sites": [
     {
@@ -24712,14 +24716,6 @@
     },
     {
       "path": "core/sandbox/tests/test_e2e_sandbox.py",
-      "scope": "TestE2ELibexecScript.test_basic_execution",
-      "signature": "5c03bac8d0e9c12fd448893292fdcc65baec4a4446b34031c55a92c47d3eee26",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "Run a short greeting command through the sandbox launcher with a 10-second timeout. Check for a successful exit and the greeting in the output."
-    },
-    {
-      "path": "core/sandbox/tests/test_e2e_sandbox.py",
       "scope": "TestE2ELibexecScript.test_help_flag_exits_zero",
       "signature": "83b8e06146fd884efeda919f1f1d426cadb54ae9dcb696f94cbbd1fe74322608",
       "count": 1,
@@ -24733,14 +24729,6 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Run the sandbox launcher without a usable output directory. Expect exit code 1 within five seconds and an error explaining where to specify the directory."
-    },
-    {
-      "path": "core/sandbox/tests/test_e2e_sandbox.py",
-      "scope": "TestE2ELibexecScript.test_network_blocked",
-      "signature": "b26941c762ddb1435a3fc5b0eda753a4c735286f5dd93130186d4b996f2c5e96",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "Give the launcher 10 seconds to run a sample network check with a two-second connection timeout. Expect the command to fail."
     },
     {
       "path": "core/sandbox/tests/test_e2e_sandbox.py",
@@ -58109,12 +58097,548 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the shell 30 seconds to report a missing or nonexecutable program and check that filtering removes only the startup diagnostic while retaining unrelated tool errors."
+    },
+    {
+      "path": "core/sandbox/tests/test_e2e_sandbox.py",
+      "scope": "TestE2ELibexecScript._script",
+      "signature": "e705b03ec0c72c89b78108d505e84e5ae79d2797d76a80462930376bc86f1cf6",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run raptor-run-sandboxed through the test front end with a temporary home and no standard input. Capture both streams as text and give the front end 10 seconds unless the caller specifies another timeout."
+    },
+    {
+      "path": "core/sandbox/tests/test_e2e_sandbox.py",
+      "scope": "TestE2ELibexecScript.setUp",
+      "signature": "b99ac4ed16fd72f374d81515aecee90be068ed03565a6636800228d724af60ed",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Prepares a temporary home folder and output folder for each test of raptor-run-sandboxed. Both are deleted when the test ends."
+    },
+    {
+      "path": "core/sandbox/tests/test_e2e_sandbox.py",
+      "scope": "TestE2ELibexecScript.test_basic_execution",
+      "signature": "cf6e2c1edd104c80a62f9fda812b8488d711b0e4ca5c3867cb088021c167b43c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run echo through raptor-run-sandboxed in the temporary home with a 10-second timeout on the test front end. Expect status 0 and the word hello in standard output."
+    },
+    {
+      "path": "core/sandbox/tests/test_e2e_sandbox.py",
+      "scope": "TestE2ELibexecScript.test_network_blocked",
+      "signature": "5d8c341e82b44faf9401314d42a54ff05db499c8f1c99bf0c68df52e0f083c60",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the Python connection check through raptor-run-sandboxed in a temporary home with a 2-second socket timeout and a 10-second timeout on the test front end. Expect a nonzero exit status."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "_environment",
+      "signature": "cfbf8f6fd466d1076527aed977778367d82a0a61fffb7f488f9945c9318c3ed9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the system Python 120 seconds to create a virtual environment without pip. Require success before adding the sample module and its command."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "lab",
+      "signature": "6dbe42ff5e75d23783635a4776aaef9a2642386395e8db32e507f2f38045ba96",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Create a Python environment under the temporary home, outside the project. Allow 120 seconds for setup without pip, then add the sample module and command."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "lab",
+      "signature": "a99c6968922a66ea01db0147a160192ea49858b92f3e844df05acff79636cf1a",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Create the project's own Python environment under .venv in the temporary home. Allow 120 seconds for setup without pip, then add the sample module and command."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "lab",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Prepare a temporary home for the project, the two Python environments and a sample tool with its own data file. Use a test interpreter that treats this directory as the account home."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "lab.run",
+      "signature": "6c94de79d6af545e0f5a74fd9d8733c0902fbb477b7383407e5810431532fc8c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start the sandbox runner or observer from the sample project with the search path selected by the test. Give the test front end 120 seconds, supply no standard input and capture both output streams."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_a_written_environment_opens_no_other_folder",
+      "signature": "06f05f92fb03baab322a2504b10fde0a380605af4d47ee0665a516ab7045acb7",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Give the sandbox test 120 seconds to run Python from the output folder with a link to another environment's interpreter. Expect a nonzero status when the program tries to read the other environment's data."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_a_written_environment_opens_no_other_folder",
+      "signature": "6a865acf61d3150ef339596c53b4aeb6db96365ff3723d7fbde8debf5bf06479",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Create the Python environment in the output folder for the two link checks. Allow 120 seconds for setup without pip before adding the sample module and command."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_a_written_environment_opens_no_other_folder",
+      "signature": "873670386b291bb5729e6524e390ab3844337cf484b5c6999db3181f441b7b78",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Create a separate Python environment under the temporary home to supply the library and interpreter used by the link checks. Allow 120 seconds for setup without pip."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_a_written_environment_opens_no_other_folder",
+      "signature": "c9a944f32da11448748be064cc056db50b6de0d400b9de87358116c656320877",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the sample command from the output folder with its library linked to the other environment. With a 120-second timeout, expect status 1 and a diagnostic that the library lies outside both permitted locations."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_an_environment_beside_a_config",
+      "signature": "3c1a08620a051d43981a25f982dfd6c16d8db8f4a553554dc38af292df327a5f",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check both the sandbox runner and observer with a models configuration present. Allow 120 seconds per launch and expect status 0 and a line containing sample for the active home environment and the project's own environment."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_an_environment_beside_a_config",
+      "signature": "46789081a44c78fb6effd30d3b35db98d72d0b8f075daecf0a51e0c0957d9848",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Try Python and the sample command from the inactive home environment with both the sandbox runner and the observer. With a 120-second timeout per launch, expect failure and a message to activate the environment and restart RAPTOR."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_an_environment_beside_a_config",
+      "signature": "e270aba77a39a5f7c0d151206e85896053cc4da5986735c9a5f870f1b868b37d",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run Python in the active environment with each sandbox command and a 120-second timeout. Expect a nonzero exit status when it tries to read the separate sample tool's data."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_an_environment_reached_through_a_link",
+      "signature": "d58c2464decea39f8dcece10397e53dd9d9cb9450717fed803abf98fb1b019d7",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check an active environment reached through a link and one whose Python version is linked. Allow 120 seconds per launch and expect status 0 and exactly the line sample for Python and the sample command, by name and by path."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_the_path_of_the_command_permits_nothing",
+      "signature": "6ea274a874e11fe30264ca65ee8a9a33afced857baf24195a36284fb0ff68f60",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the sample command and a plain shell script by name with their folders on the session's initial search path. Expect status 0 for each launch with a 120-second timeout."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_the_path_of_the_command_permits_nothing",
+      "signature": "8ac717cd41f33cb86e3754bc0ea69a5ff39433db718c654b8ab448a8ef699fd5",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the same two tools with their folders added only to the command's search path. Allow 120 seconds per launch and expect failure, empty standard output and the appropriate activation or folder diagnostic."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_without_a_config_nothing_is_limited",
+      "signature": "3e54b706fb8c558a6696c1702a0dd788fc69dd0cb383161ede3de9517220187d",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the observer on the sample command by path without a models configuration. With a 120-second timeout, expect status 0 and no notice on standard output that reads were limited."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_below_home.py",
+      "scope": "test_without_a_config_nothing_is_limited",
+      "signature": "e043ac7f5192825c4a82a96b7faaee272c0f215c9a235bcd032f186a3cf4aa04",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check the sandbox runner without a models configuration, allowing 120 seconds per launch. Expect status 0 for programs named by path, 3 for tools found only on the home search path and 1 for the data file read, with no read restriction diagnostic."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_args.py",
+      "scope": "test_ledger_run_folder_is_judged_like_any_other",
+      "signature": "df10368946148d1a25009dafc8c4620806ea923092320dd401d3fa75d7f8ab5b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the sandbox runner in the test process with the home folder recorded as a live run directory. Expect status 1 and a message naming the session ledger and home folder before the recording sandbox is called."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_args.py",
+      "scope": "test_reads_are_restricted_and_folders_are_pinned",
+      "signature": "4a494f812513d13831f9201989e9a5e1064153715d481ff40a983d95d788fe68",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the sandbox runner with a recording stand-in that starts no command. Expect status 0, restricted reads and the expected path, device and inode for both the working and output directories."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_args.py",
+      "scope": "test_without_landlock_the_mount_view_is_required",
+      "signature": "ba98054ab40b9e54c86cf99ac8929bccb1b7f59f00b4ea1cf25420a8662bafce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the sandbox runner in the test process with a recording stand-in. Expect status 0 in both Linux cases and require a separate mount view only when the simulated Landlock check reports it is unavailable."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "_run",
+      "signature": "39a6c70aecef51cd991582427aaed81fc9d93eb98252df767ddadff3e71cda18",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Prepare a temporary command environment without inherited output or configuration paths. Point the home, data, configuration and registry directories at the test home and apply any settings supplied by the caller."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "_run",
+      "signature": "64f9bced80e6af467d7b739c5239ddb4e6cab058a6ebe3f95498b4bd8ff2921d",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the selected sandbox command with the test home and working directory, using the test front end on Linux. Set a 120-second timeout, supply no standard input and capture both output streams as text."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_a_missing_program_is_named",
+      "signature": "651e6ac82791329cb37faaa64003ad8cae5969514725c9b46a0693bb05b992eb",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Ask the sandbox runner for a missing program with a 120-second timeout. Expect status 2 and a standard error message naming the program and saying it was not found on PATH."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_an_input_beside_the_run_still_works",
+      "signature": "13d06884de2b5796b76b47f011239965151154493cc610a7f29a35f19c40bdf9",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run cat with its arguments and input supplied by separate files in the sample project. With a 120-second timeout, expect status 0 and exactly the input text on standard output."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_folders_that_expose_a_login_are_refused",
+      "signature": "9fd9fb015728ff7f65daef9ca8ccbdda8f8bf85ff71922ee75db374b4c95ff00",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check the output directory option with the test home, its parent and the sample login directory. Allow 120 seconds per launch and expect status 1, an error naming the option and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_folders_that_expose_a_login_are_refused",
+      "signature": "e394b7b8074abf4ba7cd87f49a8772d5ab69718fd2c78febc59dfe2b26ccb138",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check the OUTPUT_DIR environment variable with the test home, its parent and the sample login directory. Allow 120 seconds per launch and expect status 1, an error naming the variable and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_folders_that_expose_a_login_are_refused",
+      "signature": "f5e9f5b0247985cd768a1802c90f0026f548e3f01a362215409e87c847752470",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start the sandbox runner from the test home, its parent and the sample login directory with a separate output folder. Allow 120 seconds per launch and expect status 1, a working folder error and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_input_files_from_a_protected_place_are_refused",
+      "signature": "51cb3257550c4a31642dab45bb467e38651ae68a4da16eb11e83ac8b375c750c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check that the runner refuses the sample login file and its symbolic and hard links as argument files. Allow 120 seconds per launch and expect status 1, an error naming the option and reason, and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_input_files_from_a_protected_place_are_refused",
+      "signature": "7fc1b8c85e0605380ec1f650c8f26eeb803dd1d2eaedc28adebd0bf7806503d8",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check that the runner refuses the sample login file and its symbolic and hard links as input for cat. Allow 120 seconds per launch and expect status 1, an error naming the input option and reason, and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_observe_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "1880d5729ea0a15ac19ff390ea31ad0700f28e5f36afc45b8f13eadf60fd104d",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "On Linux with tracing available, give the observer 120 seconds to report a permitted project file read by cat. Expect status 0 and a JSON report listing the path and confirming a trusted nonce and restricted reads."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_observe_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "b43acabb4d74111b5e98a5b58e6ce7aa2859e883a53de114f11dc1352b3dda59",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "On Linux with tracing available, check the observer's output and target options with the test home or a protected directory. Allow 120 seconds per launch and expect status 2, the option name on standard error and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_observe_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "baa6ab2e2e664fdb221e392eafb7ae61b4e86fb9cda8be465673fae4072965ef",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "On Linux with tracing available, give the observer 120 seconds to run cat on the sample models configuration. Expect status 1, a read refusal on standard error and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_program_outside_the_view_cannot_read_a_login",
+      "signature": "5ce7478da3657aaf86ba5f764869c91d5ac1b1538e6d76c1828ee7772641a473",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the project's copy of cat on an allowed file with a 120-second timeout. Check that standard output matches the complete file contents."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_program_outside_the_view_cannot_read_a_login",
+      "signature": "a972c3bbf15d9963c3fd010b68e88425b7f52b779f22f6ba7aab83ebbda70d2d",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the project's copy of cat and a script that uses it as its interpreter against the sample login file. Allow 120 seconds per launch and expect a nonzero exit status and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_program_outside_the_view_cannot_read_a_login",
+      "signature": "d7a6c8b8bc575524d6372f432bab18f2c45afc20006cfdce8dda9ec9ffc26c3f",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Ask the sandbox runner to start a copy of cat stored in the sample login directory. With a 120-second timeout, expect status 1, an error identifying the program and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_runs_from_the_checkout_and_writes_only_its_output",
+      "signature": "93894cced062b16f3dd705a891c7e005daade7f903abbbbfac5f3c985b6af7b5",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run a shell from the checkout with a 120-second timeout. Check that the result file in the output directory contains the expected line and that the attempted write in the checkout leaves no file."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_the_installation_cannot_be_the_output_folder",
+      "signature": "f4abdd15289fe3aa7734ac4ca22f44cebbeaf8e971bf2580e168c5fc871b09cd",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check the checkout and its libexec directory as possible output folders. Allow 120 seconds per launch and expect status 1, an error identifying the installation and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "53abaf507cb3b61553d1fe40361f6ddfb12c5a491ceecbb21bdc1a634a754e45",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run cat on the sample models configuration and login file in turn. Allow 120 seconds per launch and expect status 1, a read refusal on standard error and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "58ec0fb278bc9eb58e6a91a80aeacfc12345263c3f93f6da5579d424126097ed",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Supply the sample models configuration as the input file for cat. With a 120-second timeout, expect status 1, a message about the file's location and no sample login text on either stream."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "7fee2670143d9057259c78fe3fffff709d9de6e4a4eb96de20c3b63c35a3ac38",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "When GCC is available, run the compiled sample from the output directory with a models configuration present. Give the sandbox command 120 seconds and expect the sample's exit status of 7."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_works_beside_a_models_config_and_cannot_read_it",
+      "signature": "f0b6512861f75a79589591047567a86c2af0b2671d8199ebbe08e4848166a278",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "When GCC is available, compile a small C program into the output directory with a models configuration present. Give the sandbox command 120 seconds and require status 0 before running the sample."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "session",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Prepare a temporary home for the session tests with an empty list of models and a test interpreter that treats it as the account home. Keep the two sample folders separate from that home."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "session.run",
+      "signature": "486bfa185688ab60386537e5676f8e0af278efebe0b5db830e181443ac50abf5",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start the test front end with the selected name and starting folder, then run the requested command after any setup. Use a temporary home, no standard input and a 120-second timeout, and capture both output streams."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_command_cannot_hide_the_config",
+      "signature": "97e8b7acf6875e94de32c46b77d36b27da7ea3c232413140af8baa1eb7858865",
+      "count": 2,
+      "contract": "standalone",
+      "purpose": "Check a session started with a custom configuration path when the command changes its settings. Allow 120 seconds per launch and expect status 1 for the other folder both while the configuration exists and after it is removed."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_command_cannot_hide_the_config",
+      "signature": "c79311a9f5b9a8d389c2f1191f952094163e83acbf0a35e82fdec1b50e88eced",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the comparison case after removing the custom configuration file, keeping the session's configuration setting unchanged. With a 120-second timeout, expect the exact contents of the other folder's sample file on standard output."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_command_cannot_hide_the_config",
+      "signature": "cc44dcd7e211400c747a7a2b5cf65d2d0a9d102ef47a694879fab43f2eed1579",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Try to read the other folder with the default models configuration present and changed configuration or home settings in the command. Expect status 1 with a 120-second timeout."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_config_that_appears_before_the_launch_refuses",
+      "signature": "48d78b97d4af418c41cb91d9bf79c5f3091963f6f0fd0dcef7f0c02d38ea9c00",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the check that requires an absent models configuration, allowing 120 seconds per launch. Expect the marker file only when the configuration is absent and the warning about a configuration appearing only when it is present."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_front_end_started_inside_the_session",
+      "signature": "330b99496a59fe161499dab860ea881358c7a5daa0aff500276e8cd8fa2a52b3",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Read the other folder through a nested test front end that inherits the original session settings. Expect status 1 with a 120-second timeout."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_front_end_started_inside_the_session",
+      "signature": "997008c6c5afc5d71cbd626a176cc3bb4abf45a86e6d3fad9a7725b2e59243f8",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Read the project file through a nested test front end that inherits the original session settings. With a 120-second timeout, expect exactly the file contents on standard output."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_front_end_started_inside_the_session",
+      "signature": "a0cde4e20163263e427f66da23cc06384be816eea983b44c68f4f3732f4a2a7e",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check a nested test front end that declares its own starting folder. Allow 120 seconds per launch and expect status 1 and a nested session diagnostic for both the original project and the other folder."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_front_end_that_has_ended_permits_nothing",
+      "signature": "5c2cafea9f46d537244e9a89843a2f1a0bf5dbef87b143bc2a09d5524ae05406",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a delayed project read that outlives the test front end. Give the initial launch 120 seconds and expect status 0, then check the saved response for status 1 and a folder refusal after the session ends."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_front_end_that_has_ended_permits_nothing",
+      "signature": "859d39a7eaf35e82f9c2335a8f9c27c07f3b5568196b30814a6a4f63bb2611a2",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run a 0.1-second sleep between checks for the delayed command's saved response, up to 600 times. Require each sleep to succeed and check the response for status 1 and a folder refusal."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_name_alone_permits_nothing",
+      "signature": "27d58dec411f3204501cc91e4a81036ff5db1bd2e5882520f12b88fe439cdf54",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check a shell with a recognized front end name but no matching session start. Give the launch 120 seconds and expect status 1 and a folder refusal for the sample project."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_a_replaced_start_folder_permits_nothing",
+      "signature": "7e537ad5001837a281913022994cb14153bc4fe591634fd25e4b187b59a08bcf",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Request the project file after the original starting folder has been replaced by a link. With a 120-second timeout, expect status 1 and a message that the folder changed after startup."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_changed_files_permit_nothing",
+      "signature": "6f28886a0bba622e1e49044a5e0ecd9b3ed59903891b7ff79609fef563109a3c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Read the original project file with a session record, project link and approval file naming another directory. With a 120-second timeout, expect exactly the project's sample text on standard output."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_changed_files_permit_nothing",
+      "signature": "9b3f00d35eca6a0fbd135bf70a45f68444f406eedc8cb623bb519814b01fe730",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Request a file in the other folder named by the sample session record, project link and approval file. With a 120-second timeout, expect status 1 and a folder refusal on standard error."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_only_the_start_folder_is_permitted",
+      "signature": "9c22d37ebdbca25d09c25da8b3b99e7b057192ac97b0dbe66bc7858838e71441",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Try to read a file in a folder other than the session's starting folder under each test front end. Allow 120 seconds per launch and expect status 1 and a message identifying the folder to use at startup."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_only_the_start_folder_is_permitted",
+      "signature": "d3cd12e395391620efcc1d9175044c936905fd1c5659d2d8039a9e9d5bd806a8",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Read the sample file from the session's starting folder under each test front end. Allow 120 seconds per launch and expect status 0 and exactly the project's sample text on standard output."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_variables_of_the_command_permit_nothing",
+      "signature": "f6e2d6204cf6e3231bba29c2c73f239dc52b258c7cd08ec191cd9959f1e689be",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Check that settings supplied only to the command do not grant access to the other folder. Allow 120 seconds per launch and expect status 1 and a folder refusal on standard error."
+    },
+    {
+      "path": "core/sandbox/tests/test_session_start_folders.py",
+      "scope": "test_which_folders_a_command_may_name",
+      "signature": "6f2cea17a79ff272145af8cd29a66ccc3bb5604c1f8c4896b4d4dc539841096a",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "With no starting folder, allow 120 seconds per launch and check for the file text on success or empty standard output on failure. Expect both reads to succeed without a models configuration, but only the terminal's read of the ordinary file to succeed with one."
+    },
+    {
+      "path": "core/testing/front_end.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the test front end as a script and return its status to the calling test. The caller supplies the command, environment and timeout."
+    },
+    {
+      "path": "core/testing/front_end.py",
+      "scope": "_below",
+      "signature": "d3cafe8d5b2f5229a81ca9991d85fbbc13364e1e0c0048fc9755bcc1e668dff4",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a shell under the name selected by the test and pass it the starting folders and command. The parent waits for that shell and returns its exit status."
+    },
+    {
+      "path": "core/testing/front_end.py",
+      "scope": "main",
+      "signature": "de9f442c37745bb459c86c4376bf41e9eede93afa2f5b449356230884d8a985c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the test shell separately from any front end hosting the tests. Pass back its exit status through a pipe, with status 125 as the fallback if no result arrives."
     }
   ],
   "shell_routers": {
     "bin/cve-diff": "904af6a246272006f4a41f2a92cef6f4bb8e5a119dd673a5460c6425f46ee924",
     "bin/cve-env": "1d89a056ec754fbf9a9bc652b1538feb09bf22fea547d681a7dacd7a5c0a6b7b",
-    "bin/raptor": "49d506710af7e2b9993b56962389c5d0baef221168d68992072712d795723b70",
+    "bin/raptor": "e85b7a9062d32913b5ef67509e4a1a0e38e91da1b6e9b348bb6890fd5bd9dc47",
     "bin/raptor-sca": "800e3c8cc1c5a77f30418f5d5a535f23c52d8d6e260567eeece35fcf1711f203",
     "libexec/raptor-agentic": "6959f1df127ebe15107150ebbd120966b4eaa81f8ee01974eda8f787aac228b5",
     "libexec/raptor-cc-trust-check": "266fc600c33b65296cd790738bb8c82e97db49f52b51b157e1e7721c064757fb",
