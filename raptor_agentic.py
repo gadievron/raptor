@@ -25,7 +25,7 @@ import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Generic, NoReturn, TypedDict, TypeVar, cast
 
 # Add the repo root to sys.path. resolve() first: invoked through a
@@ -61,6 +61,7 @@ from core.reporting.scanner_failures import (
     semgrep_failure_reason,
     telling_line,
 )
+from core.reporting.steps import RunSteps
 from core.run.safe_io import safe_run_mkdir
 from core.run.waiting_notice import relay_waiting_notice
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig
@@ -282,41 +283,38 @@ def _fail_run_and_exit(out_dir: Path, reason: str) -> NoReturn:
     sys.exit(1)
 
 
-def _run_validation_phase_checked(
-        run_dir: Path, /, **phase_kwargs) -> tuple[dict, int]:
-    """Phase 2 (dedup/exploitability validation) with lifecycle capture.
+def _run_validation_phase_checked(steps: RunSteps, total_findings: int, **phase_kwargs) -> tuple[dict | None, int]:
+    """The check of the findings before the analysis, as a step that may fail.
 
-    Pre-fix the call site had no error handling: an exception inside
-    the phase crash-aborted the whole pipeline as an unhandled
-    traceback, leaving the run marker at "running" and no failure
-    record. Fail the run with the error recorded instead.
-    SandboxSetupError keeps propagating to the entry-point handler —
-    its actionable message and exit-code contract must survive.
+    Without it the run goes on with the findings as the scanners gave them.
     """
     from packages.exploitability_validation import run_validation_phase
-    try:
-        return run_validation_phase(**phase_kwargs)
-    except SandboxSetupError:
-        raise
-    except Exception as e:
-        logger.exception("exploitability validation phase crashed")
-        _fail_run_and_exit(
-            run_dir,
-            f"exploitability validation phase crashed: "
-            f"{type(e).__name__}: {e}",
-        )
+    result = steps.run(
+        "The check of the findings before the analysis",
+        lambda: run_validation_phase(total_findings=total_findings, **phase_kwargs),
+        effect="The run went on with the findings as the scanners reported them.")
+    return result if result is not None else (None, total_findings)
 
 
-def _fail_or_warn_missing_analysis(out_dir: Path, rc: int,
-                                   stderr: str) -> None:
+def _scanner_findings(steps: RunSteps, sarif_files: list) -> list[dict]:
+    """The findings straight from the scanners' files; an unreadable one is named."""
+    from core.sarif.parser import parse_sarif_findings
+    rows: list[dict] = []
+    for path in sarif_files:
+        try:
+            rows += parse_sarif_findings(Path(path))
+        except Exception as error:  # noqa: BLE001 — the other files still count
+            steps.record(f"Reading the scan result {Path(path).name}", error, effect="Its findings are missing.")
+    return rows
+
+
+def _fail_or_warn_missing_analysis(steps: RunSteps, rc: int, stderr: str) -> None:
     """Phase 3 finished without an analysis report.
 
-    A nonzero analysis subprocess is a failed phase: fail the run and
-    exit nonzero. Pre-fix the pipeline degraded to a stderr warning
-    and still completed "successfully" (exit 0, empty analysis
-    section), so orchestration layers treated a substantively failed
-    run as complete. rc == 0 with no report keeps the established
-    warn-and-degrade (nothing to analyse is not an error).
+    A nonzero analysis subprocess is a failed phase: nothing more is started
+    and the run fails once its report, with the findings of the scan, is
+    written. rc == 0 with no report warns and goes on (nothing to analyse is
+    not an error).
     """
     if rc != 0:
         print(f"✗ Analysis subprocess failed (exit code {rc})",
@@ -325,10 +323,10 @@ def _fail_or_warn_missing_analysis(out_dir: Path, rc: int,
             print(f"    Error: {sanitise_for_terminal(stderr, max_len=500)}",
                   file=sys.stderr)
         logger.error("Phase 3 failed - rc=%d, stderr=%s", rc, stderr[:200])
-        _fail_run_and_exit(
-            out_dir,
-            f"analysis subprocess exited {rc} with no analysis report",
-        )
+        if steps.final is None:
+            steps.record("The preparation of the findings", RuntimeError(
+                f"analysis subprocess exited {rc} with no analysis report"), stop=True)
+        return
     print("⚠️  Analysis produced no output", file=sys.stderr)
     if stderr:
         print(f"    Error: {sanitise_for_terminal(stderr, max_len=500)}",
@@ -589,7 +587,8 @@ def _orchestration_phase(orchestration: dict | None, gaps: list[Gap]) -> dict:
 
 def _run_gaps(*, analysis: list[Gap], semgrep_problem: str, semgrep_next: str, semgrep: dict | None,
               codeql_problem: str, codeql_next: str, joern: dict,
-              sca_problem: str, openant_error: str, taint_error: str, audit: dict) -> list[Gap]:
+              sca_problem: str, openant_error: str, taint_error: str, audit: dict,
+              steps: Sequence[Gap] = ()) -> list[Gap]:
     """Everything this run left out, the analysis first."""
     gaps = [*analysis, *(Gap(what, step) for what, step in scan_gaps(semgrep or {}))]
     again = SEE_ABOVE
@@ -607,7 +606,7 @@ def _run_gaps(*, analysis: list[Gap], semgrep_problem: str, semgrep_next: str, s
         reason = sanitise_for_terminal(str(audit.get("skipped_reason") or "unknown reason"), max_len=300)
         gaps.append(Gap(f"The gap audit (--gap-audit) did not complete: {reason.rstrip('.')}.",
                         audit.get("resume_command", "")))
-    return gaps
+    return [*gaps, *steps]
 
 
 def _outcome_lines(outcome: RunOutcome, indent: str = "  ") -> list[str]:
@@ -5690,10 +5689,10 @@ def main() -> int:
     # PHASE 2: EXPLOITABILITY VALIDATION
     # ========================================================================
     # Run validation phase (handles all modes: skip, dedup-only, full
-    # validation). Checked wrapper: a crash inside the phase fails the
-    # run's lifecycle instead of crash-aborting the pipeline.
+    # validation).
+    steps = RunSteps()  # what follows the scan; a failure here must not cost the report
     validation_result, validated_findings = _run_validation_phase_checked(
-        out_dir,
+        steps,
         repo_path=str(original_repo_path),
         out_dir=out_dir,
         sarif_files=sarif_files,
@@ -5771,8 +5770,7 @@ def main() -> int:
     # Explicit --binary and --no-binary-oracle are handled early (before
     # Phase 0); this covers the default autodetect + --binary-auto paths.
     if not getattr(args, "binary", None) and not getattr(args, "no_binary_oracle", False):
-        apply_to_config(args, repo_path)
-
+        steps.run("The search for a built program of the project", lambda: apply_to_config(args, repo_path))
 
     # ========================================================================
     # PHASE 3: AUTONOMOUS ANALYSIS
@@ -5899,24 +5897,19 @@ def main() -> int:
         if (llm_env.claude_code or llm_env.external_llm) and not args.sequential:
             analysis_cmd.append("--prep-only")
 
-        rc, _stdout, stderr = run_command_streaming(
+        prepared = steps.run("The preparation of the findings", lambda: run_command_streaming(
             analysis_cmd, "Preparing findings for analysis",
             timeout=args.phase_timeout,
-        )
+        ), stop=True)
+        rc, _stdout, stderr = prepared or (None, "", "")
 
         if rc == SANDBOX_ENGAGE_EXIT_CODE:
-            # The analysis subprocess reported the sandbox could not engage.
-            # Abort loud rather than degrading the analysis phase to an
-            # empty `analysis = {}` (a silent "produced no output").
-            msg = (
-                "the analysis subprocess reported the sandbox could not "
-                f"engage (exit {SANDBOX_ENGAGE_EXIT_CODE}); see its output above"
-            )
-            raise SandboxSetupError(
-                msg,
-                "its message names what to do. "
-                "RAPTOR will not silently downgrade.",
-            )
+            # The program does not say which refusal it met, so nothing more
+            # is started. The run ends with this code once the report is written.
+            steps.record("The preparation of the findings", SandboxSetupError(
+                f"the sandbox could not engage, exit {SANDBOX_ENGAGE_EXIT_CODE}; see the output above",
+                "its message names what to do. RAPTOR will not silently downgrade.",
+            ), stop=True)
 
         # Parse analysis results
         analysis_report = autonomous_out / "autonomous_analysis_report.json"
@@ -5962,10 +5955,12 @@ def main() -> int:
                 if elig_block:
                     for line in elig_block.splitlines():
                         print(f"  {line}")
+        elif prepared is None:
+            analysis_refusal.append(Gap("the run had to stop before the analysis.", SEE_ABOVE))
         else:
             # rc != 0 → failed phase: run marked failed, nonzero exit.
             # rc == 0 with no report keeps the warn-and-degrade path.
-            _fail_or_warn_missing_analysis(out_dir, rc, stderr or "")
+            _fail_or_warn_missing_analysis(steps, rc, stderr or "")
             analysis_refusal.append(Gap(
                 "the analysis step gave no report.",
                 "See the messages above, then run the command again."))
@@ -6018,7 +6013,7 @@ def main() -> int:
             # Dataflow validation is on by default when CodeQL ran;
             # `--no-validate-dataflow` opts out entirely. `--deep-validate`
             # opts into LLM-backed Tier 2/3 on top of the always-free Tier 1.
-            orchestration_result = orchestrate(
+            orchestration_result = steps.run("The analysis of the findings", lambda: orchestrate(
                 prep_report_path=analysis_report,
                 repo_path=original_repo_path,
                 out_dir=out_dir,
@@ -6039,7 +6034,8 @@ def main() -> int:
                 checklist=scan_inventory,
                 rank_findings=getattr(args, "rank", False),
                 refusal=analysis_refusal,
-            )
+                steps=steps,
+            ), effect="Findings without an answer are listed as not analysed.")
 
             # Journal the orchestrated per-finding analyses. The
             # orchestrator has no journal writer of its own, so without
@@ -6086,9 +6082,9 @@ def main() -> int:
             block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
         )
         if _audit_skip is None:
-            audit_postpass = run_audit_postpass(
+            audit_postpass = steps.run("The gap audit (--gap-audit)", lambda: run_audit_postpass(
                 args, original_repo_path, out_dir,
-            )
+            )) or {"enabled": False, "completed": False, "skipped_reason": "see the list of steps not done"}
             if audit_postpass.get("audit_dir"):
                 audit_dir = Path(audit_postpass["audit_dir"])
             if audit_postpass.get("completed"):
@@ -6124,7 +6120,7 @@ def main() -> int:
             if orchestration_result
             else (analysis_report or out_dir / "autonomous" / "autonomous_analysis_report.json")
         )
-        postpass_result = run_validate_postpass(
+        postpass_result = steps.run("The validation (--validate)", lambda: run_validate_postpass(
             target=original_repo_path,
             agentic_out_dir=out_dir,
             analysis_report=validate_input_report,
@@ -6135,8 +6131,10 @@ def main() -> int:
             # --gap-audit: the sibling audit run's findings join the
             # selection, so one validate pass covers both pipelines.
             audit_dir=audit_dir if audit_postpass.get("completed") else None,
-        )
-        if postpass_result.ran:
+        ), effect="No finding counts as validated by it.")
+        if postpass_result is None:
+            logger.warning("The validation after the analysis did not finish")
+        elif postpass_result.ran:
             logger.info(
                 "Post-pass validated %d findings (took %.1fs)",
                 postpass_result.selected_count,
@@ -6147,9 +6145,13 @@ def main() -> int:
             # corroborated ones get confirmation entries).
             if audit_dir is not None and audit_postpass.get("completed") \
                     and postpass_result.validate_dir is not None:
-                _run_audit_feedback(audit_dir, postpass_result.validate_dir)
+                steps.run("Handing the validation's answers to the audit",
+                          lambda: _run_audit_feedback(audit_dir, postpass_result.validate_dir))
         else:
             logger.warning("Post-pass skipped: %s", postpass_result.skipped_reason)
+            if postpass_result.skipped_reason and not postpass_result.nothing_to_do:
+                steps.record("The validation (--validate)", RuntimeError(postpass_result.skipped_reason),
+                             effect="No finding counts as validated by it.")
     elif audit_postpass.get("completed"):
         print(
             "\n  ⚠️  --gap-audit findings are UNVALIDATED (--validate not "
@@ -6163,16 +6165,21 @@ def main() -> int:
     # ========================================================================
     workflow_duration = time.time() - workflow_start
 
+    analysed = analysis.get("results") or []
+    scanned = ((validation_result or {}).get("findings") or {}).get("findings") or []
+    if not scanned and not analysed:
+        scanned = _scanner_findings(steps, sarif_files)
+
     def _all_findings() -> list[dict]:
         """Every finding of this run, with its answer where there is one."""
-        scanned = ((validation_result or {}).get("findings") or {}).get("findings") or []
-        analysed = analysis.get("results") or []
-        if not scanned and not analysed and sarif_files:
-            from core.sarif.parser import parse_sarif_findings
-            scanned = [row for path in sarif_files for row in parse_sarif_findings(Path(path))]
-        return merge_findings(scanned, analysed, (orchestration_result or {}).get("results"))
+        return merge_findings(scanned, analysed, (orchestration_result or {}).get("results")
+                              or list(steps.answers.values()))
 
     all_findings = _all_findings()
+    if validation_result is None and not all_findings and steps.final is None:
+        # Zero findings beside a failed check is no result: it must not look like one.
+        steps.record("The run", RuntimeError("the check of the findings failed and no finding could be listed"),
+                     stop=True)
     analysis_missing = analysis_gaps(
         all_findings, refusal=analysis_refusal[0] if analysis_refusal else None,
         limit=args.max_findings, excluded=bool(args.exclude_dir or args.sequential))
@@ -6181,7 +6188,7 @@ def main() -> int:
         codeql_problem=_codeql_problem(codeql_metrics, codeql_reason) if run_codeql else "",
         semgrep_next=semgrep_next, codeql_next=codeql_next,
         joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
-        taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass))
+        taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass, steps=steps.gaps))
 
     print("\n" + "=" * 70)
     if outcome.state == "partial":
@@ -6315,6 +6322,10 @@ def main() -> int:
                 "skipped_reason": "--fuzz requires --binary",
             }
             save_json(report_file, final_report)
+        elif steps.final is not None:
+            print("\n⚠️  Fuzzing is not started, because the run had to stop.")
+            final_report["phases"]["dynamic_fuzzing"] = {
+                "completed": False, "skipped_reason": "the run had to stop"}
         else:
             print("\n" + "=" * 70)
             print("PHASE 5: Fuzzing")
@@ -6429,8 +6440,13 @@ def main() -> int:
                                 f"failed: {sanitise_for_terminal(str(e), max_len=300)}",
                                 file=sys.stderr,
                             )
-            except Exception as e:
+            except (Exception, SandboxSetupError) as e:
                 logger.exception("Fuzz phase failed: %s", e)  # noqa: TRY401
+                steps.record("The fuzzing (--fuzz)", e)
+                outcome.gaps.append(steps.failed[-1])
+                final_report["phases"]["dynamic_fuzzing"] = {"completed": False, "error": steps.failed[-1].what}
+                final_report["outcome"] = outcome.to_dict()
+                save_json(report_file, final_report)
                 print(f"\n  ✗ Fuzz phase error: {sanitise_for_terminal(str(e), max_len=300)}", file=sys.stderr)
 
     print("\n📊 Summary:")
@@ -6993,6 +7009,13 @@ def main() -> int:
 
     # diagrams.md is derived from the same captured document by the writer.
 
+    if steps.final is not None:
+        # The report is written; the run still ends as it would have without one.
+        print(f"\n  The run stopped early. What it found is in {report_file}", file=sys.stderr)
+        if not isinstance(steps.final, SandboxSetupError):
+            _fail_run_and_exit(out_dir, str(steps.final))
+        raise steps.final
+
     # Mark run as completed
     try:
         from core.run import complete_run
@@ -7068,6 +7091,9 @@ def main() -> int:
     # ``main`` feeds ``sys.exit(main())`` — the exit code must be an
     # explicit int, not an implicit-None fallthrough.
     if outcome.state == "partial":
+        print("\n⚠️  This run is not complete. What was left out, and what to do about it:")
+        for text in _outcome_lines(outcome):
+            print(sanitise_for_terminal(text, max_len=1000))
         return EXIT_CODE_INCOMPLETE
     return 0
 
@@ -7547,8 +7573,9 @@ def _cli_entry() -> NoReturn:
     try:
         sys.exit(main())
     except SandboxSetupError as e:
-        # Fail loud with the actionable message, not a traceback — the run
-        # did NOT analyse anything, so never let it look like a clean pass.
+        # Fail loud with the actionable message, not a traceback, and never
+        # let it look like a clean pass. A step after the scan does not get
+        # here before the report is written (see RunSteps).
         print(
             f"\nRAPTOR: run aborted — sandbox isolation could not engage.\n{e}",
             file=sys.stderr,

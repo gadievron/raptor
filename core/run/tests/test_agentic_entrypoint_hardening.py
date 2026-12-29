@@ -341,92 +341,74 @@ class TestFailRunAndExit:
 
 
 class TestValidationPhaseChecked:
-    def test_crash_fails_the_run_and_exits(self, tmp_path):
+    def test_a_crash_is_named_and_the_scan_findings_go_on(self, tmp_path):
         agentic = _import_agentic()
-        calls = []
+        steps = agentic.RunSteps()
         with patch("packages.exploitability_validation."
                    "run_validation_phase",
-                   side_effect=ValueError("bad sarif")), \
-                patch("core.run.fail_run",
-                      side_effect=lambda out_dir, reason: calls.append(
-                          (out_dir, reason))), \
-                pytest.raises(SystemExit) as exc:
-            agentic._run_validation_phase_checked(
-                tmp_path, repo_path="x", out_dir=tmp_path)
-        assert exc.value.code == 1
-        assert calls and calls[0][0] == tmp_path
-        assert "ValueError" in calls[0][1]
+                   side_effect=ValueError("bad sarif")):
+            result = agentic._run_validation_phase_checked(
+                steps, 7, repo_path="x", out_dir=tmp_path)
+        assert result == (None, 7)
+        assert "ValueError: bad sarif" in steps.gaps[0].what
+        assert steps.final is None
 
     def test_success_passes_result_through(self, tmp_path):
         agentic = _import_agentic()
         sentinel = ({"completed": True}, 7)
+        steps = agentic.RunSteps()
         with patch("packages.exploitability_validation."
-                   "run_validation_phase", return_value=sentinel), \
-                patch("core.run.fail_run") as fail_run:
+                   "run_validation_phase", return_value=sentinel):
             result = agentic._run_validation_phase_checked(
-                tmp_path, repo_path="x", out_dir=tmp_path)
+                steps, 9, repo_path="x", out_dir=tmp_path)
         assert result == sentinel
-        assert not fail_run.called
+        assert not steps.gaps
 
-    def test_sandbox_error_keeps_propagating(self, tmp_path):
-        # SandboxSetupError has its own actionable handler and exit
-        # code at the entry point — never converted to a plain fail.
+    def test_a_refusal_is_named_with_its_remedy(self, tmp_path):
         agentic = _import_agentic()
         from core.sandbox import SandboxSetupError
+        steps = agentic.RunSteps()
         with patch("packages.exploitability_validation."
                    "run_validation_phase",
-                   side_effect=SandboxSetupError("m", "hint")), \
-                pytest.raises(SandboxSetupError):
-            agentic._run_validation_phase_checked(
-                tmp_path, repo_path="x", out_dir=tmp_path)
+                   side_effect=SandboxSetupError("m", "hint")):
+            assert agentic._run_validation_phase_checked(
+                steps, 7, repo_path="x", out_dir=tmp_path) == (None, 7)
+        assert "refused to start a program (m)" in steps.gaps[0].what
+        assert steps.gaps[0].next_step == "hint"
 
     def test_call_site_uses_the_checked_wrapper(self):
         src = (_RAPTOR_ROOT / "raptor_agentic.py").read_text(
             encoding="utf-8")
-        assert "_run_validation_phase_checked(\n        out_dir," in src
+        assert "_run_validation_phase_checked(\n        steps," in src
 
 
 class TestMissingAnalysisReport:
-    def test_nonzero_rc_fails_the_run(self, tmp_path, capsys):
+    def test_nonzero_rc_stops_the_run_after_the_report(self, capsys):
         agentic = _import_agentic()
-        calls = []
-        with patch("core.run.fail_run",
-                   side_effect=lambda out_dir, reason: calls.append(
-                       (out_dir, reason))), \
-                pytest.raises(SystemExit) as exc:
-            agentic._fail_or_warn_missing_analysis(tmp_path, 2, "boom")
-        assert exc.value.code == 1
-        assert calls and "exited 2" in calls[0][1]
+        steps = agentic.RunSteps()
+        agentic._fail_or_warn_missing_analysis(steps, 2, "boom")
+        assert "exited 2" in str(steps.final)
+        assert steps.run("Later", lambda: 1) is None
 
-    def test_zero_rc_keeps_the_degrade_path(self, tmp_path, capsys):
+    def test_zero_rc_keeps_the_degrade_path(self, capsys):
         # Direction two: a clean subprocess with nothing to report
         # still degrades with a warning — completed runs stay rc 0.
         agentic = _import_agentic()
-        with patch("core.run.fail_run") as fail_run:
-            agentic._fail_or_warn_missing_analysis(tmp_path, 0, "")
-        assert not fail_run.called
+        steps = agentic.RunSteps()
+        agentic._fail_or_warn_missing_analysis(steps, 0, "")
+        assert steps.final is None and not steps.gaps
         assert "produced no output" in capsys.readouterr().err
 
-    def test_relayed_stderr_is_escaped_on_failure(self, tmp_path, capsys):
+    @pytest.mark.parametrize("rc", [0, 2])
+    def test_relayed_stderr_is_escaped(self, rc, capsys):
         # Child stderr is target-influenced (paths in tracebacks) —
         # the operator-terminal relay must escape control bytes like
         # every other child-output relay in the entry point.
         agentic = _import_agentic()
-        hostile = "boom \x1b]0;owned\x07 path"
-        with patch("core.run.fail_run"), pytest.raises(SystemExit):
-            agentic._fail_or_warn_missing_analysis(tmp_path, 2, hostile)
+        agentic._fail_or_warn_missing_analysis(
+            agentic.RunSteps(), rc, "boom \x1b]0;owned\x07 path")
         err = capsys.readouterr().err
         assert "\x1b" not in err and "\x07" not in err
-        assert "\\x1b" in err
-
-    def test_relayed_stderr_is_escaped_on_degrade(self, tmp_path, capsys):
-        agentic = _import_agentic()
-        hostile = "warn \x1b[2J tail"
-        with patch("core.run.fail_run") as fail_run:
-            agentic._fail_or_warn_missing_analysis(tmp_path, 0, hostile)
-        assert not fail_run.called
-        err = capsys.readouterr().err
-        assert "\x1b" not in err
         assert "\\x1b" in err
 
 

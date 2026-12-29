@@ -590,6 +590,7 @@ class ValidatePostpassTests(unittest.TestCase):
             )
         self.assertFalse(result.ran)
         self.assertIn("no findings matched", result.skipped_reason)
+        self.assertTrue(result.nothing_to_do)
 
     def test_skips_when_block_cc_dispatch(self):
         with TemporaryDirectory() as tmp:
@@ -600,6 +601,7 @@ class ValidatePostpassTests(unittest.TestCase):
                 block_cc_dispatch=True, claude_bin="/fake/claude",
             )
         self.assertFalse(result.ran)
+        self.assertFalse(result.nothing_to_do)
 
     def test_skips_when_report_missing(self):
         with TemporaryDirectory() as tmp:

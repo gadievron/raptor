@@ -25,7 +25,9 @@ from core.llm.structured_call import (
 from core.llm.structured_call import (
     is_auth_error_text as _is_auth_error,
 )
+from core.reporting.steps import ends_run
 from core.run.finding_status import read_verdict
+from core.sandbox.errors import SandboxSetupError
 from core.security.log_sanitisation import escape_nonprintable
 
 logger = logging.getLogger(__name__)
@@ -265,6 +267,7 @@ def dispatch_task(
     cost_tracker: Any,
     max_parallel: int = 3,
     prefilter_fn: Callable | None = None,
+    refusals: list[SandboxSetupError] | None = None,
 ) -> list[dict[str, Any]]:
     """Generic parallel dispatcher.
 
@@ -288,6 +291,10 @@ def dispatch_task(
             whatever the hook itself spent). Used by /agentic to wire
             in the scorecard prefilter; ``None`` for tasks that don't
             participate.
+        refusals: When the sandbox refuses to start a program, no more
+            items are started, and the answers that arrived are kept. With a
+            list here the refusal is put into it and the rows are returned;
+            without one it is raised after the answers are stored.
 
     Returns:
         List of result dicts, one per item dispatched. Failed items have "error" key.
@@ -372,7 +379,7 @@ def dispatch_task(
         return _dispatch_inner(
             task, work, selected, dispatch_fn, cost_tracker,
             max_parallel, prefilter_fn, prior_results, _throttle,
-            start, system_prompt, profile_name,
+            start, system_prompt, profile_name, refusals,
         )
     finally:
         if _throttle.signal_count:
@@ -387,7 +394,7 @@ def dispatch_task(
 def _dispatch_inner(
     task, work, selected, dispatch_fn, cost_tracker,
     max_parallel, prefilter_fn, prior_results, _throttle,
-    start, system_prompt, profile_name,
+    start, system_prompt, profile_name, refusals=None,
 ):
     from core.security.prompt_input_preflight import preflight
     from core.security.prompt_telemetry import defense_telemetry
@@ -398,6 +405,7 @@ def _dispatch_inner(
     results = []
     abort = False
     abort_reason = "auth failure"
+    refused: list[SandboxSetupError] = []
     _per_model_auth_fail: set = set()
     _per_model_dead: set = set()
     _per_model_state: dict[str, dict[str, int]] = {}
@@ -430,6 +438,15 @@ def _dispatch_inner(
         futures = {}
         for model, item in work:
             def _do_one(m=model, it=item):
+                if refused:
+                    raise refused[0]  # no more items are started
+                try:
+                    return _answer(m, it)
+                except SandboxSetupError as refusal:
+                    refused.append(refusal)
+                    raise
+
+            def _answer(m, it):
                 # Circuit-breaker enforcement. All (model, item)
                 # futures are pre-submitted before the drain loop
                 # starts, so a model declared dead mid-run still has
@@ -659,6 +676,15 @@ def _dispatch_inner(
                     f"${running_cost:.2f}]"
                 )
                 _emit(f"{prefix} {display} skipped — model circuit-broken")
+
+            except SandboxSetupError as e:
+                results.append({
+                    "finding_id": item_id, "error": str(e), "error_type": "sandbox",
+                    "analysed_by": model.model_name if model is not None else "claude-code"})
+                abort = True
+                abort_reason = "the sandbox refused to start a program"
+                executor.shutdown(wait=False, cancel_futures=True)
+                break
 
             except Exception as e:  # noqa: BLE001 — per-item isolation: one failed dispatch must not sink the batch
                 err_str = str(e)
@@ -929,4 +955,11 @@ def _dispatch_inner(
                 })
 
     # Finalize (e.g. consensus verdict rules)
-    return task.finalize(results, prior_results)
+    final = task.finalize(results, prior_results)
+    if refused:
+        # One that ends the run counts more than one that ends this task.
+        gravest = next(filter(ends_run, refused), refused[0])
+        if refusals is None:
+            raise gravest
+        refusals.append(gravest)
+    return final

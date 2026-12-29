@@ -103,6 +103,7 @@ class PostpassResult:
     validate_dir: Path | None = None
     report_path: Path | None = None
     duration_s: float = 0.0
+    nothing_to_do: bool = False  # no finding called for a validation
 
 
 @dataclass
@@ -322,8 +323,10 @@ def _run_validate_postpass_unsafe(
 
     selected: list = []
     audit_selected: list = []
+    nothing_to_do = False
 
     def _preflight() -> str | None:
+        nonlocal nothing_to_do
         # Signal-sorted, never a head slice: a >cap audit run must
         # keep its highest-signal findings (and the truncator's
         # tree-class tie-break keeps test/vendored-tree findings from
@@ -337,6 +340,7 @@ def _run_validate_postpass_unsafe(
         elif not audit_selected:
             return "analysis report not found — base pipeline produced no results"
         if not found and not audit_selected:
+            nothing_to_do = True
             return "no findings matched is_exploitable=true or confidence=high"
         remaining = _MAX_VALIDATE_FINDINGS - len(audit_selected)
         if found and remaining > 0:
@@ -457,7 +461,8 @@ def _run_validate_postpass_unsafe(
                               selected_count=len(selected) + len(audit_selected),
                               validate_dir=dispatch.run_dir,
                               skipped_reason=dispatch.skipped_reason,
-                              duration_s=dispatch.duration_s)
+                              duration_s=dispatch.duration_s,
+                              nothing_to_do=nothing_to_do)
 
     assert dispatch.run_dir is not None
     report_path = dispatch.run_dir / "validation-report.md"

@@ -87,6 +87,11 @@ def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
     assert report(tmp_path, _COUNTS, None) is None
 
 
+# These tests go through the whole of /agentic, with the inventory and the report
+# and, in some, the scanner programs. That takes seconds even on an idle computer.
+_whole_command = pytest.mark.wall_budget(60)
+
+
 def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None):
     """(closing list, report, output folder) of the real main(), with imported
     findings and a stand-in for the models."""
@@ -130,6 +135,7 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None):
     return closing, json.loads((out / "raptor_agentic_report.json").read_text()), out
 
 
+@_whole_command
 @pytest.mark.parametrize("analysed", [0, 1])
 def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
@@ -141,6 +147,7 @@ def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
             report["outputs"]["sca_report"]) == (False, False, None)
 
 
+@_whole_command
 @pytest.mark.parametrize("deep", [False, True], ids=["default agent", "deep phase"])
 def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, capsys, deep):
     from core.orchestration import joern_scan
@@ -172,6 +179,7 @@ def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, caps
     assert report["outputs"]["sca_report"] == str(out / ("sca_deep" if deep else "sca") / "report.md")
 
 
+@_whole_command
 def test_findings_nobody_analysed_stay_in_every_output(tmp_path, monkeypatch, capsys):
     from core.reporting.outcome import Gap
 
@@ -227,7 +235,7 @@ _CODEQL = {
 }
 
 
-def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None):
+def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None, model=False):
     """Only the two scanner programs are replaced; /agentic starts and reads them itself."""
     import subprocess
 
@@ -238,6 +246,7 @@ def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None)
     real = subprocess.Popen
 
     def popen(command, *args, **options):
+        record.setdefault("started", []).append(" ".join(map(str, command)) if isinstance(command, list) else command)
         if isinstance(command, list) and any("static-analysis/scanner.py" in str(part) for part in command):
             command = [sys.executable, "-c", _SCANNERS[semgrep], str(out / "scan")]
         elif isinstance(command, list) and any("codeql/agent.py" in str(part) for part in command):
@@ -248,7 +257,7 @@ def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None)
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: sca and Path(__file__))
     monkeypatch.setattr("packages.sca.agent.run_sca_subprocess", sca)
     monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
-        external_llm=False, claude_code=False, llm_available=False))
+        external_llm=model, claude_code=False, llm_available=model))
     monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
     monkeypatch.setattr("core.run.complete_run", lambda _out, extra=None, **_: record.update(extra))
     monkeypatch.setattr("core.run.fail_run", lambda _out, reason=None, **_: record.update(failed=reason))
@@ -257,6 +266,7 @@ def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None)
     return module.main(), out
 
 
+@_whole_command
 @pytest.mark.parametrize(("semgrep", "codeql", "said", "marker"), [
     ("crash", "ok", "Semgrep did not finish (exit code 1: MemoryError: no room). Its findings are missing",
      "semgrep_failed"),
@@ -319,6 +329,7 @@ def test_an_unfinished_scanner_never_shows_a_bare_number(metrics, complete, show
     assert _import_agentic()._scanner_count(metrics, complete=complete) == shown
 
 
+@_whole_command
 @pytest.mark.parametrize(("semgrep", "codeql"), [("crash", "crash"), ("killed", "no report"), ("half sarif", "half sarif")])
 def test_a_run_without_any_scanner_result_fails(tmp_path, monkeypatch, capsys, semgrep, codeql):
     record = {}
@@ -330,6 +341,7 @@ def test_a_run_without_any_scanner_result_fails(tmp_path, monkeypatch, capsys, s
     assert "findings_count" not in record
 
 
+@_whole_command
 def test_findings_of_the_dependency_check_survive_the_loss_of_both_scanners(tmp_path, monkeypatch, capsys):
     def sca(*_args, **_options):
         folder = tmp_path / "run" / "sca"
@@ -351,9 +363,78 @@ def test_findings_of_the_dependency_check_survive_the_loss_of_both_scanners(tmp_
     assert "CodeQL failed" in record["missing_coverage"]
 
 
+@_whole_command
 def test_both_scanners_ok(tmp_path, monkeypatch, capsys):
     record = {}
     _run_with_scanners(tmp_path, monkeypatch, "ok", "ok", record)
     closing = capsys.readouterr().out.split("RAPTOR has autonomously:")[1]
     assert "\u2713 Scanned with Semgrep" in closing
     assert "\u2713 Scanned with CodeQL" in closing
+
+
+def _with_a_failing_check(monkeypatch, error):
+    def fail(**_kwargs):
+        raise error
+    monkeypatch.setattr("packages.exploitability_validation.run_validation_phase", fail)
+
+
+@_whole_command
+def test_a_failed_check_before_the_analysis_keeps_the_scan_findings(tmp_path, monkeypatch, capsys):
+    record = {}
+    _with_a_failing_check(monkeypatch, ValueError("broken check"))
+
+    code, out = _run_with_scanners(tmp_path, monkeypatch, "ok", "ok", record)
+
+    said = "The check of the findings before the analysis did not finish: ValueError: broken check."
+    report = json.loads((out / "raptor_agentic_report.json").read_text())
+    assert code == 0 and "failed" not in record
+    assert report["findings"] and report["outcome"]["state"] == "partial"
+    assert record["execution_status"] == "partial" and said in record["missing_coverage"]
+    assert said in (out / "agentic-report.md").read_text()
+    assert said in capsys.readouterr().out.split("This run is not complete.")[1]
+
+
+@_whole_command
+def test_a_failed_check_without_any_finding_is_a_failure(tmp_path, monkeypatch):
+    record = {}
+    _with_a_failing_check(monkeypatch, ValueError("broken check"))
+    monkeypatch.setattr("core.sarif.parser.parse_sarif_findings", lambda *_args, **_options: [])
+
+    with pytest.raises(SystemExit) as ended:
+        _run_with_scanners(tmp_path, monkeypatch, "ok", "ok", record)
+
+    assert ended.value.code == 1
+    assert "no finding could be listed" in record["failed"]
+    assert "broken check" in (tmp_path / "run" / "agentic-report.md").read_text()
+
+
+@_whole_command
+def test_a_refusal_that_ends_the_run_comes_after_the_report(tmp_path, monkeypatch):
+    from core.sandbox.errors import SandboxSetupError
+    record = {}
+    _with_a_failing_check(monkeypatch, SandboxSetupError("no confirmation", setup_category="!"))
+
+    with pytest.raises(SandboxSetupError):
+        _run_with_scanners(tmp_path, monkeypatch, "ok", "ok", record, model=True)
+
+    report = json.loads((tmp_path / "run" / "raptor_agentic_report.json").read_text())
+    written = (tmp_path / "run" / "agentic-report.md").read_text()
+    assert report["findings"] and "execution_status" not in record
+    assert "no confirmation" in written
+    assert any("codeql/agent.py" in command for command in record["started"])
+    assert not any("llm_analysis/agent.py" in command for command in record["started"])
+    assert "Not started, because the run had to stop:" in written
+    assert "the preparation of the findings" in written
+
+
+@_whole_command
+@pytest.mark.parametrize("nothing_to_do", [True, False], ids=["no finding calls for it", "it could not start"])
+def test_a_validation_without_anything_to_do_is_no_gap(tmp_path, monkeypatch, capsys, nothing_to_do):
+    from core.orchestration.agentic_passes import PostpassResult
+
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    monkeypatch.setattr("core.orchestration.run_validate_postpass", lambda **_: PostpassResult(
+        ran=False, skipped_reason="the reason", nothing_to_do=nothing_to_do))
+    _closing, report, _out = _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--validate")
+    named = "The validation (--validate) did not finish: the reason." in json.dumps(report["outcome"])
+    assert named is not nothing_to_do

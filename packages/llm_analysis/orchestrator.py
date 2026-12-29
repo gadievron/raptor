@@ -15,6 +15,7 @@ If external LLM fails entirely, falls back to CC dispatch automatically.
 
 import contextlib
 import copy
+import functools
 import logging
 import os
 import sys
@@ -28,7 +29,9 @@ from typing import Any
 
 from core.reporting.formatting import format_elapsed as _format_elapsed
 from core.reporting.outcome import NO_MODEL_NEXT, Gap
+from core.reporting.steps import RunSteps
 from core.run.finding_status import read_verdict
+from core.sandbox.errors import SandboxSetupError
 from core.security.log_sanitisation import sanitise_for_terminal
 from packages.llm_analysis.cc_dispatch import invoke_cc_simple
 from packages.llm_analysis.finding_adapter import FindingAdapter
@@ -776,6 +779,7 @@ def orchestrate(
     checklist: dict[str, Any] | None = None,
     rank_findings: bool = False,
     refusal: list[Gap] | None = None,
+    steps: RunSteps | None = None,
 ) -> dict[str, Any] | None:
     """Orchestrate vulnerability analysis via external LLM or Claude Code.
 
@@ -840,6 +844,9 @@ def orchestrate(
             text as untrusted (see core/llm/ranking.py).
         refusal: Receives the reason and the next step when no analysis
             could start, for the report of the caller.
+        steps: Receives the steps that did not finish; the report is written
+            with everything else. Without it the first failure is raised
+            again after the report is written.
 
     Returns:
         Orchestrated report dict, or None if orchestration was skipped.
@@ -1393,11 +1400,14 @@ def orchestrate(
             client, pending_claims=pending_fp_claims, repo=repo_path,
         )
 
+    own_steps = steps is None
+    steps = steps or RunSteps()
+    refusals: list[SandboxSetupError] = []
     analysis_results = dispatch_task(
         AnalysisTask(profile=profile, allow_unreachable=allow_unreachable),
         findings, dispatch_fn, role_resolution,
         results_by_id, cost_tracker, max_parallel,
-        prefilter_fn=prefilter_fn,
+        prefilter_fn=prefilter_fn, refusals=refusals,
     )
 
     # Adjudicate the fall-through cheap "clear_fp" claims against the
@@ -1418,6 +1428,7 @@ def orchestrate(
 
     # Fallback: if external LLM failed entirely, try CC
     if (dispatch_mode == "external_llm"
+            and not refusals
             and analysis_results
             and all("error" in r for r in analysis_results)):
         from core.llm.cc_adapter import resolve_claude_cli
@@ -1450,12 +1461,18 @@ def orchestrate(
             analysis_results = dispatch_task(
                 AnalysisTask(profile=profile, allow_unreachable=allow_unreachable),
                 findings, dispatch_fn, cc_role_resolution,
-                results_by_id, cost_tracker, max_parallel,
+                results_by_id, cost_tracker, max_parallel, refusals=refusals,
             )
             # Downstream stages (multi-model correlation, collapse
             # detection) must see the single-contributor reality of
             # the fallback, not the external panel that never ran.
             role_resolution = cc_role_resolution
+
+    for refused in refusals:
+        steps.record("The analysis of the findings", refused,
+                     effect="Findings without an answer are listed as not analysed.")
+
+    steps.answers = results_by_id
 
     # Index results for downstream tasks
     # Multi-model: multiple results per finding — pick best as primary,
@@ -1522,7 +1539,7 @@ def orchestrate(
     validation_metrics: dict[str, Any] | None = None
     if dataflow_validation_enabled:
         from packages.llm_analysis.dataflow_validation import run_validation_pass
-        validation_metrics = run_validation_pass(
+        validation_metrics = steps.run("The data flow check", lambda: run_validation_pass(
             findings=findings,
             results_by_id=results_by_id,
             out_dir=out_dir,
@@ -1536,7 +1553,7 @@ def orchestrate(
             budget_threshold=deep_validate_budget,
             deep_validate=deep_validate,
             deep_validate_disabled=deep_validate_disabled,
-        )
+        ), effect="Findings it did not reach keep the answer of the analysis, unconfirmed.")
         if validation_metrics is None:
             logger.info("dataflow validation skipped: mode/db unavailable")
             print("\n  Dataflow validation skipped (no usable CodeQL DB)")
@@ -1601,7 +1618,7 @@ def orchestrate(
         if checker_model:
             checker_name = checker_model.model_name
             checker_profile = get_profile_for(checker_name)
-            dispatch_task(
+            steps.run("The check by a model of another maker", lambda: dispatch_task(
                 CrossFamilyCheckTask(
                     checker_model=checker_model,
                     results_by_id=results_by_id,
@@ -1609,7 +1626,7 @@ def orchestrate(
                 ),
                 findings, dispatch_fn, role_resolution,
                 results_by_id, cost_tracker, max_parallel,
-            )
+            ))
         else:
             # No cross-family checker could be resolved — commonly an
             # all-same-lineage roster (e.g. every model served through
@@ -1628,10 +1645,10 @@ def orchestrate(
     verdicts_pre_retry = _snapshot_verdicts(results_by_id)
 
     # Stage F: self-contradiction check + retry contradictions and low confidence
-    dispatch_task(
+    steps.run("The second look at unclear answers", lambda: dispatch_task(
         RetryTask(results_by_id=results_by_id, profile=profile), findings,
         dispatch_fn, role_resolution, results_by_id, cost_tracker, max_parallel,
-    )
+    ))
 
     # Snapshot original primary verdicts BEFORE the consensus
     # stage runs. ConsensusTask.finalize() mutates
@@ -1661,10 +1678,10 @@ def orchestrate(
         # tell budget-skipped (no spend) from all-errored (spend
         # incurred but every call failed) afterwards.
         _ct_before = cost_tracker.total_cost if cost_tracker else 0.0
-        consensus_dispatch_records = dispatch_task(
+        consensus_dispatch_records = steps.run("The consensus of the models", lambda: dispatch_task(
             consensus_task, findings, dispatch_fn, role_resolution,
             results_by_id, cost_tracker, max_parallel,
-        )
+        ))
         # Pre-fix the post-dispatch check was:
         #
         #   if eligible and not any(... r.get("consensus") ...):
@@ -1687,7 +1704,7 @@ def orchestrate(
         #
         # Distinguish via the dispatch records first, spend delta
         # second — see _classify_absent_consensus.
-        if eligible and not any(
+        if eligible and consensus_dispatch_records is not None and not any(
             isinstance(r, dict) and r.get("consensus")
             for r in results_by_id.values()
         ):
@@ -1712,11 +1729,11 @@ def orchestrate(
         for fid, snap in _snapshot_verdicts(results_by_id).items():
             if fid not in primary_verdicts_before_judge:
                 primary_verdicts_before_judge[fid] = snap
-        dispatch_task(
+        steps.run("The review by the judge model", lambda: dispatch_task(
             JudgeTask(results_by_id=results_by_id, profile=profile),
             findings, dispatch_fn, role_resolution,
             results_by_id, cost_tracker, max_parallel,
-        )
+        ))
 
         # Record JUDGE_REVIEW scorecard events for multi-judge
         # disputes. Single-judge disputes are skipped (the JudgeTask
@@ -2001,6 +2018,8 @@ def orchestrate(
         ))
     _tail_stages.append(("group_analysis", _stage_group))
 
+    _tail_stages = [(name, functools.partial(steps.run, _TAIL_STEPS[name], stage))
+                    for name, stage in _tail_stages]
     _run_concurrent_stages(_tail_stages)
 
     elapsed = time.monotonic() - start_time
@@ -2146,6 +2165,7 @@ def orchestrate(
             client.get_fired_models() if client is not None else []
         ),
         "stability_events": n_stability,
+        "steps_not_done": [gap.what for gap in steps.gaps],
     }
 
     if defense_telemetry.has_warnings:
@@ -2241,6 +2261,8 @@ def orchestrate(
             print(f"  Stability: {', '.join(st_parts)} vs prior run")
     print(f"  Report: {out_path}")
 
+    if own_steps and steps.first is not None:
+        raise steps.first  # the caller asked for no list, so tell it this way
     return merged
 
 
@@ -2470,6 +2492,14 @@ def _gate_dispatch_fn(
         with gate:
             return dispatch_fn(*args, **kwargs)
     return _gated
+
+
+_TAIL_STEPS = {
+    "aggregate": "The summary over all models",
+    "exploit": "Writing the exploits",
+    "patch": "Writing the patches",
+    "group_analysis": "The analysis of related findings",
+}
 
 
 def _run_concurrent_stages(

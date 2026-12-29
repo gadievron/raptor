@@ -440,6 +440,29 @@ If the Semgrep scan was lost while CodeQL went on, `extra` also has
 A scanner that did not finish has no number of findings in the summary: it says
 "did not finish", or "at least 3 (not complete)" if it left something out.
 
+A step after the scan can fail, or the sandbox can refuse to start a program for
+it: the check of the findings, the data flow check, consensus or judge, writing
+exploits and patches, `--gap-audit`, `--validate` or `--fuzz`. The run then goes
+on with the other steps and writes its report. The step is named in the list
+with its reason. It does not count as passed, it says nothing about a finding,
+and it is not tried again with less protection. If the sandbox refuses the
+analysis itself, the answers that had arrived are kept and the other findings
+are listed as not analysed.
+
+After some failures no further step is started. The report is still written, and
+the run then ends as failed. The table also has the two results of a failed check
+before the analysis:
+
+| What happened | Why the run stops or goes on | Exit code |
+|---|---|---|
+| The check of the findings before the analysis failed; the report lists the findings of the scan | The run goes on with those findings. It is recorded as `partial`, and the last lines on the screen say what is missing | 0 |
+| The same check failed and no finding could be listed | There is no usable result; zero findings would be misleading | 1 |
+| Switching the sandbox off was asked for and refused | How much protection the run may use is undecided | 3 |
+| A start was withdrawn | The run is being stopped | 3 |
+| It is unknown whether a program ran with its limits | Programs could be running without protection | 3 |
+| The preparation of the findings met a refusal | Which one is unknown to the run | 3 |
+| The preparation of the findings failed without a report | There is nothing to analyse | 1 |
+
 A scanner counts as finished only if it ended without an error and its record
 and result files can be read. Otherwise the report says "Semgrep did not
 finish" or "CodeQL failed" with the reason, and that findings are missing. In
