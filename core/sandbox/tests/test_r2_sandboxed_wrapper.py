@@ -204,6 +204,7 @@ class TestSandboxEngageFailureContract:
             "import core.sandbox.context, shutil\n"
             "shutil.which = lambda name: '/usr/bin/radare2'\n"
             "fake = types.ModuleType('core.sandbox')\n"
+            "fake.__path__ = sys.modules['core.sandbox'].__path__\n"
             "def _sandbox(*args, **kw):\n"
             "    raise SandboxSetupError('engage refused (test)')\n"
             "fake.run = _sandbox\n"

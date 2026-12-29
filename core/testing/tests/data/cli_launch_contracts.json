@@ -614,7 +614,7 @@
     "core/sandbox/tests/test_proxy_netns_enforcement.py": "b709677e4d9e1a501cfd56874a8428cb996187432374c28c6cae5bb2994d51ef",
     "core/sandbox/tests/test_proxy_sigterm.py": "ffdfd39cb28f8fba35b3697cdd920ea298dc79a9946086b616b26cf50e15bad1",
     "core/sandbox/tests/test_python_child_bytecode_policy.py": "85f479734024fea5019d33dd44de8d4779a2a98ffa089a5917ea6b989101529e",
-    "core/sandbox/tests/test_r2_sandboxed_wrapper.py": "f686189a2603fb5f2b3db0777b8106dfe783bccdb86510b8e7c3ef345d395987",
+    "core/sandbox/tests/test_r2_sandboxed_wrapper.py": "3324b6bfa8cfde039e291715b5376d9b48b5fca4197bbffbe30fa9df2d60e100",
     "core/sandbox/tests/test_readonly_tmp_routing.py": "f48e94ecba6d6a6826623ede05344947bba9dbb5ab4678bc6a9b2e08f14603d3",
     "core/sandbox/tests/test_relative_cwd.py": "993b35034afbc945fe98773e9e1039802f7ec7ed9322c55d8eb4b8810c15db44",
     "core/sandbox/tests/test_rootfs_mode.py": "dac504b5d8aecf0a5fd4ca74147cd8c4d4709b5c53f994d0dba147a5ad476a21",
