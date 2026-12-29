@@ -1315,9 +1315,8 @@
     "core/testing/key_metadata.py": "28bcf05f22b944ec0eb4594bac7c24c78f9079338e5f87a2db506a80c3e80789",
     "core/testing/tests/test_key_metadata_lifetime.py": "be1472f050bc28053c71420cd7313b4cc50a99aa0c4668a153b05def857e8c16",
     ".github/tests/test_audit_verification_process_isolation.py": "654e85da10ba1852adbb32fb024e44371b84972815e0c8e191f459db8c816af5",
-    ".github/tests/test_models_configuration_process_isolation.py": "73d242f338d1164aba4b09f800fee36a19aedc09c058c2082c9c37836bde4b47",
     ".github/tests/test_orchestration_owner_process_isolation.py": "4c332a712ae32af7b9e9add14f351fff478fea67fedb1d90c16662bd8a4134e2",
-    ".github/tests/test_original_route_process_isolation.py": "1a17940c2728e18492510530ce4fd974e51093dd831a590f7c5134606be911e7",
+    ".github/tests/test_original_route_process_isolation.py": "9ff4b6feaad3bc64c11534f3d1ef851430a11dc65095cf150a0759bf98d501fb",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
     ".github/tests/test_orchestration_tier_process_isolation.py": "3a358196f76058bc603e10e5076ac4e7bac41a58c7fd366b4614a4b3560f33e8",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "9012948c560fe2c0a7d2451d660045ae02c17000e405247054fdda8bc4ff59bd",
@@ -52932,25 +52931,25 @@
       "purpose": ".github/tests/test_audit_verification_process_isolation.py:test_unaffected_fast_batch_does_not_launch_audit: scoped fake interpreter/report fixture and original inline workflow loader; exact command/source and original limits are pinned. No real audit/native body, confinement probe or hosted admission claim."
     },
     {
-      "path": ".github/tests/test_models_configuration_process_isolation.py",
-      "scope": "_run",
+      "path": ".github/tests/test_original_route_process_isolation.py",
+      "scope": "_run_models",
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_models_configuration_process_isolation.py:_run: scoped fake-child/report fixture and original inline workflow loader; exact command/source and original limits are pinned. No real KEY/native body or hosted admission claim."
     },
     {
-      "path": ".github/tests/test_models_configuration_process_isolation.py",
+      "path": ".github/tests/test_original_route_process_isolation.py",
       "scope": "test_two_fresh_children_attempt_all_and_validate_reports",
-      "signature": "43cd546faf681385bfecc1eefbdd53087fb6375fb43fe0c1d099aa8604f70185",
+      "signature": "efe4e0d7012de9be6839719775690f7d4fe8fea8461b653dff4c5f805d0c0004",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_models_configuration_process_isolation.py:test_two_fresh_children_attempt_all_and_validate_reports: scoped fake-child/report fixture and original inline workflow loader; exact command/source and original limits are pinned. No real KEY/native body or hosted admission claim."
     },
     {
-      "path": ".github/tests/test_models_configuration_process_isolation.py",
+      "path": ".github/tests/test_original_route_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_models",
-      "signature": "5dcdab28031eb87b3b0d7cdb4ca566d9c53b7e44ceb28b8c1e457d71d866e8ce",
+      "signature": "190df577fb46644364662976709566bf77f2a5c4977dd43ae6a376c3e647138e",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_models_configuration_process_isolation.py:test_unaffected_fast_batch_does_not_launch_models: scoped fake-child/report fixture and original inline workflow loader; exact command/source and original limits are pinned. No real KEY/native body or hosted admission claim."
