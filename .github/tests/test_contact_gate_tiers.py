@@ -100,6 +100,12 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return cp
 
 
+def _commit_fixture_base(repo: Path, message: str) -> str:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+    return _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+
 def make_base(
     tmp_path: Path, base_red: bool = False, pytest_gate: bool = False
 ) -> tuple[Path, str]:
@@ -152,9 +158,7 @@ def make_base(
         workflow, encoding="utf-8"
     )
     _git(repo, "init", "-q", "-b", "main")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "fixture base")
-    sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    sha = _commit_fixture_base(repo, "fixture base")
     return repo, sha
 
 
@@ -374,9 +378,7 @@ def test_tier1_conflict_against_base_fails(tmp_path):
     )
     # Advance the base so alphaunit's context is gone.
     (repo / "shared.py").write_text("REWRITTEN = True\n", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "base advance")
-    new_base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    new_base = _commit_fixture_base(repo, "base advance")
     cp = run_gate(repo, new_base, [l1], tmp_path, tiers="1")
     assert cp.returncode == 1
     fnd = findings(cp)
@@ -478,9 +480,7 @@ def test_tier2_preexisting_base_finding_not_charged(tmp_path):
     (repo / "legacy.py").write_text(
         "import os\n\nLEGACY = 1\n", encoding="utf-8"  # F401 at base
     )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "base with legacy lint debt")
-    base2 = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    base2 = _commit_fixture_base(repo, "base with legacy lint debt")
     # ...and a unit that touches that file without fixing the debt.
     _d1, l1, _s1 = make_series(
         repo, base2, tmp_path, "alphaunit",
@@ -602,9 +602,7 @@ def _stale_setup(tmp_path, route: str):
     )
     _git(repo, "checkout", "-q", "--detach", base)
     (repo / "src" / "s.py").write_text("S = 1\n", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "landed equivalent")
-    new_base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    new_base = _commit_fixture_base(repo, "landed equivalent")
     line = line.replace(f"BASE={base[:9]}", f"BASE={new_base[:9]}")
     return repo, new_base, line
 
@@ -648,9 +646,7 @@ def test_tier1_partially_stale_unit_fails_with_commit_shortfall(tmp_path):
     _git(repo, "format-patch", "-q", "-2", "-o", str(series_dir), "HEAD")
     _git(repo, "checkout", "-q", "--detach", base)
     (repo / "src" / "p1.py").write_text("P1 = 1\n", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "landed equivalent of partial 1")
-    new_base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    new_base = _commit_fixture_base(repo, "landed equivalent of partial 1")
     line = (
         f"# [SEALED 2026-09-26] patches-partialunit {series_dir} "
         f"BASE={new_base[:9]}(fixture) 2-diffs fixture unit"

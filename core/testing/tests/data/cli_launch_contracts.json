@@ -46,7 +46,7 @@
     ".github/tests/test_check_report_writer_closure.py": "469b21b96c22a4ee1612e51476384c6f5b1182aced2d0310b8e2c4dc080443e3",
     ".github/tests/test_check_tracked_file_census.py": "5053dd4ae647e22babcfdeceb5e6d848e4d7f79523ec448ccf5b0477ae3801bb",
     ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
-    ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
+    ".github/tests/test_contact_gate_tiers.py": "89eba1b50a8b53615adfe30a425e8e9a3388a281e5434c446bd2c34228830e49",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_image_retention.py": "1ad8515eb3360154a39236ad230c5e18639475a21bdba5492c0d867c0627f1e6",
@@ -4298,26 +4298,10 @@
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "_stale_setup",
-      "signature": "14cf35997275bfe96783bc78daf43d121d227f985b4f18e6369ab6ac0dca2225",
+      "signature": "f9f1213944905eadd274f52911c28ab5dc52a5a349567d69063b5f3ebefdd91c",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit the equivalent change independently to simulate a patch already included in the base."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "_stale_setup",
-      "signature": "3dfba0feb8a8a30ba15dc3d84a95e1ee022b044ca3121cc357269c5e353edcef",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the duplicate change on the original base so the test can reproduce an already-applied patch."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "_stale_setup",
-      "signature": "6e6d91c1d354c4c85e66963d5ef77fe7c089ce067717a55871d2ddd25cf6e9a5",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the new base commit that already contains the submitted change."
+      "purpose": "Commit the same change independently on the original base to simulate a patch that has already been applied."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
@@ -4329,11 +4313,27 @@
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "make_base",
+      "scope": "_commit_fixture_base",
       "signature": "3dfba0feb8a8a30ba15dc3d84a95e1ee022b044ca3121cc357269c5e353edcef",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the sample project files for the base revision used by the patch combination tests."
+      "purpose": "Stage all changes in the temporary repository, including added, edited and deleted files."
+    },
+    {
+      "path": ".github/tests/test_contact_gate_tiers.py",
+      "scope": "_commit_fixture_base",
+      "signature": "ca333d4bd267f81e6a340a0db2644b02466c5ed9de5da86f9decb50431c9c35f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the staged files with the message for this comparison base."
+    },
+    {
+      "path": ".github/tests/test_contact_gate_tiers.py",
+      "scope": "_commit_fixture_base",
+      "signature": "6e6d91c1d354c4c85e66963d5ef77fe7c089ce067717a55871d2ddd25cf6e9a5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Read the new base commit ID from Git and strip the surrounding whitespace before returning it."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
@@ -4346,18 +4346,10 @@
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "make_base",
-      "signature": "6e6d91c1d354c4c85e66963d5ef77fe7c089ce067717a55871d2ddd25cf6e9a5",
+      "signature": "b0fe99516636af56305716265ed44e8c611c15e7415e82a75efb9649553efcb1",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Return the initial commit ID so each sample patch can start from the intended base."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "make_base",
-      "signature": "c67de7c0ffce4bd5b5e33569bbaac2f903c5acc671a4f254d50378dd6a20292f",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the sample project and its checks as the starting point for the test."
+      "purpose": "Commit the sample project and its checks, then save the commit ID as the starting point for the test."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
@@ -4613,7 +4605,7 @@
       "signature": "f97edb2f97a4027ddeb2b1ff47edc12513d685ed6e179aeca3b9f247a4dca6c4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Read the original base tree ID to verify that rejecting a duplicate patch creates no extra changes."
+      "purpose": "Read the tree ID of the updated base, which already contains the change, for comparison with the tree reported by the gate."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
@@ -4626,34 +4618,18 @@
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "test_tier1_conflict_against_base_fails",
-      "signature": "3dfba0feb8a8a30ba15dc3d84a95e1ee022b044ca3121cc357269c5e353edcef",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the competing edit to the base file after creating the proposed patch."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "test_tier1_conflict_against_base_fails",
       "signature": "615b33795d449a17e8bfca2a5f1ebf51e98d05bc2bd7f2d88463e9dac04180cd",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that the failed application identifies the base revision as the other side of the conflict."
+      "purpose": "Check that the gate exits with status 1 and reports a single conflict with the base revision when the earlier patch no longer applies."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "test_tier1_conflict_against_base_fails",
-      "signature": "6e6d91c1d354c4c85e66963d5ef77fe7c089ce067717a55871d2ddd25cf6e9a5",
+      "signature": "39bb9d51203915ba974b0841cae14ec9967490bc13e0ebd76e9942779b37cb02",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Record the newer base revision against which the pending change now conflicts."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "test_tier1_conflict_against_base_fails",
-      "signature": "8a768d67815dcaefd7b738a11a27982ec8f4b01f11e28c40652076b0bcfbecd7",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the independent base edit that conflicts with the earlier patch."
+      "purpose": "Commit a rewrite of shared.py that conflicts with the earlier patch and save the new base revision."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
@@ -4723,25 +4699,17 @@
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "test_tier1_partially_stale_unit_fails_with_commit_shortfall",
       "signature": "3dfba0feb8a8a30ba15dc3d84a95e1ee022b044ca3121cc357269c5e353edcef",
-      "count": 3,
+      "count": 2,
       "contract": "non-cli-probe",
-      "purpose": "Stage the two sample changes separately, then stage an independent copy of the first change on the original base."
+      "purpose": "Stage the first file before its commit and the second file before the next commit in the sample series."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "test_tier1_partially_stale_unit_fails_with_commit_shortfall",
-      "signature": "60922bc6f1bd5d31d116055dd4bc0cc4a92b9653dc63abeb74d348256e5854c2",
+      "signature": "20f7fa96380d75b7d6af14e083d0bb143a2d94056459a1b30e2e405d555b8e27",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit an equivalent of the first patch on the base, leaving the second patch unapplied."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "test_tier1_partially_stale_unit_fails_with_commit_shortfall",
-      "signature": "6e6d91c1d354c4c85e66963d5ef77fe7c089ce067717a55871d2ddd25cf6e9a5",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the revision containing only the first of the two proposed changes."
+      "purpose": "Create a new base containing only the first of the two proposed changes and save its commit ID."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
@@ -4834,26 +4802,10 @@
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
       "scope": "test_tier2_preexisting_base_finding_not_charged",
-      "signature": "3dfba0feb8a8a30ba15dc3d84a95e1ee022b044ca3121cc357269c5e353edcef",
+      "signature": "86b1d8f95a8c6718061b52f3f85c558dccf067286fd4f5abe5a839fa38ad478e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the sample file containing an unused import before creating the comparison base."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "test_tier2_preexisting_base_finding_not_charged",
-      "signature": "49f2b6f3072b583068039b723fe94db9ae903a9a03ee21aab8e6da4db1232100",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the unused import as an existing lint finding."
-    },
-    {
-      "path": ".github/tests/test_contact_gate_tiers.py",
-      "scope": "test_tier2_preexisting_base_finding_not_charged",
-      "signature": "6e6d91c1d354c4c85e66963d5ef77fe7c089ce067717a55871d2ddd25cf6e9a5",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the revision with the known lint finding for comparison with the proposed change."
+      "purpose": "Commit legacy.py with an unused import so the test can check that a later edit to the file does not count as a new lint finding."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
