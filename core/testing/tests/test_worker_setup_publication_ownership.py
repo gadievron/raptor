@@ -1,4 +1,4 @@
-"""Worker fixture setup restores published state on every exit."""
+"""Check that fixtures restore the original state after normal setup, errors and interrupts."""
 
 from pathlib import Path
 import subprocess
@@ -8,6 +8,107 @@ import pytest
 
 from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
+
+
+def _exercise(
+    tmp_path: Path,
+    arguments: tuple[str, str] | tuple[str, str, str],
+    *,
+    child: str,
+    expected: str,
+) -> None:
+    root = Path(__file__).resolve().parents[3]
+    script = Path(__file__).with_name(child)
+    with standalone_cli_env() as env:
+        result = run_in_process_group(
+            [
+                sys.executable,
+                "-I",
+                str(script),
+                str(root),
+                str(tmp_path),
+                *arguments,
+                "candidate",
+            ],
+            timeout=20,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    assert result.returncode == 0, result.stderr
+    assert expected in result.stdout
+    assert not result.stderr
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["generation", "waiter"])
+@pytest.mark.parametrize(
+    "stage,outcome",
+    [
+        ('directory', 'error'),
+        ('directory', 'interrupt'),
+        ('cache', 'error'),
+        ('cache', 'interrupt'),
+        ('write-before', 'error'),
+        ('write-before', 'interrupt'),
+        ('write-after', 'error'),
+        ('write-after', 'interrupt'),
+        ('normal', 'error'),
+    ],
+)
+def test_calibration_fixture_setup_restores_cache_state(
+    tmp_path, case, stage, outcome
+):
+    _exercise(
+        tmp_path, (case, stage, outcome),
+        child="_calibration_fixture_setup.py",
+        expected='"result": "CALIBRATION_SETUP_OWNER_OK"',
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["closer", "encoding"])
+@pytest.mark.parametrize(
+    "stage,outcome",
+    [
+        ("after", "error"),
+        ("after", "interrupt"),
+        ("before", "error"),
+        ("before", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_evidence_fixture_setup_restores_published_class(
+    tmp_path, case, stage, outcome
+):
+    _exercise(
+        tmp_path, (case, stage, outcome),
+        child="_evidence_fixture_publication.py",
+        expected='"result": "EVIDENCE_SETUP_OWNER_OK"',
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "stage,outcome",
+    [
+        ("publication", "error"),
+        ("publication", "interrupt"),
+        ("event", "error"),
+        ("event", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_nonce_fixture_setup_restores_borrowed_telemetry(
+    tmp_path, stage, outcome
+):
+    _exercise(
+        tmp_path, (stage, outcome),
+        child="_nonce_fixture_publication.py",
+        expected='"result": "NONCE_SETUP_OWNER_OK"',
+    )
 
 
 @pytest.mark.slow
@@ -29,32 +130,11 @@ from core.testing.standalone_cli import standalone_cli_env
         ('heap', 'normal', 'error'),
     ],
 )
-
 def test_worker_fixture_setup_restores_published_state(
     tmp_path, case, stage, outcome
 ):
-    root = Path(__file__).resolve().parents[3]
-    script = Path(__file__).with_name("_worker_setup_publication.py")
-    with standalone_cli_env() as env:
-        result = run_in_process_group(
-            [
-                sys.executable,
-                "-I",
-                str(script),
-                str(root),
-                str(tmp_path),
-                case,
-                stage,
-                outcome,
-                "candidate",
-            ],
-            timeout=20,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-    assert result.returncode == 0, result.stderr
-    assert '"result": "WORKER_SETUP_OWNER_OK"' in result.stdout
-    assert not result.stderr
+    _exercise(
+        tmp_path, (case, stage, outcome),
+        child="_worker_setup_publication.py",
+        expected='"result": "WORKER_SETUP_OWNER_OK"',
+    )

@@ -700,7 +700,6 @@
     "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "ea09e625ea1866639704071719f0742c2aa2b1c6780754a47ac47cfd9a28ad96",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "bf7704c3a92d4fd068167c5bb3312273af48ba4c4c5a0d864c509ba0332d4c5c",
-    "core/testing/tests/test_calibration_fixture_setup_ownership.py": "2a002b09223481ee0d0444b02861279752642985c87d2ba7e09253e793548987",
     "core/testing/tests/test_capture_allocator_observer_setup_ownership.py": "5fa9c6f2801aef91054169ed5f09dfb3a66d78be23db8efff10526dcedcd2a7f",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "2125840adcedb2e8fa0574ed8f5ef8ed99a307126f9638ae0951b70d9638711a",
     "core/testing/tests/test_cc_prompt_file_worker_ownership.py": "4f32c6dd08007487525ea3deffab00c77759920ca4936ba6016994765ce40bdc",
@@ -732,7 +731,6 @@
     "core/testing/tests/test_egress_first_call_worker_ownership.py": "487c3a880d50ed846baedb4650230980d2ad9dcdb11c2b26da22d3110e13819f",
     "core/testing/tests/test_egress_fixture_lifetime.py": "b86abb30388539e11057017bc95b50c7af484a171749d40630fe2f06f0f97e48",
     "core/testing/tests/test_etc_copy_worker_ownership.py": "4977986e6f3ce7d93942a8349f888a09fcf9a63100655970c563f3e91bf6bab8",
-    "core/testing/tests/test_evidence_fixture_publication_ownership.py": "44f7fb859b1916b41721d0571116b26e6b9405c1e4e7e29d48e38f0c83a0a0ed",
     "core/testing/tests/test_expected_crash.py": "f9d3e94045e08ea2b6898d3eefdbe82117b4587942d650f1d40c93092227ef50",
     "core/testing/tests/test_expected_crash_cleanup.py": "1b73970ce9bb52662f75445a1d8905300d07c19e9c5efb3dcc18a221d9343107",
     "core/testing/tests/test_fd_restore_cleanup.py": "ec5b15042d5c15a2d1a9ce902dd565101466b319173d63f9f9f4743d8b631499",
@@ -772,7 +770,6 @@
     "core/testing/tests/test_model_holder_observer_setup_ownership.py": "bc8846c0b49449a7c9489f33dd002cf5488bde2a60cdbb6721c9343aa09e4240",
     "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "853024cbb070574d4364992d112b156c01eb110ae7507cd4a21800306afbd846",
     "core/testing/tests/test_neutral_cwd_worker_ownership.py": "bb2496861dc96cf733ef0d832843864d5e54cdb625fcad6de1fcb1718a3058e9",
-    "core/testing/tests/test_nonce_fixture_publication_ownership.py": "800c09d359a66c9ac74fdc2a71d9a12d40c2f83aea72ffdc6849a20349711e7e",
     "core/testing/tests/test_observation_log_setup_ownership.py": "dbc5a3ac739ea309c05ca893b1dd4f8a22bb6d6bacf84726a61648ba111e8a72",
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
     "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
@@ -839,7 +836,7 @@
     "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
     "core/testing/tests/test_watchdog_trigger_worker_ownership.py": "86c2c4eccc7c16ecb219c9141311e2b98018e936c1e647d200df5a97cd5c3f92",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
-    "core/testing/tests/test_worker_setup_publication_ownership.py": "e87cbd4cd169e4c00b65d75603205f8453997282cd5523cc5517e3e8f29d47ce",
+    "core/testing/tests/test_worker_setup_publication_ownership.py": "b5840e4960fbff93bfed1e8c5e9279553bade8a7dad1055a7a50d2171c86d70b",
     "core/testing/threads.py": "5979dc920da1c5bb85d0b0c59a5b545265c758decb1efd7770ccaf89092522c7",
     "core/testing/timing.py": "02b27dce43fdc1597d02cdd93e3c33439f869e6d94761a47977c52bcc3c91995",
     "core/testing/treesitter.py": "979e65bb7915619aba8aa9f38ce4dd2d4daa7a06358dda678c65b9bfc7118e81",
@@ -31109,22 +31106,6 @@
       "purpose": "Simulate a generator that creates a named pipe for its output. Check that the worker finishes without blocking, reports that a regular file is required and returns no cached result."
     },
     {
-      "path": "core/testing/tests/test_calibration_fixture_setup_ownership.py",
-      "scope": "test_calibration_fixture_setup_restores_cache_state",
-      "signature": "c170b5dea3a122754a41f5a3275e1cbf2956cc7619e2db72e9fcb84d3e257ce5",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that calibration setup restores the previous cache contents when it stops at the selected step. Require a clean exit and the expected result in the report."
-    },
-    {
-      "path": "core/testing/tests/test_calibration_fixture_setup_ownership.py",
-      "scope": "test_calibration_fixture_setup_restores_cache_state",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the calibration cache check. Keep the parent's session settings out of the child environment."
-    },
-    {
       "path": "core/testing/tests/test_capture_allocator_observer_setup_ownership.py",
       "scope": "test_capture_allocator_owns_pair_before_metadata",
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
@@ -31827,22 +31808,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "With hard links unavailable, check that copying finishes within 10 seconds and recreates the named pipe with mode 0620. Verify that the regular file retains its contents."
-    },
-    {
-      "path": "core/testing/tests/test_evidence_fixture_publication_ownership.py",
-      "scope": "test_evidence_fixture_setup_restores_published_class",
-      "signature": "c170b5dea3a122754a41f5a3275e1cbf2956cc7619e2db72e9fcb84d3e257ce5",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that an interrupted setup restores the class that was visible before the fixture ran. Require a clean exit and the expected result in the report."
-    },
-    {
-      "path": "core/testing/tests/test_evidence_fixture_publication_ownership.py",
-      "scope": "test_evidence_fixture_setup_restores_published_class",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the evidence class setup check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_expected_crash.py",
@@ -33003,22 +32968,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Request the working directory concurrently on first use and check that all callers share a single private directory."
-    },
-    {
-      "path": "core/testing/tests/test_nonce_fixture_publication_ownership.py",
-      "scope": "test_nonce_fixture_setup_restores_borrowed_telemetry",
-      "signature": "58e57cc1fc4eba1d49f1b6733c9035d383deb6bbf2bda254930ea82a270d3eaa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a setup failure restores the telemetry state borrowed by the nonce fixture. Require a clean exit and the expected result in the report."
-    },
-    {
-      "path": "core/testing/tests/test_nonce_fixture_publication_ownership.py",
-      "scope": "test_nonce_fixture_setup_restores_borrowed_telemetry",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the nonce setup check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_observation_log_setup_ownership.py",
@@ -34750,19 +34699,51 @@
     },
     {
       "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
-      "scope": "test_worker_fixture_setup_restores_published_state",
-      "signature": "c170b5dea3a122754a41f5a3275e1cbf2956cc7619e2db72e9fcb84d3e257ce5",
+      "scope": "_exercise",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that interrupted worker setup restores the state that was visible before the fixture started. Require a clean exit and the expected result in the report."
+      "purpose": "Give each fixture setup check its own temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "_exercise",
+      "signature": "3adb788a870b49a4a513def451d5012e377fe72b71d32c6b78cd6db50c1f1a7d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected setup helper in isolated Python with no input and a 20-second timeout for the child in its own process group. Require exit status zero, the expected result field anywhere in standard output and empty standard error."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_calibration_fixture_setup_restores_cache_state",
+      "signature": "5d7b71225a469c8f8d25307f9511a3b0d433c05b9548a9ecbcc9b6a27f49b1ef",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the calibration fixtures restore the original cache object and directory setting. Cover normal setup and failures after changing either setting or immediately before or after writing the test file."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_evidence_fixture_setup_restores_published_class",
+      "signature": "a1b2fc3b007d945dc10c566aa3447cb97a8f57a7beaca7713faa7c0808f08be7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the original EvidenceFile class is in place after normal setup or a failure just before or after the fixture replaces it."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_nonce_fixture_setup_restores_borrowed_telemetry",
+      "signature": "d7b1afa3af91d64b94ca3d1c6b19a3cb0c6cfd572f3c8358b7c3f8dc36371982",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the nonce fixture restores the original telemetry object and leaves its summary unchanged. Cover normal setup and failures after replacing the object or while creating the thread event."
     },
     {
       "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
       "scope": "test_worker_fixture_setup_restores_published_state",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "signature": "0f4e04671e57a3bc315955b33733dc2673bacda110c914b2ab50ad1cc0a87b73",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the worker setup check. Keep the parent's session settings out of the child environment."
+      "purpose": "Check that the runner, proxy and heap fixtures restore the original settings after normal setup, errors and interrupts. The runner fixture must remove the temporary thread setting."
     },
     {
       "path": "core/threat_model/tests/test_raptor_threat_model_wrapper.py",
