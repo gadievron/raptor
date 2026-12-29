@@ -719,7 +719,7 @@
     "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "8a0ed6091f92cf38d2816e51c93695dc03887ae15173d33a76455e9b7ea24ffa",
     "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
-    "core/testing/tests/test_dispatcher_route_guard_owner.py": "267ca7eb9b01cd9d14c2db36b763ae70e8b2a575291b158632aaaf2b38cafaf7",
+    "core/testing/tests/test_dispatcher_route_guard_owner.py": "cdc1fbfcf166e6ed697b88c49e2c96ea3f31f9388ee127093d6196ae32b0b103",
     "core/testing/tests/test_egress_first_call_worker_ownership.py": "487c3a880d50ed846baedb4650230980d2ad9dcdb11c2b26da22d3110e13819f",
     "core/testing/tests/test_egress_fixture_lifetime.py": "b86abb30388539e11057017bc95b50c7af484a171749d40630fe2f06f0f97e48",
     "core/testing/tests/test_etc_copy_worker_ownership.py": "4977986e6f3ce7d93942a8349f888a09fcf9a63100655970c563f3e91bf6bab8",
@@ -786,7 +786,6 @@
     "core/testing/tests/test_unittest_case_setup_ownership.py": "d1213d981ab3ac3a83f802789c49737a66400dbf0dfddbed8d4275454252ba15",
     "core/testing/tests/test_sage_memory_setup_ownership.py": "8931159179fc693a3a168d3676ab504d2a28f7c000304d7378581d7c7bfd3873",
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
-    "core/testing/tests/test_scorecard_guard_owner.py": "5ae2d804bc49e1017cbdb27e2ae1693ac15cac308855f09f13c99ad5f5d52206",
     "core/testing/tests/test_scratch_cleanup_worker_ownership.py": "0b1e0e397eb13ebd5330ec6cbb0631c31459c075230f11d319c384e4391488cf",
     "core/testing/tests/test_security_mock_scope.py": "c0155726ac53064b00336b2742728e92c669c2bb909a24194f53510c815adcb2",
     "core/testing/tests/test_selftest_harness.py": "b4976789d44e8a02a4e319da005a801be97fbe26ec74841393c8bebc73f07ec5",
@@ -31387,19 +31386,35 @@
     },
     {
       "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
-      "scope": "test_dispatcher_route_guard_outlives_body_undo",
+      "scope": "_read_guard_report",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Create a temporary home and scratch directory for the dispatcher route check. Start from the test's fixed path, locale and time zone."
+      "purpose": "Give each guard check a temporary home and scratch directory. Set the child’s command search path, locale and time zone without changing the parent environment."
+    },
+    {
+      "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
+      "scope": "_read_guard_report",
+      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected script in isolated Python with no bytecode writes or standard input. Give the child its own process group and wait up to 20 seconds for it to exit. Require status 0 and empty output streams before reading the JSON report. Reject either stream or the report if it exceeds 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
       "scope": "test_dispatcher_route_guard_outlives_body_undo",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "9a8991e98b32a04db228ccdf8813ff55ae513bc8c05331cd0d566767e07e16bc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that undoing changes made by the test leaves the selected route in place until the fixture restores its previous value. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Check how the dispatcher guard restores the caller’s route after the test. When the route was initially absent, a direct assignment must survive cleanup of the test’s patches. In all other cases, that cleanup must leave the route unset until the guard restores the original environment."
+    },
+    {
+      "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
+      "scope": "test_scorecard_guard_outlives_body_undo",
+      "signature": "0d10aea93c9555167aa2cd516e97c62fd9a2954eae7543738f49182c6c466b63",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the original registry and scorecard guard are both in place after the test’s patches are undone, even after a deliberate override. The guard must then restore the original flush method. A later undo must leave that method unchanged."
     },
     {
       "path": "core/testing/tests/test_egress_first_call_worker_ownership.py",
@@ -33464,22 +33479,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start and track a child with a live process ID. Check that fixture teardown waits for the child and closes its streams even after a cleanup error."
-    },
-    {
-      "path": "core/testing/tests/test_scorecard_guard_owner.py",
-      "scope": "test_scorecard_guard_outlives_body_undo",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Create a temporary home and scratch directory for the scorecard setup check. Start from the test's fixed path, locale and time zone."
-    },
-    {
-      "path": "core/testing/tests/test_scorecard_guard_owner.py",
-      "scope": "test_scorecard_guard_outlives_body_undo",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that undoing the test's changes leaves the guard in place until fixture cleanup restores the original value. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_scratch_cleanup_worker_ownership.py",
