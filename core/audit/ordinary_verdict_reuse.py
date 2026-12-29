@@ -598,6 +598,20 @@ def original_import_commit_payload(committed):
     return data['root'],data['descriptor'],data['raw'],data['payload']
 
 
+def _original_record(reference):
+    """The review that a chain of imports started from.
+
+    Each import was admitted together with everything it refers to, so a new one
+    refers to the original record and not to the import before it. Otherwise
+    the record would grow with every resume until its size limit refused it.
+    """
+    while reference['descriptor']['disposition']=='actual-maintained-fold-import':
+        earlier=reference['descriptor']['predecessor_commit']
+        if type(earlier)is not dict or 'descriptor'not in earlier:break
+        reference={'origin_run':reference['origin_run'],**earlier}
+    return reference
+
+
 def publish_original_import(capability,outcome,gap,config):
     """Actual importer processing END -> original writer ACK -> caller may tally."""
     if sys._getframe(1).f_code is not _IMPORT_CODE or not _import_current(capability,physical=True):
@@ -623,8 +637,8 @@ def publish_original_import(capability,outcome,gap,config):
         'contributors':[{'kind':'actual-maintained-fold-import','import_id':token,
             'parent_run':parent['origin_run'],'parent_commit':old['commit_id']}],
         'disposition':'actual-maintained-fold-import',
-        'predecessor_commit':{'descriptor':_g_clone_data(old),'row_sha256':signed_row_sha256(raw),
-                              'origin_run':parent['origin_run']}}
+        'predecessor_commit':_original_record({'descriptor':_g_clone_data(old),
+            'row_sha256':signed_row_sha256(raw),'origin_run':parent['origin_run']})}
     if not g._same_material(outcome,material):
         raise ValueError('ordinary import outcome changed during descriptor preparation')
     history[KEY]=value;review['review_claims']=history;g._g_write(outcome,'review_result',review)

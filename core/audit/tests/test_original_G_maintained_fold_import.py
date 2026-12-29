@@ -21,6 +21,27 @@ class _StopBeforeWorkqueue(BaseException):
     """Only this test's post-import actual write_gaps observation boundary."""
 
 
+def _only_fold_and_import(config):
+    config.prefilter=False
+    config.triage=False
+    config.pre_scan=False
+    config.iris=False
+    config.no_binary_oracle=True
+    config.library_replay=False
+    config.enable_session_context=False
+    config.propagate_constraints=False
+    config.open_discovery=False
+    config.rank_gaps=False
+    config.cross_entry='off'
+    config.joern_overrides={'enabled':False}
+    config.sweep_validate_findings=False
+    config.immediate_verify=False
+    config.verdict_reuse=True
+    config.cross_run_import=True
+    config.force=False
+    config.resume=False
+
+
 @contextmanager
 def original_fold_runs(sdk_clients,tmp_path):
     seed = tmp_path/'seed'
@@ -61,24 +82,7 @@ def original_fold_runs(sdk_clients,tmp_path):
             {'path':'unit.py','language':'python','items':[item]}]})
         save_json(config.out_dir/'context-map.json',{'call_edges':[], 'entry_points':[],
             'sinks':[], 'trust_boundaries':[], 'unchecked_flows':[]})
-        config.prefilter=False
-        config.triage=False
-        config.pre_scan=False
-        config.iris=False
-        config.no_binary_oracle=True
-        config.library_replay=False
-        config.enable_session_context=False
-        config.propagate_constraints=False
-        config.open_discovery=False
-        config.rank_gaps=False
-        config.cross_entry='off'
-        config.joern_overrides={'enabled':False}
-        config.sweep_validate_findings=False
-        config.immediate_verify=False
-        config.verdict_reuse=True
-        config.cross_run_import=True
-        config.force=False
-        config.resume=False
+        _only_fold_and_import(config)
         assert orch._pinned_or_parent_project_dir(config.out_dir)==replay
         yield old,current
         assert old_runtime._closed and (target/'unit.py').read_bytes()==target_bytes
@@ -178,6 +182,55 @@ def test_actual_maintained_fold_import_ACK_precedes_gap_suppression_and_tally(
             primary._require_completion_or_publication(outcome)
         assert not runtime._calls
         _zero_invoice(bundle)
+
+
+def _chain(reference):
+    names=[]
+    while reference is not None:
+        names.append(reference['descriptor']['disposition'])
+        reference=reference['descriptor']['predecessor_commit']
+    return names
+
+
+@pytest.mark.slow
+def test_a_finished_review_is_reused_any_number_of_times(sdk_clients,tmp_path,monkeypatch):
+    from core.audit import ordinary_verdict_reuse as reuse
+    refer=reuse._original_record
+    with original_fold_runs(sdk_clients,tmp_path) as (old,current):
+        target=old[1].target_path
+        monkeypatch.setattr(reuse,'_original_record',lambda reference:reference)
+        with monkeypatch.context() as patches:
+            _actual_prep_through_early_import(current[1],current[3],patches)
+        previous=current[1].out_dir
+    chains,sizes=[],[]
+    for number in range(2,10):
+        if number==4:  # The first records are nested, as older versions wrote them.
+            monkeypatch.setattr(reuse,'_original_record',refer)
+        replay=tmp_path/f'next-{number}'
+        replay.mkdir()
+        assert journal.merge_into_index(replay,previous)>=1
+        with original_native_case(sdk_clients,replay,token_cap=30000,existing_target=target) as (
+                _runtime,config,_ctx,bundle):
+            save_checklist(config.out_dir,{'target_path':str(target),'files':[{'path':'unit.py',
+                'language':'python','items':[{'kind':'function','name':'caller','line_start':3,
+                                              'line_end':4,'sloc':2}]}]})
+            save_json(config.out_dir/'context-map.json',{'call_edges':[], 'entry_points':[],
+                'sinks':[], 'trust_boundaries':[], 'unchecked_flows':[]})
+            _only_fold_and_import(config)
+            with monkeypatch.context() as patches:
+                seen=_actual_prep_through_early_import(config,bundle,patches)
+            assert seen['result'].reused_from_prior==1,number
+            assert ('unit.py','caller',3) not in seen['gaps']
+            _zero_invoice(bundle)
+            entry,=journal.load_entries(config.out_dir,fresh=True)
+            assert committed_snapshot(entry,out_dir=config.out_dir) is not None
+            assert entry.body.count('[reused: ')==1
+            chains.append(_chain(entry.review_claims[KEY]['predecessor_commit']))
+            sizes.append(len(repr(entry.review_claims)))
+            previous=config.out_dir
+    assert [len(chain) for chain in chains]==[2,3,1,1,1,1,1,1]
+    assert all(chain[-1]!='actual-maintained-fold-import' for chain in chains)
+    assert max(sizes[2:])-min(sizes[2:])<64  # Only the names of the folders differ.
 
 
 @pytest.mark.slow

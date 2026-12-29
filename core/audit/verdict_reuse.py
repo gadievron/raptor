@@ -110,14 +110,14 @@ def outcome_from_entry(entry: Any) -> Any:
     if entry.evidence_tools:
         review_result["prior_evidence_tools"] = list(entry.evidence_tools)
 
+    note = (f"[reused: verdict imported from run {origin}; "
+            "source hash unchanged]\n\n")
     outcome = ReviewOutcome(
         file=entry.file,
         function=entry.function,
         status=entry.verdict,
-        body=(
-            f"[reused: verdict imported from run {origin}; "
-            f"source hash unchanged]\n\n{body}"
-        ),
+        # A verdict that was reused before already starts with the note.
+        body=body if body.startswith(note) else note + body,
         hypothesis=hypothesis,
         hypotheses=hypotheses or None,
         evidence_tool=f"journal:recall:{origin}",
