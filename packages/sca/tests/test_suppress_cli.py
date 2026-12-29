@@ -8,6 +8,8 @@ and the orphan/expired/matched buckets that ``check`` produces."""
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import typing
 from datetime import date, timedelta
 from pathlib import Path
@@ -381,3 +383,38 @@ def test_check_tolerates_non_dict_sca_field(tmp_path: Path, capsys) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     assert "1 active" in out
+
+
+@pytest.mark.parametrize("started", ["session", "project", "terminal", "nowhere"])
+def test_without_a_target_the_scanned_folder_is_used(tmp_path: Path, started: str) -> None:
+    """Not the folder that a session works in, which is RAPTOR's own."""
+    from core.testing.standalone_cli import standalone_cli_env
+
+    root = Path(__file__).resolve().parents[3]
+    scanned, other = tmp_path / "scanned", tmp_path / "other"
+    for folder, name in ((scanned, "GHSA-scanned"), (other, "GHSA-other")):
+        folder.mkdir()
+        _write_yaml(folder / ".raptor-sca-suppress.yml",
+                    [{"advisory_id": name, "reason": "checked"}])
+    with standalone_cli_env() as environment:
+        environment.pop("RAPTOR_CALLER_DIR", None)
+        command = [str(root / "bin" / "raptor"), "sca"]
+        environment["RAPTOR_NO_CLAUDE"] = "1"
+        place = scanned
+        if started != "terminal":
+            command = [sys.executable, str(root / "libexec" / "raptor-sca-run")]
+            environment |= {"_RAPTOR_TRUSTED": "1", "RAPTOR_CALLER_DIR": str(
+                {"session": scanned, "project": other, "nowhere": tmp_path / "gone"}[started])}
+            place = other
+        if started == "project":
+            subprocess.run([sys.executable, str(root / "libexec" / "raptor-project-manager"),
+                            "create", "scanned", "--target", str(scanned)],
+                           env=environment, cwd=root, check=True, capture_output=True, timeout=120)
+        result = subprocess.run([*command, "suppress", "list"], cwd=place, env=environment,
+                                capture_output=True, text=True, timeout=120, check=False)
+    assert "GHSA-other" not in result.stdout
+    if started == "nowhere":
+        assert result.returncode == 2 and "--target" in result.stderr
+    else:
+        assert result.returncode == 0 and "GHSA-scanned" in result.stdout, result.stderr
+        assert str(scanned) in result.stderr

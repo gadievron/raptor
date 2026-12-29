@@ -1296,6 +1296,7 @@
     "packages/sca/tests/test_sbom_import.py": "6e682d0c9e4a54925133fbf04e07df0e5dfaa1aa22dfa89bf6d44196239ab018",
     "packages/sca/tests/test_sbom_notices.py": "72fe2c2c63948ad5757d281709963e9e2d95f73ab5503afb8c1200c62c9ca089",
     "packages/sca/tests/test_sbom_spdx_import.py": "050aeff984d88a4fa5872cfe1352bc95ee32e7c3b3527f4a20731f6c0389cdc0",
+    "packages/sca/tests/test_suppress_cli.py": "f1a67db7f5b46402a3bfb71a1ef2034e9f89e1e09bf38e2132cad5df2a733565",
     "packages/sca/tests/test_suppression_memory_trace_ownership.py": "9dbf68dd967774f77813b05e975c1d05a37cbc34a589f608dcf5b6f8e8bedf05",
     "packages/sca/tests/test_suppressions.py": "c84ae7fb98ba15145059e2111b50830907ef4614ddd60a903383155be3c8eecb",
     "packages/sca/tests/test_transitive.py": "9aca27d747072756bb88eb6baaeaae4db24603dac1a4178823e2d90ff46e7387",
@@ -50173,6 +50174,30 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the command one minute to reject invalid SPDX input without writing a report that suggests success."
+    },
+    {
+      "path": "packages/sca/tests/test_suppress_cli.py",
+      "scope": "test_without_a_target_the_scanned_folder_is_used",
+      "signature": "5641e2e32d9b81dc5898b1c16910d5fb104a9a6c48a486fefbbc8fa0f24d0066",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run suppress list without --target, allowing 120 seconds. For a session, project or terminal, require status 0, the expected entry on stdout and its folder on stderr. A missing starting folder must give status 2 and mention --target on stderr. The other folder’s entry must never appear on stdout."
+    },
+    {
+      "path": "packages/sca/tests/test_suppress_cli.py",
+      "scope": "test_without_a_target_the_scanned_folder_is_used",
+      "signature": "71ff4780fd272b62e4712b1fa7ab34078b7194a938604d725f34cf611609f728",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "In the project case only, create the sample project for the scanned folder while the starting folder points elsewhere. Use the same temporary home as the later list command, capture both streams and require success within 120 seconds."
+    },
+    {
+      "path": "packages/sca/tests/test_suppress_cli.py",
+      "scope": "test_without_a_target_the_scanned_folder_is_used",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Prepare a temporary home, registry and scratch directory for each case. Clear inherited session settings and the starting folder before setting up the case. This step starts no command."
     },
     {
       "path": "packages/sca/tests/test_suppression_memory_trace_ownership.py",

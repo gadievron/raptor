@@ -1449,6 +1449,13 @@ prove that your dependency contains it. Reporting does not start another
 agent or retry failed lookups; an empty selection is a no-op, not a clean
 vulnerability assessment.
 
+Both `suppress list` and `suppress check` read the suppression file in the
+folder named by `--target`. If you omit it, RAPTOR uses the active project
+or, when no project is active, the folder where RAPTOR started. If neither
+is set, it uses the working directory. RAPTOR prints the chosen default to
+standard error. If the default is unusable, it asks for `--target` and exits
+with status 2.
+
 `suppress list` and `suppress check` accept explicit report options after the
 subcommand. Reports reuse the entries and check groups already loaded by the
 command. Matching a suppression is not validation of its security rationale;

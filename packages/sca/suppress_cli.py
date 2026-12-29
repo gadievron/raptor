@@ -66,9 +66,10 @@ def main(argv: Sequence[str]) -> int:
         "list", help="show all entries in the suppression file",
     )
     p_list.add_argument(
-        "--target", default=".",
+        "--target",
         help="target directory containing the suppression file "
-             "(default: cwd)",
+             "(default: the active project, else the folder RAPTOR was "
+             "started in)",
     )
     p_list.add_argument(
         "--json", action="store_true", dest="emit_json",
@@ -81,9 +82,10 @@ def main(argv: Sequence[str]) -> int:
              "surface stale (orphan) entries",
     )
     p_check.add_argument(
-        "--target", default=".",
+        "--target",
         help="target directory containing the suppression file "
-             "(default: cwd)",
+             "(default: the active project, else the folder RAPTOR was "
+             "started in)",
     )
     p_check.add_argument(
         "--findings", required=True,
@@ -99,15 +101,20 @@ def main(argv: Sequence[str]) -> int:
         parser.error("--report-format requires --report-output for this command")
     capture: dict[str, object] | None = {} if options.enabled and options.output is not None else None
 
+    target = _target(args.target)
+    if target is None:
+        print("raptor-sca suppress: no usable target; name the scanned folder "
+              "with --target", file=sys.stderr)
+        return 2
     if args.action == "list":
-        status = _cmd_list(Path(args.target).resolve(), emit_json=args.emit_json, capture=capture)
+        status = _cmd_list(target, emit_json=args.emit_json, capture=capture)
         if capture is not None:
             from .suppression_reporting import complete_suppression_report
             complete_suppression_report(args, options, capture, status)
         return status
     if args.action == "check":
         status = _cmd_check(
-            target=Path(args.target).resolve(),
+            target=target,
             findings_path=Path(args.findings).resolve(), capture=capture,
         )
         if capture is not None:
@@ -117,6 +124,29 @@ def main(argv: Sequence[str]) -> int:
     # argparse ``choices`` makes an unknown action unreachable;
     # parser.error raises SystemExit if that invariant ever breaks.
     parser.error(f"unknown action {args.action!r}")
+
+
+def _target(named: str | None) -> Path | None:
+    """The folder that was named, or the default that a scan also uses.
+
+    A session works in RAPTOR's own folder. The working folder is therefore only
+    meant when there is neither a project nor a session.
+    """
+    if named is not None:
+        return Path(named).resolve()
+    import os
+
+    from core.run.output import _resolve_active_project, resolve_default_target
+    default = resolve_default_target()
+    if (default is None and not os.environ.get("RAPTOR_CALLER_DIR")
+            and _resolve_active_project() is None):
+        default = "."
+    if default is None:
+        return None
+    target = Path(default).resolve()
+    print(f"raptor-sca suppress: target is {_sft(str(target), max_len=512)}",
+          file=sys.stderr)
+    return target
 
 
 def _cmd_list(target: Path, *, emit_json: bool, capture: dict | None = None) -> int:
