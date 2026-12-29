@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import BinaryIO
 
-__all__ = ["load_argv_file"]
+__all__ = ["load_argv_file", "load_argv_stream"]
 
 # Upper bound on the argv file size. Why not higher: a command line is
 # bounded by the kernel's ARG_MAX (commonly 2 MiB total for argv+envp),
@@ -45,7 +46,25 @@ def load_argv_file(path: str | Path) -> list[str]:
             f"the {_MAX_ARGV_FILE_BYTES}-byte limit for a command line"
         )
         raise ValueError(msg)
-    raw = file_path.read_text(encoding="utf-8")
+    return _parse(file_path.read_text(encoding="utf-8"), file_path)
+
+
+def load_argv_stream(stream: BinaryIO, path: str | Path) -> list[str]:
+    """As :func:`load_argv_file`, from an already opened and checked file.
+
+    *path* only names the file in error messages; it is not opened.
+    """
+    payload = stream.read(_MAX_ARGV_FILE_BYTES + 1)
+    if len(payload) > _MAX_ARGV_FILE_BYTES:
+        msg = (
+            f"argv file {str(path)!r} is larger than "
+            f"the {_MAX_ARGV_FILE_BYTES}-byte limit for a command line"
+        )
+        raise ValueError(msg)
+    return _parse(payload.decode("utf-8"), Path(path))
+
+
+def _parse(raw: str, file_path: Path) -> list[str]:
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
