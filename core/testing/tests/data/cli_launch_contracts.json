@@ -713,7 +713,6 @@
     "core/testing/tests/test_checklist_target_fixture_scope.py": "5527a5a111c335bc9fe5b604a95e99de662ed3014a050d5ec6fd23edcf8abef2",
     "core/testing/tests/test_checklist_timeout_cache_scope.py": "1f46b222e96f110cd81efe77040a7fb12763cb8b84fc9aa303f71b6c17e139f5",
     "core/testing/tests/test_checklist_timeout_runtime_scope.py": "7ffe06714944808bf80a61852e94653962d0402f849de42367838d9ef03ef19a",
-    "core/testing/tests/test_cli_handler_attachment_ownership.py": "a16d9ccc08d0d8f1651a3adf03d8000c6acc2c9ab92febf50ad5899ec9e268cb",
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
     "core/testing/tests/test_cli_launch_inventory.py": "4e3c7cdd879038e9d969f3aa58084a1ed988a33e7496dd7de40ef021f0e89256",
@@ -759,7 +758,6 @@
     "core/testing/tests/test_high_fd_fixture_cleanup.py": "e62c1ac0e968f91e944d50894185289eb25406a3b709fecdc1fffa6411f523e1",
     "core/testing/tests/test_host_interface_fixture_scope.py": "6d05450ef62f1ba9bf4ae16934fd6f9b6f382cd48c54bb9981617e8fddb95e12",
     "core/testing/tests/test_infile_registry_ownership.py": "fa4bfc140032fb98596099f40b2f999bebda74a637e90d933261e544d5446aae",
-    "core/testing/tests/test_inline_health_manager_ownership.py": "40a263b64b0dd196e7d5bef71927dce917dd35fdc6bbe43c018e2ad6898f900b",
     "core/testing/tests/test_interrupt_finalize_recorder_scope.py": "aa1e0723f110fbd52c365d1e817715b2e60276ee6c212faaa1d66ec7d11bc602",
     "core/testing/tests/test_iris_store_worker_ownership.py": "1f8dee568a9a35a71364981eac920989f027a1e868ecb5821711ed53dcc5b454",
     "core/testing/tests/test_jail_fixture_ownership.py": "1b961ddfc2ce7af4c3e5e7ea3a4503320bc94d5a0f86e070a0b71a5d9c05787f",
@@ -775,9 +773,8 @@
     "core/testing/tests/test_llm_tripwire.py": "bb266852ae726a1f76f25f54a682bdd7ef0c13144ca780f2e658f551e1c1fff6",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
     "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
-    "core/testing/tests/test_log_capture_setup_ownership.py": "8df2f8e17f40d134ddeacb27a96842720b9424c053ffeda42c2292b5ced9a3e9",
     "core/testing/tests/test_logging_fixture_teardown_ownership.py": "64c5d73a56ba163ec9f906942bb16e33dc3764fcfff5826eb678a1baeefefc39",
-    "core/testing/tests/test_logging_manager_cache_ownership.py": "3781cd00fd7ab91c9c74e2e2396691f1a23a3ffb5f787b101d29a072680ed117",
+    "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
     "core/testing/tests/test_macro_fifo_worker_ownership.py": "5ae1be3bdf6dde7372679907d5798fe0fcb8c2e12e8e3a5e4bc29443a7b6487c",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_metadata_holder_retirement_ownership.py": "12fb45e8a25d0899b732e0b8e6ff5181617605dba91745fda6779f0a92d57688",
@@ -815,7 +812,6 @@
     "core/testing/tests/test_relay_descriptor_ownership.py": "4e09ee8371e804f92e1925f7c7acc426c38f78486c3d6cf714e2c8f252bf976a",
     "core/testing/tests/test_remaining_import_path_ownership.py": "27e60a059d1bb9f1bc579c8dd6a3fb58a759c07725a91765f223d89a8db00894",
     "core/testing/tests/test_remaining_log_fixture_teardown_ownership.py": "7c95840dce2510ae63d882a64722a92842a3075eb91b8a4ddf9e4ee855a755d7",
-    "core/testing/tests/test_remaining_logger_manager_ownership.py": "a7e03608c9601ad2e29b0c020dab12b6c00f3e23be9115cfe0edaeffc16c219f",
     "core/testing/tests/test_remaining_module_fixture_scope.py": "ab025060a14052689ac81deff8e96863704d6ab512fca8a2fefb73e71c82dfc7",
     "core/testing/tests/test_reset_cache_ownership.py": "6c8236cdaba5c67dda377d6dc42292f0644b074796e8235303fea25f95c264f3",
     "core/testing/tests/test_resource_setup_cleanup.py": "1286e79de0eb40b065bdbacdd0cf5027a7f2227a431fdffc71028efe77fec31d",
@@ -31338,22 +31334,6 @@
       "purpose": "core/testing/tests/test_checklist_timeout_runtime_scope.py:test_actual_timeout_wiring_restores_borrowed_resources: Call to a literal unrelated-owned sentinel is inside a local MonkeyPatch scope replacing the shared subprocess attribute with an in-process token recorder; asserts exact recorded argv/kwargs and later restoration while the product consumer uses its own scoped fake."
     },
     {
-      "path": "core/testing/tests/test_cli_handler_attachment_ownership.py",
-      "scope": "test_cli_handler_owns_attachment_boundary",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_cli_handler_attachment_ownership.py",
-      "scope": "test_cli_handler_owns_attachment_boundary",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
       "path": "core/testing/tests/test_cli_import_lifetime.py",
       "scope": "test_review_parser_child_preserves_parent",
       "signature": "a51038d1233e7c363740028bf4c07b8472b9c8f5b199a3c94d2731aa54620294",
@@ -32434,22 +32414,6 @@
       "purpose": "core/testing/tests/test_infile_registry_ownership.py:test_infile_registry_lifetime_without_conftests: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": "core/testing/tests/test_inline_health_manager_ownership.py",
-      "scope": "test_inline_health_callback_owns_manager_cache",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_inline_health_manager_ownership.py",
-      "scope": "test_inline_health_callback_owns_manager_cache",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
       "path": "core/testing/tests/test_interrupt_finalize_recorder_scope.py",
       "scope": "test_actual_interrupt_recorder_restores_scope",
       "signature": "da17d48b8552b58d9fd9650eef95b460e2d2c3478607a660e2396357daef39d3",
@@ -32898,22 +32862,6 @@
       "purpose": "core/testing/tests/test_local_lookup_fixture_scope.py:test_unmodified_native_namespace_control: delegates through reviewed helper(s) _native; producer source and this exact caller are pinned."
     },
     {
-      "path": "core/testing/tests/test_log_capture_setup_ownership.py",
-      "scope": "test_log_capture_owns_handler_before_setup",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_log_capture_setup_ownership.py",
-      "scope": "test_log_capture_owns_handler_before_setup",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
       "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
       "scope": "test_logging_fixture_teardown_retires_later_resources",
       "signature": "23da89a9bd04593fc025f8df4f8607a59ebabed12975ae9dafd5462e5c8ddfb4",
@@ -32931,19 +32879,59 @@
     },
     {
       "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
-      "scope": "test_logging_fixture_owns_manager_cache",
+      "scope": "_run_logging_case",
+      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the fixed logging child selected by its caller with -I -B and a 20-second process-group timeout. Check its exit, bounded output and mode."
+    },
+    {
+      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
+      "scope": "_run_logging_case",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
+      "purpose": "Supply the logging child with the standalone CLI environment and fixed PATH, LANG and TZ."
     },
     {
       "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
       "scope": "test_logging_fixture_owns_manager_cache",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "46f43b7c4c6d205503af9e63d70fba5e921e7e6676fc6e3a136e4f2c4eab3107",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
+      "purpose": "Run _logging_manager_cache_ownership.py through the isolated logging launcher. Check borrowed manager caches, private logger levels and file closure."
+    },
+    {
+      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
+      "scope": "test_remaining_logging_fixture_owns_manager_cache",
+      "signature": "b344f534d8cf1ee01db269d04261b2a92e750d4ce1d81573bff166417aee4803",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _remaining_logger_manager_ownership.py through the isolated logging launcher. Check manager caches and parent-child logger shapes after restoration."
+    },
+    {
+      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
+      "scope": "test_inline_health_callback_owns_manager_cache",
+      "signature": "d6846d8bb0eb054051d827e4c8b1b28aa98e9bf0695755942ee3a4413a87a89e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _inline_health_manager_ownership.py through the isolated logging launcher. Check the inline health callback, disabled logging and stream cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
+      "scope": "test_cli_handler_owns_attachment_boundary",
+      "signature": "c0b5a2b2ebdb518ae8d8698139531d4dbafa69dace16aaf807af81cef9523266",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _cli_handler_attachment_ownership.py through the isolated logging launcher. Check handler attachment failure, source closure and borrowed handlers."
+    },
+    {
+      "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
+      "scope": "test_log_capture_owns_handler_before_setup",
+      "signature": "02232f762af6ac55c15ee2345a3e99fa1e1b3eb703cc20bd1ad52d3629d32412",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _log_capture_setup_ownership.py through the isolated logging launcher. Check log capture cleanup before and after the private handler is published."
     },
     {
       "path": "core/testing/tests/test_macro_fifo_worker_ownership.py",
@@ -33760,22 +33748,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "remaining logging fixture retires later owners: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_remaining_log_fixture_teardown.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_remaining_logger_manager_ownership.py",
-      "scope": "test_remaining_logging_fixture_owns_manager_cache",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_remaining_logger_manager_ownership.py",
-      "scope": "test_remaining_logging_fixture_owns_manager_cache",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
     },
     {
       "path": "core/testing/tests/test_remaining_module_fixture_scope.py",

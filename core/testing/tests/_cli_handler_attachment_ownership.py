@@ -10,15 +10,42 @@ mode = sys.argv[2]
 assert mode in {"attach_error", "healthy", "body_error"}
 output = Path(sys.argv[3]).resolve()
 assert output.parent.is_dir() and not output.exists()
-pins = {'core/testing/tests/test_logging_state.py': '926299f8f5454ef9e4dce2db87f3d242bbcb87e9a19293b436640834a1495161', 'core/testing/logging_state.py': '8dace79f2da1419dcc4afa1f9a710931238821c5620b71f5d98fe851cd0d351a', 'core/logging/__init__.py': 'e06fdfb8036e806548ab6e9a487947c11b21013e8c6f077dadf8a8e25bfc43b0'}
-for name, digest in pins.items():
-    assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest
-native_path = root / "core/testing/tests/test_logging_state.py"
-helper_path = root / "core/testing/logging_state.py"
-producer_path = root / "core/logging/__init__.py"
-native = ast.parse(native_path.read_bytes())
-helper = ast.parse(helper_path.read_bytes())
-producer = ast.parse(producer_path.read_bytes())
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate reviewed source field")
+    return result
+
+
+# Trust the review data beside this isolated script, never a supplied source root.
+data = Path(__file__).resolve().with_name("data")
+fixtures = json.loads(
+    (data / "logging_fixture_sources.json").read_text(encoding="utf-8"),
+    object_pairs_hook=_unique_fields,
+)
+launch = json.loads(
+    (data / "cli_launch_contracts.json").read_text(encoding="utf-8"),
+    object_pairs_hook=_unique_fields,
+)["sources"]
+fixture_name = "core/testing/tests/test_logging_state.py"
+helper_name = "core/testing/logging_state.py"
+producer_name = "core/logging/__init__.py"
+sources: dict[str, bytes] = {}
+for name, digest in (
+    (fixture_name, fixtures[fixture_name]),
+    (helper_name, launch[helper_name]),
+    (producer_name, fixtures[producer_name]),
+):
+    raw = (root / name).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == digest
+    sources[name] = raw
+
+native_path = root / fixture_name
+native = ast.parse(sources[fixture_name])
+helper = ast.parse(sources[helper_name])
+producer = ast.parse(sources[producer_name])
 selected = next(n for n in native.body if isinstance(n, ast.FunctionDef) and n.name == "test_file_handler_and_levels_restored_on_every_exit")
 selected.decorator_list = []
 helpers: list[ast.stmt] = [n for n in helper.body if isinstance(n, ast.FunctionDef) and n.name in {"isolated_cli_logging", "owned_log_handler"}]

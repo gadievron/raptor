@@ -1,49 +1,88 @@
 from pathlib import Path
 import ast, hashlib, json, logging, sys
 from contextlib import ExitStack, contextmanager
-from types import ModuleType, SimpleNamespace
+from types import FunctionType, ModuleType, SimpleNamespace
 import pytest
 root = Path(sys.argv[1]).resolve()
 mode = sys.argv[2]
 assert mode in {"root", "sdk", "named", "root_disabled"}
 output = Path(sys.argv[3]).resolve()
 assert not output.exists() and output.parent.is_dir()
-pins = {'core/testing/tests/test_logging_level_ownership.py': 'dcde90bf9b1aeb7ec8997e9676cf31780bc8ef93f83b3582cb65dd1113630146', 'core/testing/logging_state.py': '8dace79f2da1419dcc4afa1f9a710931238821c5620b71f5d98fe851cd0d351a', 'core/logging/__init__.py': 'f5ce44b7751975e88f878142472e64eacbfb76f6b3da21c7d16d04cd232ce8a3'}
-for name, digest in pins.items():
-    assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest
-source = root / "core/testing/tests/test_logging_level_ownership.py"
-tree = ast.parse(source.read_bytes())
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate reviewed source field")
+    return result
+
+
+# Trust the review data beside this isolated script, never a supplied source root.
+data = Path(__file__).resolve().with_name("data")
+fixtures = json.loads(
+    (data / "logging_fixture_sources.json").read_text(encoding="utf-8"),
+    object_pairs_hook=_unique_fields,
+)
+launch = json.loads(
+    (data / "cli_launch_contracts.json").read_text(encoding="utf-8"),
+    object_pairs_hook=_unique_fields,
+)["sources"]
+fixture_name = "core/testing/tests/test_logging_level_ownership.py"
+helper_name = "core/testing/logging_state.py"
+producer_name = "core/logging/__init__.py"
+sources: dict[str, bytes] = {}
+for name, digest in (
+    (fixture_name, fixtures[fixture_name]),
+    (helper_name, launch[helper_name]),
+    (producer_name, fixtures[producer_name]),
+):
+    raw = (root / name).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == digest
+    sources[name] = raw
+
+source = root / fixture_name
+tree = ast.parse(sources[fixture_name])
 node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "state")
 node.decorator_list = []
-helper_source = root / "core/testing/logging_state.py"
-helper_tree = ast.parse(helper_source.read_bytes())
-producer = ast.parse((root / "core/logging/__init__.py").read_bytes())
+helper_source = root / helper_name
+helper_tree = ast.parse(sources[helper_name])
+producer = ast.parse(sources[producer_name])
 constant = next(n for n in producer.body if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and n.target.id == "NOISY_THIRD_PARTY_LOGGERS")
+assert constant.value is not None
 helper = ModuleType("owned_logging_state")
 vars(helper).update({"__file__": str(helper_source), "logging": logging, "NOISY_THIRD_PARTY_LOGGERS": ast.literal_eval(constant.value), "ExitStack": ExitStack, "contextmanager": contextmanager})
-functions = [n for n in helper_tree.body if isinstance(n, ast.FunctionDef)]
+functions: list[ast.stmt] = [n for n in helper_tree.body if isinstance(n, ast.FunctionDef)]
 exec(compile(ast.Module(body=functions, type_ignores=[]), str(helper_source), "exec"), vars(helper))
 namespace = {"logging": logging, "logging_state": helper, "pytest": pytest, "ExitStack": ExitStack, "SimpleNamespace": SimpleNamespace}
 exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
-forbidden = []
+forbidden: list[str] = []
 def audit(event, args):
     if event.startswith(("subprocess.", "socket.", "ctypes.")) or event in {"os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec", "os.kill", "os.killpg"}:
         forbidden.append(event)
         raise AssertionError("forbidden action: " + event)
 sys.addaudithook(audit)
+
+
+def _level_cache(logger: logging.Logger) -> dict[int, bool]:
+    """Return the original mutable stdlib cache so identity checks stay meaningful."""
+    value: object = getattr(logger, "_cache")
+    assert isinstance(value, dict)
+    return value
+
+
 manager = logging.Logger.manager
 caller_name = "owned-caller-cache-sentinel"
 assert caller_name not in manager.loggerDict
 registry_before = dict(manager.loggerDict)
 existing = [logging.root] + [item for item in registry_before.values() if isinstance(item, logging.Logger)]
-rescue_caches = [(logger, logger._cache, dict(logger._cache)) for logger in existing]
+rescue_caches = [(logger, _level_cache(logger), dict(_level_cache(logger))) for logger in existing]
 disable_before = manager.disable
 threshold = logging.CRITICAL if mode == "root_disabled" else 0
 logging.disable(threshold)
 caller = manager.getLogger(caller_name)
 caller.isEnabledFor(logging.DEBUG)
 caller.isEnabledFor(logging.WARNING)
-cache = caller._cache
+cache = _level_cache(caller)
 before = dict(cache)
 assert set(before) == {logging.DEBUG, logging.WARNING}
 registry = dict(manager.loggerDict)
@@ -52,9 +91,11 @@ work.mkdir(mode=0o700)
 generator = None
 try:
     with pytest.MonkeyPatch.context() as patch:
-        generator = namespace["state"](work, patch)
+        factory = namespace["state"]
+        assert isinstance(factory, FunctionType)
+        generator = factory(work, patch)
         state = next(generator)
-        assert caller._cache is cache and cache == before
+        assert _level_cache(caller) is cache and cache == before
         owned = [state.root, *state.sdk.values(), *state.named.values()]
         shapes = [(item, item.name, item.parent, item.propagate) for item in owned]
         assert all(item.parent is None for item in owned)
@@ -74,8 +115,8 @@ try:
             assert invalidated
             filtering = target.isEnabledFor(logging.DEBUG) is (threshold < logging.DEBUG)
             assert filtering
-            assert caller._cache is cache and cache == before
-        assert caller._cache is cache and cache == before
+            assert _level_cache(caller) is cache and cache == before
+        assert _level_cache(caller) is cache and cache == before
         state.assert_restored()
         assert all((item.name, item.parent, item.propagate) == (name, parent, propagate) for item, name, parent, propagate in shapes)
         assert all(item.level == logging.ERROR for item in owned)
@@ -85,7 +126,7 @@ try:
         generator = None
     assert helper.logging is logging
     assert logging.Logger.manager is manager and manager.disable == threshold
-    assert caller._cache is cache and cache == before
+    assert _level_cache(caller) is cache and cache == before
     assert manager.loggerDict.keys() == registry.keys()
     assert all(manager.loggerDict[name] is value for name, value in registry.items())
     payload = {"mode": mode, "borrowed_cache_preserved_before_rescue": True, "borrowed_cache_object_same": True, "private_caches_invalidated": invalidated, "disable_filtering_preserved": filtering, "private_shapes_preserved": True, "owned_streams_closed_by_source": closed, "owned_helper_restored": True, "forbidden_attempts": forbidden}
@@ -94,7 +135,7 @@ finally:
         generator.close()
     manager.disable = disable_before
     for logger, original, contents in rescue_caches:
-        assert logger._cache is original
+        assert _level_cache(logger) is original
         original.clear()
         original.update(contents)
     assert manager.loggerDict.get(caller_name) is caller
