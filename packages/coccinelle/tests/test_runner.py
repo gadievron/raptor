@@ -2110,7 +2110,7 @@ class TestDefaultRunnerConfinement:
         assert calls, "default runner never reached core.sandbox.run"
         cmd, kwargs = calls[0]
         assert kwargs["target"] == str(target)
-        assert kwargs["cwd"] == str(target)
+        assert kwargs["cwd"] == kwargs["output"]
         assert kwargs["block_network"] is True
         # Beside a models config an inherited socket would be refused.
         assert kwargs["stdin"] is subprocess.DEVNULL
@@ -3095,9 +3095,8 @@ class TestFileSetBatching:
         for f in files:
             assert str(f) in cmd
         assert "--dir" not in cmd
-        # The directory target rides only as cwd (include resolution),
-        # never as a positional scan argument.
-        assert str(root) == captured["cwd"]
+        # The directory target is never a positional scan argument.
+        assert str(root) != captured["cwd"]
         assert cmd.count(str(root)) == 0
         assert result.returncode == 0
 

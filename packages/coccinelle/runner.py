@@ -28,7 +28,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from itertools import chain, groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -495,6 +495,20 @@ def _without_virtual_environments(path: str) -> str:
         if not os.path.exists(os.path.join(folder, os.pardir, "pyvenv.cfg")))
 
 
+def _own_environment(env: MutableMapping[str, str], scratch: Path) -> None:
+    """Let spatch and its Python take settings and modules only from RAPTOR.
+
+    spatch reads ``.cocciconfig`` in the home folder and in the folder where it
+    starts, and its Python imports modules from there. Both are the private
+    scratch folder. Python before 3.11 ignores ``PYTHONSAFEPATH``.
+    """
+    if env.get("PATH"):
+        env["PATH"] = _without_virtual_environments(env["PATH"])
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONHOME", None)
+    env.update(HOME=str(scratch), PYTHONNOUSERSITE="1", PYTHONSAFEPATH="1")
+
+
 def _sandboxed_run(cmd, **kwargs):
     """Default subprocess runner: spatch inside core.sandbox with
     network blocked.
@@ -526,10 +540,6 @@ def _sandboxed_run(cmd, **kwargs):
     # sandbox's "unfiltered caller env" warning does not apply — and
     # would otherwise fire once per spatch invocation.
     kwargs.setdefault("env_caller_filtered", True)
-    env = kwargs.get("env")
-    if env and env.get("PATH"):
-        kwargs["env"] = {
-            **env, "PATH": _without_virtual_environments(env["PATH"])}
     return sandbox_run(
         cmd,
         block_network=True,
@@ -544,7 +554,7 @@ def _sandboxed_run(cmd, **kwargs):
 
 def _confined_default_runner(
     subprocess_runner: Callable[..., Any] | None,
-    spatch_cwd: Path | None,
+    source_folder: Path | None,
     scratch: Path,
     include_dirs: list[Path] | None = None,
 ) -> Callable[..., Any]:
@@ -568,7 +578,7 @@ def _confined_default_runner(
         return subprocess_runner
     return functools.partial(
         _sandboxed_run,
-        target=str(spatch_cwd) if spatch_cwd is not None else None,
+        target=str(source_folder) if source_folder is not None else None,
         output=str(scratch),
         tool_paths=[str(d) for d in include_dirs or []],
         restrict_reads=True,
@@ -619,25 +629,55 @@ _REPORTING_OPTIONS = ("--quiet", "--parse-error-msg", "--no-show-diff")
 _FILE_LIST_OPTIONS = ("--disable-worth-trying-opt",)
 
 
-def _folder_operand(folder: Path) -> str:
+# The name of a scanned folder in the scratch folder, see _folder_operand.
+_FOLDER_LINK = "scanned-folder"
+
+
+def _folder_operand(folder: Path, scratch: Path) -> str:
     """How to name a folder to spatch, so that it finds the files in it.
 
     spatch does not find a folder with a space or another special character
     in its path, and does not enter a link. It then examines nothing and
-    reports no error. spatch runs in the folder, so ``.`` names it too.
+    reports no error. Such a folder gets a plain name in the scratch folder,
+    where spatch runs. ``/.`` at the end makes it enter the link.
     """
     text = str(folder)
-    if folder.is_dir() and (folder.is_symlink() or shlex.quote(text) != text):
-        return "."
-    return text
+    if not folder.is_symlink() and shlex.quote(text) == text:
+        return text
+    (scratch / _FOLDER_LINK).symlink_to(folder, target_is_directory=True)
+    return f"{_FOLDER_LINK}/."
 
 
-def _in_folder(matches: list[SpatchMatch], folder: Path) -> list[SpatchMatch]:
-    """Name the files as for any other folder when spatch was given ``.``."""
-    if _folder_operand(folder) != ".":
+# The link at the start of a name, as spatch prints it: with or without "/.".
+_LINK_NAME_RE = re.compile(rf"(?<![\w/.-]){_FOLDER_LINK}(?:/\.(?![\w.-]))?(?![\w.-])")
+
+
+def _real_names(text: str, folder: Path, operand: str) -> str:
+    """*text* of spatch with the folder's own path in place of the link.
+
+    The path is shown on one line, also when it holds control characters.
+    """
+    if not operand.startswith(_FOLDER_LINK):
+        return text
+    return _LINK_NAME_RE.sub(lambda _match: escape_nonprintable(str(folder)), text)
+
+
+def _in_folder(
+    matches: list[SpatchMatch], folder: Path, operand: str,
+) -> list[SpatchMatch]:
+    """Name the files as for any other folder when spatch got the link."""
+    link = f"{_FOLDER_LINK}/"
+    if not operand.startswith(link):
         return matches
-    return [dataclasses.replace(match, file=str(folder / match.file[2:]))
-            if match.file.startswith("./") else match for match in matches]
+    return [dataclasses.replace(match, file=str(folder / match.file[len(link):]))
+            if match.file.startswith(link) else match for match in matches]
+
+
+def _source_folder(target: Path) -> Path | None:
+    """The folder that the sandbox shows, read-only."""
+    if target.is_file():
+        return target.parent
+    return target if target.is_dir() else None
 
 
 def _spatch_path() -> str | None:
@@ -774,11 +814,9 @@ def run_rule(
             happens once per run instead of once per rule.
         file_set: Explicit list of source files handed to ONE spatch
             invocation (one fork, one sandbox) instead of the target
-            path. ``target`` must then be the directory that spatch
-            should resolve relative ``#include`` paths from — it
-            becomes the subprocess cwd, exactly as in ``--dir`` mode —
-            and entries are made absolute relative to the caller's
-            current directory before invocation. Match attribution
+            path. ``target`` must then be the directory that contains
+            them, which the sandbox shows. Entries are made absolute
+            relative to the caller's current directory. Match attribution
             uses that argv spelling. Reported input parse errors
             make coverage incomplete even when spatch exits zero;
             partial matches remain available. With no reported parse
@@ -791,11 +829,8 @@ def run_rule(
             ``--jobs N`` so spatch parallelises internally (parmap).
             Requires ``--tmp-dir`` pointed into the writable scratch:
             parmap writes per-worker stdout/stderr redirect files into
-            its tmp dir (default: cwd), and under the default sandbox
-            the target tree is a read-only mount view — the workers
-            survive, but the parent's redirect-file read fails and
-            spatch exits 2 despite complete match output. The runner
-            wires the tmp dir automatically. Ignored (with a warning)
+            its tmp dir. The runner wires the tmp dir automatically.
+            Ignored (with a warning)
             when ``file_set`` is given or the target is a single file:
             spatch's parmap only engages in ``--dir`` mode — an
             explicit file list runs serially regardless of ``--jobs``
@@ -971,6 +1006,7 @@ def run_rule(
     # loss. spatch input is operator-trusted rules, and a neutral bind
     # location would need new mount plumbing.
     with scratch_dir("raptor-cocci-tmp-", env=run_env) as spatch_scratch:
+        _own_environment(run_env, spatch_scratch)
         # The (possibly harnessed / nonce-substituted) rule text has
         # to reach spatch via a real file path. ``--sp-file -``
         # (stdin) does not work on spatch 1.3 (the build on every
@@ -986,6 +1022,8 @@ def run_rule(
                 dir=str(spatch_scratch))
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(exec_text)
+            folder_operand = (_folder_operand(target, spatch_scratch)
+                              if target.is_dir() and not file_set else "")
         except OSError as e:
             # Fail closed: running the ORIGINAL file would emit
             # plain (un-nonced) markers that the parser must reject,
@@ -1007,11 +1045,10 @@ def run_rule(
             # Explicit multi-file batch: one spatch invocation, one
             # sandbox, per-file match attribution via the position
             # metavariable's file field (spatch echoes the argv
-            # spelling). cwd stays on the directory target below, so
-            # relative-#include resolution matches --dir mode.
+            # spelling).
             cmd.extend(str(f) for f in file_set)
-        elif target.is_dir():
-            cmd.extend(["--dir", _folder_operand(target)])
+        elif folder_operand:
+            cmd.extend(["--dir", folder_operand])
         else:
             cmd.append(str(target))
 
@@ -1019,11 +1056,7 @@ def run_rule(
             # Only reachable in --dir mode (file-list / single-file
             # jobs was zeroed above). --tmp-dir MUST live in the
             # writable scratch: parmap writes per-worker stdout/stderr
-            # redirect files into its tmp dir, and the default is the
-            # CWD — the read-only target mount view under the sandbox.
-            # Without it the workers run fine but the parent's
-            # redirect-file read fails and spatch exits 2 despite
-            # complete match output.
+            # redirect files into its tmp dir.
             parmap_tmp = spatch_scratch / "parmap"
             try:
                 parmap_tmp.mkdir(parents=True, exist_ok=True)
@@ -1037,9 +1070,11 @@ def run_rule(
 
         if no_includes:
             cmd.append("--no-includes")
-        if include_dirs:
-            for d in include_dirs:
-                cmd.extend(["-I", str(d)])
+        source_folder = _source_folder(target)
+        # spatch starts elsewhere, so a relative folder is made absolute.
+        include_dirs = [(source_folder or target) / d for d in include_dirs or []]
+        for d in include_dirs:
+            cmd.extend(["-I", str(d)])
 
         cmd.extend(_REPORTING_OPTIONS)
         if file_set and len(file_set) > 1:
@@ -1050,28 +1085,8 @@ def run_rule(
                 cmd.extend(["-D", f"{k}={v}"])
 
         start = time.monotonic()
-        # `cwd=target.parent if file else target if dir`. spatch
-        # resolves #include paths relative to its CWD when paths
-        # are not absolute. Pre-fix the runner inherited the
-        # parent process's CWD (typically the RAPTOR repo root,
-        # not the target's directory), so:
-        #   * Headers in the target's own tree found via relative
-        #     #include were missed (spatch couldn't resolve
-        #     `#include "foo.h"` because it looked in
-        #     RAPTOR-root not target-root).
-        #   * SmPL `<+...+>` patterns spanning multiple translation
-        #     units silently failed to match across includes.
-        # Setting cwd= to the target's directory fixes both — the
-        # path semantics now match what spatch expects when invoked
-        # by hand from the target repo.
-        if target.is_file():
-            spatch_cwd = target.parent
-        elif target.is_dir():
-            spatch_cwd = target
-        else:
-            spatch_cwd = None
         runner = _confined_default_runner(
-            subprocess_runner, spatch_cwd, spatch_scratch, include_dirs)
+            subprocess_runner, source_folder, spatch_scratch, include_dirs)
         try:
             proc = runner(
                 cmd,
@@ -1079,7 +1094,7 @@ def run_rule(
                 text=True,
                 timeout=timeout,
                 env=run_env,
-                cwd=str(spatch_cwd) if spatch_cwd is not None else None,
+                cwd=str(spatch_scratch),
             )
         except subprocess.TimeoutExpired as exc:
             # Capture partial output before giving up. spatch on
@@ -1100,8 +1115,7 @@ def run_rule(
                 _parse_results(partial_stdout, rule_name, nonce=nonce, diagnostics=errors)
                 + _parse_results(partial_stderr, rule_name, nonce=nonce, diagnostics=errors)
             )
-            if not file_set:
-                partial_matches = _in_folder(partial_matches, target)
+            partial_matches = _in_folder(partial_matches, target, folder_operand)
             _sort_parallel_matches(partial_matches, jobs)
             return SpatchResult(
                 rule=rule_name, rule_path=str(rule),
@@ -1125,13 +1139,13 @@ def run_rule(
             )
         elapsed = int((time.monotonic() - start) * 1000)
 
-        errors = _parse_errors(proc.stderr)
+        errors = [_real_names(error, target, folder_operand)
+                  for error in _parse_errors(proc.stderr)]
         matches = _dedup_matches(
             _parse_results(proc.stdout, rule_name, nonce=nonce, diagnostics=errors)
             + _parse_results(proc.stderr, rule_name, nonce=nonce, diagnostics=errors)
         )
-        if not file_set:
-            matches = _in_folder(matches, target)
+        matches = _in_folder(matches, target, folder_operand)
         _sort_parallel_matches(matches, jobs)
 
         # Engine failure must never read as verified silence: a
@@ -1144,7 +1158,8 @@ def run_rule(
         # synthesise an error from the returncode + stderr tail so
         # every caller inherits the error-vs-refuted distinction.
         if proc.returncode != 0 and not errors:
-            stderr_tail = (proc.stderr or "").strip()[-500:]
+            stderr_tail = _real_names(
+                (proc.stderr or "").strip()[-500:], target, folder_operand)
             errors.append(
                 f"spatch exited with code {proc.returncode}"
                 + (f": {stderr_tail}" if stderr_tail else "")
@@ -1583,6 +1598,7 @@ def run_rules_batched(
     # ``output=`` surface, the one place the confined spatch can read
     # it from.
     with scratch_dir("raptor-cocci-tmp-", env=run_env) as spatch_scratch:
+        _own_environment(run_env, spatch_scratch)
         try:
             fd, tmp_name = tempfile.mkstemp(
                 suffix=".cocci", prefix="raptor-cocci-batch-",
@@ -1590,6 +1606,7 @@ def run_rules_batched(
             )
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(combined)
+            folder_operand = _folder_operand(target, spatch_scratch) if target.is_dir() else ""
             tmp_path = Path(tmp_name)
         except OSError:
             out = {
@@ -1603,35 +1620,31 @@ def run_rules_batched(
             return out
 
         cmd = [_spatch_path() or _SPATCH_BIN, "--sp-file", str(tmp_path)]
-        if target.is_dir():
-            cmd.extend(["--dir", _folder_operand(target)])
+        if folder_operand:
+            cmd.extend(["--dir", folder_operand])
         else:
             cmd.append(str(target))
         if no_includes:
             cmd.append("--no-includes")
-        if include_dirs:
-            for d in include_dirs:
-                cmd.extend(["-I", str(d)])
+        source_folder = _source_folder(target)
+        # spatch starts elsewhere, so a relative folder is made absolute.
+        include_dirs = [(source_folder or target) / d for d in include_dirs or []]
+        for d in include_dirs:
+            cmd.extend(["-I", str(d)])
         cmd.extend(_REPORTING_OPTIONS)
         if defines:
             for k, v in defines.items():
                 cmd.extend(["-D", f"{k}={v}"])
 
-        if target.is_file():
-            spatch_cwd = target.parent
-        elif target.is_dir():
-            spatch_cwd = target
-        else:
-            spatch_cwd = None
         runner = _confined_default_runner(
-            subprocess_runner, spatch_cwd, spatch_scratch, include_dirs)
+            subprocess_runner, source_folder, spatch_scratch, include_dirs)
 
         start = time.monotonic()
         try:
             proc = runner(
                 cmd, capture_output=True, text=True,
                 timeout=timeout, env=run_env,
-                cwd=str(spatch_cwd) if spatch_cwd else None,
+                cwd=str(spatch_scratch),
             )
         except subprocess.TimeoutExpired as exc:
             partial_stdout = exc.stdout if isinstance(
@@ -1671,12 +1684,13 @@ def run_rules_batched(
             return out
 
         elapsed = int((time.monotonic() - start) * 1000)
-        errors = _parse_errors(proc.stderr)
+        errors = [_real_names(error, target, folder_operand)
+                  for error in _parse_errors(proc.stderr)]
         all_matches = _dedup_matches(
             _parse_results(proc.stdout, "batch", nonce=nonce, diagnostics=errors)
             + _parse_results(proc.stderr, "batch", nonce=nonce, diagnostics=errors),
         )
-        all_matches = _in_folder(all_matches, target)
+        all_matches = _in_folder(all_matches, target, folder_operand)
         forged = _warn_forged_markers(
             proc.stdout, proc.stderr,
             nonce=nonce, rule_name="batch", target=target,
@@ -1698,7 +1712,8 @@ def run_rules_batched(
         # coverage/refutation consumers read a crashed sweep as
         # examined-clean.
         if proc.returncode != 0 and not errors:
-            stderr_tail = (proc.stderr or "").strip()[-500:]
+            stderr_tail = _real_names(
+                (proc.stderr or "").strip()[-500:], target, folder_operand)
             errors.append(
                 f"spatch exited with code {proc.returncode}"
                 + (f": {stderr_tail}" if stderr_tail else "")
