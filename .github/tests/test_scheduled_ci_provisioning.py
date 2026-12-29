@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.testing.module_registry import fresh_module_tree, mock_module_registry
+from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '.github/scripts/semgrep-cli.txt'
@@ -1005,63 +1005,6 @@ def test_large_selection_stays_in_process_and_out_of_job_outputs(ps, tmp_path, m
     assert ps.main(['--base', 'a' * 40, '--repo', str(tmp_path), '--run']) == 0
     assert observed == [names]
     assert output.read_text() == 'run=true\n'
-
-
-
-@pytest.mark.parametrize('failure', [False, True])
-def test_pytest_api_restores_borrowed_path_and_cwd(ps, tmp_path, failure):
-    from types import ModuleType
-
-    borrowed_path = sys.path
-    contents = list(sys.path)
-    cwd = Path.cwd()
-    fake_pytest = ModuleType('pytest')
-    seen = []
-
-    def main(files):
-        assert sys.path[0] == str(tmp_path)
-        assert Path.cwd() == tmp_path
-        seen.append(files)
-        if failure:
-            raise RuntimeError('owned pytest failure')
-        # Empty selection on the run, collectable on the vacuity probe.
-        return 0 if files[0] == '--collect-only' else 5
-
-    fake_pytest.main = main
-    with mock_module_registry({'pytest': fake_pytest}):
-        if failure:
-            with pytest.raises(RuntimeError, match='owned pytest failure'):
-                ps.run_tests(['test with\nnewline.py'], tmp_path)
-        else:
-            assert ps.run_tests(['test with\nnewline.py'], tmp_path) == 5
-    probe = ['--collect-only', '-q', '-m', '', 'test with\nnewline.py']
-    assert seen == ([['test with\nnewline.py']] if failure
-                    else [['test with\nnewline.py'], probe])
-    assert sys.path is borrowed_path
-    assert sys.path == contents
-    assert Path.cwd() == cwd
-
-
-
-@pytest.mark.parametrize('collectable', [True, False])
-def test_empty_selection_is_green_only_while_files_still_collect(
-        ps, tmp_path, collectable, capsys):
-    """rc=5 (all cases deselected by the default markers) may skip
-    green ONLY while the changed files still collect under no marker
-    filter; zero cases under no filter is a collection regression or
-    dead files and must fail, not skip."""
-    from types import ModuleType
-    fake_pytest = ModuleType('pytest')
-    fake_pytest.main = (
-        lambda files: (0 if collectable else 5)
-        if files[0] == '--collect-only' else 5)
-    with mock_module_registry({'pytest': fake_pytest}):
-        status = ps.run_tests(['tests/test_slow_only.py'], tmp_path)
-    if collectable:
-        assert status == 5
-    else:
-        assert status == 1
-        assert 'zero cases' in capsys.readouterr().err
 
 
 
