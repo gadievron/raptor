@@ -791,7 +791,6 @@
     "core/testing/tests/test_project_case_setup_ownership.py": "fac035183923a20e31dbc88877d7766ff1b3d1b09760655f122c771758b88bd7",
     "core/testing/tests/test_project_key_thread_ownership.py": "4c2c93c00c883a5f6d5ad29b6847fc0c0a1f8d5a91f29353f09251c5aa6cf600",
     "core/testing/tests/test_project_pin_worker_ownership.py": "f99a1c3152557968879cd805e471cb3e31af4bee3765af57d2fd766fae30283f",
-    "core/testing/tests/test_prompt_cache_worker_ownership.py": "e80ca310fa97510fd7752903ec8a010124cb6e1a649165a2950ff1d1030cba0f",
     "core/testing/tests/test_proxy_scope_ownership.py": "92f75d22437e479c9d95a3b2ebd25e593c3f182e404a0fd8d518bdf5dbf62d9a",
     "core/testing/tests/test_r2_launch_fixture_scope.py": "c62086445e4bc21a417361e9c60091ea26c1bd487c187c829b85a455b40e972b",
     "core/testing/tests/test_r2_session_fixture_ownership.py": "8f592c4c47962734026bb98cdee79eba83e1873dcd6350c6b76d72315fc5c0be",
@@ -819,7 +818,7 @@
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
     "core/testing/tests/test_shared_process_fixture_scope.py": "fe268b8fa293fbe255eb300a59f526506ae23739387c06c35460745ca43902cb",
     "core/testing/tests/test_socket_worker_observer_setup_ownership.py": "4bc46c1e21e4595fbd704ade98c1fd679272e7b8422c92ef1b92c01f43072bd1",
-    "core/testing/tests/test_source_cache_worker_ownership.py": "4a12914a71fae693d8fdd5ceea255d0a82bc841ea9ff3fda75fa539bc5b17215",
+    "core/testing/tests/test_source_cache_worker_ownership.py": "9cb1d0318124ed5ad8b3967532d85758179869cd75aadb0b220733ae08f9b777",
     "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py": "434428ba76ed53eafcd8f2ba96e79c6c6b46b98bb65963a0545ad5a52b8f9c31",
     "core/testing/tests/test_stale_audit_loop_ownership.py": "6b91d8cad1bfe6e67da90c7602e162c2db7eb0e7ba62236cd600ac05c5609908",
     "core/testing/tests/test_standalone_cli.py": "97333aa6491c2b2d7868e3badd1355893b32ba153dae81c98ce78553420863ed",
@@ -33479,38 +33478,6 @@
       "purpose": "Check that a project rename waits while the marker lock is held and leaves the old name in place. After release, verify that the rename completes and the marker contains the new name."
     },
     {
-      "path": "core/testing/tests/test_prompt_cache_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise overlapping creation and cleanup of the prompt cache and check that workers stop before the fixture restores state. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_prompt_cache_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the prompt cache check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_prompt_cache_worker_ownership.py",
-      "scope": "test_actual_prompt_workers_retire_before_fixture_restore",
-      "signature": "c80ae82efeb39e3b7820bea527969e9675b7d48e6d8076dcc149c8e9a060f0f3",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt a prompt cache worker and check that all started workers finish before the fixture restores the cache."
-    },
-    {
-      "path": "core/testing/tests/test_prompt_cache_worker_ownership.py",
-      "scope": "test_original_cleanup_and_creation_keep_new_owner",
-      "signature": "68af9d3662b5df4fa6a15dd14c5ed55458f0a8713f25a0b60191c4c8552052c4",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Overlap cache creation and cleanup and check that cleanup preserves the new owner."
-    },
-    {
       "path": "core/testing/tests/test_proxy_scope_ownership.py",
       "scope": "lifecycle_workers.start",
       "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
@@ -34201,34 +34168,50 @@
     {
       "path": "core/testing/tests/test_source_cache_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise concurrent cache operations and check that the fixture finishes all started threads even after a worker fault. Require a clean exit and the expected success message."
+      "purpose": "Prepare a temporary home and scratch directory for the cache worker check. Keep the parent’s session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_source_cache_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the source cache check. Keep the parent's session settings out of the child environment."
+      "purpose": "Run the selected cache check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_source_cache_worker_ownership.py",
-      "scope": "test_actual_eight_workers_exercise_both_cache_operations",
-      "signature": "68af9d3662b5df4fa6a15dd14c5ed55458f0a8713f25a0b60191c4c8552052c4",
+      "scope": "test_actual_prompt_workers_retire_before_fixture_restore",
+      "signature": "09bb7d7a03814bf9dabd995b9ce0482f0b36327d1d5eb0b7e69ca403f29e16d9",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run eight workers through both cache operations and check the results of their concurrent calls."
+      "purpose": "Raise an error or interrupt before or after starting or joining either prompt cache worker. Check that every worker that started finishes before the fixture restores the cache."
+    },
+    {
+      "path": "core/testing/tests/test_source_cache_worker_ownership.py",
+      "scope": "test_original_cleanup_and_creation_keep_new_owner",
+      "signature": "4141de63ef3be27341bb4f20f180dadf2bf492ac9cc6f12c14c843db57657e9a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start the prompt creation worker while cleanup of the old cache is paused. Check that the new file survives and its directory remains the active cache."
     },
     {
       "path": "core/testing/tests/test_source_cache_worker_ownership.py",
       "scope": "test_actual_worker_fault_retires_all_started_threads",
-      "signature": "c80ae82efeb39e3b7820bea527969e9675b7d48e6d8076dcc149c8e9a060f0f3",
+      "signature": "b34d50817a8b31eb8bf7958ad20723fb6957da2ed3942033fd1fdf33e9161409",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Simulate a cache worker failure and verify that every thread already started finishes."
+      "purpose": "Raise an error or interrupt before or after starting or joining the first, fourth or eighth source cache worker. Check that the stop signal is set and all started threads finish before the fixture restores the cache."
+    },
+    {
+      "path": "core/testing/tests/test_source_cache_worker_ownership.py",
+      "scope": "test_actual_eight_workers_exercise_both_cache_operations",
+      "signature": "a5535df2aa205b18b1335c70f2a138ea8f401cd7b85ed019155a85f70643e7aa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run three writers and five readers against the source cache. Check that registration and lookup both run, that each lookup returns the registered object or no entry and that all threads finish without errors."
     },
     {
       "path": "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py",
