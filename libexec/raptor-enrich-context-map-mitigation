@@ -134,6 +134,7 @@ def main() -> int:
 
     generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
     from packages.code_understanding.mitigation_enricher import enrich_context_map
 
     try:
@@ -143,6 +144,10 @@ def main() -> int:
             build_flags=build_flags,
             generated_at=generated_at,
         )
+    except SandboxSetupError as e:
+        sys.stderr.write(
+            f"error: the binary was not analysed, the map stays unchanged: {e}\n")
+        return SANDBOX_ENGAGE_EXIT_CODE
     except Exception as e:  # noqa: BLE001
         sys.stderr.write(f"error: enrichment raised: {e}\n")
         return 2

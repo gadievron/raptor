@@ -388,7 +388,9 @@ never dropped, only enriched. Namespaced under `source:
 Tri-state honest — `format_n_write: null` means CONDITIONAL, distinct
 from `false`; consumers must not collapse `null` to `false`. Cache-keyed
 on `(binary_sha256, build_flags_source, schema_version)` — one
-`analyze_binary` call per run. Idempotent.
+`analyze_binary` call per run. Idempotent. Exit code 3 means that the
+sandbox for the binary is not available here, for example inside an
+agent pass: the map is unchanged, go on without this step.
 
 **[MAP-5h] Build Joern CPG cache (optional)**
 
@@ -502,7 +504,9 @@ never paste them into a `python3 -c` program (the shell expands
 enricher reads `$WORKDIR/probe.json`, merges it into
 `$WORKDIR/context-map.json`, and writes the map back in place
 through the `save_context_map` producer chokepoint (compact
-encoding, budget-enforced — never pretty-printed).
+encoding, budget-enforced — never pretty-printed). When the probe
+exits with a nonzero code, for example inside an agent pass, skip the
+merge and go on without this step.
 
 After merge, `context-map.json` has a new `runtime_observation`
 section with:

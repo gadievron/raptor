@@ -606,4 +606,9 @@ def _enrich_with_empirical_mitigation_map(
 
 
 if __name__ == "__main__":
-    main()
+    from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
+    try:
+        main()
+    except SandboxSetupError as e:
+        print(f"✗ the binary was not analysed: {e}", file=sys.stderr)
+        sys.exit(SANDBOX_ENGAGE_EXIT_CODE)

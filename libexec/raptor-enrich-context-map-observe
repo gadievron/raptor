@@ -73,6 +73,10 @@ def main() -> int:
 
     context_map = load_json(context_map_path)
     probe = load_json(probe_path)
+    if not isinstance(probe, dict):
+        print(f"raptor-enrich-context-map-observe: no probe result in "
+              f"{probe_path}; the map stays unchanged", file=sys.stderr)
+        return 1
     profile = ObserveProfile(
         paths_read=probe["paths_read"],
         paths_written=probe["paths_written"],
