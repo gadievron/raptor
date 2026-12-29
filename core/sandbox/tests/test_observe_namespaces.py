@@ -259,7 +259,7 @@ class TestObserveUnderBlockNetwork(unittest.TestCase):
             run_dir.mkdir()
 
             result = sandbox_run(
-                ["python3", "-c", probe],
+                ["/usr/bin/python3", "-c", probe],
                 target=str(run_dir), output=str(run_dir),
                 block_network=True,
                 allow_path_divergence=True,

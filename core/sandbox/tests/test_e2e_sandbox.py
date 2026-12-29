@@ -142,7 +142,7 @@ class TestE2ENetworkBlocking(unittest.TestCase):
         """Python socket inside sandbox fails."""
         d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
-            ["python3", "-c",
+            ["/usr/bin/python3", "-c",
              "print('started', flush=True); import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1', 80))"],
             block_network=True, allow_path_divergence=True,
             capture_output=True, text=True, timeout=10,
@@ -155,7 +155,7 @@ class TestE2ENetworkBlocking(unittest.TestCase):
         """DNS resolution inside sandbox fails."""
         d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
-            ["python3", "-c",
+            ["/usr/bin/python3", "-c",
              "print('started', flush=True); import socket; socket.getaddrinfo('example.com', 80)"],
             block_network=True, allow_path_divergence=True,
             capture_output=True, text=True, timeout=10,
@@ -492,7 +492,7 @@ class TestE2EResourceLimits(unittest.TestCase):
         """CPU time limit kills runaway process."""
         d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
-            ["python3", "-c", "print('started', flush=True)\nwhile True: pass"],
+            ["/usr/bin/python3", "-c", "print('started', flush=True)\nwhile True: pass"],
             block_network=True, allow_path_divergence=True,
             limits={"cpu_seconds": 2},
             capture_output=True, text=True, timeout=10,
@@ -505,7 +505,7 @@ class TestE2EResourceLimits(unittest.TestCase):
         """File size limit prevents large writes."""
         with TemporaryDirectory() as d:
             sandbox_run(
-                ["python3", "-c",
+                ["/usr/bin/python3", "-c",
                  f"f=open('{d}/big','wb'); f.write(b'A'*200*1024*1024); f.close()"],
                 block_network=True, allow_path_divergence=True,
                 limits={"max_file_mb": 100},
@@ -2360,6 +2360,11 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                              f"cargo build failed: stderr={r.stderr[:400]!r}")
             self.assertTrue((proj / "target" / "debug" / "hello").exists())
 
+    @staticmethod
+    def _go_root():
+        """The installation that ``go`` leads to; it can lie outside /usr."""
+        return str(Path(shutil.which("go")).resolve().parents[1])
+
     def test_go_version(self):
         self._require("go")
         with TemporaryDirectory() as out:
@@ -2367,6 +2372,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 ["go", "version"],
                 block_network=True,
                 target=out, output=out,
+                tool_paths=[self._go_root()],
                 capture_output=True, text=True, timeout=30,
                 restrict_reads=True,
             )
@@ -2394,6 +2400,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                  f"GOTMPDIR={gotmp}", "go", "env"],
                 block_network=True,
                 target=out, output=out,
+                tool_paths=[self._go_root()],
                 capture_output=True, text=True, timeout=30,
                 restrict_reads=True,
             )
@@ -2425,6 +2432,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                  "go", "build", "-o", str(Path(out) / "hello"), str(src)],
                 block_network=True,
                 target=out, output=out,
+                tool_paths=[self._go_root()],
                 capture_output=True, text=True, timeout=60,
                 restrict_reads=True,
             )
@@ -2629,7 +2637,7 @@ class TestE2ESandboxSummaryRecording(unittest.TestCase):
                 # Python socket connect produces a stderr signature
                 # observe._check_blocked recognises (network category).
                 sandbox_run(
-                    ["python3", "-c",
+                    ["/usr/bin/python3", "-c",
                      "import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1', 80))"],
                     block_network=True, allow_path_divergence=True,
                     capture_output=True, text=True, timeout=10,
