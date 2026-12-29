@@ -673,11 +673,12 @@ def refit_step_script() -> str:
 
 
 
-def run_step(tmp_path: Path, tool_exit: int) -> subprocess.CompletedProcess:
+def run_step(tmp_path: Path, tool_exit: int | None) -> subprocess.CompletedProcess:
     tool = tmp_path / "packages/sca/scripts/refit-calibration"
-    tool.parent.mkdir(parents=True, exist_ok=True)
-    tool.write_text(f"#!{sys.executable}\nraise SystemExit({tool_exit})\n")
-    tool.chmod(0o700)
+    tool.parent.mkdir(parents=True, exist_ok=tool_exit is not None)
+    if tool_exit is not None:
+        tool.write_text(f"#!{sys.executable}\nraise SystemExit({tool_exit})\n")
+        tool.chmod(0o700)
     return subprocess.run(
         ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
          refit_step_script()],
@@ -703,15 +704,9 @@ def test_out_of_contract_exit_codes_fail_the_run(tmp_path, code):
 
 
 def test_missing_tool_fails_the_run(tmp_path):
-    # 127 for real: no stub at all.
-    (tmp_path / "packages/sca/scripts").mkdir(parents=True)
-    result = subprocess.run(
-        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
-         refit_step_script()],
-        cwd=tmp_path, capture_output=True, text=True,
-        env=dict(os.environ), timeout=10,
-    )
+    result = run_step(tmp_path, None)
     assert result.returncode != 0
+    assert "refit exit: 127" in result.stdout.splitlines()
 
 
 

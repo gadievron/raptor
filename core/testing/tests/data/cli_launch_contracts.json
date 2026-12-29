@@ -91,7 +91,7 @@
     ".github/tests/test_sandbox_disabled_process_isolation.py": "38308aff0d026081253fb04e62d514ad265daf0d0cab3e5f7ad212a532b10484",
     ".github/tests/test_sca_pr_baseline.py": "e25475580cf3832ba2a41dd7307e54e53684218354a870c6f384dae3674b600f",
     ".github/tests/test_sca_self_bump_report.py": "e0003bd3d9126997c92efd1d81bed780c675f59a864b11d44c9ac1301e8bc99f",
-    ".github/tests/test_scheduled_ci_provisioning.py": "3094a81e466f3b4e482fed4f823aa1d93a53999df91a92f1bb1e2104e6aebae9",
+    ".github/tests/test_scheduled_ci_provisioning.py": "0bd8d3656859d586f870f197eb68a1e5af01f8cb1964d5ab5fd1124985b3756b",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "06a91fb496bc81695c929bcfb663b4c7c918cd921a5ddc56203f24fbf036c834",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
@@ -5860,7 +5860,7 @@
       "signature": "6da7c9c4f8c998a6b2c4f99916d9b7a6ecbc188a23336158206858cb53847248",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Run the scheduled refit step in Bash with a stand-in that returns the chosen status. Capture both output streams and allow 10 seconds."
+      "purpose": "Run the scheduled refit step in Bash with a stand-in that returns the chosen status or with the tool absent. Capture both output streams and allow 10 seconds."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
@@ -5873,10 +5873,10 @@
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_missing_tool_fails_the_run",
-      "signature": "6da7c9c4f8c998a6b2c4f99916d9b7a6ecbc188a23336158206858cb53847248",
+      "signature": "56ff4603665421a633218ada30fdfca31d13104b49a0b94b5888b6a0a1edd508",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Run the refit step without the expected tool and require a failure within 10 seconds."
+      "purpose": "Require the refit step to report status 127 and fail within 10 seconds when the executable is missing."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
