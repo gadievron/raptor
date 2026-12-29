@@ -11,6 +11,7 @@ and has no case here fails the test.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -97,7 +98,7 @@ class _Run(NamedTuple):
 class _Case(NamedTuple):
     argv: str               # {run} and {target} are filled in; split at spaces
     check: Callable[[_Run], object]
-    files: dict = {}        # written into the run folder just before; {run} too
+    files: dict = {}        # written into the run folder just before; both too
     code: int = 0
     config: bool | None = None  # only in the session with (True) or without one
 
@@ -142,8 +143,26 @@ _TRACE = {
 _SANDBOXED = "raptor-run-sandboxed --output-dir {run}/build "
 
 
+# What a frida run leaves behind.
+_FRIDA = {
+    "frida/metadata.json": {
+        "ok": True, "target": {"raw": "{target}", "kind": "binary", "binary": "{target}"},
+        "script_origin": "template:api-trace", "events_captured": 1},
+    "frida/events.jsonl": {"ts": 1.0, "type": "send", "payload": {
+        "category": "file", "fn": "open", "args": ["/etc/traced", 0], "tid": 1}},
+}
+
+
 def _usage(name):
-    return _Case(f"{name} --help", lambda run: run.out.startswith("usage: "))
+    """It starts, and has what the instructions tell the agent to give it."""
+    def check(run):
+        lines = [line for text in _instructions().values() for line in text.splitlines()
+                 if f"libexec/{name} " in line]
+        named = {word for line in lines
+                 for word in re.findall(r"--[a-z-]+", line.split(f"libexec/{name} ", 1)[1])}
+        return run.out.startswith(f"usage: {name}") and all(
+            re.search(rf"{word}\b", run.out) for word in named)
+    return _Case(f"{name} --help", check)
 
 
 _CASES = {
@@ -165,7 +184,6 @@ _CASES = {
         _Case("raptor-enrich-context-map-sites {run}", lambda run:
               ("main", "malloc") in {(site["function"], site.get("allocator"))
                                      for site in run.map()["ownership_model"]}),
-        _Case("raptor-enrich-context-map-frida {run}", lambda run: run.map()),
         _Case("raptor-enrich-context-map-sinks {run}", lambda run:
               "subprocess.check_output" in str(run.map()["entry_points"][0]["reachable_sinks"])),
         _Case("raptor-build-cpg-cache {run}", lambda run: "Joern not installed" in run.out),
@@ -191,15 +209,22 @@ _CASES = {
               "/etc/observed" in str(run.map()["runtime_observation"]),
               {"probe.json": {"paths_read": ["/etc/observed"], "paths_written": [],
                               "paths_stat": [], "connect_targets": []}}),
+        _Case("raptor-enrich-context-map-frida {run}", lambda run:
+              "/etc/traced" in run.map()["runtime_observation"]["paths_read"], _FRIDA),
         _Case("raptor-enrich-flow-trace-ast-view {run}", lambda run:
               "ast_view" in str(run.json("flow-trace-TRACE-001.json")["steps"]),
               {"flow-trace-TRACE-001.json": _TRACE}),
-        _Case("raptor-widen-flow-traces {run}", lambda run: "across 1 trace file" in run.out),
+        _Case("raptor-widen-flow-traces {run}",
+              lambda run: "0 widening candidate(s) across 1 trace file(s)" in run.out),
         _Case("raptor-render-diagrams {run}", lambda run:
-              "mermaid" in (run.folder / "diagrams.md").read_text()),
+              {"mermaid", "TRACE-001", "ping"} <= set(re.findall(
+                  r"[\w-]+", (run.folder / "diagrams.md").read_text()))),
         _Case("raptor-validate-schema variants {run}/variants.json",
-              lambda run: "variants.json" in run.out + run.err,
+              lambda run: "OK: variants.json" in run.out,
               {"variants.json": {"pattern": "shell", "variants": []}}),
+        _Case("raptor-validate-schema variants {run}/wrong.json",
+              lambda run: "wrong.json" in run.out + run.err and "OK" not in run.out,
+              {"wrong.json": {"pattern": "shell", "variants": "none"}}, code=1),
         _Case("raptor-may-ask", lambda run: run.out.strip() == "non-interactive"),
         _Case("raptor-study-prep {target} {run}", lambda run:
               "copy_name" in (run.folder / "study-list.json").read_text()),
@@ -218,13 +243,15 @@ _CASES = {
     "exploitability-validation": (
         _Case(_SANDBOXED + "gcc -o {run}/build/poc {run}/build/poc.c",
               lambda run: os.access(run.folder / "build/poc", os.X_OK),
-              {"build/poc.c": _SOURCES["src/parse.c"]}),
-        _Case(_SANDBOXED + "{run}/build/poc", lambda run: "ERROR" not in run.err),
+              {"build/poc.c": _SOURCES["src/parse.c"].replace(
+                  "free(buf);", 'free(buf);\n    result += write(1, "ran", 3) - 3;')}),
+        _Case(_SANDBOXED + "{run}/build/poc", lambda run: run.out.strip() == "ran"),
         # Beside a models config only the run folder can be used, and that is said.
-        _Case(_SANDBOXED + "gcc -fsyntax-only {target}/src/parse.c",
-              lambda run: True, config=False),
-        _Case(_SANDBOXED + "gcc -fsyntax-only {target}/src/parse.c",
-              lambda run: "given a path that it cannot read here" in run.err,
+        _Case(_SANDBOXED + "gcc -E {target}/src/parse.c",
+              lambda run: "copy_name(buf" in run.out, config=False),
+        _Case(_SANDBOXED + "gcc -E {target}/src/parse.c",
+              lambda run: "given a path that it cannot read here" in run.err
+              and "copy_name" not in run.out,
               code=1, config=True),
         _Case("raptor-run-sandboxed --output-dir {target}/build /bin/true",
               lambda run: "Copy what is needed into the run folder" in run.err,
@@ -274,8 +301,7 @@ _CASES = {
         _Case("raptor-validation-helper F {run}",
               lambda run: run.finding()["cvss_score_estimate"] > 8),
         _Case("raptor-validation-helper 1 {run} --model stand-in", lambda run:
-              "copy without a bound" in (run.folder / "validation-report.md").read_text()
-              or "FIND-0001" in (run.folder / "validation-report.md").read_text(),
+              "FIND-0001" in (run.folder / "validation-report.md").read_text(),
               _stage("F", stage_f_summary={"corrections": []})),
         _Case("raptor-smt-validate-path --profile uint32 count>0x10000000 "
               "alloc==count*16 alloc<0x8000", lambda run: run.answer()["feasible"] is True),
@@ -289,7 +315,9 @@ _CASES = {
         _Case("raptor-smt-check-overflow-to-oob --count count --element-size 16 --index i "
               "--profile uint32 --guard count>0", lambda run: run.answer()["feasible"] is True),
         _Case("raptor-may-ask", lambda run: run.out.strip() == "non-interactive"),
-        _usage("raptor-cve-env"),
+        # It would build a container image.
+        _Case("raptor-cve-env up --help",
+              lambda run: re.match(r"usage: .*cve-env up .*env_id", run.out, re.S)),
     ),
 }
 
@@ -323,7 +351,7 @@ else:
         for name, value in files.items():
             Path(run, name).parent.mkdir(exist_ok=True)
             text = value if isinstance(value, str) else json.dumps(value)
-            Path(run, name).write_text(text.replace("{run}", run))
+            Path(run, name).write_text(text.replace("{run}", run).replace("{target}", @TARGET@))
         words = [w.replace("{run}", run).replace("{target}", @TARGET@) for w in argv.split()]
         done = subprocess.run(["libexec/" + words[0], *words[1:]], stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, errors="replace")
@@ -348,7 +376,6 @@ def start():
                           capture_output=True, text=True, check=True)
     folder = next(line for line in done.stdout.splitlines()
                   if line.startswith("OUTPUT_DIR="))[11:]
-    print("RUN " + folder, flush=True)
     return Path(folder)
 
 if len(sys.argv) > 1:
@@ -361,7 +388,6 @@ if len(sys.argv) > 1:
         report.write_text(json.dumps({"results": [REPORTED]}))
         done = run_validate_postpass(Path(TARGET), out, report)
         folder = done.validate_dir
-    print(f"RUN {folder}", flush=True)
     print("PASS " + json.dumps([sys.argv[1], done.ran, str(folder), done.skipped_reason]), flush=True)
 else:
     passes = []
@@ -384,19 +410,22 @@ def _prompts():
             _build_audit_validate_prompt(here, here, here, here, 1)]
 
 
-def _named_commands():
-    """{skill: commands} that the prompts and the skills they load name."""
-    named: dict[str, set[str]] = {}
+def _instructions():
+    """{skill: text} of the prompts and the skills they load."""
+    read: dict[str, dict[str, None]] = {}
     for prompt in _prompts():
         skills = _SKILL.findall(prompt)
         assert skills, "a prompt that loads no skill: give this test its instructions"
         for skill in skills:
-            texts = [prompt, *(path.read_text(encoding="utf-8") for path in
-                               (_REPO / ".claude/skills" / skill).rglob("*.md"))]
-            named.setdefault(skill, set()).update(
-                name for text in texts for name in _NAMED.findall(text))
-            named[skill].discard(_FORBIDDEN)
-    return named
+            read.setdefault(skill, {}).update(dict.fromkeys(
+                [prompt, *(path.read_text(encoding="utf-8") for path in
+                           sorted((_REPO / ".claude/skills" / skill).rglob("*.md")))]))
+    return {skill: "\n".join(texts) for skill, texts in read.items()}
+
+
+def _named_commands():
+    return {skill: set(_NAMED.findall(text)) - {_FORBIDDEN}
+            for skill, text in _instructions().items()}
 
 
 def test_every_named_command_has_a_case():
@@ -425,7 +454,8 @@ class _Session:
     """
 
     def __init__(self, folder: Path, config: bool, overlap: bool):
-        self.folder, self.config, target = folder, config, folder / "project"
+        self.folder, self.config = folder, config
+        self.target = target = folder / "project"
         home, programs = folder / "home", folder / "bin"
         for path in (home, home / ".config", home / ".config/raptor", folder / "tmp", programs):
             path.mkdir(mode=0o700, parents=True)
@@ -474,10 +504,11 @@ class _Session:
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
-        for line in (self.folder / "log").read_text().splitlines():
-            run = Path(line[4:])
-            if line.startswith("RUN ") and run.parent == _REPO / "out":
-                shutil.rmtree(run, ignore_errors=True)
+        for record in (_REPO / "out").glob("*/.raptor-run.json"):
+            # Only a run of this test has its temporary folder as target.
+            with contextlib.suppress(OSError, ValueError, AttributeError):
+                if json.loads(record.read_text()).get("target_path") == str(self.target):
+                    shutil.rmtree(record.parent)
 
 
 def _faults(run_folder: Path, cases, scratch: Path):
@@ -499,7 +530,7 @@ def _faults(run_folder: Path, cases, scratch: Path):
             why = ""
         except (AssertionError, KeyError, IndexError, OSError, TypeError, ValueError) as error:
             good, why = False, repr(error)
-        if result["err"].count("log file not available") > 1:
+        if len(re.findall(r"log file .* not available", result["err"])) > 1:
             good, why = False, "said more than once that there is no log file"
         if not good:
             faults.append(f"{case.argv}\n  exit {result['code']}, expected {case.code} {why}\n"
