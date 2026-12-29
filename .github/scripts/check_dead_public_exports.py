@@ -990,6 +990,27 @@ def _export_table_membership(
     return membership
 
 
+def _module_label_names(tree: ast.Module) -> set[str]:
+    """Collect module names that can restrict a label, never grant one."""
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update(alias.asname or alias.name.partition(".")[0]
+                         for alias in node.names if alias.name != "*")
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                names.update(part.id for part in ast.walk(target)
+                             if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store))
+                if (isinstance(target, ast.Name) and target.id == "__all__"
+                        and isinstance(node.value, (ast.List, ast.Tuple))):
+                    names.update(item.value for item in node.value.elts
+                                 if isinstance(item, ast.Constant) and isinstance(item.value, str))
+    return names
+
+
 def _python_public_api_declaration_text(
     tree: ast.Module, text: str, name: str,
 ) -> str:
@@ -1058,7 +1079,34 @@ def _python_public_api_declaration_text(
         elif re.search(rf"\b{re.escape(name)}\b", comment):
             # A later comment can still document this function by name.
             declarations.append(comment)
-    return "\n".join([*declarations, *section])
+    # A label listing specific definitions is not a heading for the whole
+    # module. Descriptive headings and bare public sections still apply.
+    defined = _module_label_names(tree)
+
+    def member_lines(doc: str) -> Iterable[str]:
+        # A docstring can include prose and several independent labels.
+        # Only a trailing comma continues the same list on the next line.
+        lines = iter(doc.splitlines())
+        for line in lines:
+            label = re.fullmatch(
+                rf"(?:#\s*)?{_PUBLIC_API_LABEL}\s*:\s*(.+)", line.strip(), re.I,
+            )
+            if label is None:
+                yield line
+                continue
+            members = label[1]
+            while members.endswith(",") and (more := next(lines, "").strip()):
+                members += " " + more
+                line += "\n" + more
+            # Markup may enclose the whole call or only its name, as in `f()` and `f`().
+            listed = {
+                item.strip().strip("`*").removesuffix("()").rstrip("`*")
+                for item in members.removesuffix(".").split(",") if item.strip()
+            }
+            if name in listed or not listed.issubset(defined):
+                yield line
+
+    return "\n".join(line for part in (*declarations, *section) for line in member_lines(part))
 
 
 _PUBLIC_API_LABEL = r"\bpublic\s+(?:api|interface|surface)\b"

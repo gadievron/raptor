@@ -588,6 +588,64 @@ class TestDocumentedPublicApiEvidenceForms:
         with pytest.raises(ValueError, match="public API declaration is absent"):
             TestDocumentedPublicApiExceptions()._helper(root, manifest)
 
+    @pytest.mark.parametrize("label,expected", [
+        ("# Public API: other_function", False),
+        ("# Public API: `another()`", False),
+        ("# Public API: other_function, another", False),
+        pytest.param("# Public API: `another`()", False, id="call-after-backticks"),
+        pytest.param("# Public API: **other_function**", False, id="bold-sibling"),
+        pytest.param('"""Public API: *other_function*, **`another()`**."""',
+                     False, id="styled-list"),
+        pytest.param("# Public API: `another`(), **dead_public_function_name**",
+                     True, id="styled-listed-member"),
+        ('# Public API: other_function\n__all__ = ["other_function", "dead_public_function_name"]',
+         False),
+        ('"""Public API: another."""', False),
+        pytest.param('"""Report utilities.\n\nPublic API: another.\n"""',
+                     False, id="docstring-preamble"),
+        pytest.param('"""Public API: other_function.\n\nReport utilities."""',
+                     False, id="docstring-trailing-prose"),
+        pytest.param('"""Report utilities.\nPublic API: other_function,\n    another."""',
+                     False, id="docstring-continued-list"),
+        pytest.param('"""Public API: another.\nPublic API: dead_public_function_name."""',
+                     True, id="docstring-distinct-labels"),
+        pytest.param('"""Public API: other_function,\n    dead_public_function_name."""',
+                     True, id="docstring-listed-continuation"),
+        ("# Public API: dead_public_function_name", True),
+        ("# Public API: other_function, dead_public_function_name", True),
+        ('"""Public API: dead_public_function_name."""', True),
+        ("# Public API: client operations", True),
+        pytest.param("LIMIT: int = 5\n# Public API: LIMIT, another",
+                     False, id="annotated-constant"),
+        pytest.param("formatter = str\n# Public API: formatter",
+                     False, id="assigned-member"),
+        pytest.param("from .render import build as render\n# Public API: render",
+                     False, id="reexport-alias"),
+        pytest.param("import text.table\n# Public API: text",
+                     False, id="package-binding"),
+        pytest.param('from .render import *\n# Public API: render\n'
+                     '__all__ = ["render", "dead_public_function_name"]',
+                     False, id="explicit-export-list"),
+        pytest.param("LIMIT = 5\n# Public API: LIMIT, dead_public_function_name",
+                     True, id="listed-beside-constant"),
+        pytest.param("def local():\n    operations = 1\n# Public API: operations",
+                     True, id="local-name-not-module-member"),
+    ])
+    def test_explicit_public_label_only_documents_listed_definitions(
+            self, tmp_path, label, expected):
+        source = (label + "\ndef other_function():\n    pass\n"
+                  "async def another():\n    pass\n"
+                  "def dead_public_function_name():\n    pass\n")
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        validate = TestDocumentedPublicApiExceptions()._helper
+        if expected:
+            assert validate(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                validate(root, manifest)
+
     @pytest.mark.parametrize("before", [False, True])
     @pytest.mark.parametrize("included", [False, True])
     def test_labeled_export_table_applies_only_to_named_members(self, tmp_path, before, included):
