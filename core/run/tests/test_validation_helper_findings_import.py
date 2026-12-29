@@ -148,6 +148,18 @@ class TestImportFindingsFile:
         assert "Pre-existing findings: 0 from weird.json" in captured.out
         assert "no recognisable findings/variants" in captured.err
 
+    def test_verbatim_copy_replaces_a_link(self, tmp_path):
+        mod = _load_helper()
+        src, other = tmp_path / "weird.json", tmp_path / "other"
+        src.write_text("other text")
+        other.write_text("unchanged")
+        dest = tmp_path / "findings.json"
+        dest.symlink_to(other)
+        mod._import_findings_file(src, dest)
+        assert other.read_text() == "unchanged"
+        assert not dest.is_symlink()
+        assert dest.read_text() == "other text"
+
 
 def _graded(fid: str, status: str, **overrides) -> dict:
     """A findings-graded.json-shaped row (audit graded export)."""

@@ -424,7 +424,7 @@
     "core/run/tests/test_tmp_ownership.py": "8319d200b0791bae7dd4b998d6f60886cdca10d0e18276c164e8f9fb416313b4",
     "core/run/tests/test_tmp_reaper.py": "785d7b0518f85c55459ce182fcdae304e517625bac4e514ab38a2c73c15da936",
     "core/run/tests/test_validation_helper_default_read_budget.py": "46995c34486b792c9c5b29f760f25965d4a0c14cb6e27083bcd98b8a1183b574",
-    "core/run/tests/test_validation_helper_findings_import.py": "969de086fe84bf5d205fa62cace098c7b982b0ff8cdafa59059ab198a8efa135",
+    "core/run/tests/test_validation_helper_findings_import.py": "449ce7b1ad404e12570e685c4a83f06524352ac6d26e5ad5afa614e3e297f587",
     "core/run/tests/test_validation_helper_flags.py": "757cb39cdfe109191f88126b51b81dac24aa8c5b0662ee532ace3663672fed46",
     "core/run/tests/test_validation_helper_gadget_facts.py": "9fb438a851dca32da48ea11d9094b0bea276ac1b651e9010c55816e6d0af15c5",
     "core/run/tests/test_validation_helper_include_facts.py": "f74e3a165ed7afabf43839bd177a0bf7dfb4d28dea6803090727a4ce842cd142",
@@ -58633,6 +58633,14 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Run the test shell separately from any front end hosting the tests. Pass back its exit status through a pipe, with status 125 as the fallback if no result arrives."
+    },
+    {
+      "path": "core/run/tests/test_validation_helper_findings_import.py",
+      "scope": "TestImportFindingsFile.test_verbatim_copy_replaces_a_link",
+      "signature": "4dc90a09806083b4cae65952cc4c4a4ca6ec1fd8826aa085e67d0cbca79ee336",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the validation helper in the test process and copy a sample findings file over a symbolic link. Check that the destination is no longer a link, contains the exact source text and leaves the original target unchanged."
     }
   ],
   "shell_routers": {

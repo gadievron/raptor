@@ -803,7 +803,7 @@ def _import_findings_file(
     copied verbatim (so the operator can inspect exactly what was
     imported) and the count reports 0.
     """
-    import shutil
+    from core.atomic_fs import write_bytes_atomically
 
     src = Path(findings_path)
 
@@ -832,7 +832,8 @@ def _import_findings_file(
         bind_native_input(container, source_binding)
     if container is None:
         write_input_selection(dest.parent, {"findings": []}, source_binding, source_path=src)
-        shutil.copy2(src, dest)
+        # Replaces the name: a link there must not lead the copy elsewhere.
+        write_bytes_atomically(dest, src.read_bytes())
         _remove_stale_dedup_report(dest.parent)
         _write_import_marker(0)
         print(f"  ⚠️  {src.name}: no recognisable findings/variants "
