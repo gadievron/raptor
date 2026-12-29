@@ -26,13 +26,6 @@ with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
     import test_scope as scope
 assert Path(scope.__file__).resolve() == SCRIPTS / 'test_scope.py'
 
-_RESERVED_FILENAMES = [
-    'core/tests/test_owned[case].py',
-    'core/tests/[owned]/test_case.py',
-    'core/tests/test_base.py::test_other.py',
-    'core/tests/dir::case/test_other.py',
-]
-
 
 @pytest.fixture
 def selected(tmp_path, monkeypatch):

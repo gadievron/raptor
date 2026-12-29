@@ -9,13 +9,19 @@ import pytest
 with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
     import test_ci_test_timings as _timing_tests
     import test_scope as scope
-    from test_ci_test_timings import _RESERVED_FILENAMES
 
 if (_timing_tests.__file__ is None or Path(_timing_tests.__file__).resolve()
         != Path(__file__).with_name("test_ci_test_timings.py").resolve()):
     raise ImportError("timing fixture belongs to a different checkout")
 assert scope is _timing_tests.scope
 filename_preflight = _timing_tests.filename_preflight
+
+_RESERVED_FILENAMES = [
+    'core/tests/test_owned[case].py',
+    'core/tests/[owned]/test_case.py',
+    'core/tests/test_base.py::test_other.py',
+    'core/tests/dir::case/test_other.py',
+]
 
 
 @pytest.mark.parametrize('name', _RESERVED_FILENAMES[:2])
