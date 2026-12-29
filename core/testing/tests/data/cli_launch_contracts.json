@@ -794,7 +794,7 @@
     "core/testing/tests/test_selftest_harness.py": "b4976789d44e8a02a4e319da005a801be97fbe26ec74841393c8bebc73f07ec5",
     "core/testing/tests/test_semantic_prep_launch_ownership.py": "68ac2bd6063f4564b41ebb924005da6a1ffa6c870aa5b4fc34d66a8e3489dd57",
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
-    "core/testing/tests/test_shared_process_fixture_scope.py": "fe268b8fa293fbe255eb300a59f526506ae23739387c06c35460745ca43902cb",
+    "core/testing/tests/test_shared_process_fixture_scope.py": "2750a7ad010da33e86267a73546af55872bed3d2f09d3849050c64e01bae640f",
     "core/testing/tests/test_source_cache_worker_ownership.py": "9cb1d0318124ed5ad8b3967532d85758179869cd75aadb0b220733ae08f9b777",
     "core/testing/tests/test_stale_audit_loop_ownership.py": "6b91d8cad1bfe6e67da90c7602e162c2db7eb0e7ba62236cd600ac05c5609908",
     "core/testing/tests/test_standalone_cli.py": "97333aa6491c2b2d7868e3badd1355893b32ba153dae81c98ce78553420863ed",
