@@ -702,7 +702,6 @@
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "bf7704c3a92d4fd068167c5bb3312273af48ba4c4c5a0d864c509ba0332d4c5c",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "2125840adcedb2e8fa0574ed8f5ef8ed99a307126f9638ae0951b70d9638711a",
     "core/testing/tests/test_cc_prompt_file_worker_ownership.py": "4f32c6dd08007487525ea3deffab00c77759920ca4936ba6016994765ce40bdc",
-    "core/testing/tests/test_checklist_holder_observer_setup_ownership.py": "875560e17f5a2d0f9d8014df6a0c378fc9be39d76247cb45b0611eda2936f537",
     "core/testing/tests/test_checklist_reader_worker_ownership.py": "682c9090be1b7b364274ed2d0304c93f071de79753495923bfd26566c4696cfa",
     "core/testing/tests/test_checklist_target_fixture_scope.py": "5527a5a111c335bc9fe5b604a95e99de662ed3014a050d5ec6fd23edcf8abef2",
     "core/testing/tests/test_checklist_timeout_cache_scope.py": "1f46b222e96f110cd81efe77040a7fb12763cb8b84fc9aa303f71b6c17e139f5",
@@ -766,8 +765,7 @@
     "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_metadata_holder_retirement_ownership.py": "12fb45e8a25d0899b732e0b8e6ff5181617605dba91745fda6779f0a92d57688",
-    "core/testing/tests/test_model_holder_observer_setup_ownership.py": "bc8846c0b49449a7c9489f33dd002cf5488bde2a60cdbb6721c9343aa09e4240",
-    "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "853024cbb070574d4364992d112b156c01eb110ae7507cd4a21800306afbd846",
+    "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "b15239e3fc5400128be3c8b8b9a0f0ce94da99b1af7ec966205d43b0a72e8766",
     "core/testing/tests/test_neutral_cwd_worker_ownership.py": "bb2496861dc96cf733ef0d832843864d5e54cdb625fcad6de1fcb1718a3058e9",
     "core/testing/tests/test_observation_log_setup_ownership.py": "dbc5a3ac739ea309c05ca893b1dd4f8a22bb6d6bacf84726a61648ba111e8a72",
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
@@ -31206,30 +31204,6 @@
       "purpose": "Interrupt a caller at the selected point and check that all workers using the shared prompt file stop."
     },
     {
-      "path": "core/testing/tests/test_checklist_holder_observer_setup_ownership.py",
-      "scope": "test_holder_open_is_owned_before_metadata_observation",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the fixture takes responsibility for the open file before the observer records its metadata. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_checklist_holder_observer_setup_ownership.py",
-      "scope": "test_holder_open_is_owned_before_metadata_observation",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the checklist file holder check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_checklist_holder_observer_setup_ownership.py",
-      "scope": "test_original_holder_constructor_start_and_lock_controls",
-      "signature": "fb41f47689490bb9316c447e373a7dc9ff97df580e291735a64661946eafc68c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that a checklist update fails after waiting for a held lock. Verify that the holder closes its file descriptor and no worker survives, even when event creation, thread construction or startup fails."
-    },
-    {
       "path": "core/testing/tests/test_checklist_reader_worker_ownership.py",
       "scope": "_exercise",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
@@ -32878,25 +32852,49 @@
       "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a close error still leaves the metadata worker joined and its descriptor closed before fallback cleanup. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
-      "path": "core/testing/tests/test_model_holder_observer_setup_ownership.py",
-      "scope": "test_holder_open_is_owned_before_metadata_observation",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the fixture can release a newly opened model file if the observer fails while recording metadata. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_model_holder_observer_setup_ownership.py",
-      "scope": "test_holder_open_is_owned_before_metadata_observation",
+      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
+      "scope": "_check_holder",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the model file holder check. Keep the parent's session settings out of the child environment."
+      "purpose": "Give each file holder check a temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
     },
     {
-      "path": "core/testing/tests/test_model_holder_observer_setup_ownership.py",
-      "scope": "test_original_holder_constructor_start_and_lock_controls",
-      "signature": "fb41f47689490bb9316c447e373a7dc9ff97df580e291735a64661946eafc68c",
+      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
+      "scope": "_check_holder",
+      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected file holder check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
+    },
+    {
+      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
+      "scope": "TestChecklistHolder.test_holder_open_is_owned_before_metadata_observation",
+      "signature": "9a5bf1619a40db17e419c4d86caf948f7a66d1a5cd8aded0bad6c3177a98279d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the checklist fixture closes the lock file and preserves the original error or interrupt if the observer fails just before or after reading the file’s metadata."
+    },
+    {
+      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
+      "scope": "TestChecklistHolder.test_original_holder_constructor_start_and_lock_controls",
+      "signature": "537f7c8d080a3ae5c649d7a6153d7915fae7bf7a20e5629345e04423ffb004ea",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that a checklist update fails after waiting for a held lock. Verify that the holder closes its file descriptor and no worker survives, even when event creation, thread construction or startup fails."
+    },
+    {
+      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
+      "scope": "TestModelHolder.test_holder_open_is_owned_before_metadata_observation",
+      "signature": "d27ac7da5dde220f33a24b5c6c9524c297bffb791d02fb73e1489637b6fff7f9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the model fixture closes the lock file and preserves the original error or interrupt if the observer fails just before or after reading the file’s metadata."
+    },
+    {
+      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
+      "scope": "TestModelHolder.test_original_holder_constructor_start_and_lock_controls",
+      "signature": "537f7c8d080a3ae5c649d7a6153d7915fae7bf7a20e5629345e04423ffb004ea",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that saving the model fails after waiting for a held lock. Verify that the holder closes its file descriptor and no worker survives, even when event creation, thread construction or startup fails."
@@ -32904,18 +32902,10 @@
     {
       "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
       "scope": "test_native_holder_is_owned_before_observer_metadata",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
+      "signature": "1b9e874d0e5e65338f812b8d1f38047e58f276bebb2c819cf720d556eb57cc16",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the selected file holder is covered by cleanup before the observer reads its metadata. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
-      "scope": "test_native_holder_is_owned_before_observer_metadata",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the multiple file holders check. Keep the parent's session settings out of the child environment."
+      "purpose": "For the annotation, coverage and run metadata fixtures, simulate an error or interrupt just before or after reading the lock file’s metadata. Check that the fixture closes the file and reports the original failure."
     },
     {
       "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
