@@ -51,7 +51,6 @@
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_image_retention.py": "a678ba4ee0a75e9958e9d63d8ff5596e49f6ad8cc11a9dd82dc9b1a891a0f73d",
-    ".github/tests/test_intentional_crash_marker.py": "20ef21e2247a2411d4996293adf20dcc19d640fbb24e6dcdef7ea69ab498c706",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
     ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
@@ -74,7 +73,7 @@
     ".github/tests/test_tier_marker_selection.py": "a820504788283dcb56fa44e348bdc76998b9ec8a3b908fd14e5c143d7bd1c1dc",
     ".github/tests/test_tier_native_tooling.py": "c23c1e9ff8d3ebc801c5151d3b64ae873642381ed3197b8d0483773021adc4fb",
     ".github/tests/test_ubuntu_apt_fallback.py": "5b934fa1b2f15e0aa62545f2ac41776c4b626615207e1aa010a6ffd7618e682a",
-    ".github/tests/test_wall_budget_marker.py": "067db6a5d0011cf4ac043c44d38fa349c63c1538a5f06717baa0c160e9f21253",
+    ".github/tests/test_wall_budget_marker.py": "ec24a08f7f24cd69971f4376e80028cef573e7f79f7a143e681bf6a9d7fd8ab2",
     ".github/tests/test_wrapper_runner_fresh_process.py": "23b77efbc53c1570df2dd9942662eb857e1f0a86fb3332043f4716ca5198c87d",
     ".github/tests/test_wrapper_workflow_setup.py": "7728e37c2171dcf28edbb67505af86ca956ff38c15bc68be9056b4601308a9c7",
     ".github/tests/test_wsl_setup.py": "0b40e5184fd6713fb9a521995f9d207c71aeeeba0f426b86199b3f036afabc29",
@@ -5469,12 +5468,12 @@
       "purpose": ".github/tests/test_image_retention.py:test_untagged_retention_keeps_floor_and_tagged_anchors: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_intentional_crash_marker.py",
+      "path": ".github/tests/test_wall_budget_marker.py",
       "scope": "test_native_crash_marker_requires_explicit_option",
-      "signature": "b60f364823c12b7f44582825a30a9d66aac6370bda5d0e3e00635bfb65f3da89",
+      "signature": "e608d92c3a6fbe3ff42a15516fffa104c9536f90368d9ac29f11abebaff66c80",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_intentional_crash_marker.py:test_native_crash_marker_requires_explicit_option: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_wall_budget_marker.py:test_native_crash_marker_requires_explicit_option: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_interpreter_isolation.py",

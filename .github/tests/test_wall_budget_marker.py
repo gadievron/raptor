@@ -408,3 +408,30 @@ def test_live_session_keeps_backend_selection_and_transport():
         "vertex": "1",
         "transport_disabled": None,
     }
+
+
+# The root plugin requires explicit opt-in even when marker filters are cleared.
+@pytest.mark.slow
+@pytest.mark.parametrize("opt_in", [False, True], ids=["default", "explicit-opt-in"])
+def test_native_crash_marker_requires_explicit_option(tmp_path, opt_in):
+    case_marker = tmp_path / "native-case-ran"
+    tests = tmp_path / "test_selection.py"
+    tests.write_text(
+        "from pathlib import Path\nimport pytest\n"
+        "def test_ordinary(): pass\n"
+        "@pytest.mark.intentional_crash\n"
+        "def test_native_case():\n"
+        f"    Path({str(case_marker)!r}).write_text('ran')\n"
+    )
+    # Exercise the explicitly loaded root plugin without loading unrelated
+    # installed plugins (and their SDKs) in each selection-only child.
+    selection_env = dict(os.environ, PYTHONPATH=str(REPO_ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    selection_env.pop("PYTEST_ADDOPTS", None)
+    selection_args = [sys.executable, "-m", "pytest", "-p", "conftest", "--noconftest",
+            "-c", str(REPO_ROOT / "pytest.ini"), str(tests), "-m", "", "-q"]
+    if opt_in:
+        selection_args.append("--run-crash-tests")
+    proc = subprocess.run(selection_args, env=selection_env, capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert case_marker.exists() is opt_in
+    assert ("2 passed" if opt_in else "1 passed, 1 deselected") in proc.stdout
