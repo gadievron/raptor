@@ -815,7 +815,7 @@
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
-    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "b62dae0c4866005da509867ea1ed4efc419556da92c7d2a2419ec8a94bd4a10b",
+    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "7de640056b100196a66a730f4359a018e8bc42331b716f36bf665316509fdc36",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e0565ef9c2e730aa6c5a19a531eb275d17f6663c4fbd840befac9d05c7415293",
     "core/testing/tests/test_composite_registry_ownership.py": "b99dd15c7e1aa80d6c7cea2a45d35a37696a514f89a090ef74eb930bad9cd406",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -899,7 +899,6 @@
     "core/testing/tests/test_thread_worker_ownership.py": "9e1486888dfc04fc02a9a78ea50085e9c85b0c183e3c1b4d1adba88d4fc6254d",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
-    "core/testing/tests/test_unittest_case_setup_ownership.py": "d1213d981ab3ac3a83f802789c49737a66400dbf0dfddbed8d4275454252ba15",
     "core/testing/tests/test_wallclock.py": "569fc6c79ab60d22eded663387748b2f251dca46c0c612e4d1672064ec434cba",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
     "core/testing/tests/test_worker_setup_publication_ownership.py": "560e8b65051a8af47117e804af9edb45e468ed9082ef251b140a90943543ee4d",
@@ -31506,7 +31505,7 @@
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give each writer and lock holder a temporary home, scratch directory and private runtime directory. Set the child search path, locale, time zone and Python fault reporting without changing the parent environment."
+      "purpose": "Give each directory, writer and lock holder check a temporary home, scratch directory and private runtime directory. Set the child search path, locale, time zone and Python fault reporting without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
@@ -31611,6 +31610,62 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. Check that the setup error survives and cleanup closes one descriptor if the second open fails or both if event setup fails. Require exit status 0, empty output streams and a UTF-8 JSON report of at most 65,536 bytes."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "_check_setup_projection",
+      "signature": "0190f7f37860d854a97917768b3b14918e975fa65885ddf2ff602f59273eec54",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Use the isolated reader for the requested directory setup and mode. Check that the directory is already gone before rescue, and that setup failure keeps its exception and prevents both the test body and teardown."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_setup_error_retires_gateway_directory",
+      "signature": "7a1bf40d8f0bd878b8fb7d489d4242335fd5c2aa5beee266b1ca93de02bd7a6b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that gateway setup creates the configuration object and the empty scanner.py marker only on success. Require the original exception on failure and removal of the temporary directory before fallback cleanup in both cases."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_setup_error_retires_sage_bash_directory",
+      "signature": "eaf2cbcca6e76c0b611815bf2b550dd2e243abf5a47a2431a6fab3fcb98337cb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the Sage Bash setup helper with and without a simulated setup error. In both cases, check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_setup_error_retires_sage_reviewer_directory",
+      "signature": "3a4124fe656af30e9a1a3b15a4c0aa325f6d39ae0ebc8b79a6d257f89b3ccf29",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the Sage reviewer setup helper with and without a simulated setup error. Check that the directory is gone before fallback cleanup and that the helper attempted no forbidden calls. On failure, verify that the original error is preserved."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_setup_error_retires_sca_wrapper_directory",
+      "signature": "ba3e280b08cd6cd13fe230e456f09e984a280de5495cb6a1cd9efc7ee96eb562",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the SCA wrapper setup helper with and without a simulated setup error. Check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_setup_error_retires_resume_fingerprint_directory",
+      "signature": "7b98c8c2c3b63512b00ea2e16bd1bf85d1026f2fe85c956395338ea60f8d18d1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the resume fingerprint setup helper with and without a simulated error. Check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_setup_error_retires_resume_seed_directory",
+      "signature": "6e8f3018e8245e46646cf5691e8f10c9b2d7ebcf0fbb11cf92d9d01838b2c07c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the resume seed setup helper with and without a simulated error. Check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
@@ -33731,70 +33786,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Run the runtime fixture without simulated failures to establish its normal behavior."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "_check_setup_projection",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a fresh home and temporary directory for each setup case. The caller adds a private runtime directory to the child environment without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "_check_setup_projection",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the helper with Python -I -B, no input and a 20-second timeout for the child in its own process group. After it exits, reject any output or result file over 65,536 bytes. Require exit code 0 and empty stdout and stderr."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_gateway_directory",
-      "signature": "7a1bf40d8f0bd878b8fb7d489d4242335fd5c2aa5beee266b1ca93de02bd7a6b",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that gateway setup creates the configuration object and the empty scanner.py marker only on success. Require the original exception on failure and removal of the temporary directory before fallback cleanup in both cases."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sage_bash_directory",
-      "signature": "eaf2cbcca6e76c0b611815bf2b550dd2e243abf5a47a2431a6fab3fcb98337cb",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the Sage Bash setup helper with and without a simulated setup error. In both cases, check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sage_reviewer_directory",
-      "signature": "3a4124fe656af30e9a1a3b15a4c0aa325f6d39ae0ebc8b79a6d257f89b3ccf29",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the Sage reviewer setup helper with and without a simulated setup error. Check that the directory is gone before fallback cleanup and that the helper attempted no forbidden calls. On failure, verify that the original error is preserved."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sca_wrapper_directory",
-      "signature": "ba3e280b08cd6cd13fe230e456f09e984a280de5495cb6a1cd9efc7ee96eb562",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the SCA wrapper setup helper with and without a simulated setup error. Check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_resume_fingerprint_directory",
-      "signature": "7b98c8c2c3b63512b00ea2e16bd1bf85d1026f2fe85c956395338ea60f8d18d1",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the resume fingerprint setup helper with and without a simulated error. Check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
-    },
-    {
-      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_resume_seed_directory",
-      "signature": "6e8f3018e8245e46646cf5691e8f10c9b2d7ebcf0fbb11cf92d9d01838b2c07c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the resume seed setup helper with and without a simulated error. Check that the temporary directory is gone before fallback cleanup and that the helper attempted no forbidden operations."
     },
     {
       "path": "core/testing/tests/test_sage_memory_setup_ownership.py",

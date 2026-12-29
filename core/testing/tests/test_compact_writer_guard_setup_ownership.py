@@ -1,4 +1,4 @@
-"""Check file and descriptor ownership for isolated writers and lock holders."""
+"""Check isolated setup and cleanup of directories, file writers and lock holders."""
 
 import json
 from pathlib import Path
@@ -232,3 +232,55 @@ def test_fifo_fixture_owns_first_descriptor_during_setup(tmp_path, mode):
     assert payload["actual_open_count"] == payload["caller_close_calls"] == (1 if mode == "second_open" else 2)
     assert payload["independent_verified_rescue_complete"]
     assert payload["forbidden_attempts"] == []
+
+
+def _check_setup_projection(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
+    directory_report = _read_holder_report(tmp_path, script_name, (mode,))
+    assert directory_report["mode"] == mode
+    failed = mode == "error"
+    assert directory_report["primary_identity"] is (True if failed else None)
+    assert directory_report["directory_present_before_rescue"] is False
+    assert directory_report["unittest_errors"] == int(failed)
+    assert directory_report["body_calls"] == directory_report["teardown_calls"] == int(not failed)
+    assert directory_report["path_effect_calls"] == 1
+    assert directory_report["forbidden_attempts"] == []
+    return directory_report
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_gateway_directory(tmp_path, mode):
+    gateway = _check_setup_projection(tmp_path, mode, "_gateway_setup_ownership.py")
+    failed = mode == "error"
+    assert gateway["config_instance_constructed"] is (not failed)
+    assert gateway["owned_fixture_marker_created"] is (not failed)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_sage_bash_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_sage_bash_case_setup_ownership.py")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_sage_reviewer_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_sage_reviewer_case_setup_ownership.py")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_sca_wrapper_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_sca_wrapper_case_setup_ownership.py")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_resume_fingerprint_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_resume_fingerprint_setup_ownership.py")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_resume_seed_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_resume_seed_setup_ownership.py")
