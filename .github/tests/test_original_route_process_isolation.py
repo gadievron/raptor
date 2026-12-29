@@ -1,7 +1,5 @@
 """Simulate per-case and whole-module process isolation in Fast and Nightly CI."""
 
-from copy import deepcopy
-from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -91,19 +89,9 @@ raise SystemExit(7 if mode=='nonzero' else 5 if mode=='status5' else 1 if mode i
 '''
 
 
-@lru_cache(maxsize=2)
-def _decoded_steps(text, job):
-    return SOURCE.load_mapping(text)['jobs'][job]['steps']
-
-
 def _steps(filename, job):
-    # Re-read checkout inputs on every call. Only decoded YAML is shared.
     text = (ROOT / '.github/workflows' / filename).read_text()
-    items = deepcopy(_decoded_steps(text, job))
-    for item in items:
-        if 'run' in item:
-            item['run'] = SOURCE.bulk_selection_source(ROOT, item['run'])
-    return items
+    return SOURCE.expanded_job_steps(ROOT, text, job)
 
 
 def _step_body(filename, job, step_id):

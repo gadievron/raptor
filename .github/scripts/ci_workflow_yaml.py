@@ -3,6 +3,8 @@
 This is a source-contract reader, not an Actions expression/schema validator.
 """
 
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 from stat import S_ISREG
 
@@ -163,3 +165,22 @@ def bulk_selection_source(root: Path, body: str) -> str:
                 use, ''.join(line + ' \\\n' for line in lines[1:-1]),
             )
     return body
+
+
+@lru_cache(maxsize=2)
+def _literal_job_steps(text: str, job: str):
+    return load_mapping(text)['jobs'][job]['steps']
+
+
+def expanded_job_steps(root: Path, text: str, job: str):
+    """Expand a fresh copy of the literal steps for a workflow simulation.
+
+    The Fast and Nightly jobs repeatedly use the same two source documents.
+    Only their unexpanded steps can be shared. Read and validate includes
+    against the caller's checkout every time, even on a cache hit.
+    """
+    items = deepcopy(_literal_job_steps(text, job))
+    for item in items:
+        if 'run' in item:
+            item['run'] = bulk_selection_source(root, item['run'])
+    return items

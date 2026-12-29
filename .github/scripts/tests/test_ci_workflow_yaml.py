@@ -160,3 +160,81 @@ def test_bulk_selection_reader_never_credits_comment_or_embedded_source(tmp_path
     (scripts / 'fast_unit_deselections.sh').write_text('key_deselect=()\n')
     with pytest.raises(source.SourceError):
         source.bulk_selection_source(tmp_path, body)
+
+
+def test_expanded_job_steps_reuse_only_the_recent_literal_inputs(tmp_path, monkeypatch):
+    first = (
+        f'# {tmp_path.name}\n'
+        'jobs:\n'
+        '  a: {steps: [{run: first}]}\n'
+        '  b: {steps: [{run: other}]}\n'
+    )
+    second = first.replace('first', 'second')
+    parsed = []
+    read = source.load_mapping
+
+    def counted(text):
+        parsed.append(text)
+        return read(text)
+
+    monkeypatch.setattr(source, 'load_mapping', counted)
+    for _ in range(2):
+        assert source.expanded_job_steps(tmp_path, first, 'a') == [{'run': 'first'}]
+        assert source.expanded_job_steps(tmp_path, first, 'b') == [{'run': 'other'}]
+    assert parsed == [first, first]
+    assert source.expanded_job_steps(tmp_path, second, 'a') == [{'run': 'second'}]
+    assert source.expanded_job_steps(tmp_path, first, 'a') == [{'run': 'first'}]
+    assert parsed == [first, first, second, first]
+
+
+def test_expanded_job_steps_do_not_cache_includes_or_mutations(tmp_path):
+    text = (
+        'jobs:\n  main:\n    steps:\n'
+        '      - env: &labels {NAME: original}\n'
+        '        run: |\n          source .github/scripts/fast_unit_deselections.sh\n'
+        '      - env: *labels\n'
+    )
+    one, two = tmp_path / 'one', tmp_path / 'two'
+    for root, name in ((one, 'one'), (two, 'two')):
+        scripts = root / '.github/scripts'
+        scripts.mkdir(parents=True)
+        (scripts / 'fast_unit_deselections.sh').write_text(name + '_deselect=()\n')
+
+    left = source.expanded_job_steps(one, text, 'main')
+    assert left[0]['run'] == 'one_deselect=()\n'
+    assert left[0]['env'] is left[1]['env']
+    left[1]['env']['NAME'] = 'edited'
+    left.pop()
+    right = source.expanded_job_steps(two, text, 'main')
+    assert len(right) == 2 and right[0]['env'] is right[1]['env']
+    assert right[0]['env']['NAME'] == 'original'
+    assert right[0]['run'] == 'two_deselect=()\n'
+
+    include = one / '.github/scripts/fast_unit_deselections.sh'
+    include.write_text('broken declaration\n')
+    with pytest.raises(source.SourceError):
+        source.expanded_job_steps(one, text, 'main')
+    include.unlink()
+    with pytest.raises(FileNotFoundError):
+        source.expanded_job_steps(one, text, 'main')
+    include.write_text('restored_deselect=()\n')
+    assert source.expanded_job_steps(one, text, 'main')[0]['run'] == 'restored_deselect=()\n'
+
+
+def test_expanded_job_steps_propagate_parse_errors_and_interrupts(tmp_path, monkeypatch):
+    text = f'# {tmp_path.name}\njobs: {{main: {{steps: []}}}}\n'
+    stop = KeyboardInterrupt()
+
+    def interrupt(*args, **kwargs):
+        raise stop
+
+    with monkeypatch.context() as change:
+        change.setattr(source.yaml, 'load', interrupt)
+        with pytest.raises(KeyboardInterrupt) as caught:
+            source.expanded_job_steps(tmp_path, text, 'main')
+        assert caught.value is stop
+    assert source.expanded_job_steps(tmp_path, text, 'main') == []
+    with pytest.raises(source.SourceError):
+        source.expanded_job_steps(tmp_path, text + 'jobs: {}\n', 'main')
+    with pytest.raises(KeyError):
+        source.expanded_job_steps(tmp_path, text, 'missing')
