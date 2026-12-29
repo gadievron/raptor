@@ -737,7 +737,6 @@
     "core/testing/tests/test_host_interface_fixture_scope.py": "6d05450ef62f1ba9bf4ae16934fd6f9b6f382cd48c54bb9981617e8fddb95e12",
     "core/testing/tests/test_infile_registry_ownership.py": "fa4bfc140032fb98596099f40b2f999bebda74a637e90d933261e544d5446aae",
     "core/testing/tests/test_interrupt_finalize_recorder_scope.py": "aa1e0723f110fbd52c365d1e817715b2e60276ee6c212faaa1d66ec7d11bc602",
-    "core/testing/tests/test_iris_store_worker_ownership.py": "1f8dee568a9a35a71364981eac920989f027a1e868ecb5821711ed53dcc5b454",
     "core/testing/tests/test_jail_fixture_ownership.py": "1b961ddfc2ce7af4c3e5e7ea3a4503320bc94d5a0f86e070a0b71a5d9c05787f",
     "core/testing/tests/test_joern_process_fixture_ownership.py": "7a6251bddce5a66c0dfb6fc6d1ccc60bb18189f6d66cb0ef42701faccf4eff28",
     "core/testing/tests/test_journal_tracing_fixture_ownership.py": "8516535bfcc54152c6b36f3c9741ac2f69130644c99c6f6e576a6679605286ed",
@@ -793,14 +792,13 @@
     "core/testing/tests/test_state_pin_alias_ownership.py": "3db508421737d928acf0fdba50de2e81b2e9c001c65b82e3b935905b16e1941b",
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
-    "core/testing/tests/test_summary_thread_worker_ownership.py": "1c6428917c973a138c9e63f608db0a1774ac23be42bc4d3e17e5cc66effc9826",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
     "core/testing/tests/test_tempfile_view_path_ownership.py": "ab9f0b0345becdd905f3ef988046c344616139c59c476c95824a80c8a5903508",
+    "core/testing/tests/test_thread_worker_ownership.py": "9e1486888dfc04fc02a9a78ea50085e9c85b0c183e3c1b4d1adba88d4fc6254d",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
     "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
     "core/testing/tests/test_wallclock.py": "569fc6c79ab60d22eded663387748b2f251dca46c0c612e4d1672064ec434cba",
-    "core/testing/tests/test_watchdog_trigger_worker_ownership.py": "86c2c4eccc7c16ecb219c9141311e2b98018e936c1e647d200df5a97cd5c3f92",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
     "core/testing/tests/test_worker_setup_publication_ownership.py": "a805e108b12ab7fd627a999d7e9a9a01c6b2bdedc727a0673c890b5765dd4bcb",
     "core/testing/threads.py": "5979dc920da1c5bb85d0b0c59a5b545265c758decb1efd7770ccaf89092522c7",
@@ -31955,38 +31953,6 @@
       "purpose": "Use a seven-second marker call to check that the interrupt recorder leaves the caller's command runner in place."
     },
     {
-      "path": "core/testing/tests/test_iris_store_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "167537adec25298d69af5c2e05c4b26b86c9e438092b6cb4086356ea38a7b473",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Allow 40 seconds to collect its output and wait for it to exit. Exercise concurrent updates to the test store and check that workers finish even when a caller fails. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_iris_store_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the store locking check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_iris_store_worker_ownership.py",
-      "scope": "test_original_real_store_lock_and_merge_assertions",
-      "signature": "0fe1af3aeb5d4caa4b4fdcd27bc73b9eda9dd5ca7fb1735b07c7d838b3081e25",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that saving records and promoting an annotation each wait for the store lock. After release, verify that the save retains both writers’ records and that promotion preserves the existing entry."
-    },
-    {
-      "path": "core/testing/tests/test_iris_store_worker_ownership.py",
-      "scope": "test_worker_fault_retires_before_method_returns",
-      "signature": "a86a5ca8aad4b91be29f9a2e29779f6d48eaf93be8b4f38a3812faa3560be87b",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate a store worker failure and check that the worker stops before the method returns."
-    },
-    {
       "path": "core/testing/tests/test_jail_fixture_ownership.py",
       "scope": "_attach_resources",
       "signature": "98f098489a67ae0939ec83265a00995d930c064d4c1f470d7387887afce843d6",
@@ -33747,54 +33713,6 @@
       "purpose": "Prepare a temporary home and scratch directory for the stream metadata check. Keep the parent's session settings out of the child environment."
     },
     {
-      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
-      "scope": "test_summary_fifo_reader_is_retired",
-      "signature": "dbee8c7dbb76f2815b9c8c04c780aa8d855b97ee5c9a3959f8f7553e93ce8ea3",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the file or pipe check in a separate process group with isolated Python, bytecode writes disabled, no standard input and a 40-second timeout. Check that any reader thread that started has stopped, even after a simulated failure. Require exit status 0 and exactly SUMMARY_FIFO_WORKER_OK on standard output after trimming whitespace."
-    },
-    {
-      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
-      "scope": "test_summary_fifo_reader_is_retired",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the summary checks that use a regular file or a named pipe. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "c6dd43c9d1e34c02e78cadc0acfd0b8085e6cd7eac7e036a5673a85524bf59df",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python worker in a separate process group with no standard input and a 40-second timeout. It checks concurrent changes to the active run directory or denial logging, with or without a simulated failure. Require exit status 0 and exactly SUMMARY_THREAD_WORKER_OK on standard output after trimming whitespace."
-    },
-    {
-      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the threads that update the active run directory or log denials. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
-      "scope": "test_original_summary_concurrency_contract",
-      "signature": "c479da3faf4b77df5ee29f0353cf3cb7145ef7bdec0a81d486e41b8b58fae3da",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that four threads setting and clearing the active run directory observe only one of their directories or no directory. In the logging case, verify that eight threads record all 200 denials."
-    },
-    {
-      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
-      "scope": "test_summary_callers_retire_after_caller_fault",
-      "signature": "3e869e2c95f0479f180619f950d128e4b3d9aed2969eb2837b072f445e398e68",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate RuntimeError or KeyboardInterrupt before or after starting or joining a thread. Check that the caller receives the same exception and no worker thread is left running. Verify 25 records per started thread in the logging case and no active directory in the other case."
-    },
-    {
       "path": "core/testing/tests/test_tempfile_fixture_scope.py",
       "scope": "_native",
       "signature": "8149385652f244e16d720a717008a1a5cd1e2bb9967addc9d57175d5b42b4559",
@@ -33923,6 +33841,94 @@
       "purpose": "Check cleanup of both socket directories, including the shorter path used for long names. Cover errors and interruptions as well as a normal change of permissions."
     },
     {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "_exercise",
+      "signature": "c6dd43c9d1e34c02e78cadc0acfd0b8085e6cd7eac7e036a5673a85524bf59df",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected worker in isolated Python with no input and its own process group. Pass the error, method or mode, stage and timing flag. Allow 40 seconds to collect both streams and wait for the child to exit. Require status zero and the exact message after trimming standard output."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "_exercise",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give each store, summary and watchdog worker check its own temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_actual_watchdog_worker_fault_retires_before_bindings_restore",
+      "signature": "b0c26b6cd46dc7a598c428643adecb31d4260c79d378aed714b47719229ea095",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interruption when starting or joining the watchdog thread. Check that the caller receives the original exception and no thread is still running when the fixture restores its recorder and polling functions."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_existing_assertion_failure_controls",
+      "signature": "01f7470ba77ea9740a69708c008aa234020236d28af5b46cbbee45640c37be4e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate a watchdog firing too early or failing to fire after the parent changes. Require the matching assertion to fail and check that cleanup leaves no worker running."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_original_real_store_lock_and_merge_assertions",
+      "signature": "69b2fae3a977acb6a947a770f0e135fee10e61abfc570cd9327dc6a7244ff872",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that saving records and promoting an annotation each wait for the store lock. After release, verify that the save retains both writers’ records and that promotion preserves the existing entry."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_original_recorded_watchdog_trigger",
+      "signature": "f2cda17d668004331dce3b25adcbd40ff1e0e22ba04e04c37ad1878182e0b88d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the watchdog calls the test recorder once when the parent process ID changes or already differs from the expected ID at startup. Verify that it stays quiet while the original parent is present."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_original_summary_concurrency_contract",
+      "signature": "c068f3e7859031f98bc297b2fc559fdde60b3e28fd6dabe29ba7b5b06eb579dd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that four threads setting and clearing the active run directory observe only one of their directories or no directory. In the logging case, verify that eight threads record all 200 denials."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_summary_callers_retire_after_caller_fault",
+      "signature": "c49139f238dd2a9c2cbd33c8b5f159adb788ee4ce355f278c8ded7cd5bada640",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate RuntimeError or KeyboardInterrupt before or after starting or joining a thread. Check that the caller receives the same exception and no worker thread is left running. Verify 25 records per started thread in the logging case and no active directory in the other case."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_summary_fifo_reader_is_retired",
+      "signature": "dbee8c7dbb76f2815b9c8c04c780aa8d855b97ee5c9a3959f8f7553e93ce8ea3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the file or pipe check in a separate process group with isolated Python, bytecode writes disabled, no standard input and a 40-second timeout. Check that any reader thread that started has stopped, even after a simulated failure. Require exit status 0 and exactly SUMMARY_FIFO_WORKER_OK on standard output after trimming whitespace."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_summary_fifo_reader_is_retired",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare a temporary home and scratch directory for the summary checks that use a regular file or a named pipe. Keep the parent's session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_thread_worker_ownership.py",
+      "scope": "test_worker_fault_retires_before_method_returns",
+      "signature": "d0f23b607eda53a116ad3eeb5b26cea8fbb6496b70fe60e744301b1563d144ac",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interruption when the store test starts or joins its worker. Check that the caller receives the original exception and the worker is no longer running, even if it never started."
+    },
+    {
       "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "_exercise",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
@@ -34033,46 +34039,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run a Python timing check with a 15-second timeout. Verify that time spent waiting while idle does not reduce the available budget."
-    },
-    {
-      "path": "core/testing/tests/test_watchdog_trigger_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "c6dd43c9d1e34c02e78cadc0acfd0b8085e6cd7eac7e036a5673a85524bf59df",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Allow 40 seconds to collect its output and wait for it to exit. Exercise a simulated watchdog notification and check that the worker stops before the fixture restores its bindings. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_watchdog_trigger_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the watchdog notification check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_watchdog_trigger_worker_ownership.py",
-      "scope": "test_actual_watchdog_worker_fault_retires_before_bindings_restore",
-      "signature": "3e869e2c95f0479f180619f950d128e4b3d9aed2969eb2837b072f445e398e68",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt the watchdog worker and check that it finishes before the fixture restores the original bindings."
-    },
-    {
-      "path": "core/testing/tests/test_watchdog_trigger_worker_ownership.py",
-      "scope": "test_existing_assertion_failure_controls",
-      "signature": "defe2dbda9ed2faa6d490b92d16e7b1235f6730e4f9106bbc1d63968cddb2163",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the watchdog's assertion failure examples to check that the caller detects each failed assertion."
-    },
-    {
-      "path": "core/testing/tests/test_watchdog_trigger_worker_ownership.py",
-      "scope": "test_original_recorded_watchdog_trigger",
-      "signature": "c479da3faf4b77df5ee29f0353cf3cb7145ef7bdec0a81d486e41b8b58fae3da",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the watchdog calls the test recorder once when the parent process ID changes or already differs from the expected ID at startup. Verify that it stays quiet while the original parent is present."
     },
     {
       "path": "core/testing/tests/test_worker_child_fixture_ownership.py",
