@@ -33,7 +33,8 @@ def _private_context(backend):
 
 @pytest.mark.parametrize('profile', ['full', 'strict'])
 @pytest.mark.parametrize('error_type', [OSError, RuntimeError], ids=['io', 'runtime'])
-def test_completed_namespace_command_is_not_replayed(tmp_path, profile, error_type):
+def test_completed_namespace_command_is_not_replayed(
+        monkeypatch, tmp_path, profile, error_type):
     from core.sandbox.ptrace_probe import check_ptrace_available
     from core.sandbox.seccomp import check_seccomp_available
 
@@ -45,24 +46,16 @@ def test_completed_namespace_command_is_not_replayed(tmp_path, profile, error_ty
     marker = output / 'owned-marker'
     failure = error_type('owned post-execution evidence retirement failure')
     reached = []
+    finalize_capture = evidence.finalize_capture
 
     def finish(handle, *, preserve_active_error=True):
-        result = evidence.finalize_capture(handle, preserve_active_error=preserve_active_error)
+        result = finalize_capture(handle, preserve_active_error=preserve_active_error)
         reached.append(result)
         raise failure
 
-    private_evidence = module_function_view(evidence, bindings={'finalize_capture': finish})
-    evidence_parent = module_function_view(package, bindings={'evidence': private_evidence})
-
-    def backend_imports(name, globals=None, locals=None, fromlist=(), level=0):
-        if level == 1 and not name and 'evidence' in fromlist:
-            return evidence_parent
-        return builtins.__import__(name, globals, locals, fromlist, level)
-
-    backend = module_function_view(spawn, import_hook=backend_imports)
-    private = _private_context(backend)
+    monkeypatch.setattr(evidence, 'finalize_capture', finish)
     caught = None
-    with contextmanager(private.sandbox)(
+    with context.sandbox(
         profile=profile, target=str(target), output=str(output),
         block_network=False, audit=True, restrict_reads=True,
     ) as run:
