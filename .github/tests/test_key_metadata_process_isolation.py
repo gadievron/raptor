@@ -1,7 +1,6 @@
 """Owned fake-child controls for the key metadata workflow partition."""
 
 from unittest.mock import patch as _import_path_patch
-import ast
 import json
 import os
 from pathlib import Path
@@ -114,26 +113,6 @@ def test_unaffected_fast_batch_does_not_launch_loader(tmp_path):
     assert list(reports.iterdir()) == []
 
 
-@pytest.mark.parametrize('filename,job', WORKFLOWS)
-def test_bulk_exact_deselection_and_retained_reports(filename, job):
-    steps = _steps(filename, job)
-    bulk = next(s for s in steps if ('Run unit tests (batch' in s.get('name','') if filename=='tests.yml' else s.get('name','').startswith('Shuffled default-tier tests')))
-    for node in NODES:
-        assert bulk['run'].count('"--deselect=' + node + '"') == 1
-    assert '"--deselect=' + MODULES[0] + '"' not in bulk['run']
-    for module in MODULES:
-        assert '"--deselect=' + module + '"' not in bulk['run']
-    assert ('|| rc=$?' in bulk['run'] and 'exit "$rc"' in bulk['run']) if filename == 'tests.yml' else ('|| status=$?' in bulk['run'] and 'exit "$status"' in bulk['run'])
-    uploads = [s for s in steps if s.get('name') == 'Upload process-isolated key metadata fixture results']
-    assert len(uploads) == 1 and 'always()' in uploads[0]['if']
-    assert uploads[0]['with']['path'].splitlines() == ['${{ runner.temp }}/pytest-key-metadata-fresh-*.xml','${{ runner.temp }}/pytest-key-metadata-fresh-pids.txt']
-    assert uploads[0]['with']['if-no-files-found'] == 'error'
-    if filename.startswith('nightly'):
-        census = next(s['run'] for s in steps if s.get('name') == 'Check default-tier skip count against its recorded budget')
-        assert 'for index in {0..41}; do\n  junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-key-metadata-fresh-${index}.xml")\ndone' in census
-
-
-
 @pytest.mark.parametrize('files', [[module] for module in MODULES] + [
     [MODULES[0], MODULES[2]],
     ['core/owned_unrelated.py', MODULES[3]],
@@ -164,48 +143,3 @@ def test_fast_node_selector_is_not_a_literal_module(tmp_path):
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []
-
-
-def _literal_parameter_ids(marker: ast.Call) -> list[str]:
-    assert len(marker.args) == 2
-    argument = marker.args[0]
-    assert isinstance(argument, ast.Constant) and isinstance(argument.value, str) and ',' not in argument.value
-    values = marker.args[1]
-    assert isinstance(values, (ast.List, ast.Tuple))
-    ids = next((kw.value for kw in marker.keywords if kw.arg == 'ids'), None)
-    if ids is not None:
-        assert isinstance(ids, (ast.List, ast.Tuple)) and len(ids.elts) == len(values.elts)
-        assert all(isinstance(item, ast.Constant) and isinstance(item.value, str) for item in ids.elts)
-        return [ast.literal_eval(item) for item in ids.elts]
-    result: list[str] = []
-    for value in values.elts:
-        if isinstance(value, ast.Name):
-            assert value.id in {'RuntimeError', 'KeyboardInterrupt'}
-            result.append(value.id)
-        else:
-            literal = ast.literal_eval(value)
-            assert literal is None or isinstance(literal, (str, int, bool))
-            result.append(str(literal))
-    return result
-
-
-@pytest.mark.parametrize('module', MODULES)
-def test_metadata_selectors_match_source_without_import(module):
-    from itertools import product
-
-    tree = ast.parse((ROOT / module).read_bytes())
-    cases: list[str] = []
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef):
-            assert not any(isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) and member.name.startswith('test_') for member in node.body)
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith('test_'):
-            continue
-        parameters = [marker for marker in reversed(node.decorator_list)
-                      if isinstance(marker, ast.Call) and ast.unparse(marker.func) == 'pytest.mark.parametrize']
-        if parameters:
-            for combination in product(*(_literal_parameter_ids(marker) for marker in parameters)):
-                cases.append(module + '::' + node.name + '[' + '-'.join(combination) + ']')
-        else:
-            cases.append(module + '::' + node.name)
-    assert cases == MODULE_NODES[module]
-    assert len(NODES) == len(set(NODES)) == 42

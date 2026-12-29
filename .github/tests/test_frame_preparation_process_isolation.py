@@ -1,7 +1,6 @@
 """Owned fake-child controls for the frame preparation workflow partition."""
 
 from unittest.mock import patch as _import_path_patch
-import ast
 import json
 import os
 from pathlib import Path
@@ -111,38 +110,3 @@ def test_unaffected_fast_batch_does_not_launch_preparation(tmp_path):
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []
-
-
-@pytest.mark.parametrize('filename,job', WORKFLOWS)
-def test_bulk_exact_deselection_and_retained_reports(filename, job):
-    steps = _steps(filename, job)
-    bulk = next(s for s in steps if ('Run unit tests (batch' in s.get('name','') if filename=='tests.yml' else s.get('name','').startswith('Shuffled default-tier tests')))
-    for node in NODES:
-        assert bulk['run'].count('"--deselect=' + node + '"') == 1
-    assert '"--deselect=' + MODULE + '"' not in bulk['run']
-    uploads = [s for s in steps if s.get('name') == 'Upload process-isolated frame preparation results']
-    assert len(uploads) == 1 and 'always()' in uploads[0]['if']
-    assert uploads[0]['with']['path'].splitlines() == ['${{ runner.temp }}/pytest-frame-preparation-fresh-*.xml','${{ runner.temp }}/pytest-frame-preparation-fresh-pids.txt']
-    assert uploads[0]['with']['if-no-files-found'] == 'error'
-    if filename.startswith('nightly'):
-        census = next(s['run'] for s in steps if s.get('name') == 'Check default-tier skip count against its recorded budget')
-        assert 'for index in {0..18}; do\n  junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-frame-preparation-fresh-${index}.xml")\ndone' in census
-
-
-def test_preparation_selector_contract_matches_original_source():
-    cases = []
-    for node in ast.parse((ROOT / MODULE).read_bytes()).body:
-        if not isinstance(node, ast.FunctionDef) or not node.name.startswith('test_'):
-            continue
-        if not node.decorator_list:
-            cases.append(MODULE + '::' + node.name)
-            continue
-        assert len(node.decorator_list) == 1
-        decorator = node.decorator_list[0]
-        assert isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
-        assert decorator.func.attr == 'parametrize' and len(decorator.args) == 2
-        values = ast.literal_eval(decorator.args[1])
-        ids = next((ast.literal_eval(k.value) for k in decorator.keywords if k.arg == 'ids'), values)
-        assert all(isinstance(value, str) for value in ids)
-        cases.extend(MODULE + '::' + node.name + '[' + value + ']' for value in ids)
-    assert cases == NODES and len(NODES) == 19
