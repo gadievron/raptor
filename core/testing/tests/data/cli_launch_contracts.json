@@ -699,7 +699,7 @@
     "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "454461b7655d093e28dd1bb272628b458d4ccadf4b9ceb6e2c2484cdd7757f00",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "f06caf3d8cc96d5ff4a51011e324a569a511d821821da27e04cdf640560958ca",
-    "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "2125840adcedb2e8fa0574ed8f5ef8ed99a307126f9638ae0951b70d9638711a",
+    "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "299bcc1033bec1717a792e58533d836d348e4c24bfdfa7ed0999eda25ae5d345",
     "core/testing/tests/test_cc_prompt_file_worker_ownership.py": "559f5f51853309c75e7ef480ebba0d8d4717ffaa03420de1cd740d82d3d5593e",
     "core/testing/tests/test_checklist_reader_worker_ownership.py": "682c9090be1b7b364274ed2d0304c93f071de79753495923bfd26566c4696cfa",
     "core/testing/tests/test_checklist_target_fixture_scope.py": "5527a5a111c335bc9fe5b604a95e99de662ed3014a050d5ec6fd23edcf8abef2",
@@ -803,7 +803,6 @@
     "core/testing/tests/test_state_pin_alias_ownership.py": "3db508421737d928acf0fdba50de2e81b2e9c001c65b82e3b935905b16e1941b",
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
-    "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py": "3c91d2d664a4732106d2c816248686529e4f12207db748a2580c9a2cae6d08cf",
     "core/testing/tests/test_summary_thread_worker_ownership.py": "1c6428917c973a138c9e63f608db0a1774ac23be42bc4d3e17e5cc66effc9826",
     "core/testing/tests/test_summary_writer_fixture_activation_ownership.py": "55784fa4ccd701172173daaa0e98973b32cbd5dd8fec25c61a6f423927173986",
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
@@ -30842,7 +30841,7 @@
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected capture or stream check in isolated Python with no input. Give the child its own process group and a 40-second timeout. Check its exit status and exact success message."
+      "purpose": "Run the selected capture or stream pair helper in isolated Python with no standard input and a 40-second timeout. Capture both streams and require exit status 0 and exactly the expected message on standard output after trimming whitespace."
     },
     {
       "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
@@ -30850,7 +30849,7 @@
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Create a private command environment for the capture or stream check and release it when the child finishes."
+      "purpose": "Prepare a temporary home and scratch directory for the capture or stream pair check. Keep the parent’s session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
@@ -30858,7 +30857,7 @@
       "signature": "0160db40dee055b7869d9aa8cb9870e645403e44fbf06b04389ecfcf9a7b3884",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that both ends of the capture pipe close when reading their metadata fails or is interrupted before the caller receives them."
+      "purpose": "Simulate an error or interruption while checking either end of the capture pipe. Verify that both ends close, no command starts and no capture thread is still running before the fixture finishes."
     },
     {
       "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
@@ -30866,7 +30865,7 @@
       "signature": "225ba02bd7ef3bcb6b23c8549c8d74dba17d67be30ff9b8f749daeb38b285ed5",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that the duplicate file descriptor closes if its metadata cannot be read during capture setup."
+      "purpose": "Simulate an error or interruption before or after reading a duplicate file descriptor’s metadata. Check that the duplicate closes once and that the file opened in its place keeps its identity."
     },
     {
       "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
@@ -30874,7 +30873,7 @@
       "signature": "f48f053a34539ef1606b74bf31c1bebe050cdddb49624812736c6e7687b2a17f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check how the capture helper handles allocation errors and cleanup of duplicate file descriptors."
+      "purpose": "Check that a failed capture releases newly acquired descriptors and preserves any earlier ones. Check cleanup on normal and interrupted fixture exits and after failures while allocating pipes or recording descriptors."
     },
     {
       "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
@@ -30882,7 +30881,7 @@
       "signature": "aad38e0d21de1dcd9ff84b5925eb817ad621293bd691739b883a1651320037fb",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that an interrupted stream setup leaves neither an open descriptor nor a partial record."
+      "purpose": "Simulate an error or interruption while recording metadata for either end of the stream pipe. Check that both ends close and that no stream or partial record remains."
     },
     {
       "path": "core/testing/tests/test_cc_prompt_file_worker_ownership.py",
@@ -33845,15 +33844,15 @@
       "purpose": "Interrupt writer startup at the selected point and check that the writers already started all stop."
     },
     {
-      "path": "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py",
+      "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
       "scope": "test_fixture_metadata_failure_retires_untransferred_descriptor",
-      "signature": "e6fdc4aa9cf51d9bafde51cb3fecf291574969d1da62ff9f46b56a3f7226f0e1",
+      "signature": "8a1df2669eb1bdb73a71d0c3bcb96fc1090b1730a3992888d9acd7622bb02a3b",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a metadata failure closes just the newly acquired descriptor before its transfer to the stream. Require a clean exit and the expected result in the report."
+      "purpose": "Run the isolated Python helper with no standard input and a 20-second timeout. If reading metadata fails, check that the new descriptor closes before it passes to a stream. Verify that a file reopened with that descriptor number still works. Require exit status 0 and the text \"result\": \"STREAM_FIXTURE_METADATA_OK\" anywhere in standard output."
     },
     {
-      "path": "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py",
+      "path": "core/testing/tests/test_capture_fixture_setup_observer_ownership.py",
       "scope": "test_fixture_metadata_failure_retires_untransferred_descriptor",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
