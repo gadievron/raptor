@@ -1,8 +1,8 @@
 {
   "_source": {
-    "fetched_at": "2026-12-22T13:10:40Z",
+    "fetched_at": "2026-12-29T14:12:09Z",
     "license": "Metasploit Framework is BSD-3-Clause. We embed only module-path references + booleans (a public fact about the framework's contents); no MSF code is stored.",
-    "modules_scanned": 7299,
+    "modules_scanned": 7304,
     "name": "Metasploit Framework module metadata",
     "provenance": "rapid7/metasploit-framework modules_metadata_base.json. We extract the CVE→module-path mapping; framework code itself is not redistributed.",
     "url": "https://raw.githubusercontent.com/rapid7/metasploit-framework/HEAD/db/modules_metadata_base.json"
@@ -18925,7 +18925,8 @@
       "has_msf_module": true,
       "module_paths": [
         "auxiliary_admin/http/fortinet_fortiweb_create_admin",
-        "exploit_linux/http/fortinet_fortiweb_rce"
+        "exploit_linux/http/fortinet_fortiweb_rce",
+        "exploit_linux/http/fortinet_fortiweb_wvs_rce"
       ]
     },
     "CVE-2025-66039": {
@@ -18934,6 +18935,12 @@
         "auxiliary_gather/freepbx_custom_extension_injection",
         "exploit_unix/http/freepbx_custom_extension_rce",
         "exploit_unix/http/freepbx_firmware_file_upload"
+      ]
+    },
+    "CVE-2025-66178": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/fortinet_fortiweb_wvs_rce"
       ]
     },
     "CVE-2025-66294": {
@@ -19116,6 +19123,12 @@
         "auxiliary_admin/vmware/vcenter_srp_auth_bypass"
       ]
     },
+    "CVE-2026-123903": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/vmware/vcenter_ldap_sasl_auth_bypass"
+      ]
+    },
     "CVE-2026-1281": {
       "has_msf_module": true,
       "module_paths": [
@@ -19152,6 +19165,13 @@
         "exploit_linux/http/ivanti_epmm_rce"
       ]
     },
+    "CVE-2026-142383": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/http/fortinet_fortiweb_create_admin",
+        "exploit_linux/http/fortinet_fortiweb_wvs_rce"
+      ]
+    },
     "CVE-2026-142748": {
       "has_msf_module": true,
       "module_paths": [
@@ -19180,6 +19200,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_multi/http/langflow_auth_rce_cve_2026_18729"
+      ]
+    },
+    "CVE-2026-18963": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/http/keycloak_reset_credentials_ato"
       ]
     },
     "CVE-2026-19295": {
@@ -19750,6 +19776,24 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_multi/http/langflow_unauth_rce_cve_2026_9198"
+      ]
+    },
+    "CVE-2026-93627": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/smtp/zimbra_ical_calendar_forgery"
+      ]
+    },
+    "CVE-2026-93628": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/smtp/zimbra_ical_calendar_forgery"
+      ]
+    },
+    "CVE-2026-93629": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/smtp/zimbra_ical_calendar_forgery"
       ]
     },
     "CVE-2026-93637": {
