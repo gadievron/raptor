@@ -41,6 +41,8 @@ _NOT_A_TARGET = frozenset(_NAMES["results"])
 _WORD_OPTIONS = frozenset(_NAMES["word"])
 _SCANNED = frozenset(_NAMES["scanned"])
 _SCANS_FIRST = frozenset(_NAMES["scans"])
+_RUNS_A_COMMAND = frozenset(_NAMES["runs"])
+_FLAGS = frozenset(_NAMES["flag"])
 # Variables that name a program, or a folder that programs are started from.
 _TOOL_VARIABLES = (
     "CODEQL_CLI", "CODEQL_HOME", "JAVA_HOME", "GHIDRA_INSTALL_DIR", "AFL_PATH", "CC", "CXX", "CPP", "LD", "AR",
@@ -336,7 +338,8 @@ def at_program_start(arguments: list[str]) -> None:
     """Apply the rule to every existing path on the command line.
 
     The active project, the folder the user works in, and the target the session
-    was started with count too: a session's own programs name no path.
+    was started with count too: a session's own programs name no path. A command
+    that the user wants to run is not scanned, nor is anything it names.
     """
     named: list[tuple[str | Path | None, bool]] = [
         (_current_folder(), False), (os.environ.get("RAPTOR_CALLER_DIR"), False),
@@ -344,11 +347,15 @@ def at_program_start(arguments: list[str]) -> None:
     caller = os.environ.get("RAPTOR_CALLER_DIR", "")
     option = ""
     scans = Path(sys.argv[0]).name in _SCANS_FIRST
+    runs = Path(sys.argv[0]).name in _RUNS_A_COMMAND
     for argument in arguments:
+        if runs and (argument == "--" or not (option or argument.startswith("-"))):
+            break
         value = argument
         if argument.startswith("-"):
             option, _, value = argument.partition("=")
             if not value:
+                option = "" if runs and option in _FLAGS else option
                 continue
         if option in {"-p", "--project"}:
             named.append((_named_project(value), True))

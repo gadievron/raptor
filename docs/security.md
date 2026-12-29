@@ -204,6 +204,8 @@ stderr names what was left out.
 - Variables that name a program there (`CODEQL_CLI`, `JAVA_HOME`, `CC`,
   `OPENANT_CORE`, ...) are ignored. `--codeql-cli` and `--openant-core`
   are refused, also with `--openant-core-unpinned`.
+- The command that `raptor-run-sandboxed` or `raptor-sandbox-observe` is given
+  to run is not scanned, so what it names is no project.
 - System folders and RAPTOR's own checkout stay.
 - If the recorded folder of a project has a control character in its name,
   or is written with an escape such as `\u00e9`, the launchers stop with an

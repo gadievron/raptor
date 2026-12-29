@@ -91,6 +91,16 @@ scans raptor-sca-run
 scans raptor-study-loop
 scans raptor-study-prep
 
+# Programs that run a command of the user. The command begins at the first "--",
+# or at the first word that is no option, and is not scanned. Only the programs
+# read this: no shell launcher is one of these.
+runs raptor-run-sandboxed
+runs raptor-sandbox-observe
+
+# Options of these programs that have no value.
+flag --json
+flag --keep
+
 # Options whose value is a word: "--languages go" does not mean the folder "go".
 word -m
 word -p

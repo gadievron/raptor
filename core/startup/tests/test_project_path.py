@@ -1042,3 +1042,23 @@ def test_the_trust_check_judges_a_folder_named_from_the_callers(project):
         done = _run(project, "/bin/bash", check, *words, cwd=cwd)
         assert done.returncode == 2 and "SessionStart" in done.stdout + done.stderr, (words, done)
     assert _run(project, "/bin/bash", check, "sub", cwd=project).returncode == 0
+
+
+@pytest.mark.parametrize("program", ["raptor-run-sandboxed", "raptor-sandbox-observe"])
+def test_the_command_of_the_user_is_not_scanned(project, tmp_path, monkeypatch, program):
+    monkeypatch.chdir(_folder(tmp_path / "elsewhere"))
+    monkeypatch.setattr(sys, "argv", [program])
+    tool, other = str(project / "program"), str(tmp_path)
+
+    def applies(*arguments):
+        _path(monkeypatch, _tools(project), "/usr/bin")
+        project_path.at_program_start(list(arguments))
+        return os.environ["PATH"] == "/usr/bin"
+
+    for words in ([tool], [tool, "--repo", tool], ["cat", tool], ["--", tool], ["--json", tool], ["--keep", tool],
+                  ["--output-dir", other, tool], [f"--out={other}", "--", tool], ["--timeout", "5", "cat", tool]):
+        assert not applies(*words), words
+    for words in (["--target", str(project), "true"], ["--stdin-file", tool, "true"], [f"--target={project}", "--", "true"]):
+        assert applies(*words), words
+    monkeypatch.setattr(sys, "argv", ["raptor-describe"])
+    assert applies("--", tool) and applies(tool)
