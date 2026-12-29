@@ -578,7 +578,7 @@ def generate_report(
     # produced NO trustworthy output — its empty results must not be
     # read as "phase ran and found nothing". Written at abort time by
     # the orchestrator (_record_phase_abort).
-    phase_aborts = load_phase_aborts(out_dir)
+    phase_aborts = _load_phase_aborts(out_dir)
     if phase_aborts:
         report["phase_aborts"] = phase_aborts
 
@@ -723,7 +723,7 @@ def _load_decomp_sweep(out_dir: Path) -> dict[str, Any] | None:
     return out
 
 
-def load_phase_aborts(out_dir: Path) -> list[dict[str, Any]]:
+def _load_phase_aborts(out_dir: Path) -> list[dict[str, Any]]:
     """Load ``phase-aborts.json`` records from *out_dir* (empty list
     when absent or unreadable — reporting must not fail the run)."""
     path = Path(out_dir) / "phase-aborts.json"

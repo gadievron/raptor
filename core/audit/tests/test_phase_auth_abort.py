@@ -318,12 +318,12 @@ class TestPhaseAbortRunState:
 
     def test_report_surfaces_phase_aborts(self, tmp_path):
         from core.audit.orchestrator import _record_phase_abort
-        from core.audit.report import _format_summary, load_phase_aborts
+        from core.audit.report import _format_summary, _load_phase_aborts
 
         config = SimpleNamespace(out_dir=tmp_path)
         _record_phase_abort(config, None, self._abort())
 
-        records = load_phase_aborts(tmp_path)
+        records = _load_phase_aborts(tmp_path)
         assert len(records) == 1
         summary = _format_summary({"phase_aborts": records})
         assert "Phase aborts (1)" in summary
@@ -332,9 +332,9 @@ class TestPhaseAbortRunState:
             "not empty" in summary.lower()
 
     def test_load_phase_aborts_tolerates_absence(self, tmp_path):
-        from core.audit.report import load_phase_aborts
+        from core.audit.report import _load_phase_aborts
 
-        assert load_phase_aborts(tmp_path) == []
+        assert _load_phase_aborts(tmp_path) == []
 
     def test_clear_supersedes_completed_phase(self, tmp_path):
         """F5: a reopened/resumed run that later COMPLETES a phase
@@ -343,19 +343,19 @@ class TestPhaseAbortRunState:
             _clear_phase_abort,
             _record_phase_abort,
         )
-        from core.audit.report import load_phase_aborts
+        from core.audit.report import _load_phase_aborts
 
         config = SimpleNamespace(out_dir=tmp_path)
         _record_phase_abort(config, None, self._abort("iris-assumptions"))
         _record_phase_abort(config, None, self._abort("checker-synthesis"))
 
         _clear_phase_abort(config, "iris-synth", "iris-assumptions")
-        records = load_phase_aborts(tmp_path)
+        records = _load_phase_aborts(tmp_path)
         assert [r["phase"] for r in records] == ["checker-synthesis"]
 
         # Clearing the last record removes the sidecar entirely.
         _clear_phase_abort(config, "checker-synthesis")
-        assert load_phase_aborts(tmp_path) == []
+        assert _load_phase_aborts(tmp_path) == []
         assert not (tmp_path / "phase-aborts.json").is_file()
 
     def test_clear_noop_without_sidecar(self, tmp_path):
@@ -374,14 +374,14 @@ class TestPhaseAbortRunState:
             _clear_phase_abort,
             _record_phase_abort,
         )
-        from core.audit.report import load_phase_aborts
+        from core.audit.report import _load_phase_aborts
 
         result = OrchestratorResult()
         config = SimpleNamespace(out_dir=tmp_path)
         _record_phase_abort(config, result, self._abort("checker-synthesis"))
 
         _clear_phase_abort(config, "checker-synthesis", result=result)
-        assert [r["phase"] for r in load_phase_aborts(tmp_path)] == [
+        assert [r["phase"] for r in _load_phase_aborts(tmp_path)] == [
             "checker-synthesis",
         ]
         assert result.phase_aborts
@@ -396,14 +396,14 @@ class TestPhaseAbortRunState:
             _clear_phase_abort,
             _record_phase_abort,
         )
-        from core.audit.report import load_phase_aborts
+        from core.audit.report import _load_phase_aborts
 
         config = SimpleNamespace(out_dir=tmp_path)
         _record_phase_abort(config, None, self._abort("checker-synthesis"))
 
         result = OrchestratorResult()
         _clear_phase_abort(config, "checker-synthesis", result=result)
-        assert load_phase_aborts(tmp_path) == []
+        assert _load_phase_aborts(tmp_path) == []
 
     def test_later_completed_leg_does_not_hide_midloop_abort(
         self, tmp_path, monkeypatch,
@@ -418,7 +418,7 @@ class TestPhaseAbortRunState:
             _record_phase_abort,
             _synthesize_external_seeds,
         )
-        from core.audit.report import load_phase_aborts
+        from core.audit.report import _load_phase_aborts
 
         result = OrchestratorResult()
         config = SimpleNamespace(out_dir=tmp_path)
@@ -437,6 +437,6 @@ class TestPhaseAbortRunState:
         shared = SimpleNamespace(synthesis_queue=[], checker_library=None)
         queued = _synthesize_external_seeds(config, result, shared, {})
         assert queued == 0
-        assert [r["phase"] for r in load_phase_aborts(tmp_path)] == [
+        assert [r["phase"] for r in _load_phase_aborts(tmp_path)] == [
             "checker-synthesis",
         ]
