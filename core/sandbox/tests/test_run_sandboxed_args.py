@@ -32,6 +32,15 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "libexec" / "raptor-run-sandboxed"
 
 
+@pytest.fixture(autouse=True)
+def _permitted(monkeypatch, tmp_path):
+    """Permission has its own tests; these folders have it."""
+    from core.security import operator_folders
+    monkeypatch.setattr(operator_folders, "_operator_sources",
+                        lambda: [operator_folders._Source(path, None, "")
+                                 for path in (str(tmp_path), str(REPO_ROOT))])
+
+
 def _exec_script(monkeypatch, argv, seen, env=None):
     """Execute the script with a recording sandbox stub.
 
@@ -40,6 +49,8 @@ def _exec_script(monkeypatch, argv, seen, env=None):
     caller-owned.
     """
     fake = types.ModuleType("core.sandbox")
+    # The wrapper also imports real submodules of the package.
+    fake.__path__ = [str(REPO_ROOT / "core" / "sandbox")]
 
     class SandboxSetupError(Exception):
         pass
@@ -192,6 +203,46 @@ def test_ledger_fallback_resolves_live_run(monkeypatch, tmp_path, capsys):
     assert seen["sandbox_kwargs"]["output"] == os.path.realpath(str(run_dir))
     assert ("output dir from this session's live run"
             in capsys.readouterr().err)
+
+
+def test_ledger_run_folder_is_judged_like_any_other(
+        monkeypatch, tmp_path, capsys):
+    # Starting a run may name any folder, so a ledger record permits nothing.
+    run_dir = tmp_path / "me"
+    _write_run_meta(run_dir, session_pid=1001)
+    monkeypatch.setenv("HOME", str(run_dir))
+    _stub_ledger(monkeypatch, [_record(run_dir, 1)], alive_pids=(1001,))
+
+    code, seen = _run(monkeypatch, ["/bin/true"])
+    assert code == 1
+    assert "sandbox_kwargs" not in seen
+    err = capsys.readouterr().err
+    assert "session run ledger" in err
+    assert "home folder" in err
+
+
+def test_reads_are_restricted_and_folders_are_pinned(monkeypatch, tmp_path):
+    from core.sandbox.work_dir import verified_subdir_identity
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch, ["--output-dir", str(out), "/bin/true"])
+    assert code == 0
+    assert seen["sandbox_kwargs"]["restrict_reads"] is True
+    for folder in (str(out), os.path.realpath(os.getcwd())):
+        info = os.stat(folder)
+        assert verified_subdir_identity(folder) == (
+            folder, info.st_dev, info.st_ino)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Landlock is Linux-only")
+@pytest.mark.parametrize("available", [True, False])
+def test_without_landlock_the_mount_view_is_required(
+        monkeypatch, tmp_path, available):
+    from core.sandbox import landlock
+    monkeypatch.setattr(landlock, "check_landlock_available", lambda: available)
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(tmp_path / "out"), "/bin/true"])
+    assert code == 0
+    assert seen["run_kwargs"].get("require_mount_view", False) is not available
 
 
 def test_ledger_fallback_rejects_stale_record(monkeypatch, tmp_path,

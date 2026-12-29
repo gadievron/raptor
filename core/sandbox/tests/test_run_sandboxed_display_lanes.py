@@ -38,6 +38,15 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "libexec" / "raptor-run-sandboxed"
 
+
+@pytest.fixture(autouse=True)
+def _permitted(monkeypatch, tmp_path):
+    """Permission has its own tests; these folders have it."""
+    from core.security import operator_folders
+    monkeypatch.setattr(operator_folders, "_operator_sources",
+                        lambda: [operator_folders._Source(path, None, "")
+                                 for path in (str(tmp_path), str(REPO_ROOT))])
+
 # One payload exercising every escape class the sanitisation contract
 # names: ESC/OSC (window-title spoof), CSI (erase line), CR (line
 # overwrite), BEL, a C1 control, and a bidi override — interleaved
@@ -101,6 +110,8 @@ def _run_script(monkeypatch, tmp_path, *, child_stdout: str = "",
     kwargs — strict by default, exactly where an invalid byte raised
     UnicodeDecodeError before the errors="replace" fix."""
     fake = types.ModuleType("core.sandbox")
+    # The wrapper also imports real submodules of the package.
+    fake.__path__ = [str(REPO_ROOT / "core" / "sandbox")]
 
     class SandboxSetupError(Exception):
         pass

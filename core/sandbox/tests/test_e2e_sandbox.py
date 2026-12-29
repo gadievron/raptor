@@ -10,7 +10,7 @@ import sys as _sys
 
 import pytest as _pytest
 
-from core.testing.standalone_cli import run_standalone_cli
+from core.testing.standalone_cli import run_standalone_cli, standalone_cli_env
 
 pytestmark = [
     # Linux-only sandbox internals (mount-ns / Landlock / seccomp /
@@ -752,19 +752,25 @@ class TestE2ELibexecScript(unittest.TestCase):
     """Test the libexec/raptor-run-sandboxed script."""
 
     def setUp(self):
-        # Script requires OUTPUT_DIR; give each test a fresh dir.
+        # Script requires OUTPUT_DIR; give each test a fresh dir, which is
+        # the output folder that the session of the test was started with.
         self._tmp = TemporaryDirectory()
-        self._env = {**os.environ, "OUTPUT_DIR": self._tmp.name}
+        self.addCleanup(self._tmp.cleanup)
+        environment = standalone_cli_env(
+            env={**os.environ, "OUTPUT_DIR": self._tmp.name})
+        self._env = environment.__enter__()
+        self.addCleanup(environment.__exit__, None, None, None)
 
-    def tearDown(self):
-        self._tmp.cleanup()
+    def _script(self, *args, timeout=10):
+        return subprocess.run(
+            [_sys.executable, "core/testing/front_end.py", "--output",
+             self._tmp.name, "--", _sys.executable,
+             "libexec/raptor-run-sandboxed", *args], capture_output=True,
+            text=True, timeout=timeout, env=self._env, check=False,
+            stdin=subprocess.DEVNULL)
 
     def test_basic_execution(self):
-        result = run_standalone_cli(
-            ["libexec/raptor-run-sandboxed", "echo", "hello"],
-            capture_output=True, text=True, timeout=10, env=self._env,
-            check=False,
-        )
+        result = self._script("echo", "hello")
         # Carry the child's channels into the failure message: the
         # script forwards the sandboxed child's stderr (where every
         # sandbox fail-closed site writes its one-line reason), and a
@@ -778,13 +784,9 @@ class TestE2ELibexecScript(unittest.TestCase):
         self.assertIn("hello", result.stdout)
 
     def test_network_blocked(self):
-        result = run_standalone_cli(
-            ["libexec/raptor-run-sandboxed",
-             "python3", "-c",
-             "import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1',80))"],
-            capture_output=True, text=True, timeout=10, env=self._env,
-            check=False,
-        )
+        result = self._script(
+            "python3", "-c",
+            "import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1',80))")
         self.assertNotEqual(result.returncode, 0)
 
     def test_no_args_shows_usage(self):

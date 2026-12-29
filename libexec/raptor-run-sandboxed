@@ -25,16 +25,28 @@ Isolation applied:
 - Filesystem write restriction (Landlock)
 - Resource limits (memory, file size, CPU time)
 
-Deliberately NOT applied (unlike raptor-r2-sandboxed): read
-restriction and HOME masking. This wrapper's mandated use is
-arbitrary untrusted BUILD systems (configure/make/PoC compiles),
-whose read surface — toolchains, caches, system headers — is not
-enumerable up front; restrict_reads would fail-closed unpredictable
-subsets of legitimate builds. Consequence the caller must own: the
-child can READ any world-readable file, including the operator's
-real HOME. Do not point downstream agents at OUTPUT_DIR contents as
-trusted, and do not use this wrapper when read confinement matters —
-use the r2 wrapper's posture as the template instead.
+Beside a models config or a signing key in use, also read limits:
+- the child reads the system directories, the working folder, the output
+  directory and its own program's folder, whichever backend runs it. HOME
+  is not masked (unlike raptor-r2-sandboxed), but nothing in it is readable
+  unless it lies in one of those folders.
+- refused before anything runs (core/security/operator_folders.py): the home
+  folder and every folder above it, known credential locations, RAPTOR's own
+  data and configuration, and any folder containing one of these. This
+  applies to the working folder, the output directory from every source
+  below, the program's folder and both input files. Every other folder needs
+  the operator's permission.
+- also refused: an input file that is a link, is not a regular file, or has
+  more than one hard link. Copy such an input into the run folder first.
+
+Without them, read restriction and HOME masking are deliberately NOT applied
+(unlike raptor-r2-sandboxed). This wrapper's mandated use is arbitrary
+untrusted BUILD systems (configure/make/PoC compiles), whose read surface —
+toolchains, caches, system headers — is not enumerable up front. Consequence
+the caller must own: the child can READ any file the user can, including the
+operator's real HOME. Do not point downstream agents at OUTPUT_DIR contents
+as trusted, and do not use this wrapper when read confinement matters — use
+the r2 wrapper's posture as the template instead.
 
 Falls back gracefully when features are unavailable.
 
@@ -74,6 +86,7 @@ Exit codes:
 """
 
 import logging
+import shutil
 import subprocess
 import sys
 from typing import Never, TextIO
@@ -98,6 +111,13 @@ if not (os.environ.get("CLAUDECODE")
 sys.path.insert(0, raptor_dir)
 import core.startup.process_init  # noqa: E402,F401
 from core.logging import configure_cli_logging  # noqa: E402
+from core.security.operator_folders import (  # noqa: E402
+    FolderRefused,
+    Opened,
+    Use,
+    authorize,
+    nothing_to_guard,
+)
 from core.security.log_sanitisation import (  # noqa: E402
     escape_nonprintable,
     sanitise_for_terminal as _sft,
@@ -226,6 +246,20 @@ while _args:
         continue
     break
 
+
+# The one decision: with nothing to guard, there are no read limits. The launch
+# then refuses if a config or key has appeared.
+_limited = not nothing_to_guard()
+
+
+def _authorize(path: str, use: "Use", source: str) -> "Opened":
+    """Open *path* under the folder rules, or refuse naming its *source*."""
+    try:
+        return authorize(path, use)
+    except FolderRefused as error:
+        _die(f"{source}: {error}")
+
+
 # Explicit-but-empty flag values are caller mistakes (an unexpanded
 # shell var), not absences — refuse rather than misinterpret.
 if _flag_argv_file is not None and not _flag_argv_file:
@@ -240,9 +274,14 @@ if _flag_argv_file is not None:
             "put the ENTIRE child command line (program + arguments) in "
             "the argv file"
         )
-    from core.security.argv_file import load_argv_file
+    from core.security.argv_file import load_argv_file, load_argv_stream
     try:
-        cmd = load_argv_file(_flag_argv_file)
+        if _limited:
+            _argv_file = _authorize(_flag_argv_file, "input file", "--argv-file")
+            with os.fdopen(_argv_file.fd, "rb") as _argv_fh:
+                cmd = load_argv_stream(_argv_fh, _argv_file.path)
+        else:
+            cmd = load_argv_file(_flag_argv_file)
     except ValueError as _e:
         _die(str(_e))
     except OSError as _e:
@@ -258,7 +297,8 @@ else:
 # stdin, and a socket/FIFO here would smuggle a live channel past the
 # network block.
 _stdin_fh = None
-if _flag_stdin_file is not None:
+_stdin_file: "Opened | None" = None
+if _flag_stdin_file is not None and not _limited:
     _stdin_path = os.path.abspath(_flag_stdin_file)
     if not os.path.isfile(_stdin_path):
         _die(f"--stdin-file is not an existing regular file: {_stdin_path!r}")
@@ -266,6 +306,9 @@ if _flag_stdin_file is not None:
         _stdin_fh = open(_stdin_path, "rb")
     except OSError as _e:
         _die(f"cannot open --stdin-file {_stdin_path!r}: {_e}")
+elif _flag_stdin_file is not None:
+    _stdin_file = _authorize(_flag_stdin_file, "input file", "--stdin-file")
+    _stdin_fh = os.fdopen(_stdin_file.fd, "rb")
 
 # An EXPLICIT empty value is a caller mistake (a shell var that
 # didn't expand), not an absence — refuse rather than silently fall
@@ -376,6 +419,15 @@ if not os.path.isdir(os.path.dirname(output_dir_resolved)):
         f"{_output_dir_source} value's parent does not exist: "
         f"{os.path.dirname(output_dir_resolved)!r}"
     )
+working_dir = os.getcwd()
+_folders: "list[Opened]" = []
+if _limited:
+    # Opened (and created when absent) under the folder rules. The handles
+    # stay open for the whole run, so neither folder can be exchanged for
+    # another one with the same identity.
+    _folders = [_authorize(output_dir, "output folder", _output_dir_source),
+                _authorize(working_dir, "working folder", "working folder")]
+    output_dir_resolved, working_dir = (_folder.path for _folder in _folders)
 output_dir = output_dir_resolved
 
 # Resolve a relative program path against the caller's cwd BEFORE
@@ -410,6 +462,7 @@ configure_cli_logging(logging.WARNING, fmt="%(message)s")
 logging.getLogger("core.sandbox").setLevel(logging.INFO)
 
 from core.sandbox import sandbox, SandboxSetupError, SANDBOX_ENGAGE_EXIT_CODE  # noqa: E402
+from core.sandbox.confined_command import ReadLimits  # noqa: E402
 
 # Child wall-clock limit. 1800s default: long enough for typical
 # configure/make cycles, short enough that a wedged untrusted build
@@ -428,10 +481,26 @@ if _timeout_raw:
 else:
     child_timeout = 1800
 
+_limits: "ReadLimits | None" = None
+
+
+def _advise() -> None:
+    """Name what the program could not read, and how to continue."""
+    for line in [] if _limits is None else _limits.advice():
+        print(f"[sandbox] {_sft(line, max_len=1200)}", file=sys.stderr)
+
+
 try:
-    with sandbox(block_network=True,
-                 target=os.getcwd(),
-                 output=output_dir) as run:
+    _options: dict = {}
+    _run_kwargs: dict = {"require_no_key": True}
+    if _limited:
+        # The child is given the input file, so it may also read it by name; the
+        # sandbox otherwise refuses an input from outside the readable folders.
+        _limits = ReadLimits(cmd, _folders,
+                             [] if _stdin_file is None else [_stdin_file])
+        _options, _run_kwargs = _limits.options(), _limits.call_options()
+    with sandbox(block_network=True, target=working_dir, output=output_dir,
+                 **_options) as run:
         # Run with captured stderr so _check_blocked can inspect it,
         # but print it through so the caller sees it too.
         # errors="replace": the child is arbitrary and untrusted, so a
@@ -443,7 +512,6 @@ try:
         # own diagnostics. U+FFFD per bad byte matches the
         # TimeoutExpired partial-output leg below and the sandbox's
         # internal stderr inspection copy.
-        _run_kwargs: "dict[str, object]" = {}
         if _stdin_fh is not None:
             _run_kwargs["stdin"] = _stdin_fh
         result = run(cmd, capture_output=True, text=True,
@@ -469,7 +537,18 @@ try:
         if info.get("blocked"):
             for item in info["blocked"]:
                 print(f"[sandbox] {_sft(str(item), max_len=400)}", file=sys.stderr)
+        if result.returncode != 0:
+            _advise()
+except FolderRefused as e:
+    _die(f"program: {e}")
+except FileNotFoundError as e:
+    if _limits is None or os.path.lexists(cmd[0]) or shutil.which(cmd[0]):
+        _die(f"sandbox invocation failed: {e.__class__.__name__}: {e}", code=2)
+    _die(f"program {cmd[0]!r} was not found"
+         + ("" if os.sep in cmd[0] else " on PATH; install it or name it by "
+            "its absolute path"), code=2)
 except SandboxSetupError as e:
+    _advise()
     _die(f"sandbox isolation could not engage: {e}", code=SANDBOX_ENGAGE_EXIT_CODE)
 except subprocess.TimeoutExpired as e:
     # The run() backstop (child_timeout above) raises TimeoutExpired, not
@@ -487,5 +566,9 @@ except (OSError, RuntimeError, ValueError) as e:
 finally:
     if _stdin_fh is not None:
         _stdin_fh.close()
+    if _limits is not None:
+        _limits.close()
+    for _folder in _folders:
+        _folder.close()
 
 sys.exit(result.returncode)
