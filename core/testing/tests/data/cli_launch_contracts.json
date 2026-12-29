@@ -689,8 +689,7 @@
     "core/testing/tests/test_asan.py": "0a71b581c484d99088010dc70514a86f318f953f9633759d90dce62af6741f5d",
     "core/testing/tests/test_asan_transport_scope.py": "e65a9d1ef07509ab0b6c4accf32445e888796881e4c0ae11a18976b5b8106a9b",
     "core/testing/tests/test_async_loop_ownership.py": "efb2678bee33e5c1397401b9536903fb443d6af2a98e0fd86acaab711beaa2b5",
-    "core/testing/tests/test_atomic_fifo_finalizer_ownership.py": "71a3bb1dd3d55938875dd9dad68116062ca0074349c9557f669a0614f403a4f0",
-    "core/testing/tests/test_atomic_fifo_second_open_ownership.py": "64de3d6c9b48a77337b6ffe1c1359d0d26dd256228be4593ad5f06003f7559e4",
+    "core/testing/tests/test_atomic_fifo_finalizer_ownership.py": "26b7947b0b5a1248fddc859cf6d91e1fd3256b7715822af562ca9d40ceab92ae",
     "core/testing/tests/test_audit_cli_recorder_scope.py": "1868bbd0118fc4e8d7dc80c8e63c03fcea203e7fc5a664e7904e712e3822600a",
     "core/testing/tests/test_audit_fresh_file_ownership.py": "48795564619a1747826e33aa3d9addd2cf95b21ffa9e147e349f80dde337ec82",
     "core/testing/tests/test_audit_multi_worker_start_rescue_ownership.py": "3ded01f0e491aafc90277674f33acb1d0d0cbbe36fe2c89e696937831a8690ef",
@@ -30800,35 +30799,35 @@
     },
     {
       "path": "core/testing/tests/test_atomic_fifo_finalizer_ownership.py",
-      "scope": "test_fifo_fixture_closes_victim_after_holder_close_error",
+      "scope": "_run_fifo_case",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give the atomic file cleanup check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
+      "purpose": "Give each atomic FIFO check a temporary home, scratch directory and private runtime directory without changing the parent environment."
+    },
+    {
+      "path": "core/testing/tests/test_atomic_fifo_finalizer_ownership.py",
+      "scope": "_run_fifo_case",
+      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the FIFO fixture in isolated Python with no input for up to 20 seconds. Require a zero exit status, empty output streams and a report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_atomic_fifo_finalizer_ownership.py",
       "scope": "test_fifo_fixture_closes_victim_after_holder_close_error",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "20fc1fa04c05abcbe0d80bb490316fd19b2ce7635e5829c010dd6161a06c66a2",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that both pipe descriptors close even when closing the first one raises an error. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. Check that both lock file descriptors close even when the first close reports an error. Require exit status 0, empty output streams and a report of at most 65,536 bytes."
     },
     {
-      "path": "core/testing/tests/test_atomic_fifo_second_open_ownership.py",
+      "path": "core/testing/tests/test_atomic_fifo_finalizer_ownership.py",
       "scope": "test_fifo_fixture_owns_first_descriptor_during_setup",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
+      "signature": "8cb1e1a0b7989c1bd711490c23969828420635af369f0025746c13816c44874a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give the second pipe open check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_atomic_fifo_second_open_ownership.py",
-      "scope": "test_fifo_fixture_owns_first_descriptor_during_setup",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup closes the first descriptor if opening the second pipe or preparing the event fails. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. Check that setup closes the first lock file descriptor if the second open fails and both descriptors if event creation fails. Require exit status 0, empty output streams and a report of at most 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_audit_cli_recorder_scope.py",
