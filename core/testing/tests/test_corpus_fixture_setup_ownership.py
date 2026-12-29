@@ -10,10 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-PINS = {
-    "_make_db": "c3247a4ce357d9a661de3de560dba14acfcd0b0b1e92ee0d21a95d9b3fe67f86",
-    "_row": "067befecfc8c410236f70a2b4587e39163b5a80c0f42701870ba54591a901e47",
-}
+_SCHEMA_SHA256 = "c3247a4ce357d9a661de3de560dba14acfcd0b0b1e92ee0d21a95d9b3fe67f86"
+_EXPECTED_ROW = """def _row(fix, cwe, cve, lang, status, backend, detail="", bq=None, fid=None):
+    return (fix, cwe, cve, lang, fid or f"{cve}:{cwe}", status, backend, bq, detail)"""
 
 
 @pytest.mark.parametrize("deny_schema", [False, True], ids=["normal", "schema-refusal"])
@@ -23,17 +22,22 @@ def test_corpus_fixture_closes_connection(deny_schema, tmp_path):
         / "core/dataflow/tests/test_trust_corpus_report.py"
     )
     text = source.read_text()
+    helpers = {"_make_db", "_row"}
     nodes = [
         n
         for n in ast.parse(text).body
-        if isinstance(n, ast.FunctionDef) and n.name in PINS
+        if isinstance(n, ast.FunctionDef) and n.name in helpers
     ]
     assert len(nodes) == 2
-    assert all(
-        hashlib.sha256(ast.get_source_segment(text, n).encode()).hexdigest()
-        == PINS[n.name]
-        for n in nodes
-    )
+    assert {node.name for node in nodes} == helpers
+    for node in nodes:
+        assert not node.decorator_list
+        segment = ast.get_source_segment(text, node)
+        assert segment is not None
+        if node.name == "_make_db":
+            assert hashlib.sha256(segment.encode()).hexdigest() == _SCHEMA_SHA256
+        else:
+            assert segment == _EXPECTED_ROW
     connections, denials = [], []
 
     def authorize(action, table, *rest):

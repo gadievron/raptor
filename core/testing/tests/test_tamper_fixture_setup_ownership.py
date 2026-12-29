@@ -2,12 +2,19 @@
 
 import ast
 from contextlib import closing
-import hashlib
 from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
 
 import pytest
+
+_EXPECTED_UPDATE = """def _tamper_one_edge(graph: Path) -> None:
+    raw = sqlite3.connect(graph)
+    try:
+        raw.execute("UPDATE nodes SET name='evil' WHERE name='f'")
+        raw.commit()
+    finally:
+        raw.close()"""
 
 
 @pytest.mark.parametrize("deny_update", [False, True], ids=["normal", "update-refusal"])
@@ -22,10 +29,8 @@ def test_tamper_fixture_closes_connection(deny_update, tmp_path):
         for n in ast.parse(text).body
         if isinstance(n, ast.FunctionDef) and n.name == "_tamper_one_edge"
     )
-    assert (
-        hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
-        == "3778839f742bb9701fc19b850f37b7c25356e9034604ba573f1f343ba3a3f922"
-    )
+    assert ast.get_source_segment(text, node) == _EXPECTED_UPDATE
+    assert not node.decorator_list
     graph = tmp_path / "graph.sqlite"
     with closing(sqlite3.connect(graph)) as seed:
         seed.execute("CREATE TABLE nodes(name TEXT)")

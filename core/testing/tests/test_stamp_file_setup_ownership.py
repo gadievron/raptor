@@ -3,7 +3,6 @@
 import ast
 import builtins
 import errno
-import hashlib
 import os
 from pathlib import Path
 import tempfile
@@ -12,6 +11,14 @@ import unittest
 import weakref
 
 import pytest
+
+_EXPECTED_WRITER = r"""def _write(self, body):
+        import tempfile
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".authorized", delete=False) as f:
+            self.addCleanup(Path(f.name).unlink)
+            f.write("# SAGE boot payload\n# SHA256: 0\n# ---\n" + body)
+        return f.name"""
 
 
 @pytest.mark.parametrize("refuse_write", [False, True], ids=["normal", "write-refusal"])
@@ -28,10 +35,7 @@ def test_stamp_fixture_owns_setup_file(refuse_write, tmp_path):
     node = next(
         n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "_write"
     )
-    assert (
-        hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
-        == "83dd210a7154f30578bb0bb4076a057cf9c4e3089794dc3de3e03b733b9f02aa"
-    )
+    assert ast.get_source_segment(text, node) == _EXPECTED_WRITER
     assert not node.decorator_list
     meta = {}
 
