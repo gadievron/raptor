@@ -2,28 +2,50 @@
 
 import ast
 from contextlib import closing
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
 
 import pytest
 
+from core.testing.tests._graph_reader_schema import reviewed_graph_schema
+
 ROOT = Path(__file__).resolve().parents[3]
+
+_LATEST_READER = '''with closing(open_graph(graph)) as conn, conn:
+        rows = conn.execute(
+            "SELECT s.producer_run FROM edges v JOIN nodes n ON n.id=v.dst_id "
+            "JOIN snapshots s ON s.id=n.snapshot_id WHERE v.kind='VALIDATES'"
+        ).fetchall()'''
+_LATEST_ASSERTION = 'assert [row["producer_run"] for row in rows] == ([str(new_run.resolve())] if reused_id else [])'
+_LOOKUP_READER = '''with closing(open_graph(graph)) as conn, conn:
+        node = conn.execute("SELECT id, stable_key FROM nodes WHERE kind=?", (kind,)).fetchone()
+        assert node is not None
+        node_id, ref = node["id"], node["stable_key"].split("://", 1)[1]'''
+
+# Match the exact reader text and any assignments or assertions
+# immediately after it. An empty tail must match an empty selection.
 CASES = [
     {
         "method": "test_reused_ids_bind_only_the_outcomes_target",
         "index": 0,
-        "reader_sha256": "e79eb5f5004f033ed1ae56e108f4760a16be154f887adae2c37261d12c18dafe",
-        "tail_sha256": "f7af5d982fbe339c73d792c3f6da5ef7264dc4119c34651bb577bfb788c4f432",
+        "reader": '''with closing(open_graph(graph)) as conn, conn:
+        rows = conn.execute(
+            "SELECT vs.target_path AS outcome_target, fs.target_path AS finding_target "
+            "FROM edges v JOIN nodes n ON n.id=v.dst_id "
+            "JOIN snapshots vs ON vs.id=v.snapshot_id "
+            "JOIN snapshots fs ON fs.id=n.snapshot_id WHERE v.kind='VALIDATES'"
+        ).fetchall()''',
+        "tail": '''assert len(rows) == 2
+assert all(row["outcome_target"] == row["finding_target"] for row in rows)''',
         "mode": "targets",
         "id": "targets",
     },
     {
         "method": "test_validation_uses_latest_snapshot_without_historical_fallback",
         "index": 0,
-        "reader_sha256": "29ecd6edb46e04128fc8bf24014902d91bf4b98e036863603a09e34c2403c65b",
-        "tail_sha256": "9b3391a9e78c31638a09759f2b3b9ecad580ab4ac691fc96cc44b6e3265832b0",
+        "reader": _LATEST_READER,
+        "tail": _LATEST_ASSERTION,
         "mode": "latest",
         "reused_id": True,
         "id": "latest-True",
@@ -31,8 +53,8 @@ CASES = [
     {
         "method": "test_validation_uses_latest_snapshot_without_historical_fallback",
         "index": 0,
-        "reader_sha256": "29ecd6edb46e04128fc8bf24014902d91bf4b98e036863603a09e34c2403c65b",
-        "tail_sha256": "9b3391a9e78c31638a09759f2b3b9ecad580ab4ac691fc96cc44b6e3265832b0",
+        "reader": _LATEST_READER,
+        "tail": _LATEST_ASSERTION,
         "mode": "latest",
         "reused_id": False,
         "id": "latest-False",
@@ -40,8 +62,8 @@ CASES = [
     {
         "method": "test_non_understand_producer_identity_still_joins",
         "index": 0,
-        "reader_sha256": "726dae5298e4505dee42ef3096e3f05fd8e476798bfaf6d73069c9f665e22d87",
-        "tail_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "reader": _LOOKUP_READER,
+        "tail": "",
         "mode": "lookup",
         "kind": "scan_finding",
         "id": "lookup-scan_finding",
@@ -49,8 +71,8 @@ CASES = [
     {
         "method": "test_non_understand_producer_identity_still_joins",
         "index": 0,
-        "reader_sha256": "726dae5298e4505dee42ef3096e3f05fd8e476798bfaf6d73069c9f665e22d87",
-        "tail_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "reader": _LOOKUP_READER,
+        "tail": "",
         "mode": "lookup",
         "kind": "codeql_result",
         "id": "lookup-codeql_result",
@@ -58,13 +80,15 @@ CASES = [
     {
         "method": "test_non_understand_producer_identity_still_joins",
         "index": 1,
-        "reader_sha256": "89e7cad0be6f39fa578f505c190c41014b0fde90d2905a2489ffb6b2721e00f7",
-        "tail_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "reader": '''with closing(open_graph(graph)) as conn, conn:
+        assert [row["dst_id"] for row in conn.execute(
+            "SELECT dst_id FROM edges WHERE kind='VALIDATES'",
+        )] == [node_id]''',
+        "tail": "",
         "mode": "edges",
         "id": "edges",
     },
 ]
-SCHEMA_SHA = "10786d74a487c3f08c96707d06b51a20151cf7c29ddfe1b98291e8caaf7aab8f"
 
 
 def exercise(case, deny, expected_closed, tmp_path):
@@ -92,38 +116,13 @@ def exercise(case, deny, expected_closed, tmp_path):
         if not isinstance(node, (ast.Assign, ast.Assert)):
             break
         tail.append(node)
-    assert (
-        hashlib.sha256(ast.get_source_segment(text, reader).encode()).hexdigest()
-        == case["reader_sha256"]
-    )
-    assert (
-        hashlib.sha256(
-            "\n".join(ast.get_source_segment(text, n) for n in tail).encode()
-        ).hexdigest()
-        == case["tail_sha256"]
-    )
-    store = ROOT / "core/understand_graph/store.py"
-    store_text = store.read_text()
-    schema_names = {"_execute_statements", "_migrate_1", "_migrate_3", "_migrate_4"}
-    schema_nodes = [
-        n
-        for n in ast.parse(store_text).body
-        if isinstance(n, ast.FunctionDef) and n.name in schema_names
-    ]
-    assert len(schema_nodes) == 4
-    assert (
-        hashlib.sha256(
-            "\n".join(
-                ast.get_source_segment(store_text, n) for n in schema_nodes
-            ).encode()
-        ).hexdigest()
-        == SCHEMA_SHA
-    )
+    assert ast.get_source_segment(text, reader) == case["reader"]
+    assert "\n".join(
+        ast.get_source_segment(text, n) for n in tail
+    ) == case["tail"]
+    schema_code = reviewed_graph_schema(ROOT)
     schema = {"sqlite3": sqlite3}
-    exec(
-        compile(ast.Module(body=schema_nodes, type_ignores=[]), str(store), "exec"),
-        schema,
-    )
+    exec(schema_code, schema)
     graph = tmp_path / "graph.sqlite"
     new_run = tmp_path / "new"
     node_id = "finding"

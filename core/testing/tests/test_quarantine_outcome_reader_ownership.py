@@ -2,38 +2,50 @@
 
 import ast
 from contextlib import closing
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
 
 import pytest
 
+from core.testing.tests._graph_reader_schema import reviewed_graph_schema
+
 ROOT = Path(__file__).resolve().parents[3]
+
+# Match the exact reader text and any assignments or assertions
+# immediately after it. An empty tail must match an empty selection.
 CASES = [
     {
         "path": "core/project/tests/test_import_graph_quarantine.py",
         "method": "test_graph_rebuild_uses_run_json_without_replaying_quarantined_outcomes",
-        "reader_sha256": "c3cc87ed69da13cddbd6774450a1c41372c7bff0c1b84da0c368ea52b5450f63",
-        "tail_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "reader": '''with closing(open_graph(rebuilt)) as conn, conn:
+        assert conn.execute("SELECT count(*) FROM nodes WHERE kind='entry_point'").fetchone()[0] > 0
+        assert conn.execute("SELECT count(*) FROM nodes WHERE kind='verified_outcome'").fetchone()[0] == 0''',
+        "tail": "",
         "id": "quarantined",
     },
     {
         "path": "core/project/tests/test_import_graph_quarantine.py",
         "method": "test_local_validation_inputs_remain_rebuildable",
-        "reader_sha256": "bf22d46b0a195cc5edbf2deb116e2be58c9fcbfa051729ddd182a78bbaef6bdb",
-        "tail_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "reader": '''with closing(open_graph(rebuilt)) as conn, conn:
+        assert conn.execute("SELECT count(*) FROM nodes WHERE kind='verified_outcome'").fetchone()[0] == 1''',
+        "tail": "",
         "id": "local",
     },
     {
         "path": "packages/exploitability_validation/tests/test_validation_outcomes_writer.py",
         "method": "test_written_outcomes_are_ingestable",
-        "reader_sha256": "32d0615611b1e2224e68348976711b1dd5251268edfe4324a0e6f50299b513e2",
-        "tail_sha256": "5871ae0f70dc1617941d7a310000b9acb8c90c16ae52177bd493686ed1d2e9ad",
+        "reader": '''with closing(open_graph(graph_path)) as conn, conn:
+        outcome_nodes = conn.execute(
+            "SELECT COUNT(*) AS c FROM nodes WHERE kind='verified_outcome'"
+        ).fetchone()["c"]
+        producers = {r["producer"] for r in conn.execute(
+            "SELECT producer FROM snapshots")}''',
+        "tail": '''assert outcome_nodes == 1
+assert producers == {"validate"}''',
         "id": "writer",
     },
 ]
-SCHEMA_SHA = "10786d74a487c3f08c96707d06b51a20151cf7c29ddfe1b98291e8caaf7aab8f"
 
 
 def exercise(case, deny, expected_closed, tmp_path):
@@ -62,38 +74,13 @@ def exercise(case, deny, expected_closed, tmp_path):
         if not isinstance(node, (ast.Assign, ast.Assert)):
             break
         tail.append(node)
-    assert (
-        hashlib.sha256(ast.get_source_segment(text, reader).encode()).hexdigest()
-        == case["reader_sha256"]
-    )
-    assert (
-        hashlib.sha256(
-            "\n".join(ast.get_source_segment(text, n) for n in tail).encode()
-        ).hexdigest()
-        == case["tail_sha256"]
-    )
-    store = ROOT / "core/understand_graph/store.py"
-    store_text = store.read_text()
-    schema_names = {"_execute_statements", "_migrate_1", "_migrate_3", "_migrate_4"}
-    schema_nodes = [
-        n
-        for n in ast.parse(store_text).body
-        if isinstance(n, ast.FunctionDef) and n.name in schema_names
-    ]
-    assert len(schema_nodes) == 4
-    assert (
-        hashlib.sha256(
-            "\n".join(
-                ast.get_source_segment(store_text, n) for n in schema_nodes
-            ).encode()
-        ).hexdigest()
-        == SCHEMA_SHA
-    )
+    assert ast.get_source_segment(text, reader) == case["reader"]
+    assert "\n".join(
+        ast.get_source_segment(text, n) for n in tail
+    ) == case["tail"]
+    schema_code = reviewed_graph_schema(ROOT)
     schema = {"sqlite3": sqlite3}
-    exec(
-        compile(ast.Module(body=schema_nodes, type_ignores=[]), str(store), "exec"),
-        schema,
-    )
+    exec(schema_code, schema)
     graph = tmp_path / "graph.sqlite"
     kind = "entry_point" if case["id"] == "quarantined" else "verified_outcome"
     producer = "understand" if kind == "entry_point" else "validate"
