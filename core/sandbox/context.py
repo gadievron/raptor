@@ -4593,6 +4593,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 "kwarg."
             )
             raise TypeError(msg_0)
+        # The caller has no other limit on reads than the mount view, so no
+        # consent to a lower general floor may take that view away.
+        _mount_view_required = kwargs.pop("require_mount_view", False) is not False
         _rfp_kwarg = kwargs.pop("require_fresh_procfs", None)
         if _rfp_kwarg is not None:
             # Normalise truthy/falsy literals (0/1, "" ...) at the
@@ -4674,7 +4677,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # other floor refusal, then let it propagate.
             raise _note_floor_refusal(_resolve_exc)
 
-        if seccomp_profile == "rr":
+        if seccomp_profile == "rr" or _mount_view_required:
             # Keep the counter exception out of every reduced lane, even
             # when the operator has consented to a lower general floor.
             if _floor < _tiers.ContainmentTier.MOUNT_NS:
