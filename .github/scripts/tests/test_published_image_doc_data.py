@@ -28,6 +28,7 @@ _registered_helpers = _publication_tests._registered_helpers
 publication = _publication_tests.publication
 repo = _publication_tests.repo
 module = _publication_tests.module
+SCRIPTS = _publication_tests.SCRIPTS
 
 
 def test_updates_all_examples_and_records_exact_publication(repo):
@@ -129,3 +130,37 @@ def test_developer_commands_follow_the_verified_publication(repo):
     newer = publication(digest="sha256:" + "d" * 64, published_at=current.published_at + 1)
     module.update(repo, newer)
     assert developer.read_text().count(":latest@" + newer.digest) == 2
+
+
+@pytest.mark.parametrize("filename", [
+    "test_update_published_image_docs.py", "test_ci_publish_scope.py", "test_published_image_doc_data.py",
+])
+def test_test_collection_restores_import_state(filename):
+    directory = SCRIPTS / "tests"
+    with (
+        fresh_module_tree(Path(filename).stem),
+        patch.object(sys, "path", [str(directory), *sys.path]),
+    ):
+        # Check the live import state before our own path patch unwinds.
+        path_object = sys.path
+        path_values = list(sys.path)
+        missing = object()
+        names = ("update_published_image_docs", "dockerhub_scope", "ci_change_scope")
+        if filename == "test_published_image_doc_data.py":
+            names += ("test_update_published_image_docs",)
+        before = {name: sys.modules.get(name, missing) for name in names}
+        if filename == "test_update_published_image_docs.py":
+            import test_update_published_image_docs as probe
+        elif filename == "test_ci_publish_scope.py":
+            import test_ci_publish_scope as probe
+        elif filename == "test_published_image_doc_data.py":
+            import test_published_image_doc_data as probe
+        else:
+            raise AssertionError(filename)
+        expected = (directory / filename).resolve()
+        assert probe.__file__ is not None and Path(probe.__file__).resolve() == expected
+        assert probe.__spec__ is not None and probe.__spec__.loader is not None
+        assert probe.__spec__.origin is not None and Path(probe.__spec__.origin).resolve() == expected
+        assert sys.path is path_object
+        assert sys.path == path_values
+        assert all(sys.modules.get(name, missing) is value for name, value in before.items())

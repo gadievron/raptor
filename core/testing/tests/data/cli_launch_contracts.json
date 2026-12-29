@@ -36,7 +36,7 @@
     ".github/scripts/tests/test_check_skip_budget.py": "58692aa3b0f6a6779beeb0b420571bcac385e3c34fc693598c3b3a1d6182ce58",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
     ".github/scripts/tests/test_ci_publish_scope.py": "7c50bfef2749b8f8a3edc561977ac5b13588c203aa8dafce5e5b26fa6993189b",
-    ".github/scripts/tests/test_update_published_image_docs.py": "143d5da1620f996873b3da55f958a03f6c3c0b6fa98b01d083c185dadca3c588",
+    ".github/scripts/tests/test_update_published_image_docs.py": "248921920d6e573d7ac2c2e9de8e61fbf3cc518db44e19673ab6a464059fea63",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "34b5988c8618cd10d14e8c827ab12a0a5c0856240da58aedd792720b3743381c",
