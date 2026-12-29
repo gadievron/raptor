@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / '.github/scripts/with-ubuntu-apt.sh'
 
 _tests = Path(__file__).resolve().parent
-_expected = _tests / 'test_nightly_apt_window.py'
-with fresh_module_tree('test_nightly_apt_window'), patch.object(sys, 'path', [str(_tests), *sys.path]):
-    import test_nightly_apt_window as _nightly
+_expected = _tests / 'test_ubuntu_apt_fallback.py'
+with fresh_module_tree('test_ubuntu_apt_fallback'), patch.object(sys, 'path', [str(_tests), *sys.path]):
+    import test_ubuntu_apt_fallback as _nightly
 
     if _nightly.__file__ is None or Path(_nightly.__file__).resolve() != _expected:
         raise ImportError("Nightly APT reader belongs to a different checkout")

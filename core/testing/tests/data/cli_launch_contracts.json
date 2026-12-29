@@ -56,7 +56,6 @@
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
-    ".github/tests/test_nightly_apt_window.py": "a9244f090dfb8c2faaef94d5b94f6c4aa43cb8382bc0693a6b2be8c50a8029f1",
     ".github/tests/test_pytest_session_watchdog.py": "f42913a31db0bd65f36ded025f4e8e4d2aa6f60e19c1045e6360b8ee601c24a5",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "1f6f7ed3684def3c8086d873746c862288f5f65ff5879f5b0ddbd3e9c4391448",
@@ -69,7 +68,7 @@
     ".github/tests/test_test_impact.py": "06a91fb496bc81695c929bcfb663b4c7c918cd921a5ddc56203f24fbf036c834",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
     ".github/tests/test_tier_marker_selection.py": "a820504788283dcb56fa44e348bdc76998b9ec8a3b908fd14e5c143d7bd1c1dc",
-    ".github/tests/test_ubuntu_apt_fallback.py": "1934c9a8bb77b9e3c58c9642b6d49e4719429af1a41f7859417e8a2b1e24a816",
+    ".github/tests/test_ubuntu_apt_fallback.py": "cab82bd1d90d967f263013e79f185dc0229a376836636f911a8024ff813e8add",
     ".github/tests/test_wall_budget_marker.py": "ec24a08f7f24cd69971f4376e80028cef573e7f79f7a143e681bf6a9d7fd8ab2",
     ".github/tests/test_wrapper_runner_fresh_process.py": "e3e302d2e3d6af231f3613df3f244864c50ee3010e876c55b94adc5a5b5d919b",
     ".github/tests/test_wrapper_workflow_setup.py": "7728e37c2171dcf28edbb67505af86ca956ff38c15bc68be9056b4601308a9c7",
@@ -5874,15 +5873,15 @@
       "purpose": ".github/tests/test_libexec_help_contract.py:test_top_level_help_names_the_mode_argument: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_nightly_apt_window.py",
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "_run",
-      "signature": "210c66e0bf08389b70f5dca784c15315377b22b6ab52139bcc6d066965a85547",
+      "signature": "0012943c521b5611786f820d6776f327e68635b5653033daf85b2c4075e12454",
       "count": 1,
       "contract": "standalone",
       "purpose": "Run extracted nightly toolchain shell with owned fake package/download/tool commands"
     },
     {
-      "path": ".github/tests/test_nightly_apt_window.py",
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_capture_failure_publishes_tools_but_fails_step",
       "signature": "7446c197f4ebbd8a09d35239f4b5257693151085716ea7702034f4af840e0c53",
       "count": 1,
@@ -5890,7 +5889,7 @@
       "purpose": "Check cache-capture failure preserves tool publication and fails shell step"
     },
     {
-      "path": ".github/tests/test_nightly_apt_window.py",
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_cold_window_packages_and_install_order",
       "signature": "595616eebe514288a3c8d8b85e0ec5483f7a158b7221889ffa4ed5f7d9b335c6",
       "count": 1,
@@ -5898,7 +5897,7 @@
       "purpose": "Check cold-cache package sequence/download selection using inert tool recorder"
     },
     {
-      "path": ".github/tests/test_nightly_apt_window.py",
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_original_install_failure_stops_later_commands",
       "signature": "c96e47aa84d8b89cba59dd67f023898204c442e04f7d6f00f01c9de3d14b7657",
       "count": 1,
@@ -5906,7 +5905,7 @@
       "purpose": "Check original install failure stops subsequent shell commands"
     },
     {
-      "path": ".github/tests/test_nightly_apt_window.py",
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_restore_failure_or_empty_hit_takes_cold_path",
       "signature": "593a9d91723cd687844f3a72c50d5f44e5c7e148eef4d91feac46269eb2bdbc6",
       "count": 1,
@@ -5914,7 +5913,7 @@
       "purpose": "Check restore failure/empty-hit cold fallback discards stale owned fake deb"
     },
     {
-      "path": ".github/tests/test_nightly_apt_window.py",
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_warm_install_and_repair",
       "signature": "a40c3ed29e334f2e9c4812d5ef4dd4b2a577b7159cab1a96bfb240990d28a95b",
       "count": 1,
