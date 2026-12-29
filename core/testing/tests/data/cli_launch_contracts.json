@@ -54,10 +54,9 @@
     ".github/tests/test_intentional_crash_marker.py": "20ef21e2247a2411d4996293adf20dcc19d640fbb24e6dcdef7ea69ab498c706",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
     ".github/tests/test_launcher_path_scrub.py": "a58380ac26703a73ecdde2671215a03ec3bda7174784c59381cbc9dba4e7de6d",
-    ".github/tests/test_launcher_registry_home.py": "66cdc4c7d4da760e2c1676654e123ce0ea773c05dd7f6df6210078830f297d12",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_scratch_sweep.py": "cc3dff57c8fb4c996aa9569c89114c217631d0e7e2d672a3bafb6ee1e6d32909",
-    ".github/tests/test_launcher_target_resolution.py": "d039c6362fe99de6d5f952450ad9faeefb1e903a0de39e1749d84ebf02f208c2",
+    ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
     ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
@@ -5677,7 +5676,7 @@
       "purpose": ".github/tests/test_launcher_path_scrub.py:_run_help: explicit launcher/installed-interpreter or host-consent fixture; retain its supplied environment and refusal semantics."
     },
     {
-      "path": ".github/tests/test_launcher_registry_home.py",
+      "path": ".github/tests/test_launcher_target_resolution.py",
       "scope": "TestLauncherRegistryHomeSeam.test_absolute_override_relocates_the_session_seed",
       "signature": "9cc33f9a2b670bf531e23e20010e3b43892b07e59e8751bfd4b73eebd9c063b5",
       "count": 1,
@@ -5685,7 +5684,7 @@
       "purpose": ".github/tests/test_launcher_registry_home.py:TestLauncherRegistryHomeSeam.test_absolute_override_relocates_the_session_seed: explicit launcher/installed-interpreter or host-consent fixture; retain its supplied environment and refusal semantics."
     },
     {
-      "path": ".github/tests/test_launcher_registry_home.py",
+      "path": ".github/tests/test_launcher_target_resolution.py",
       "scope": "TestLauncherRegistryHomeSeam.test_relative_override_refuses_loudly_before_exec",
       "signature": "9cc33f9a2b670bf531e23e20010e3b43892b07e59e8751bfd4b73eebd9c063b5",
       "count": 1,

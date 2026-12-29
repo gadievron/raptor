@@ -1,4 +1,6 @@
-"""An unresolvable target must refuse loudly, never die silently.
+"""Launcher target resolution and registry selection.
+
+An unresolvable target must refuse loudly, never die silently.
 
 Why this test exists
 --------------------
@@ -18,11 +20,16 @@ a bare ``cd`` prefer the CDPATH base over the shell cwd for a
 relative target — the gate would vet a different directory than the
 session scans — and print the resolved dir into the substitution.
 
-The cases plant a fake ``claude`` on PATH so the launcher passes its
+The target refusal cases plant a fake ``claude`` on PATH so the launcher passes its
 presence check without any risk of launching a real session: the
 refusal exits before the exec, and the sentinel output proves the
 fake was never run. HOME is pointed into the sandbox so no real
 session state is touched on any path.
+
+Registry tests supply a traversable target in the same private environment.
+An absolute RAPTOR_REGISTRY_HOME relocates the session seed and reaches
+the fake executable. A relative override must fail before execution.
+Neither path may seed the default registry.
 """
 
 from __future__ import annotations
@@ -38,7 +45,7 @@ _REPO = Path(__file__).resolve().parents[2]
 _LAUNCHER = _REPO / "bin" / "raptor"
 
 
-def _sandbox(d: str) -> dict[str, str]:
+def _sandbox(d: str, *, create_target: bool = False) -> dict[str, str]:
     """Env + fake-claude scaffolding shared by the cases."""
     fakebin = Path(d) / "bin"
     fakebin.mkdir()
@@ -48,6 +55,8 @@ def _sandbox(d: str) -> dict[str, str]:
     fake_claude.chmod(0o755)
     work = Path(d) / "work"
     work.mkdir()
+    if create_target:
+        (Path(d) / "target").mkdir()
     return {
         "HOME": d,
         "PATH": f"{fakebin}:/usr/bin:/bin",
@@ -134,6 +143,53 @@ class TestTargetControlStrip(unittest.TestCase):
         m = re.search(r"tr -d '([^']+)'", line)
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), "\\000-\\037\\177")
+
+
+class TestLauncherRegistryHomeSeam(unittest.TestCase):
+    def test_absolute_override_relocates_the_session_seed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            env = _sandbox(d, create_target=True)
+            reg = Path(d) / "reg"
+            env["RAPTOR_REGISTRY_HOME"] = str(reg)
+            proc = subprocess.run(
+                ["bash", str(_LAUNCHER), "--allow-degraded-cleanup", str(Path(d) / "target")],
+                capture_output=True, text=True, timeout=120, env=env,
+            )
+            combined = proc.stdout + proc.stderr
+            self.assertIn("FAKE-CLAUDE-RAN", combined,
+                          "launch did not reach exec: " + combined)
+            seeded = list((reg / "sessions.d").glob("*")) \
+                if (reg / "sessions.d").is_dir() else []
+            self.assertTrue(
+                seeded,
+                "no session entry under the override registry: "
+                + combined)
+            default = Path(d) / ".local" / "share" / "raptor" / "sessions.d"
+            self.assertFalse(
+                default.exists(),
+                "seeder wrote the DEFAULT registry despite the override"
+                " — readers and seeder split")
+
+    def test_relative_override_refuses_loudly_before_exec(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            env = _sandbox(d, create_target=True)
+            env["RAPTOR_REGISTRY_HOME"] = "relative/reg"
+            proc = subprocess.run(
+                ["bash", str(_LAUNCHER), "--allow-degraded-cleanup", str(Path(d) / "target")],
+                capture_output=True, text=True, timeout=120, env=env,
+            )
+            combined = proc.stdout + proc.stderr
+            self.assertNotIn(
+                "FAKE-CLAUDE-RAN", combined,
+                "launcher execed a session with an unusable registry"
+                " override")
+            self.assertEqual(proc.returncode, 1, combined)
+            self.assertIn("RAPTOR_REGISTRY_HOME must be an absolute path",
+                          proc.stderr)
+            default = Path(d) / ".local" / "share" / "raptor" / "sessions.d"
+            self.assertFalse(
+                default.exists(),
+                "refusal path still seeded the default registry")
 
 
 if __name__ == "__main__":
