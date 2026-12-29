@@ -1336,7 +1336,7 @@
     ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
     "packages/binary_analysis/tests/test_crash_analyser_beside_config.py": "0f4c2edb12176542f433917d02aad39a5b442f12d8762637e98bad067a68ff52",
     "core/security/tests/test_private_parent_refusal_message.py": "ae819e9a94ca74a1a12c320e259c24ebe5a7a53e928468db2206a7815dd90611",
-    "core/coverage/tests/test_collect_beside_config.py": "1c196807d679aa48124b0840a873a52e5621baf1d117e5a6ffbd60631a38b5a3",
+    "core/coverage/tests/test_collect_beside_config.py": "ddfb4176cb4ec36ec2c4d9a040c78336c833c74fd22aa35eb6d57e1d59d1ebb4",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_key_private_procfs.py": "54ccd7b96519bd99e475e048b64fe262a6dbd08e113f826d959d3606e85fa5b7",
     "core/run/tests/test_poc_build_beside_config.py": "fe80256e042539c842c4c32c843c63783e5235ef541b3f00236d2e17b02b3102",
@@ -54563,6 +54563,14 @@
     },
     {
       "path": "core/coverage/tests/test_collect_beside_config.py",
+      "scope": "line_checker",
+      "signature": "283f5ec2eacd5a1a97f5fc8c7b230ce5bd2c88c99de1bd40dcdf83f81725c950",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, whose first worker builds the repository's line checker into a test-owned folder beside a private models config; the second worker, without one, finds it there."
+    },
+    {
+      "path": "core/coverage/tests/test_collect_beside_config.py",
       "scope": "test_collectors_beside_config",
       "signature": "6debaf6b8332605c4d002f5e26a8124f7419390957fa797132ca2b4d218e45cf",
       "count": 1,
@@ -54580,7 +54588,7 @@
     {
       "path": "core/coverage/tests/test_collect_beside_config.py",
       "scope": "test_collectors_beside_config",
-      "signature": "a486eb4eda10679f6217a04e25dbdbb9c9174faed9efb9557b4a365678a4ae92",
+      "signature": "3e305da33dab2b4bf81cc3a5cdac6c9e8599bf63ba2e2afdea63b355b5e049db",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: collected coverage. The other launches build, run and inspect a test-owned C fixture with fixed toolchain commands."
