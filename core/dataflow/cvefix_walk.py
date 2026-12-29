@@ -20,7 +20,6 @@ input. The git/CodeQL steps are module-level functions so tests stub them.
 from __future__ import annotations
 
 import logging
-import os
 import re
 import shutil
 import sqlite3
@@ -285,11 +284,15 @@ def _run_git(args, timeout, *, network: bool = False) -> bool:
 def _toolchain_readable_paths(codeql_bin: str) -> list:
     """Paths the sandboxed autobuild must read/exec (codeql install, system
     toolchain, CA certs) on top of the work area — restrict_reads denies $HOME."""
-    real = os.path.realpath(shutil.which(codeql_bin) or codeql_bin)
-    return [
-        str(Path(real).resolve().parent), str(Path.home() / ".local"),
-        "/usr", "/etc/alternatives", "/etc/ssl", "/etc/ca-certificates",
-    ]
+    from core.build.tool_probe import tool_install_paths
+    from core.sandbox.tool_folders import own_folder
+    paths = [own_folder(shutil.which(codeql_bin) or codeql_bin)]
+    for name in ("mvn", "gradle", "java", "go"):
+        found = shutil.which(name)
+        if found:
+            paths += [str(path) for path in tool_install_paths(found)]
+    return list(dict.fromkeys([
+        *paths, "/usr", "/etc/alternatives", "/etc/ssl", "/etc/ca-certificates"]))
 
 
 def _run_autobuild_sandboxed(cmd, *, work_root: Path, codeql_bin: str,

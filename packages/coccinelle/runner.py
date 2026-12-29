@@ -374,8 +374,9 @@ def _spatch_tool_paths(spatch: str | None) -> list[str]:
     """
     if spatch is None:
         return []
+    from core.sandbox.tool_folders import own_folder
     executable_dir = Path(spatch).resolve().parent
-    paths = [str(executable_dir)]
+    paths = [own_folder(spatch)]
     support = executable_dir.parent / "lib" / "coccinelle"
     try:
         resolved = support.resolve(strict=True)

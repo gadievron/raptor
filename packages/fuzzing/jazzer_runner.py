@@ -499,11 +499,12 @@ class JazzerRunner(LibFuzzerRunner):
     def _sandbox_tool_paths(self) -> list[str]:
         """JVM and jazzer roots the campaign sandbox's read allowlist
         needs beyond the system baseline."""
+        from core.sandbox.tool_folders import is_shared_folder, own_folder
         paths: list[str] = []
         candidates = [
             self._java_home,
             Path(self.jazzer).parent,
-            Path(self.jazzer).resolve().parent,
+            Path(own_folder(self.jazzer)),
         ]
         for candidate in candidates:
             if candidate is None:
@@ -511,7 +512,9 @@ class JazzerRunner(LibFuzzerRunner):
             text = str(candidate)
             if text.startswith(_SYSTEM_PREFIXES):
                 continue
-            if candidate.is_dir() and text not in paths:
+            if is_shared_folder(candidate):
+                continue
+            if candidate.exists() and text not in paths:
                 paths.append(text)
         return paths
 
@@ -603,11 +606,12 @@ class JazzerRunner(LibFuzzerRunner):
         credentials) to target code; ``~/.m2`` likewise carries
         ``settings.xml`` server credentials beside the repository.
         """
+        from core.sandbox.tool_folders import is_shared_folder, own_folder
         paths: list[str] = []
         candidates = [
             self._java_home,
             Path(self._build_tool_path).parent,  # type: ignore[arg-type]
-            Path(self._build_tool_path).resolve().parent,  # type: ignore[arg-type]
+            Path(own_folder(self._build_tool_path)),  # type: ignore[arg-type]
         ]
         for candidate in candidates:
             if candidate is None:
@@ -615,7 +619,9 @@ class JazzerRunner(LibFuzzerRunner):
             text = str(candidate)
             if text.startswith(_SYSTEM_PREFIXES):
                 continue
-            if candidate.is_dir() and text not in paths:
+            if is_shared_folder(candidate):
+                continue
+            if candidate.exists() and text not in paths:
                 paths.append(text)
         return paths
 

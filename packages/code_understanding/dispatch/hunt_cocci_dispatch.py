@@ -365,7 +365,9 @@ def _make_locked_sandbox_runner(
         }
         exe = cmd[0] if cmd else ""
         if exe and Path(exe).is_absolute():
-            sandbox_kwargs["tool_paths"] = [str(Path(exe).parent)]
+            from core.sandbox.tool_folders import tool_command, tool_folders
+            sandbox_kwargs["tool_paths"] = tool_folders(exe)
+            cmd = [tool_command(exe), *cmd[1:]]
         sandbox_kwargs.update({k: v for k, v in kwargs.items() if k != "shell"})
         return core_sandbox.run(cmd, **sandbox_kwargs)
 

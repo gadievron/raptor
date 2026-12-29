@@ -422,11 +422,13 @@ class LibFuzzerRunner:
         return []
 
     def _readable_paths(self) -> list[str]:
-        paths = [str(self.harness.parent), str(self.corpus_dir), str(self.output_dir)]
+        from core.sandbox.tool_folders import is_shared_folder
+        paths = [
+            str(item if is_shared_folder(item.parent) else item.parent)
+            for item in (self.harness, self.dict_path) if item]
+        paths += [str(self.corpus_dir), str(self.output_dir)]
         if self.source_corpus_dir:
             paths.append(str(self.source_corpus_dir))
-        if self.dict_path:
-            paths.append(str(self.dict_path.parent))
         return paths
 
     def _parse_progress_line(self, line: str, telemetry) -> None:

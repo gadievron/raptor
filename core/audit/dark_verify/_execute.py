@@ -1591,9 +1591,9 @@ def _toolchain_read_paths(binary: str | None) -> Sequence[str | PythonRuntimeAli
     venvs).  For the running Python interpreter the canonical helper
     knows the prefix layout; for anything else grant the resolved
     binary's bin dir plus its parent (the runtime root holding the
-    sibling lib/ tree).  ``$HOME`` itself — or any ancestor of it — is
-    never granted: that would reopen the exact channel restrict_reads
-    closes.  Neither is the cargo home (see :func:`_is_cargo_home`):
+    sibling lib/ tree).  ``$HOME`` itself, any ancestor of it, or a
+    folder that many programs share (``~/.local``) is never granted:
+    that would reopen the exact channel restrict_reads closes.  Neither is the cargo home (see :func:`_is_cargo_home`):
     its bin dir is grantable, the credential-holding root is not.
     """
     if not binary:
@@ -1606,7 +1606,7 @@ def _toolchain_read_paths(binary: str | None) -> Sequence[str | PythonRuntimeAli
             return []
         return python_runtime_tool_paths()
     paths: list[str] = []
-    home = os.path.realpath(os.path.expanduser("~"))
+    from core.sandbox.tool_folders import is_shared_folder
     bin_dir = os.path.dirname(resolved)
     for cand in (bin_dir, os.path.dirname(bin_dir)):
         if not cand or not os.path.isdir(cand):
@@ -1614,7 +1614,7 @@ def _toolchain_read_paths(binary: str | None) -> Sequence[str | PythonRuntimeAli
         if any(cand == p.rstrip("/") or cand.startswith(p)
                for p in _SYSTEM_TOOLCHAIN_PREFIXES):
             continue
-        if cand in ("/", home) or home.startswith(cand + "/"):
+        if is_shared_folder(cand):
             continue
         if _is_cargo_home(cand):
             continue

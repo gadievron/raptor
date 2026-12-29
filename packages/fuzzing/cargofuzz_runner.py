@@ -503,6 +503,7 @@ class CargoFuzzRunner(LibFuzzerRunner):
         """
         system_prefixes = ("/usr/", "/lib/", "/lib64/", "/etc/",
                            "/bin/", "/sbin/")
+        from core.sandbox.tool_folders import is_shared_folder, own_folder
         paths: list[str] = []
         host_cargo_bin = (
             None if self._host_cargo_home is None
@@ -510,7 +511,7 @@ class CargoFuzzRunner(LibFuzzerRunner):
         )
         candidates = [
             Path(self.cargo).parent,
-            Path(self.cargo).resolve().parent,
+            Path(own_folder(self.cargo)),
             # READ-only, and only bin/ (see the docstring — the home
             # root holds credentials.toml); the write scope never
             # includes any of it (hermetic run-local home).
@@ -524,7 +525,9 @@ class CargoFuzzRunner(LibFuzzerRunner):
             text = str(candidate)
             if text.startswith(system_prefixes):
                 continue
-            if candidate.is_dir() and text not in paths:
+            if is_shared_folder(candidate):
+                continue
+            if candidate.exists() and text not in paths:
                 paths.append(text)
         return paths
 

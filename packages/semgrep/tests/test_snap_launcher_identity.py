@@ -107,7 +107,7 @@ def test_offline_scan_preserves_launcher_with_existing_grants(tmp_path, monkeypa
     assert len(calls) == 1
     argv, kwargs = calls[0]
     assert argv == [str(launcher), "--json"]
-    assert kwargs["tool_paths"] == [str(config), str(dispatcher.parent), str(runtime)]
+    assert kwargs["tool_paths"] == [str(dispatcher.parent), str(config), str(runtime)]
     assert str(launcher.parent) not in kwargs["tool_paths"]
     assert kwargs["block_network"] is True
     assert kwargs["fake_home"] is True

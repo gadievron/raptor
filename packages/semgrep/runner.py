@@ -627,12 +627,13 @@ def _default_sandbox_runner(target: Path, config: str, *, extra_targets=(), outp
                 raise SnapRuntimeError("Semgrep runtime does not match the selected command")
         elif offline:
             from core.sandbox.python_paths import python_runtime_tool_paths
+            from core.sandbox.tool_folders import own_folder
             selected = Path(shutil.which(cmd[0]) or cmd[0]).absolute()
             binary = selected.resolve()
             cmd = [str(selected), *cmd[1:]]
             # Execution retains the launcher name (e.g. a Snap app alias),
             # while grants retain the existing resolved runtime identity.
-            paths = [str(binary.parent), *python_runtime_tool_paths()]
+            paths = [own_folder(binary), *python_runtime_tool_paths()]
             if config and Path(config).exists():
                 paths.append(str(Path(config).resolve()))
             kwargs.setdefault("tool_paths", paths)
@@ -649,9 +650,13 @@ def _default_sandbox_runner(target: Path, config: str, *, extra_targets=(), outp
         # invocations would reopen the fake-home symlink-TOCTOU
         # window). An owned directory is reclaimed when this call exits;
         # run_rule supplies its own directory until sidecar parsing ends.
-        from core.sandbox.python_paths import python_tool_paths
-        tool_paths = (list(runtime.tool_paths) if runtime is not None else
-                      (python_tool_paths(str(binary) if offline else cmd[0]) if cmd else []))
+        from core.sandbox.tool_folders import tool_command, tool_folders, with_user_packages
+        tool_paths: list = []
+        if runtime is not None:
+            tool_paths = list(runtime.tool_paths)
+        elif cmd:
+            tool_paths = tool_folders(str(binary) if offline else cmd[0])
+            cmd = with_user_packages([tool_command(cmd[0]), *cmd[1:]])
         # Local rules are outside target/output in common run_rule calls.
         # Declare the exact rule path; do not expose its parent directory.
         if config and not needs_registry and Path(config).exists():

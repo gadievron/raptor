@@ -171,3 +171,28 @@ def test_support_folders_in_a_shared_prefix_are_those_of_the_tool(home):
         (home / ".local" / name).mkdir(parents=True)
     assert [str(path) for path in tool_folders(str(tool))] == [
         str(home / ".local" / name) for name in ("bin", "lib/coccinelle", "share/spatch")]
+
+
+@pytest.mark.parametrize("place", ["coccinelle", "ghidra", "joern", "dark_verify", "own_folder"])
+def test_launchers_never_grant_a_shared_folder(home, monkeypatch, place):
+    (home / ".local/lib").mkdir(parents=True)
+    (home / ".local/share").mkdir()
+    programs = [_program(home / folder / "tool", "#!/bin/sh\n")
+                for folder in ("", "bin", ".local/bin", "support", ".local/support")]
+    for program in map(str, programs):
+        if place == "coccinelle":
+            from packages.coccinelle.runner import _spatch_tool_paths
+            granted = _spatch_tool_paths(program)
+        elif place == "ghidra":
+            from packages.ghidra.headless import _install_read_paths
+            granted = _install_read_paths(program)
+        elif place == "joern":
+            from packages.joern.prereqs import _joern_declared_root
+            granted = [_joern_declared_root(program)]
+        elif place == "dark_verify":
+            from core.audit.dark_verify._execute import _toolchain_read_paths
+            granted = _toolchain_read_paths(program)
+        else:
+            from core.sandbox.tool_folders import own_folder
+            granted = [own_folder(program)]
+        assert not [path for path in granted if path and is_shared_folder(path)], program

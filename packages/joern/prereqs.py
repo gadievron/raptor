@@ -249,12 +249,13 @@ def _darwin_java_path() -> str | None:
 
 
 def _home_or_above(path: str) -> bool:
-    """A grant of the whole home folder, or of a folder that holds it.
+    """A grant of the whole home, a folder that holds it, or a shared one.
 
     The account's own home counts too: ``HOME`` may point somewhere else.
+    ``~/.local`` and the like hold the files of many programs.
     """
-    from core.sandbox.python_paths import _home_roots
-    return any(home.is_relative_to(path) for home in _home_roots())
+    from core.sandbox.tool_folders import is_shared_folder
+    return is_shared_folder(path)
 
 
 def _java_declared_root(java_real: str) -> str | None:

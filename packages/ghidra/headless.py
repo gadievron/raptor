@@ -249,8 +249,9 @@ def _install_read_paths(headless: str) -> list[str]:
     ``analyzeHeadless`` symlink to the install root (the wrapper
     lives in ``<install>/support/``).
     """
+    from core.sandbox.tool_folders import is_shared_folder, own_folder
     real = Path(headless).resolve()
-    if real.parent.name == "support":
+    if real.parent.name == "support" and not is_shared_folder(real.parent.parent):
         paths = [str(real.parent.parent)]
     else:
         # A copied/wrapper analyzeHeadless outside <install>/support/
@@ -258,10 +259,10 @@ def _install_read_paths(headless: str) -> list[str]:
         # wrapper's own directory rather than silently widening.
         logger.warning(
             "analyzeHeadless at %s is not under a support/ dir — "
-            "granting only its directory to the sandbox read set",
+            "granting only its own files to the sandbox read set",
             real,
         )
-        paths = [str(real.parent)]
+        paths = [own_folder(real)]
     install_dir = os.environ.get("GHIDRA_INSTALL_DIR")
     if install_dir:
         candidate = Path(install_dir)
@@ -269,21 +270,16 @@ def _install_read_paths(headless: str) -> list[str]:
         valid = (
             candidate.is_absolute()
             and (candidate / "support" / "analyzeHeadless").is_file()
+            and not is_shared_folder(resolved)
         )
         if valid and resolved not in paths:
             paths.append(resolved)
         elif not valid:
             logger.warning(
                 "GHIDRA_INSTALL_DIR=%s does not look like a Ghidra "
-                "install (no support/analyzeHeadless) — not granting "
-                "it to the sandbox read set", install_dir,
-            )
-    home = str(Path.home().resolve())
-    for granted in paths:
-        if granted == "/" or granted == home:
-            logger.warning(
-                "sandbox read grant %s covers the whole home/root — "
-                "check the analyzeHeadless install layout", granted,
+                "install in a folder of its own (no support/analyzeHeadless, "
+                "or a shared folder) — not granting it to the sandbox read "
+                "set", install_dir,
             )
     return paths
 

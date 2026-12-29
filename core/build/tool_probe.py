@@ -24,23 +24,18 @@ _COMPANIONS = {
     "npm": ("node",), "yarn": ("node",), "pnpm": ("node",),
     "bundle": ("ruby",), "rake": ("ruby",),
 }
-# Shared per-user prefixes that also hold credentials or unrelated data.
-_SHARED_HOME_PREFIXES = (".local", ".cargo")
 
 
 def _install_root(directory: Path) -> Path | None:
     """The prefix owning a ``bin`` or ``shims`` directory, if safe to grant."""
     if directory.name not in ("bin", "shims"):
         return None
-    from core.sandbox.python_paths import _home_roots, _under_system_prefix
+    from core.sandbox.python_paths import _under_system_prefix
+    from core.sandbox.tool_folders import is_shared_folder
 
     root = directory.parent
-    if root == Path(os.sep) or _under_system_prefix(str(root)):
+    if _under_system_prefix(str(root)) or is_shared_folder(root):
         return None
-    for home in _home_roots():
-        if (root == home or root in home.parents
-                or any(root == home / name for name in _SHARED_HOME_PREFIXES)):
-            return None
     return root
 
 

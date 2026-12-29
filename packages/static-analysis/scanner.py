@@ -819,8 +819,9 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
         {"env_caller_filtered": True} if semgrep_runtime is not None
         else {"strict_env": True}
     )
+    from core.sandbox.tool_folders import with_user_packages
     completed = sandbox_run(
-        cmd,
+        with_user_packages(cmd),
         target=target,
         output=output,
         cwd=cwd,
@@ -842,8 +843,8 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
 
 def _compute_python_tool_paths(cmd) -> list:
     """Declare the selected launcher and narrow Python runtime paths."""
-    from core.sandbox.python_paths import python_tool_paths
-    return python_tool_paths(cmd[0]) if cmd else []
+    from core.sandbox.tool_folders import tool_folders
+    return tool_folders(cmd[0]) if cmd else []
 
 
 def _semgrep_jobs_per_worker(

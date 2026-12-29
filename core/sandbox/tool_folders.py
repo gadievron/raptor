@@ -88,11 +88,12 @@ def _user_packages(program: Path) -> list[Path]:
     if (program.parent.name != "bin" or not is_shared_folder(prefix)
             or (prefix / "pyvenv.cfg").exists()):
         return []
-    try:
-        with program.open("rb") as stream:
-            first = stream.readline(4096)
-    except OSError:
+    from core.source.contained import open_regular
+    stream = open_regular(program, "rb")
+    if stream is None:
         return []
+    with stream:
+        first = stream.readline(4096)
     if not (first.startswith(b"#!") and b"python" in first):
         return []
     return [item for item in (prefix / "lib").glob("python3*/site-packages")

@@ -1162,8 +1162,12 @@ class AFLRunner:
         if self.sandbox_rootfs is not None:
             readable_paths = []
         else:
-            readable_paths = [str(self.binary.parent), str(self.corpus_dir)]
-            readable_paths.extend(str(Path(extra).parent) for extra in (self.dict_path, self.cmplog_binary, self.custom_mutator) if extra)
+            from core.sandbox.tool_folders import is_shared_folder
+            readable_paths = [
+                str(item if is_shared_folder(item.parent) else item.parent)
+                for item in map(Path, filter(None, (
+                    self.binary, self.dict_path, self.cmplog_binary, self.custom_mutator)))]
+            readable_paths.append(str(self.corpus_dir))
             # Binary-only campaigns exec the resolved tracer
             # (afl-qemu-trace / afl-frida-trace.so); for installs
             # outside the sandbox's system read set (/opt, source
