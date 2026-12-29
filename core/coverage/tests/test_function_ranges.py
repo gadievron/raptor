@@ -114,6 +114,29 @@ def test_import_journal_mechanical_echo_entries_do_not_mark(tmp_path):
     assert not store.tool_coverage_of_range("src/a.py", 30, 30)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
+def test_a_post_loop_row_does_not_hide_the_review(tmp_path):
+    """Every completed audit writes such rows after its reviews."""
+    from core.coverage.journal import ReviewJournalEntry, append_entry, merge_into_index
+    from core.coverage.store import CoverageStore
+
+    run = tmp_path / "project" / "run"
+    run.mkdir(parents=True)
+    append_entry(run, ReviewJournalEntry(
+        ts="2026-01-01T00:00:00Z", run_id="run", file="src/a.py", function="f",
+        verdict="suspicious", source_hash="0" * 12, line_start=10, line_end=20,
+        model="m", producer="audit", body="real review body"))
+    append_entry(run, ReviewJournalEntry(
+        ts="2026-01-01T00:01:00Z", run_id="run", file="src/a.py", function="f",
+        verdict="suspicious", source_hash="", line_start=0, producer="audit",
+        body="[mechanical] pattern match", strategies=["post-loop-mechanical"]))
+    assert merge_into_index(run.parent, run) == 2
+
+    store = CoverageStore(tmp_path / "coverage.json")
+    assert import_journal(store, run.parent, _CHECKLIST) == 1
+    assert store.tool_coverage_of_range("src/a.py", 10, 20)
+
+
 def test_import_journal_consistency_census_entries_do_not_mark(tmp_path):
     """The consistency census's LLM-free synthesized outcomes journal
     with their own markers (``consistency-census`` tag /

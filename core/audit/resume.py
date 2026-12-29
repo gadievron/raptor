@@ -405,7 +405,7 @@ def compute_drift(
     without a recorded hash cannot be verified and are not counted.
     """
     from .context import fallback_span_end
-    from .journal import latest_entries
+    from core.coverage.journal import _latest_collapse, load_entries
     from .source_anchor import (
         SOURCE_ANCHOR_PREFIX, hash_source_spans, make_source_anchor, parse_source_anchor,
     )
@@ -414,12 +414,13 @@ def compute_drift(
     by_file: dict[str, list[Any]] = {}
     # fresh=True: drift decides which prior verdicts a resume may
     # reuse — resume decisions never read the process-local journal
-    # load cache.
-    for entry in latest_entries(Path(out_dir), fresh=True).values():
-        if entry.verdict == "error" or not entry.source_hash:
-            continue
-        if not entry.line_start:
-            continue
+    # load cache. Only then the latest row of each function: a later row
+    # that names no source (a failed try, a post-loop finding) must not
+    # hide the review that the resume would reuse.
+    latest = _latest_collapse(
+        entry for entry in load_entries(Path(out_dir), fresh=True)
+        if entry.verdict != "error" and entry.source_hash and entry.line_start)
+    for entry in latest.values():
         by_file.setdefault(entry.file, []).append(entry)
 
     records = [

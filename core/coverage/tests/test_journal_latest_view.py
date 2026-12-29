@@ -559,3 +559,34 @@ class TestSingleEntry:
         assert not journal_mod.load_entries_checked(tmp_path).complete
         for key in ("src/f0.c:fn0", "src/f1.c:fn1", "src/f2.c:fn2", "missing"):
             assert latest_entry(tmp_path, key) == expected.get(key)
+
+
+def _echo(i: int, *, key: int) -> bytes:
+    """A post-loop row: no lines, no source hash, newer than the review."""
+    row = json.loads(_line(i, key=key, verdict="suspicious", body="[mechanical] fan-out"))
+    row.update(source_hash="", line_start=0, strategies=["post-loop-mechanical"])
+    return json.dumps(row).encode() + b"\n"
+
+
+class TestPostLoopRowsHideNoReview:
+    def test_in_a_fresh_and_in_a_maintained_view(
+        self, tmp_path: Path, collapse_counter: dict[str, int],
+    ) -> None:
+        journal = tmp_path / "review-journal.jsonl"
+        journal.write_bytes(_line(1) + _line(2) + _echo(3, key=1) + _echo(4, key=9))
+        _age_all(tmp_path)
+        assert latest_entries(tmp_path)["src/f1.c:fn1"].verdict == "clean"
+        calls = collapse_counter["calls"]
+        with journal.open("ab") as stream:
+            stream.write(_echo(5, key=2) + _line(6, key=1, verdict="finding") + _echo(7, key=1)
+                         + _line(8, key=9))
+        view = latest_entries(tmp_path)
+        assert collapse_counter["calls"] == calls
+        assert {key: entry.verdict for key, entry in view.items()} == {
+            "src/f1.c:fn1": "finding", "src/f2.c:fn2": "clean", "src/f9.c:fn9": "clean"}
+        _assert_equivalent(view, _scratch_collapse(tmp_path))
+
+    def test_a_function_with_no_review_keeps_its_row(self, tmp_path: Path) -> None:
+        (tmp_path / "review-journal.jsonl").write_bytes(_echo(1, key=1) + _echo(2, key=1))
+        found = latest_entry(tmp_path, "src/f1.c:fn1")
+        assert found is not None and found.ts == _ts(2)

@@ -2131,7 +2131,9 @@ def _carry_latest_view(
     # results are copies, so its view dict is exclusively ours to
     # reuse in place — no O(keys) copy per extension.
     for entry in delta:
-        old_view[entry.key] = entry
+        existing = old_view.get(entry.key)
+        if existing is None or _supersedes(entry, existing):
+            old_view[entry.key] = entry
     record.latest_view = old_view
     record.latest_view_ts_max = ts_max
 
@@ -3227,9 +3229,22 @@ def _latest_collapse(
     best: dict[str, ReviewJournalEntry] = {}
     for entry in entries:
         existing = best.get(entry.key)
-        if existing is None or _ts_order_key(entry.ts) > _ts_order_key(existing.ts):
+        if existing is None or _supersedes(entry, existing):
             best[entry.key] = entry
     return best
+
+
+def _supersedes(entry: ReviewJournalEntry, existing: ReviewJournalEntry) -> bool:
+    """Newer wins, but a post-loop row (:func:`is_mechanical_echo`) never hides a review.
+
+    Every completed audit writes such rows after its reviews. They have neither
+    lines nor a source hash, so a reader that got one instead of the review
+    would find the function unreviewed and its source unchanged.
+    """
+    echo, existing_echo = is_mechanical_echo(entry), is_mechanical_echo(existing)
+    if echo != existing_echo:
+        return existing_echo
+    return _ts_order_key(entry.ts) > _ts_order_key(existing.ts)
 
 
 def _latest_view_locked(record: _CachedLoad) -> dict[str, ReviewJournalEntry]:
@@ -4246,7 +4261,7 @@ def load_index(project_dir: Path) -> dict[str, ReviewJournalEntry]:
     result: dict[str, ReviewJournalEntry] = {}
     for entry in load_index_full(project_dir).values():
         existing = result.get(entry.key)
-        if existing is None or _ts_order_key(entry.ts) > _ts_order_key(existing.ts):
+        if existing is None or _supersedes(entry, existing):
             result[entry.key] = entry
     return result
 

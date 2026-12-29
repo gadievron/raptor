@@ -332,6 +332,21 @@ class TestDriftGate(unittest.TestCase):
             self.assertNotEqual(drifted[0].current_hash, h)
 
     @pytest.mark.usefixtures("_owned_audit_key_metadata")
+    def test_later_rows_without_source_do_not_hide_the_review(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            target = self._target_with_file(root, "int f() {\n  return 1;\n}\n")
+            out = root / "run"
+            out.mkdir()
+            h = self._hash_span(target / "a.c", 1, 3)
+            _journal(out, "a.c", "f", source_hash=h, line_start=1, line_end=3)
+            _journal(out, "a.c", "f", verdict="error", source_hash=h, line_start=1, line_end=3)
+            _journal(out, "a.c", "f", verdict="suspicious", line_start=0)
+            (target / "a.c").write_text("int f() {\n  return 2;\n}\n")
+            drifted, checked = compute_drift(out, target)
+            self.assertEqual((len(drifted), checked), (1, 1))
+
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_deleted_file_counts_as_drift(self):
         with TemporaryDirectory() as d:
             root = Path(d)
