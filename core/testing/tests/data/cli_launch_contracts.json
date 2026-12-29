@@ -726,7 +726,7 @@
     "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
-    "core/startup/tests/test_project_path.py": "43fe56e84fb9050be04680c026a71610b36faeec5bd7182326d4cee3bf88f2b4",
+    "core/startup/tests/test_project_path.py": "f8979069598045313a6d9d9b06a1460bd2f87befe9803b576f1c0b6bb03abc87",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
@@ -30277,6 +30277,22 @@
       "contract": "owned-custom-launch",
       "count": 1,
       "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts the trust check with a relative folder to check that it judges the folder the caller means. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_trust_check_judges_a_folder_named_from_the_callers",
+      "signature": "29836ae1190424d708a8731d9fbfda649e0026c5e9789f4041d8d7724b2b538b"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts the trust check with a relative folder to check that it judges the folder the caller means. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_trust_check_judges_a_folder_named_from_the_callers",
+      "signature": "85f6f938933d03534497b16b068a4b3cc57095897e67fb5d06df876e1c9dc1d3"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
       "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
       "scope": "test_what_stays_for_the_folder_raptor_is_started_in",
       "signature": "65e685f69592af534ec9119265b366e778587cb4bf7acf7da7a1723bc255dc46"
@@ -59192,7 +59208,7 @@
     "bin/raptor": "2cafafa317a38856bd18d4e06fa9ef397098547be20a68f600f01c1089ff28f4",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
-    "libexec/raptor-cc-trust-check": "67ed64f88ffe6c11bb79efe34fdfdc05c1076e79ce6162c7ff6c2428f460b5e4",
+    "libexec/raptor-cc-trust-check": "61e4620b92ff05d116ea4443fbbeb76bf5ec0b5710bfeed7eccfd46914e0e1cd",
     "libexec/raptor-frida": "2e7fc0ef3f1da060c893464792b15d6111585648bbf27ac0b65c6db93d7dfa3d",
     "libexec/raptor-frida-patch-verify": "5cd603414b7abe670d8fb05f14d909a861cdfdd3bc60dd545ee777f8c9a66e70",
     "libexec/raptor-llm-scorecard": "31fa177428a230218aac659d42287f99b013892d452adda65fed7914099b7c2c",

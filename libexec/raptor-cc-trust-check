@@ -169,6 +169,9 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 3
 fi
 
+# The check runs in RAPTOR's own folder: a relative target means the caller's.
+case "$TARGET" in /*) ;; *) TARGET="$PWD/$TARGET" ;; esac
+
 # -I = isolated mode: strips PYTHONPATH and PYTHONHOME, doesn't add user site,
 #      and does not prepend cwd to sys.path. Prevents the target repo from
 #      smuggling a shadowing `core/` via PYTHONPATH, ~/.local, or cwd.
