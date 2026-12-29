@@ -759,7 +759,7 @@
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
     "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
-    "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "6790b2446f02811dd5254dcfd4b0a0c2755cd9368c4780917de36477aea63da8",
+    "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "736d1dae6e3b864cdc5ca09f40952abd8ceea963a5898fc1da965b2d0b0505d6",
     "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
     "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "61ce11fb16c96be47a5003ae31471aa62ab42a1da2ab6ca51be87afa78383eb4",
     "core/testing/tests/test_poc_security_fixture_scope.py": "cd3694a40b1a704468285d149c2b9d3af513911b713a704ed6f4bbd1ee24a2f5",
@@ -796,7 +796,6 @@
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
     "core/testing/tests/test_shared_process_fixture_scope.py": "fe268b8fa293fbe255eb300a59f526506ae23739387c06c35460745ca43902cb",
     "core/testing/tests/test_source_cache_worker_ownership.py": "9cb1d0318124ed5ad8b3967532d85758179869cd75aadb0b220733ae08f9b777",
-    "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py": "434428ba76ed53eafcd8f2ba96e79c6c6b46b98bb65963a0545ad5a52b8f9c31",
     "core/testing/tests/test_stale_audit_loop_ownership.py": "6b91d8cad1bfe6e67da90c7602e162c2db7eb0e7ba62236cd600ac05c5609908",
     "core/testing/tests/test_standalone_cli.py": "97333aa6491c2b2d7868e3badd1355893b32ba153dae81c98ce78553420863ed",
     "core/testing/tests/test_startup_cleanup.py": "0ae53e5040bf6e77d673ed5caee1643b2bf948542cf3e6dd31d379735c187164",
@@ -32705,7 +32704,7 @@
       "signature": "4d02a684631d449ff2337d859f3c9eca24cafdc9e35d4994026fe2fd0db5f2b2",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that cleanup covers a separate pipe allocation before the fixture reads its metadata. Require a clean exit and the expected success message."
+      "purpose": "Run the isolated Python helper with no input and a 40-second timeout. Check that a metadata fault on either end of a separate pipe closes both ends, leaves replacement files writable and produces the expected success message with exit status 0."
     },
     {
       "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
@@ -32721,7 +32720,7 @@
       "signature": "1ef2b1396cc4e8341671cbb31f1b56851cf3cc1b98b5a96005a661bb2372a6dd",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the outer tracker can close both ends of a pipe before either end has been handed to the caller. Require a clean exit and the expected success message."
+      "purpose": "Run the isolated Python helper with no input and a 40-second timeout. Check that the outer tracker closes both ends when a metadata fault prevents handoff and that the helper exits successfully with the expected message."
     },
     {
       "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
@@ -32746,6 +32745,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "If setup fails, check that cleanup tries to close every pipe end even when one close fails. If setup succeeds, check that the caller can still send data through both pipes."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
+      "scope": "test_outer_spawn_tracker_owns_unpublished_pipe_pair",
+      "signature": "153f080d21e99270b64cda082073583d46136fcf8cf396ba4e9856f3bd73d8ee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interruption just before or after the tracker reads metadata for either end of the first startup pipe. Check that the same exception reaches the caller, both ends close once and files reusing their descriptor numbers stay writable."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
+      "scope": "test_original_outer_tracker_refusal_controls",
+      "signature": "4170dc0ea7f770fb7864fab7aa87dd2ea68725953475225dfea99c0f27ea9ca4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate failures while preparing arguments, creating a second pipe or obtaining a process pool context. Check that the outer tracker remains in place after the inner check, all its recorded pipe ends close and the fixture restores the original binding."
     },
     {
       "path": "core/testing/tests/test_pipe_setup_cleanup.py",
@@ -33682,30 +33697,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run three writers and five readers against the source cache. Check that registration and lookup both run, that each lookup returns the registered object or no entry and that all threads finish without errors."
-    },
-    {
-      "path": "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py",
-      "scope": "test_original_outer_tracker_refusal_controls",
-      "signature": "4170dc0ea7f770fb7864fab7aa87dd2ea68725953475225dfea99c0f27ea9ca4",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate failures while preparing arguments, creating a second pipe or setting up a worker pool. Check that the outer tracker stays in place and every pipe end it recorded closes."
-    },
-    {
-      "path": "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py",
-      "scope": "test_outer_spawn_tracker_owns_unpublished_pipe_pair",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the outer tracker can release both ends of the startup pipe before handing them over. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py",
-      "scope": "test_outer_spawn_tracker_owns_unpublished_pipe_pair",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the process startup pipe tracker check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_stale_audit_loop_ownership.py",
