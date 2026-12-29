@@ -4,10 +4,10 @@ from pathlib import Path
 
 
 def crash_execution_policy(directory) -> dict:
-    from core.sandbox.tool_folders import is_shared_folder
+    from core.sandbox.tool_folders import is_protected, is_shared_folder
     nominal = Path(directory).absolute()
     resolved = nominal.resolve()
-    if is_shared_folder(nominal) or is_shared_folder(resolved):
+    if is_shared_folder(resolved) or is_protected(resolved):
         from core.sandbox import SandboxSetupError
         raise SandboxSetupError('Crash replay requires a dedicated target directory, '
                          'not HOME, its ancestors or a shared folder; stage the binary in a working directory')

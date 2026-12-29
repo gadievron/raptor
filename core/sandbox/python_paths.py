@@ -97,7 +97,7 @@ def python_runtime_tool_paths() -> list[str | PythonRuntimeAlias]:
     # programs share. Never translate that into a recursive read grant for
     # credentials and account state.
     import sysconfig
-    from .tool_folders import is_shared_folder
+    from .tool_folders import is_protected, is_shared_folder
     homes = _home_roots()
     # Free-threaded CPython puts its ABI suffix on the library directory;
     # get_python_version() alone returns only the major/minor version.
@@ -124,7 +124,7 @@ def python_runtime_tool_paths() -> list[str | PythonRuntimeAlias]:
         if not (os.path.isdir(resolved) or (Path(raw).name == 'pyvenv.cfg' and os.path.isfile(resolved))):
             continue
         node = Path(resolved)
-        if is_shared_folder(node):
+        if is_shared_folder(node) or is_protected(node):
             continue
         if _under_system_prefix(resolved):
             continue
@@ -203,7 +203,7 @@ def python_tool_paths(executable: str, *, path: str | None = None) -> list[str |
     import shlex
     import shutil
     from core.source.contained import open_regular, read_text_capped
-    from .tool_folders import is_shared_folder, program_folder
+    from .tool_folders import holds_other_files, is_protected, is_shared_folder, tool_folder
 
     find = shutil.which if path is None else functools.partial(shutil.which, path=path)
     selected = find(executable) or executable
@@ -217,7 +217,7 @@ def python_tool_paths(executable: str, *, path: str | None = None) -> list[str |
         # The resolved folder decides for both spellings: binding a library
         # symlink to HOME would expose HOME through the library alias. The
         # same holds for ~/.local and other folders that many programs share.
-        if is_shared_folder(resolved):
+        if is_shared_folder(resolved) or is_protected(resolved):
             return
         if runtime_source is not None and path != runtime_source:
             if not _HAVE_O_PATH or _under_system_prefix(str(path)):
@@ -242,12 +242,13 @@ def python_tool_paths(executable: str, *, path: str | None = None) -> list[str |
                 paths.append(value)
 
     for launched in (script, script.resolve()):
-        add(launched.parent)
-        if is_shared_folder(launched.parent):
-            # Only the program itself, not what else lies in that folder.
-            own = program_folder(launched)
-            if own not in paths:
-                paths.append(own)
+        if not holds_other_files(launched.parent):
+            add(launched.parent)
+            continue
+        # Only the program itself, not what else lies in that folder.
+        own = tool_folder(launched)
+        if own not in paths and not _under_system_prefix(str(own)):
+            paths.append(own)
     interpreter = script if re.fullmatch(r'python\d*(?:\.\d+)*', script.name) else None
     if interpreter is None:
         stream = open_regular(script.resolve(), 'rb')

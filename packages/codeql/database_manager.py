@@ -56,8 +56,8 @@ _TOOLCHAIN_PARTS = {
 
 def _toolchain_grants(name: str, root: Path) -> list[str]:
     """The toolchain in *root*, or only its own parts of a shared folder."""
-    from core.sandbox.tool_folders import is_shared_folder
-    if not root.is_dir():
+    from core.sandbox.tool_folders import is_protected, is_shared_folder
+    if not root.is_dir() or is_protected(root) and not is_shared_folder(root):
         return []
     if not is_shared_folder(root):
         return [str(root)]
@@ -65,7 +65,24 @@ def _toolchain_grants(name: str, root: Path) -> list[str]:
     if name == "GOROOT" and not (root / "src/runtime").is_dir():
         parts = ("bin",)  # only the program lies here, not the toolchain
     return [str(root / part) for part in parts
-            if (root / part).exists() and not is_shared_folder(root / part)]
+            if (root / part).exists() and not is_shared_folder(root / part)
+            and not is_protected(root / part)]
+
+
+def _toolchain_paths(names: list[str], env: dict[str, str]) -> list[str]:
+    """What a build reads of the toolchains that *env* names."""
+    from core.sandbox.python_paths import _home_roots
+    found: list[str] = []
+    for name in names:
+        if not env.get(name):
+            continue
+        nominal = Path(env[name]).absolute()
+        places = dict.fromkeys((nominal, nominal.resolve()))
+        if any(home.is_relative_to(path) for path in places for home in _home_roots()):
+            raise ValueError(f"{name} must name a dedicated toolchain directory")
+        for path in places:
+            found += _toolchain_grants(name, path)
+    return list(dict.fromkeys(found))
 
 
 class _BuildPolicy(TypedDict, total=False):
@@ -2243,7 +2260,7 @@ class DatabaseManager:
             # Both read only the source (target=, or writable_paths= for a
             # build), the per-call workspace, the CodeQL distribution and the
             # Python runtime that the Python extractor may find on PATH.
-            from core.sandbox.python_paths import _home_roots, python_runtime_tool_paths
+            from core.sandbox.python_paths import python_runtime_tool_paths
             build_policy: _BuildPolicy = dict(restrict_reads=True)
             sandbox_tool_paths = list(sandbox_tool_paths) + python_runtime_tool_paths()
             if executes_build:
@@ -2266,18 +2283,10 @@ class DatabaseManager:
                 # Only homes selected by RAPTOR's toolchain detection are runtime
                 # grants. Never grant the operator's HOME (or its ancestors), even
                 # if an incorrectly configured JAVA_HOME/GOROOT points there.
-                for name in ((build_system.env_detect or []) if build_system else []):
-                    value = env.get(name)
-                    if value:
-                        nominal = Path(value).absolute()
-                        resolved = nominal.resolve()
-                        if any(path == home or path in home.parents
-                               for path in (nominal, resolved) for home in _home_roots()):
-                            raise ValueError(f"{name} must name a dedicated toolchain directory")
-                        for path in dict.fromkeys((nominal, resolved)):
-                            for grant in _toolchain_grants(name, path):
-                                if grant not in sandbox_tool_paths:
-                                    sandbox_tool_paths.append(grant)
+                sandbox_tool_paths += [
+                    path for path in _toolchain_paths(
+                        (build_system.env_detect or []) if build_system else [], env)
+                    if path not in sandbox_tool_paths]
 
             # The output= bind and its fake-home setup need the
             # workspace to exist before the sandbox call; created here

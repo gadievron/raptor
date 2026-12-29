@@ -21,6 +21,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.sandbox.errors import SandboxSetupError
 from core.sandbox._pathpin import _HAVE_O_PATH, ExecutableFile, PythonRuntimeAlias
 from core.security.operator_folders import (
     FolderRefused,
@@ -253,9 +254,12 @@ class ReadLimits:
         if environment:
             self._add_environment(selected, environment)
             return
-        wanted = dict.fromkeys(
-            [os.path.dirname(selected), os.path.dirname(os.path.realpath(selected))]
-            if by_path else python_tool_paths(selected, path=self._program.path))
+        try:
+            wanted = dict.fromkeys(
+                [os.path.dirname(selected), os.path.dirname(os.path.realpath(selected))]
+                if by_path else python_tool_paths(selected, path=self._program.path))
+        except SandboxSetupError as error:
+            raise FolderRefused(f"{selected!r}: {error}") from error
         for folder in wanted:
             spelled = os.path.realpath(folder)
             if isinstance(folder, ExecutableFile):

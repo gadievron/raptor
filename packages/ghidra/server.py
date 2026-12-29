@@ -48,7 +48,10 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
 
 from core.atomic_fs import open_exclusive_artifact, rmtree_hardened
 from core.sandbox import check_child_unix_sockets_available
@@ -68,6 +71,24 @@ _MAX_RESTARTS = 3
 _MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 _REQUEST_TIMEOUT_S = 300
 _SHUTDOWN_GRACE_S = 5
+
+
+def _readable_paths(worker: Path, install_dir: str | None) -> "list[str | PythonRuntimeAlias]":
+    """What the server reads outside its work folder.
+
+    The worker imports pyghidra from THIS interpreter's environment, so the
+    runtime must be readable, alongside the worker script's package and the
+    Ghidra install. Either may lie in a folder that holds other files too.
+    """
+    from core.sandbox.python_paths import python_runtime_tool_paths
+    from core.sandbox.tool_folders import is_protected, is_shared_folder
+    readable = [*python_runtime_tool_paths(), str(worker.parent)]
+    headless = shutil.which("analyzeHeadless")
+    if headless:
+        readable.extend(_install_read_paths(headless))
+    elif install_dir and not is_shared_folder(install_dir) and not is_protected(install_dir):
+        readable.append(install_dir)
+    return readable
 
 
 class GhidraServerError(Exception):
@@ -302,18 +323,7 @@ class GhidraServer:
         if install_dir:
             env["GHIDRA_INSTALL_DIR"] = install_dir
 
-        # The worker imports pyghidra from THIS interpreter's
-        # environment — its runtime must be readable, alongside the
-        # worker script's package and the Ghidra install. Either may
-        # lie in a folder that holds other files too.
-        from core.sandbox.python_paths import python_runtime_tool_paths
-        from core.sandbox.tool_folders import is_shared_folder
-        readable = [*python_runtime_tool_paths(), str(worker.parent)]
-        headless_path = shutil.which("analyzeHeadless")
-        if headless_path:
-            readable.extend(_install_read_paths(headless_path))
-        elif install_dir and not is_shared_folder(install_dir):
-            readable.append(install_dir)
+        readable = _readable_paths(worker, install_dir)
 
         def _serve() -> None:
             from core.sandbox import run as _sandbox_run

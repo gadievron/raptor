@@ -12,12 +12,12 @@ def inspection_options(binary, tool: str, scratch: str) -> dict:
     from core.sandbox import SandboxSetupError
     from core.sandbox.context import untrusted_fresh_procfs_required
     from core.sandbox.python_paths import _under_system_prefix, python_tool_paths
-    from core.sandbox.tool_folders import is_shared_folder
+    from core.sandbox.tool_folders import is_protected, is_shared_folder
     from core.security.env_sanitisation import subprocess_tmpdir
     reads = []
     if binary is not None:
         parent = Path(binary).resolve().parent
-        if is_shared_folder(parent):
+        if is_shared_folder(parent) or is_protected(parent):
             raise SandboxSetupError('Binary inspection requires a dedicated input directory, not HOME, its ancestors or a shared folder')
         base = subprocess_tmpdir()
         shared = {Path(path).resolve() for path in ('/tmp', '/var/tmp', '/dev/shm')}

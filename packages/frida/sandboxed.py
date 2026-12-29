@@ -158,7 +158,7 @@ def main() -> int:
         tool_paths.append(frida_site)
 
     from core.sandbox.python_paths import python_runtime_tool_paths
-    from core.sandbox.tool_folders import file_folder
+    from core.sandbox.tool_folders import file_folder, program_folder
     for p in python_runtime_tool_paths():
         if p not in tool_paths:
             tool_paths.append(p)
@@ -178,7 +178,8 @@ def main() -> int:
         value_path = Path(value)
         if flag == "--target" and not value_path.is_file():
             continue  # PID / process name / bundle id, not a path
-        parent = file_folder(value_path.resolve())
+        grant = program_folder if flag == "--target" else file_folder
+        parent = grant(value_path.resolve())
         if parent not in tool_paths:
             tool_paths.append(parent)
 

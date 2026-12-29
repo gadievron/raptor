@@ -460,7 +460,9 @@ _DEFAULT_ANTHROPIC_HOSTS: tuple[str, ...] = (
 )
 
 
-def _binary_readable_paths(claude_bin: str | None = None) -> list[str]:
+def _binary_readable_paths(
+    claude_bin: str | None = None,
+) -> list[str | PythonRuntimeAlias]:
     """Paths needed to *exec* the Claude Code binary itself.
 
     Landlock blocks execve on files outside the readable set, and
@@ -473,14 +475,20 @@ def _binary_readable_paths(claude_bin: str | None = None) -> list[str]:
     if not bin_path:
         return []
     link = Path(bin_path)
-    from core.sandbox.tool_folders import file_folder
-    paths = [file_folder(link)]
+    from core.sandbox.tool_folders import is_shared_folder, program_folder
+
+    def grant(program: Path) -> str | PythonRuntimeAlias:
+        # Its own installer may put it below ~/.claude, which it reads anyway.
+        folder = program.absolute().parent
+        return program_folder(program) if is_shared_folder(folder) else str(folder)
+
+    paths = [grant(link)]
     try:
         real = link.resolve()
     except OSError:
         return paths
     if real.parent != link.parent:
-        paths.append(file_folder(real))
+        paths.append(grant(real))
     return paths
 
 

@@ -1165,10 +1165,7 @@ class AFLRunner:
         if self.sandbox_rootfs is not None:
             readable_paths = []
         else:
-            from core.sandbox.tool_folders import file_folder, program_folder
-            readable_paths = [
-                *(program_folder(item) for item in (self.binary, self.cmplog_binary) if item),
-                *(file_folder(item) for item in (self.dict_path, self.custom_mutator) if item)]
+            readable_paths = self._campaign_readable_paths()
             readable_paths.append(str(self.corpus_dir))
             # Binary-only campaigns exec the resolved tracer
             # (afl-qemu-trace / afl-frida-trace.so); for installs
@@ -2054,6 +2051,13 @@ class AFLRunner:
                     strip_terminal_controls(value.strip())
                 )
         return stats
+
+    def _campaign_readable_paths(self) -> "list[str | PythonRuntimeAlias]":
+        """What a campaign reads outside its output folder."""
+        from core.sandbox.tool_folders import file_folder, program_folder
+        return [
+            *(program_folder(item) for item in (self.binary, self.cmplog_binary) if item),
+            *(file_folder(item) for item in (self.dict_path, self.custom_mutator) if item)]
 
     def run_showmap(self) -> dict:
         """Measure edge coverage with ``afl-showmap`` batch mode.

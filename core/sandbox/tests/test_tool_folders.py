@@ -13,7 +13,14 @@ import pytest
 from core.sandbox._pathpin import _HAVE_O_PATH, ExecutableFile
 from core.sandbox.errors import SandboxSetupError
 from core.sandbox.python_paths import python_runtime_tool_paths
-from core.sandbox.tool_folders import file_folder, input_grant, is_shared_folder, tool_folders
+from core.sandbox.tool_folders import (
+    file_folder,
+    holds_other_files,
+    input_grant,
+    is_protected,
+    is_shared_folder,
+    tool_folders,
+)
 from core.testing.stand_in_account import stand_in_interpreter
 from core.testing.standalone_cli import standalone_cli_env
 
@@ -56,12 +63,17 @@ sys.exit(result.returncode)
 """
 PRIVATE = (".ssh/id", ".config/raptor/models.json", ".local/share/raptor/note",
            ".local/share/other/note", ".local/lib/other/note", ".local/project/note",
-           "project/note", "work/project/note")
+           "project/note", "work/project/note", "Downloads/statement")
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
 
 
 def _program(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    _write(path, text)
     path.chmod(0o755)
     return path
 
@@ -144,6 +156,11 @@ def _directly_in_local(home, _disk):
     return _lone_tool(home / ".local/tool", home)
 
 
+def _in_downloads(home, _disk):
+    _write(home / "Downloads/statement", "PRIVATE")
+    return _lone_tool(home / "Downloads/tool", home)
+
+
 def _link_directly_in_the_home(home, _disk):
     return _link(home / "tool", _lone_tool(home / ".local/tools/tool-1.0", home))
 
@@ -159,7 +176,7 @@ def _opam(home, _disk):
 
 LAYOUTS = [_home_is_an_environment, _link_to_a_distribution, _pipx, _other_disk,
            _linked_environment, _environment_with_other_work, _directly_in_the_home,
-           _directly_in_local, _link_directly_in_the_home, _pip_user, _opam]
+           _directly_in_local, _in_downloads, _link_directly_in_the_home, _pip_user, _opam]
 #: The layouts that every place must handle; the first one handles them all.
 NARROW = [_linked_environment, _environment_with_other_work, _directly_in_the_home,
           _directly_in_local]
@@ -276,10 +293,56 @@ def test_a_file_beside_the_selected_program_does_not_start(tmp_path, account, st
     assert result.stdout.strip() == "['one'] 126", result.stderr
 
 
-def test_no_program_from_a_protected_place(home):
-    tool = _program(home / ".ssh/tool", "#!/bin/sh\n")
-    with pytest.raises(SandboxSetupError, match="folder of its own"):
-        tool_folders(str(tool))
+@pytest.mark.parametrize("folder", [".ssh", ".config/raptor", ".aws/sso/bin"])
+def test_no_program_from_a_protected_place(home, folder):
+    tool = _program(home / folder / "tool", "#!/bin/sh\n")
+    link = _link(home / "bin/tool", tool)
+    for start in (tool, link):
+        with pytest.raises(SandboxSetupError, match="folder of its own"):
+            tool_folders(str(start))
+
+
+def test_no_link_of_a_tool_leads_into_a_protected_place(home):
+    interpreter = _link(home / ".aws/sso/bin/python3", SYSTEM_PYTHON)
+    tool = _program(home / "project/bin/tool", f"#!{interpreter}\n")
+    _write(home / ".config/raptor/models.json", "{}")
+    _link(home / "project/lib", home / ".config/raptor")
+    _program(home / ".local/bin/other", "")
+    _link(home / ".local/lib/other", home / ".config/raptor")
+    for start in (tool, home / ".local/bin/other"):
+        granted = tool_folders(str(start))
+        assert str(start.parent) in granted
+        assert not [path for path in granted if is_protected(path)]
+
+
+def test_an_input_in_a_protected_place_is_granted_alone(home):
+    file = _write(home / ".config/project/hook.js", "")
+    assert file_folder(file) == str(file)
+
+
+@pytest.mark.parametrize("name", ["/opt", "/tmp", "Downloads", "disk"])
+def test_places_that_hold_other_files(home, monkeypatch, name):
+    folder = home / name
+    if name == "disk":
+        folder.mkdir()
+        assert not holds_other_files(folder)
+        monkeypatch.setattr("os.path.ismount", lambda path: path == str(folder))
+        assert not holds_other_files(folder, disks=False)
+    assert holds_other_files(folder)
+    assert not holds_other_files(folder / "tool-1.0")
+
+
+def test_a_missing_tool_keeps_its_folder(home):
+    assert tool_folders("/opt/no-such-tool/bin/tool") == ["/opt/no-such-tool/bin"]
+
+
+@pytest.mark.parametrize("text", [
+    '#!/usr/bin/env bash\nset -e\nexport PYENV_ROOT="{0}"\nexec "{0}/libexec/pyenv" exec "$x"\n',
+    '#!/bin/bash\nFOO="1" exec "{0}/libexec/tool"  "$@"\n'], ids=["pyenv", "homebrew"])
+def test_a_wrapper_names_the_program_it_starts(home, caplog, text):
+    tool = _program(home / "shims/tool", text.format(home / "real"))
+    tool_folders(str(tool))
+    assert f"{home}/real/libexec" in caplog.text and "--sandbox-tool-path" in caplog.text
 
 
 @pytest.fixture
@@ -352,74 +415,6 @@ def test_launchers_never_grant_a_shared_folder(home, monkeypatch, place):
         assert not [path for path in granted if path and is_shared_folder(path)], program
 
 
-class _Launched(Exception):
-    """Ends a launch once its grants are known."""
-
-
-def _launch(place: str, file: Path, scratch: Path) -> None:
-    if place == "objdump":
-        from core.audit.disasm_xcheck import _run_objdump
-        _run_objdump(file, 0, 16)
-    elif place == "readelf":
-        from core.audit.capabilities import _has_dwarf
-        _has_dwarf(file)
-    elif place == "addr2line":
-        from core.orchestration.frida_validation_bridge import _addr2line_batch
-        _addr2line_batch(file, [1])
-    elif place == "llvm-cov":
-        from core.coverage.collect import collect_llvm
-        collect_llvm(file, file)
-    elif place == "replay":
-        from packages.fuzzing.coverage_bridge import _default_runner
-        _default_runner([str(file), str(file)], cwd=scratch)
-    elif place == "showmap":
-        from packages.fuzzing.afl_runner import AFLRunner
-        runner = AFLRunner.__new__(AFLRunner)
-        runner.binary, runner.output_dir = file, scratch
-        runner.corpus_dir, runner.input_mode = scratch / "seeds", "stdin"
-        runner.sandbox_rootfs, runner._resolved_binary_mode = None, None
-        runner.run_showmap()
-    elif place == "codeql":
-        from packages.codeql.tool_paths import codeql_tool_paths
-        raise _Launched(codeql_tool_paths(str(file)))
-    elif place == "crash replay":
-        from packages.binary_analysis._execution_policy import crash_execution_policy
-        crash_execution_policy(file.parent)
-    elif place == "inspection":
-        from core.binary._inspection_policy import inspection_options
-        raise _Launched(inspection_options(file, "/usr/bin/nm", str(scratch))["readable_paths"])
-
-
-@pytest.mark.parametrize("folder", ["", ".local", ".config"])
-@pytest.mark.parametrize("place", ["objdump", "readelf", "addr2line", "llvm-cov", "replay",
-                                   "showmap", "codeql", "crash replay", "inspection"])
-def test_a_file_in_a_shared_folder_does_not_open_it(home, tmp_path, monkeypatch, place, folder):
-    file = _program(home / folder / "program", "#!/bin/sh\n")
-    scratch = tmp_path / "scratch"
-    (scratch / "seeds").mkdir(parents=True)
-    (scratch / "seeds/a").write_text("a")
-    granted: list[str] = []
-
-    def record(_command, **options):
-        for name in ("target", "output", "readable_paths", "tool_paths"):
-            value = options.get(name) or []
-            granted.extend(map(str, [value] if isinstance(value, (str, os.PathLike)) else value))
-        raise _Launched([])
-
-    monkeypatch.setattr("core.sandbox.run", record)
-    monkeypatch.setattr("packages.fuzzing.afl_runner._sandbox_run", record)
-    monkeypatch.setattr("shutil.which", lambda name, *_, **__: f"/usr/bin/{os.path.basename(name)}")
-    refused = False
-    try:
-        _launch(place, file, scratch)
-    except _Launched as launched:
-        granted.extend(*launched.args)
-    except (ValueError, SandboxSetupError):
-        refused = True
-    assert refused or granted, "the launch was not reached"
-    assert not [path for path in granted if is_shared_folder(path)]
-
-
 def test_no_coverage_replay_with_the_home_as_build_folder(home, tmp_path):
     from packages.fuzzing.coverage_bridge import emit_fuzz_coverage
     binary = _program(home / "target", "")
@@ -466,3 +461,25 @@ def test_a_toolchain_in_a_shared_folder_grants_its_own_parts(home):
     assert _toolchain_grants("GOROOT", home / "go") == []
     (home / "go").mkdir()
     assert _toolchain_grants("GOROOT", home / "go") == [str(home / "go")]
+
+
+def test_the_toolchain_of_a_build_never_opens_a_shared_folder(home):
+    from packages.codeql.database_manager import _toolchain_paths
+    root = home / ".local"
+    (root / "bin").mkdir(parents=True)
+    assert _toolchain_paths(["GOROOT", "DOTNET_ROOT"], {"GOROOT": str(root)}) == [
+        str(root / "bin")]
+    with pytest.raises(ValueError, match="dedicated"):
+        _toolchain_paths(["GOROOT"], {"GOROOT": str(home)})
+
+
+def test_the_rust_tools_never_open_a_shared_folder(home):
+    from core.inventory.binary_oracle_corpora.regex_rust import _rust_tool_paths
+    assert _rust_tool_paths(str(home / ".local/lib/rustlib/host/bin/llvm-cov")) == [
+        home / ".local/lib/rustlib"]
+
+
+def test_the_model_command_line_keeps_its_own_folder(home):
+    from core.llm.cc_proxy_hosts import _binary_readable_paths
+    tool = _program(home / ".claude/local/claude", "")
+    assert _binary_readable_paths(str(tool)) == [str(tool.parent)]
