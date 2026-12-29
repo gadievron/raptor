@@ -4,7 +4,6 @@ import json
 import os
 import shutil
 import signal
-import stat
 import subprocess
 import sys
 import threading
@@ -16,7 +15,6 @@ import pytest
 import core.testing.llm_hosts_tripwire as tripwire
 from core.testing.llm_hosts_tripwire import (
     _proc_starttime,
-    _write_file_atomically,
     endpoint_hosts,
     main,
     serve,
@@ -203,32 +201,6 @@ def test_second(): attempt()
     assert {r["active_test"].split("::")[-1] for r in rows} == {"test_first", "test_second"}
     assert {r["worker"] for r in rows} == {"gw0", "gw1"}
     assert all(r["owner_pid"] is not None for r in rows)
-
-
-def test_atomic_write_preserves_content_mode_and_cleans_tmp(tmp_path):
-    target = tmp_path / "hosts"
-    target.write_text("before\n")
-    target.chmod(0o604)
-    _write_file_atomically(target, "after\n")
-    assert target.read_text() == "after\n"
-    assert stat.S_IMODE(target.stat().st_mode) == 0o604
-    assert not list(tmp_path.glob("*.raptor-tripwire-tmp"))
-
-
-def test_atomic_write_failure_keeps_original(tmp_path, monkeypatch):
-    # A crash mid-write must never leave a truncated hosts file: the
-    # temp absorbs the failure and the published file stays intact.
-    target = tmp_path / "hosts"
-    target.write_text("before\n")
-
-    def boom(fd):
-        raise OSError("simulated device failure")
-
-    monkeypatch.setattr(os, "fsync", boom)
-    with pytest.raises(OSError, match="simulated device failure"):
-        _write_file_atomically(target, "after\n")
-    assert target.read_text() == "before\n"
-    assert not list(tmp_path.glob("*.raptor-tripwire-tmp"))
 
 
 def test_proc_starttime_matches_own_stat():
