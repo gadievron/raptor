@@ -398,15 +398,13 @@ def test_out_of_tree_tool_refuses_untrusted_run(tmp_path, monkeypatch):
     tool = bindir / "sbx-out-of-tree-tool"
     tool.write_text("#!/bin/sh\necho tool-ran\n", encoding="utf-8")
     tool.chmod(0o755)
-    monkeypatch.setenv("PATH",
-                       f"{bindir}:{os.environ.get('PATH', '/usr/bin')}")
     monkeypatch.delenv("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", raising=False)
     workdir = tmp_path / "w"
     workdir.mkdir()
     try:
         with pytest.raises(SandboxSetupError,
                            match="outside the mount-ns bind tree"):
-            _ctx.run_untrusted(["sbx-out-of-tree-tool"],
+            _ctx.run_untrusted([str(tool)],
                                target=str(workdir), output=str(workdir),
                                timeout=60, capture_output=True, text=True)
     except (pytest.skip.Exception, pytest.fail.Exception,
@@ -419,7 +417,7 @@ def test_out_of_tree_tool_refuses_untrusted_run(tmp_path, monkeypatch):
     except Exception as e:  # noqa: BLE001 — host without the lane
         pytest.skip(f"mount-ns lane unavailable: {e}")
 
-    r = _ctx.run_untrusted(["sbx-out-of-tree-tool"],
+    r = _ctx.run_untrusted([str(tool)],
                            target=str(workdir), output=str(workdir),
                            timeout=60, capture_output=True, text=True,
                            tool_paths=[str(bindir)])
@@ -434,7 +432,7 @@ def test_out_of_tree_tool_refuses_untrusted_run(tmp_path, monkeypatch):
     # as the lane's own fail-loud SandboxSetupError) — that is the
     # lane's business, not the gate's.
     try:
-        r = _ctx.run_untrusted(["sbx-out-of-tree-tool"],
+        r = _ctx.run_untrusted([str(tool)],
                                target=str(workdir), output=str(workdir),
                                timeout=60, capture_output=True, text=True)
     except SandboxSetupError as e:
