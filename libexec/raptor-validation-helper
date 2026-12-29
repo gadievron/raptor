@@ -4731,7 +4731,7 @@ def prepare_0(workdir_unused, target=None, explicit_out=None, no_bridge=False,
         print("ERROR: --target is required for stage 0", file=sys.stderr)
         sys.exit(1)
 
-    from core.run.metadata import start_run
+    from core.run.metadata import run_record_withheld, start_run
     from core.run.output import TargetMismatchError, get_output_dir
     from packages.exploitability_validation import build_checklist
 
@@ -4755,7 +4755,9 @@ def prepare_0(workdir_unused, target=None, explicit_out=None, no_bridge=False,
     from core.project.oplock import OpLockContention
     from core.run.pin import ProjectArgvError
     try:
-        start_run(out_dir, "validate", target=target)
+        # In a sandboxed pass the launcher has already started this run.
+        if not run_record_withheld(out_dir):
+            start_run(out_dir, "validate", target=target)
     except (OpLockContention, ProjectArgvError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)
@@ -5109,7 +5111,7 @@ def prepare_1(workdir, target=None, model=None, report_options=None):
     # Complete lifecycle. Record the ambient harness model the agent passed via
     # --model (only the harness knows /model — RAPTOR's Python can't read it);
     # omitted when not supplied.
-    from core.run.metadata import complete_run
+    from core.run.metadata import complete_run, run_record_withheld
     from core.run.provenance import harness_model_entry
     try:
         entry = harness_model_entry(model)
@@ -5117,7 +5119,11 @@ def prepare_1(workdir, target=None, model=None, report_options=None):
     except Exception:  # noqa: BLE001
         manifest = None
     try:
-        complete_run(Path(workdir), manifest=manifest)
+        if run_record_withheld(Path(workdir)):
+            print("Run completion is left to the launcher of this pass.",
+                  file=sys.stderr)
+        else:
+            complete_run(Path(workdir), manifest=manifest)
     except FileNotFoundError as e:
         # No .raptor-run.json in the workdir: it was materialised
         # outside the run lifecycle (e.g. /agentic's fuzz-validation

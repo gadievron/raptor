@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import stat
 from collections.abc import Iterator
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -3130,6 +3131,24 @@ def tracked_run(output_dir: Path, command: str,
     except Exception as e:
         fail_run(run_dir, error=str(e))
         raise
+
+
+def run_record_withheld(run_dir: Path) -> bool:
+    """Is this process in a sandbox that hides the run's own record?
+
+    The mount namespace puts an empty read-only file over the metadata file
+    of its output folder. That run is started and completed by the process
+    outside; the one inside can do neither. On an overlay file system an
+    ordinary empty file may be of another device too, but it can be written.
+    """
+    record = Path(run_dir) / RUN_METADATA_FILE
+    try:
+        marker = os.lstat(record)
+        return (stat.S_ISREG(marker.st_mode) and marker.st_size == 0
+                and marker.st_dev != os.stat(run_dir).st_dev
+                and bool(os.statvfs(record).f_flag & os.ST_RDONLY))
+    except OSError:
+        return False
 
 
 def load_run_metadata(
