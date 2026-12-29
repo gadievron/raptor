@@ -3443,6 +3443,46 @@ jobs:
       test_path: ${{ needs.changes.outputs.orchestration_files }}
       use_container: ${{ needs.changes.outputs.pkg_access == 'true' }}
 
+  # The commands that /agentic's agent children are told to run, run by such a
+  # child in its real sandbox. No path filter: nearly every package can break it.
+  agent-child-commands:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare private test temporary directories
+        uses: ./.github/actions/ci-safe-temp
+
+      - name: Enable unprivileged user namespaces
+        uses: ./.github/actions/enable-userns
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Restore or rebuild venv (with grammars)
+        uses: ./.github/actions/setup-venv
+        with:
+          cache-key-prefix: venv-grammars
+          uv-export-extra-args: --extra grammars
+          save-on-rebuild: 'true'
+
+      - name: Build pinned Coccinelle
+        uses: ./.github/actions/setup-spatch
+
+      - name: Run the commands in an agent child
+        env:
+          RAPTOR_MAX_TEST_SECONDS: ''
+          PYTEST_ADDOPTS: ''
+        run: |
+          source "$VENV_PATH/bin/activate"
+          python -m pytest -m "" -q -rs core/orchestration/tests/test_agent_child_commands.py
+
   # Single aggregate gate over the whole suite. `needs:` every job and
   # `if: always()` so it still runs when an upstream tier is path-filtered
   # out (skipped) or fails. This is the one check to pin in a future
@@ -3472,6 +3512,7 @@ jobs:
       - python-unit-tests-fuzzing
       - python-unit-tests-sage
       - python-unit-tests-orchestration
+      - agent-child-commands
     permissions:
       contents: read
       actions: read
@@ -3500,7 +3541,8 @@ jobs:
               "python-unit-tests-engine": {"result": "${{ needs['python-unit-tests-engine'].result }}"},
               "python-unit-tests-fuzzing": {"result": "${{ needs['python-unit-tests-fuzzing'].result }}"},
               "python-unit-tests-sage": {"result": "${{ needs['python-unit-tests-sage'].result }}"},
-              "python-unit-tests-orchestration": {"result": "${{ needs['python-unit-tests-orchestration'].result }}"}
+              "python-unit-tests-orchestration": {"result": "${{ needs['python-unit-tests-orchestration'].result }}"},
+              "agent-child-commands": {"result": "${{ needs['agent-child-commands'].result }}"}
             }
           GH_TOKEN: ${{ github.token }}
         shell: python
