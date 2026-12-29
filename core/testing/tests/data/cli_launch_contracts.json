@@ -50,7 +50,7 @@
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
-    ".github/tests/test_image_retention.py": "a678ba4ee0a75e9958e9d63d8ff5596e49f6ad8cc11a9dd82dc9b1a891a0f73d",
+    ".github/tests/test_image_retention.py": "1ad8515eb3360154a39236ad230c5e18639475a21bdba5492c0d867c0627f1e6",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
     ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
@@ -71,7 +71,6 @@
     ".github/tests/test_test_impact.py": "ac0443441d7278944ab3aa30fdda1d10e04492cf62bc073ab77e8b92520aa2a9",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
     ".github/tests/test_tier_marker_selection.py": "a820504788283dcb56fa44e348bdc76998b9ec8a3b908fd14e5c143d7bd1c1dc",
-    ".github/tests/test_tier_native_tooling.py": "c23c1e9ff8d3ebc801c5151d3b64ae873642381ed3197b8d0483773021adc4fb",
     ".github/tests/test_ubuntu_apt_fallback.py": "5b934fa1b2f15e0aa62545f2ac41776c4b626615207e1aa010a6ffd7618e682a",
     ".github/tests/test_wall_budget_marker.py": "ec24a08f7f24cd69971f4376e80028cef573e7f79f7a143e681bf6a9d7fd8ab2",
     ".github/tests/test_wrapper_runner_fresh_process.py": "23b77efbc53c1570df2dd9942662eb857e1f0a86fb3332043f4716ca5198c87d",
@@ -7188,36 +7187,36 @@
       "purpose": ".github/tests/test_tier_marker_selection.py:test_tier_shell_preserves_disjoint_marker_selection: delegates through reviewed helper(s) _run_tier; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_tier_native_tooling.py",
+      "path": ".github/tests/test_image_retention.py",
       "scope": "_run_tooling",
-      "signature": "639b4cd00632c27d054b55559464b97354f6c1d9da5b74c6bff02f62337bd6bc",
+      "signature": "df9119bbc079d52b3527419085b3da54f9f9b5c13826229fece482afda86967e",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_tier_native_tooling.py:_run_tooling: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+      "purpose": ".github/tests/test_image_retention.py:_run_tooling: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
     },
     {
-      "path": ".github/tests/test_tier_native_tooling.py",
+      "path": ".github/tests/test_image_retention.py",
       "scope": "test_engine_installs_pinned_semgrep_outside_project_environment",
       "signature": "f1a983cfb0d0f3d5317225ac1f988c3322424013b244c23df8a0006019ae80c8",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_tier_native_tooling.py:test_engine_installs_pinned_semgrep_outside_project_environment: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+      "purpose": ".github/tests/test_image_retention.py:test_engine_installs_pinned_semgrep_outside_project_environment: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
     },
     {
-      "path": ".github/tests/test_tier_native_tooling.py",
+      "path": ".github/tests/test_image_retention.py",
       "scope": "test_llm_toolchain_install_is_needed_only_when_a_compiler_is_missing",
       "signature": "f5b679be571671c8924cac4e12f19d5e9095448a5406e18048b48edf000e5e77",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_tier_native_tooling.py:test_llm_toolchain_install_is_needed_only_when_a_compiler_is_missing: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+      "purpose": ".github/tests/test_image_retention.py:test_llm_toolchain_install_is_needed_only_when_a_compiler_is_missing: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
     },
     {
-      "path": ".github/tests/test_tier_native_tooling.py",
+      "path": ".github/tests/test_image_retention.py",
       "scope": "test_native_tool_install_failure_stops_before_tests",
       "signature": "3991acf3f747d83bf69bcfd438a97ca71f0670c1c5161a89ecd94282cb9e29fc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_tier_native_tooling.py:test_native_tool_install_failure_stops_before_tests: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+      "purpose": ".github/tests/test_image_retention.py:test_native_tool_install_failure_stops_before_tests: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
     },
     {
       "path": ".github/tests/test_ubuntu_apt_fallback.py",
@@ -54412,9 +54411,9 @@
       "purpose": "Owned fake pytest children and JUnit/PID data exercise exact stdin startup selection, refusals and remaining bulk status; no product sandbox or KEY/native bodies."
     },
     {
-      "path": ".github/tests/test_tier_native_tooling.py",
+      "path": ".github/tests/test_image_retention.py",
       "scope": "test_host_spatch_recipe_and_failure_boundaries",
-      "signature": "2afbfaae19e29a6a512976492137b0b2b664b2063b1138e8aa7b47d4ebf34641",
+      "signature": "681e4666e620bdc52fc27c578af14974ca72266911e9b219447f7829e47811a1",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Exercise the exact host-native setup shell using owned signed-apt, Git, configure, make and Spatch stand-ins. Refuse pin, prerequisite and reporting-canary failures before publishing the tool path; never invoke real installation, compilation or native tooling."
