@@ -3,7 +3,6 @@
 import __future__
 import ast
 from contextlib import closing
-import copy
 import hashlib
 import json
 from pathlib import Path
@@ -12,14 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.testing.tests._osv_fixture_sources import database_setup
+
 ROOT = Path(__file__).resolve().parents[3]
 PINS = {
     "record": "6d400c465c380b2b486a683f7c8e2b025ee003e040dd8a4a2621d33862a22dcf",
     "test_offline_database_scopes_matches_and_fixes_to_release": "a7f87791db13289a0a8bd4069502fafd972d13eed3a40dcb5a5ae66346f4b6fd",
-    "__init__": "ac3320734fc9ff1b6765979b7e5fbfddf2ecfff1ecaf78b41f3725e00d4aacb7",
-    "close": "8e461a9115af3afa45bb666cbc0ff8abfd4e9b8f1f90f3d77474f287193748ce",
-    "_init_db": "1fb90685d68a191dc43f4292bdbfe048609c30d9a16ee4e330bf43fbbf18c11f",
-    "constants": "3aa13c237628b1fd63bb8f9d0f442500113eda4405bcacf69d9584ef8e4144ca",
 }
 
 
@@ -43,46 +40,7 @@ def exercise(tmp_path, deny, expected_closed):
             == PINS[node.name]
         )
     owner_source = ROOT / "packages/sca/osv_offline.py"
-    owner_text = owner_source.read_text()
-    owner_tree = ast.parse(owner_text)
-    cls = next(
-        n
-        for n in owner_tree.body
-        if isinstance(n, ast.ClassDef) and n.name == "OsvOfflineDB"
-    )
-    methods = [
-        n
-        for n in cls.body
-        if isinstance(n, ast.FunctionDef)
-        and n.name in {"__init__", "_init_db", "close"}
-    ]
-    assert len(methods) == 3
-    for method in methods:
-        assert (
-            hashlib.sha256(
-                ast.get_source_segment(owner_text, method).encode()
-            ).hexdigest()
-            == PINS[method.name]
-        )
-    constants = [
-        n
-        for n in owner_tree.body
-        if isinstance(n, ast.Assign)
-        and any(
-            isinstance(t, ast.Name)
-            and t.id in {"_DEFAULT_TTL", "_BUSY_TIMEOUT_SECONDS"}
-            for t in n.targets
-        )
-    ]
-    assert len(constants) == 2
-    assert (
-        hashlib.sha256(
-            "\n".join(ast.get_source_segment(owner_text, n) for n in constants).encode()
-        ).hexdigest()
-        == PINS["constants"]
-    )
-    component = copy.deepcopy(cls)
-    component.body = copy.deepcopy(methods)
+    setup = database_setup(owner_source, include_refresh=False)
     connections, objects, denials, boundaries = [], [], [], []
     database = tmp_path / "osv.sqlite"
     boundary = SetupBoundary("stop before native advisory INSERT")
@@ -115,7 +73,7 @@ def exercise(tmp_path, deny, expected_closed):
     owner_namespace = {"sqlite3": SimpleNamespace(connect=connected)}
     exec(
         compile(
-            ast.Module(body=[*constants, component], type_ignores=[]),
+            setup,
             str(owner_source),
             "exec",
             flags=__future__.annotations.compiler_flag,

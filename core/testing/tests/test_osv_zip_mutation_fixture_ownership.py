@@ -4,7 +4,6 @@ import __future__
 import builtins
 import ast
 from contextlib import closing
-import copy
 import hashlib
 import json
 import io
@@ -15,16 +14,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.testing.tests._osv_fixture_sources import OFFLINE_HELPERS, database_setup
+
 ROOT = Path(__file__).resolve().parents[3]
 PINS = {
-    "__init__": "ac3320734fc9ff1b6765979b7e5fbfddf2ecfff1ecaf78b41f3725e00d4aacb7",
-    "ensure_fresh": "783fbcd142abb0510168f6172f3e7c4a928b11b4665af0a44dcde4856092e347",
-    "close": "8e461a9115af3afa45bb666cbc0ff8abfd4e9b8f1f90f3d77474f287193748ce",
-    "_init_db": "1fb90685d68a191dc43f4292bdbfe048609c30d9a16ee4e330bf43fbbf18c11f",
-    "constants": "3aa13c237628b1fd63bb8f9d0f442500113eda4405bcacf69d9584ef8e4144ca",
-    "_ZipServingHttp": "76d0196ec55c5571b9c37cb3082477bda904dfd7d723fecb1e5daed7e4b73237",
-    "_make_zip": "f732af7e35826c8e0b292c07919703f0dad5e262ffffe7deeb37f540c902e9c5",
-    "_osv": "3299ea1897f88336e8fb589319b4061876d40576b8511ab8cc949f25014a0b9c",
+    **OFFLINE_HELPERS,
     "test_refused_zip_keeps_existing_advisories": "18251fb3b24c6f82268d6ae3ef63539a576e8a93255ef639616bd35c495215c1",
     "test_ingest_skips_zip_slip_paths": "cb90148df7dc128c65ea701f16b5e3bd3eda8a17b4597fc52cd2af46cb5931c4",
     "test_failed_ingest_rolls_back_and_keeps_existing_advisories": "d5aa6fa2fa0280a7cf83030f0f41703782b5091f729a18a5ef43eacaf31af1cd",
@@ -58,46 +52,7 @@ def exercise(tmp_path, case, deny, expected_closed):
             == PINS[node.name]
         )
     owner_source = ROOT / "packages/sca/osv_offline.py"
-    owner_text = owner_source.read_text()
-    owner_tree = ast.parse(owner_text)
-    cls = next(
-        n
-        for n in owner_tree.body
-        if isinstance(n, ast.ClassDef) and n.name == "OsvOfflineDB"
-    )
-    methods = [
-        n
-        for n in cls.body
-        if isinstance(n, ast.FunctionDef)
-        and n.name in {"__init__", "_init_db", "close", "ensure_fresh"}
-    ]
-    assert len(methods) == 4
-    for method in methods:
-        assert (
-            hashlib.sha256(
-                ast.get_source_segment(owner_text, method).encode()
-            ).hexdigest()
-            == PINS[method.name]
-        )
-    constants = [
-        n
-        for n in owner_tree.body
-        if isinstance(n, ast.Assign)
-        and any(
-            isinstance(t, ast.Name)
-            and t.id in {"_DEFAULT_TTL", "_BUSY_TIMEOUT_SECONDS"}
-            for t in n.targets
-        )
-    ]
-    assert len(constants) == 2
-    assert (
-        hashlib.sha256(
-            "\n".join(ast.get_source_segment(owner_text, n) for n in constants).encode()
-        ).hexdigest()
-        == PINS["constants"]
-    )
-    component = copy.deepcopy(cls)
-    component.body = copy.deepcopy(methods)
+    setup = database_setup(owner_source, include_refresh=True)
     connections, objects, denials, boundaries = [], [], [], []
     database = tmp_path / "osv.sqlite"
     boundary = SetupBoundary("stop after native schema setup before refresh work")
@@ -127,7 +82,7 @@ def exercise(tmp_path, case, deny, expected_closed):
     owner_namespace = {"sqlite3": SimpleNamespace(connect=connected)}
     exec(
         compile(
-            ast.Module(body=[*constants, component], type_ignores=[]),
+            setup,
             str(owner_source),
             "exec",
             flags=__future__.annotations.compiler_flag,
