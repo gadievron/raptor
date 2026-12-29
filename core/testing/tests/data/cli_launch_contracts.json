@@ -709,7 +709,7 @@
     "core/testing/tests/test_cli_launch_inventory.py": "4e3c7cdd879038e9d969f3aa58084a1ed988a33e7496dd7de40ef021f0e89256",
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
-    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "c753375e9d932cbc674a9d4316d3026e020c742f51c4974e2526b9944f783efa",
+    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "e7af950773cd7285681a1dae7b7789cf02cebe7050e6f5d40d14ef31f783cc12",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "b86700fcffbf400345551dbe71a9097c4a7d0e5b3c6c9d1c1e1f8c10204a1c76",
     "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -795,14 +795,12 @@
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
     "core/testing/tests/test_shared_process_fixture_scope.py": "2750a7ad010da33e86267a73546af55872bed3d2f09d3849050c64e01bae640f",
     "core/testing/tests/test_source_cache_worker_ownership.py": "9cb1d0318124ed5ad8b3967532d85758179869cd75aadb0b220733ae08f9b777",
-    "core/testing/tests/test_stale_audit_loop_ownership.py": "6b91d8cad1bfe6e67da90c7602e162c2db7eb0e7ba62236cd600ac05c5609908",
     "core/testing/tests/test_standalone_cli.py": "97333aa6491c2b2d7868e3badd1355893b32ba153dae81c98ce78553420863ed",
     "core/testing/tests/test_startup_cleanup.py": "0ae53e5040bf6e77d673ed5caee1643b2bf948542cf3e6dd31d379735c187164",
     "core/testing/tests/test_state_pin_alias_ownership.py": "3db508421737d928acf0fdba50de2e81b2e9c001c65b82e3b935905b16e1941b",
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
     "core/testing/tests/test_summary_thread_worker_ownership.py": "1c6428917c973a138c9e63f608db0a1774ac23be42bc4d3e17e5cc66effc9826",
-    "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
     "core/testing/tests/test_tempfile_view_path_ownership.py": "ab9f0b0345becdd905f3ef988046c344616139c59c476c95824a80c8a5903508",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
@@ -31106,24 +31104,24 @@
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
-      "scope": "_run_compaction_check",
+      "scope": "_read_writer_report",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give the compaction check its own temporary home and private runtime directory without changing the parent environment."
+      "purpose": "Give each writer check a temporary home, scratch directory and private runtime directory. Set the child’s search path, locale, time zone and Python fault reporting without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
-      "scope": "_run_compaction_check",
+      "scope": "_read_writer_report",
       "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected helper in a separate process group with isolated Python, bytecode writes disabled, no standard input and a 20-second timeout. Require exit status 0, empty standard output and standard error, and a UTF-8 JSON report no larger than 65,536 bytes."
+      "purpose": "Run the selected script in isolated Python with no bytecode writes or standard input. Give the child its own process group and wait up to 20 seconds for it to exit. Require status 0 and empty output streams before reading the UTF-8 JSON report. Reject either stream or the report if it exceeds 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_compact_writer_fixture_owns_guard_before_setup",
-      "signature": "1aea4215c83d64c1522dd68ac338e9497c7cfa870c26d4332346662acdf22ce4",
+      "signature": "5a80b4a470a71fe09ae4a4e37f5e69517e3a330982b0718807f8cdaca5fbafaa",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the writer fixture closes its guard once if setup fails while replacing the temporary file functions. On success, check that the guard stays open while the fixture is in use and that cleanup closes the temporary file descriptor before the guard."
@@ -31131,10 +31129,26 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_compaction_temp_callback_owns_descriptor_until_return",
-      "signature": "4b3797b49756f3f2137823c22ad1c3a00801fe674f5750194922371c0b6ef942",
+      "signature": "8669ab8dd814398aaaa4832f253b41e2b059a545acd00a75961cc114fc6753d7",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that a failed wait makes the callback close the file descriptor before removing the temporary file. On success, check that the caller receives the original open descriptor and path together and cleans up both."
+      "purpose": "Check that the callback asks to wait five seconds. If the simulated wait fails, the callback must close the descriptor before removing the temporary file. On success, the caller must receive the original open descriptor and path together and clean up both."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_telemetry_append_opener_owns_descriptor",
+      "signature": "b5884fd1f7e3e85796c36dc4dc65239b6d855aa380d7960bfef948a110eb2443",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the telemetry append check. Verify that an early refusal preserves the original error and allocates no descriptor. On success, check that the stream closes once before fallback cleanup. Both cases must call the constructor once and restore the fixture bindings."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_stale_audit_loop_owns_files_before_write",
+      "signature": "deda68d18f31e7a71995e6d5a771bc15d610bc2d70abd30eddb5c0c92e1ed50d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that a failed first write leaves no open descriptor or temporary audit file and skips the cleanup sweep. After three successful writes, verify that the sweep removes all three files and the caller finds them missing. All descriptors must be closed before fallback cleanup."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
@@ -33689,22 +33703,6 @@
       "purpose": "Run three writers and five readers against the source cache. Check that registration and lookup both run, that each lookup returns the registered object or no entry and that all threads finish without errors."
     },
     {
-      "path": "core/testing/tests/test_stale_audit_loop_ownership.py",
-      "scope": "test_stale_audit_loop_owns_files_before_write",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the stale audit files check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_stale_audit_loop_ownership.py",
-      "scope": "test_stale_audit_loop_owns_files_before_write",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that the loop closes each new file and removes its path even if a write fails. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
       "path": "core/testing/tests/test_standalone_cli.py",
       "scope": "test_child_owns_state_and_preserves_transport",
       "signature": "ace05e63cb6274607f1859b6a32d792f9559e445f1aaf204432027189ed144d2",
@@ -33887,22 +33885,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Simulate RuntimeError or KeyboardInterrupt before or after starting or joining a thread. Check that the caller receives the same exception and no worker thread is left running. Verify 25 records per started thread in the logging case and no active directory in the other case."
-    },
-    {
-      "path": "core/testing/tests/test_telemetry_append_opener_ownership.py",
-      "scope": "test_telemetry_append_opener_owns_descriptor",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the telemetry append check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_telemetry_append_opener_ownership.py",
-      "scope": "test_telemetry_append_opener_owns_descriptor",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup closes the append stream if construction fails and restores the original fixture bindings. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_tempfile_fixture_scope.py",

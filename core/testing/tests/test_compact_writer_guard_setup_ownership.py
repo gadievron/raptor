@@ -1,4 +1,4 @@
-"""Check compaction writer setup and temporary descriptor handoff."""
+"""Check file ownership during compaction, telemetry and temporary audit file setup."""
 
 import json
 from pathlib import Path
@@ -11,12 +11,9 @@ from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
 
 
-def _run_compaction_check(tmp_path: Path, mode: str, *, handoff: bool):
+def _read_writer_report(tmp_path: Path, mode: str, *, child: str) -> dict[str, object]:
     root = Path(__file__).resolve().parents[3]
-    if handoff:
-        helper = Path(__file__).with_name("_compaction_temp_handoff_ownership.py")
-    else:
-        helper = Path(__file__).with_name("_compact_writer_guard_setup_ownership.py")
+    helper = Path(__file__).with_name(child)
     result_path = tmp_path / "result.json"
     output, errors = tmp_path / "stdout.bin", tmp_path / "stderr.bin"
     with output.open("xb") as stdout, errors.open("xb") as stderr:
@@ -30,7 +27,7 @@ def _run_compaction_check(tmp_path: Path, mode: str, *, handoff: bool):
                 stdout=stdout, stderr=stderr,
             )
 
-    def bounded(path):
+    def bounded(path: Path) -> str:
         with path.open("rb") as stream:
             value = stream.read(65537)
         assert len(value) <= 65536
@@ -45,7 +42,7 @@ def _run_compaction_check(tmp_path: Path, mode: str, *, handoff: bool):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["binding_error", "healthy"])
 def test_compact_writer_fixture_owns_guard_before_setup(tmp_path, mode):
-    payload = _run_compaction_check(tmp_path, mode, handoff=False)
+    payload = _read_writer_report(tmp_path, mode, child="_compact_writer_guard_setup_ownership.py")
     assert payload["mode"] == mode and payload["expected_outcome_identity"]
     healthy = mode == "healthy"
     assert payload["yield_reached"] is payload["guard_live_at_yield"] is payload["dynamic_owned_then_retired"] is healthy
@@ -61,7 +58,7 @@ def test_compact_writer_fixture_owns_guard_before_setup(tmp_path, mode):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["wait_refusal", "healthy"])
 def test_compaction_temp_callback_owns_descriptor_until_return(tmp_path, mode):
-    payload = _run_compaction_check(tmp_path, mode, handoff=True)
+    payload = _read_writer_report(tmp_path, mode, child="_compaction_temp_handoff_ownership.py")
     assert payload["mode"] == mode and payload["expected_outcome"]
     failed = mode == "wait_refusal"
     assert payload["actual_caller_assertion"] is failed
@@ -72,5 +69,39 @@ def test_compaction_temp_callback_owns_descriptor_until_return(tmp_path, mode):
     assert payload["signal_calls"] == payload["tracked_temp_paths"] == 1
     assert payload["wait_seconds_arguments"] == [5]
     assert payload["callback_order"] == (["close", "unlink"] if failed else [])
+    assert payload["independent_verified_rescue_complete"]
+    assert payload["forbidden_attempts"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_telemetry_append_opener_owns_descriptor(tmp_path, mode):
+    payload = _read_writer_report(tmp_path, mode, child="_telemetry_append_opener_ownership.py")
+    assert payload["mode"] == mode
+    failed = mode == "error"
+    assert payload["primary_identity"] is (True if failed else None)
+    assert payload["allocation_calls"] == int(not failed)
+    assert payload["stream_closed_before_rescue"] is (None if failed else True)
+    assert payload["events"] == (["path_stream_open"] if failed else ["path_stream_open", "owned_hardened_path_open"])
+    assert payload["forbidden_attempts"] == []
+    assert payload["fixture_wrapper_closes"] == int(not failed)
+    assert payload["constructor_seam_calls"] == 1
+    assert payload["fixture_bindings_restored"] is True
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["write_error", "healthy"])
+def test_stale_audit_loop_owns_files_before_write(tmp_path, mode):
+    payload = _read_writer_report(tmp_path, mode, child="_stale_audit_loop_ownership.py")
+    assert payload["mode"] == mode and payload["expected_outcome_identity"]
+    count = 1 if mode == "write_error" else 3
+    assert payload["allocations"] == payload["closed_incarnations"] == payload["write_attempts"] == count
+    assert payload["all_descriptors_closed_before_rescue"] and payload["all_paths_absent_before_rescue"]
+    assert payload["caller_unlink_attempts"] == count
+    assert payload["caller_missing_unlinks"] == (0 if mode == "write_error" else 3)
+    assert payload["written_bytes"] == ([] if mode == "write_error" else [2, 2, 2])
+    assert payload["actual_sweep_calls"] == int(mode == "healthy")
+    assert payload["actual_sweep_lstats"] == payload["actual_sweep_unlinks"] == (0 if mode == "write_error" else 3)
+    assert payload["exact_import_bindings"] == 1
     assert payload["independent_verified_rescue_complete"]
     assert payload["forbidden_attempts"] == []
