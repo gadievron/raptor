@@ -806,8 +806,7 @@
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
     "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py": "3c91d2d664a4732106d2c816248686529e4f12207db748a2580c9a2cae6d08cf",
-    "core/testing/tests/test_summary_fifo_worker_ownership.py": "dad03e07e569f63ac0e5046eb93ecb3bd9634837e4caf3a0b8b947dc5f3920d4",
-    "core/testing/tests/test_summary_thread_worker_ownership.py": "f68ef95e45181e5b48a9d8f816ef6d3828db6231d64773dc7cd7d6b6862be3e3",
+    "core/testing/tests/test_summary_thread_worker_ownership.py": "1c6428917c973a138c9e63f608db0a1774ac23be42bc4d3e17e5cc66effc9826",
     "core/testing/tests/test_summary_writer_fixture_activation_ownership.py": "55784fa4ccd701172173daaa0e98973b32cbd5dd8fec25c61a6f423927173986",
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
@@ -33880,20 +33879,20 @@
       "purpose": "Prepare a temporary home and scratch directory for the stream metadata check. Keep the parent's session settings out of the child environment."
     },
     {
-      "path": "core/testing/tests/test_summary_fifo_worker_ownership.py",
+      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
       "scope": "test_summary_fifo_reader_is_retired",
-      "signature": "94b4ec5c44f2fd65532978dfec13fb5edf07e239cd0eeb36514f2e7214763e25",
+      "signature": "dbee8c7dbb76f2815b9c8c04c780aa8d855b97ee5c9a3959f8f7553e93ce8ea3",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the worker reading the summary pipe stops before the fixture completes cleanup. Require a clean exit and the expected success message."
+      "purpose": "Run the file or pipe check in a separate process group with isolated Python, bytecode writes disabled, no standard input and a 40-second timeout. Check that any reader thread that started has stopped, even after a simulated failure. Require exit status 0 and exactly SUMMARY_FIFO_WORKER_OK on standard output after trimming whitespace."
     },
     {
-      "path": "core/testing/tests/test_summary_fifo_worker_ownership.py",
+      "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
       "scope": "test_summary_fifo_reader_is_retired",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the summary input pipe check. Keep the parent's session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for the summary checks that use a regular file or a named pipe. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
@@ -33901,7 +33900,7 @@
       "signature": "c6dd43c9d1e34c02e78cadc0acfd0b8085e6cd7eac7e036a5673a85524bf59df",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise the selected concurrent summary operation and check cleanup when a caller fails. Require a clean exit and the expected success message."
+      "purpose": "Run the isolated Python worker in a separate process group with no standard input and a 40-second timeout. It checks concurrent changes to the active run directory or denial logging, with or without a simulated failure. Require exit status 0 and exactly SUMMARY_THREAD_WORKER_OK on standard output after trimming whitespace."
     },
     {
       "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
@@ -33909,7 +33908,7 @@
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the summary generation check. Keep the parent's session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for the threads that update the active run directory or log denials. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_summary_thread_worker_ownership.py",
@@ -33925,7 +33924,7 @@
       "signature": "3e869e2c95f0479f180619f950d128e4b3d9aed2969eb2837b072f445e398e68",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt a summary caller and check that the other callers finish before the test returns."
+      "purpose": "Simulate RuntimeError or KeyboardInterrupt before or after starting or joining a thread. Check that the caller receives the same exception and no worker thread is left running. Verify 25 records per started thread in the logging case and no active directory in the other case."
     },
     {
       "path": "core/testing/tests/test_summary_writer_fixture_activation_ownership.py",
