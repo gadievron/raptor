@@ -691,7 +691,7 @@
     "core/testing/tests/test_async_loop_ownership.py": "efb2678bee33e5c1397401b9536903fb443d6af2a98e0fd86acaab711beaa2b5",
     "core/testing/tests/test_atomic_fifo_finalizer_ownership.py": "26b7947b0b5a1248fddc859cf6d91e1fd3256b7715822af562ca9d40ceab92ae",
     "core/testing/tests/test_audit_cli_recorder_scope.py": "1868bbd0118fc4e8d7dc80c8e63c03fcea203e7fc5a664e7904e712e3822600a",
-    "core/testing/tests/test_audit_fresh_file_ownership.py": "48795564619a1747826e33aa3d9addd2cf95b21ffa9e147e349f80dde337ec82",
+    "core/testing/tests/test_audit_fresh_file_ownership.py": "8dc5d46d62030b41a0e2ce9ab91c398d2f87d87d8cd5e8356580b0a1cf579209",
     "core/testing/tests/test_audit_worker_start_rescue_ownership.py": "f922855c4058669e6044f382da6727660a1fc3366be0da038cb4a03cfffc9b4b",
     "core/testing/tests/test_availability_probe_fixture_scope.py": "2686b91fbbc17fea0c2690a822337244c407de7e926e9a652b88b3b09bd3ca0a",
     "core/testing/tests/test_binary_discovery_recorder_scope.py": "f9daab3b4183b39f2dc7724d57b9bab4df81d654e27d3ec7afcdb8a67442399f",
@@ -765,7 +765,6 @@
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "b15239e3fc5400128be3c8b8b9a0f0ce94da99b1af7ec966205d43b0a72e8766",
     "core/testing/tests/test_neutral_cwd_worker_ownership.py": "bb2496861dc96cf733ef0d832843864d5e54cdb625fcad6de1fcb1718a3058e9",
-    "core/testing/tests/test_observation_log_setup_ownership.py": "dbc5a3ac739ea309c05ca893b1dd4f8a22bb6d6bacf84726a61648ba111e8a72",
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
     "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
@@ -30842,19 +30841,35 @@
     },
     {
       "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
-      "scope": "test_audit_fresh_file_is_owned_before_write",
+      "scope": "_read_setup_report",
+      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give each file setup check a temporary home, scratch directory and private runtime directory. Set the child’s environment variables for the search path, locale, time zone and Python fault reporting without changing the parent environment."
+    },
+    {
+      "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
+      "scope": "_read_setup_report",
       "signature": "335a7f4085be0787ed6d5c8cc98b53c1f106e561a2cad189daa4e6585e6f957c",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup takes responsibility for the new file before writing and cleans it up on failure. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Run the selected helper in isolated Python with no input or bytecode writes and a 20-second timeout for the child in its own process group. Even when the helper simulates a failure, require exit status zero, empty standard output and standard error, and a UTF-8 JSON report. Reject any captured stream or report over 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
       "scope": "test_audit_fresh_file_is_owned_before_write",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
+      "signature": "3eedef70d7aad3b6343561e281bfd9fa9087db775c05adedbd874fd0da320e4e",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give the new audit file check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
+      "purpose": "Check that the audit helper writes two bytes, closes the descriptor once and removes the file before fallback cleanup on success, error or interruption. Only success reaches the setup observer. The other cases must preserve the original exception."
+    },
+    {
+      "path": "core/testing/tests/test_audit_fresh_file_ownership.py",
+      "scope": "test_observation_log_is_owned_before_return",
+      "signature": "b55b462c26eadc1796d2d0c43d1155d516364a481ad552a6b95557e5029ae8c2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the observation log contains both expected lines and that the descriptor closes once. On success the caller receives the path and removes the log. On error or interruption the original exception must survive and the log must already be gone before fallback cleanup."
     },
     {
       "path": "core/testing/tests/test_audit_worker_start_rescue_ownership.py",
@@ -32967,22 +32982,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Request the working directory concurrently on first use and check that all callers share a single private directory."
-    },
-    {
-      "path": "core/testing/tests/test_observation_log_setup_ownership.py",
-      "scope": "test_observation_log_is_owned_before_return",
-      "signature": "335a7f4085be0787ed6d5c8cc98b53c1f106e561a2cad189daa4e6585e6f957c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup owns the temporary file until it returns the path and removes the file when setup fails. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_observation_log_setup_ownership.py",
-      "scope": "test_observation_log_is_owned_before_return",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the observation log creation check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_os_boundary_fixture_scope.py",
