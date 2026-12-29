@@ -3,10 +3,14 @@ from pathlib import Path
 import json
 import os
 import subprocess
+import sys
 import textwrap
+from unittest.mock import patch as _source_path
 
 import pytest
 import yaml
+
+from core.testing.module_registry import module_registry_scope
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = "core/witness/tests/test_provenance_default_reader_lifetime.py"
@@ -23,13 +27,11 @@ NAMES = (
     "test_permissive_witness_key_refuses_without_rekey[432]",
 )
 
-
-import importlib
-import sys
-from unittest.mock import patch as _source_path
-
-with _source_path.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
-    SOURCE = importlib.import_module("ci_workflow_yaml")
+with (
+    module_registry_scope("ci_workflow_yaml"),
+    _source_path.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]),
+):
+    import ci_workflow_yaml as SOURCE
 assert SOURCE.__file__ is not None
 assert Path(SOURCE.__file__).resolve() == (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
 

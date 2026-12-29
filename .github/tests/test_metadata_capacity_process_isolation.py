@@ -10,8 +10,13 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 ROOT = Path(__file__).resolve().parents[2]
-with _import_path_patch.object(sys, "path", [str(ROOT / '.github/scripts'), *sys.path]):
+with (
+    module_registry_scope("ci_workflow_yaml"),
+    _import_path_patch.object(sys, "path", [str(ROOT / '.github/scripts'), *sys.path]),
+):
     import ci_workflow_yaml as SOURCE
 if SOURCE.__file__ is None or Path(SOURCE.__file__).resolve() != (ROOT / '.github/scripts/ci_workflow_yaml.py').resolve():
     raise ImportError('workflow source reader belongs to a different checkout')
