@@ -312,11 +312,10 @@ state and immutable generations cannot be used as SARIF outputs.
 
 ## Audit and engagement detail reports
 
-Audit's detailed report is built by `core/audit/report_document.py`; engagement's
-`_build_engagement_document` is a pure builder alongside the existing synthesis
-code. They use typed blocks for every section. Domain synthesis, verdict overrides,
-attestation checks, journal coverage, and truncation rules remain domain-owned.
-Neither rendering nor regeneration performs analysis or promotes a claim.
+Rendering or regenerating an audit or engagement report uses the recorded
+results. It performs no new analysis and cannot promote a claim. Verdict
+overrides, attestation checks, journal coverage and truncation rules still
+apply.
 
 Default publication includes `audit-report.md` / `engagement-report.md` and their
 existing `audit-summary.json` / `engagement-summary.json` portable companions.
