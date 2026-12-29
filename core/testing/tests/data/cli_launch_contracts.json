@@ -59,7 +59,6 @@
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
-    ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
     ".github/tests/test_pytest_session_watchdog.py": "f42913a31db0bd65f36ded025f4e8e4d2aa6f60e19c1045e6360b8ee601c24a5",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
@@ -79,7 +78,7 @@
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_wall_budget_marker.py": "067db6a5d0011cf4ac043c44d38fa349c63c1538a5f06717baa0c160e9f21253",
     ".github/tests/test_wrapper_runner_fresh_process.py": "23b77efbc53c1570df2dd9942662eb857e1f0a86fb3332043f4716ca5198c87d",
-    ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
+    ".github/tests/test_wrapper_workflow_setup.py": "7728e37c2171dcf28edbb67505af86ca956ff38c15bc68be9056b4601308a9c7",
     ".github/tests/test_wsl_setup.py": "0b40e5184fd6713fb9a521995f9d207c71aeeeba0f426b86199b3f036afabc29",
     "conftest.py": "e2516d63718e2ffefe1baf62c5d88bf2424504a5867cca9124bc9bef295cb4a6",
     "core/analysis/tests/test_binary_oracle.py": "e2cf8514daf423690f3089dea43321617402f6e295d427cb675b5e2786398cee",
@@ -5856,12 +5855,12 @@
       "purpose": ".github/tests/test_libexec_marker_coverage.py:test_executable_guard_rejects_literal_special_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_macos_workflow_scope.py",
+      "path": ".github/tests/test_wrapper_workflow_setup.py",
       "scope": "test_real_shell_retains_failure_status_and_diagnostics",
-      "signature": "d8c1961a6172278090f2152e997c8fbfb8fa6bb49b7b476709217a8298c902dd",
+      "signature": "5987cb764e13ab8ff639f3ff44646ab2529ab0f70d3f3cb87bd3de6806a2e2d9",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_macos_workflow_scope.py:test_real_shell_retains_failure_status_and_diagnostics: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_wrapper_workflow_setup.py:test_real_shell_retains_failure_status_and_diagnostics: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_libexec_help_contract.py",
@@ -52440,12 +52439,12 @@
       "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_genuine_pytest_failures_keep_metadata_and_original_exit: Real pytest/progress on three self-authored inert tests, isolated child config/explicitplugins/-B; expected failure1 retained, not repository cases."
     },
     {
-      "path": ".github/tests/test_macos_workflow_scope.py",
+      "path": ".github/tests/test_wrapper_workflow_setup.py",
       "scope": "test_retry_limit_report_runs_without_checkout_or_api_access",
-      "signature": "f711c910161e3fd66ddf35df9ab3ec1dfc16aeb9ae6887acf6cfd80cb3a42454",
+      "signature": "520a6a5b70f48aaa7f27d54027bb54e42898d356bf89057bc84659ba5770e4f4",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_macos_workflow_scope.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
+      "purpose": ".github/tests/test_wrapper_workflow_setup.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",

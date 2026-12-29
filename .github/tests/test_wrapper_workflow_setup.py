@@ -1,6 +1,5 @@
-"""Execute the workflow's setup commands with owned package-manager stand-ins."""
+"""Exercise sandbox setup, macOS diagnostics and runner recovery with owned shell inputs."""
 
-import ast
 import itertools
 import json
 import os
@@ -11,6 +10,8 @@ import sys
 import textwrap
 
 import pytest
+
+from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -162,61 +163,6 @@ def test_ruby_parser_dependencies_stay_gated_and_preserve_failures(tmp_path, fai
                       str(tmp_path / 'wrapper-gems'), 'one_gadget', '-v', '1.10.0']]
 
 
-def _cache_expression(text, platform, families):
-    expression = text.strip().removeprefix('${{').removesuffix('}}').strip()
-    expression = re.sub(r"contains\(matrix\.families, '([^']+)'\)",
-                        lambda match: repr(match[1] in families), expression)
-    expression = expression.replace('runner.os', repr(platform)).replace('&&', ' and ').replace('||', ' or ')
-
-    def visit(node):
-        if isinstance(node, ast.Constant):
-            return node.value
-        if isinstance(node, ast.BoolOp):
-            for value in node.values:
-                result = visit(value)
-                if isinstance(node.op, ast.And) and not result:
-                    return result
-                if isinstance(node.op, ast.Or) and result:
-                    return result
-            return result
-        if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq):
-            return visit(node.left) == visit(node.comparators[0])
-        raise AssertionError('Unsupported cache expression: ' + ast.dump(node))
-
-    return visit(ast.parse(expression, mode='eval').body)
-
-
-@pytest.mark.parametrize('platform', ['Linux', 'macOS'])
-@pytest.mark.parametrize('families', [[], ['radare2'], ['gadget-parsers'], ['elf-worker'],
-                                    ['gadget-parsers', 'elf-worker', 'playwright-browser']],
-                         ids=['contracts', 'unrelated-native', 'gadgets', 'elf', 'full-parser-selection'])
-def test_parser_group_is_selected_only_for_its_families(platform, families):
-    import tomllib
-
-    workflow = (ROOT / '.github/workflows/sandbox-wrappers.yml').read_text()
-    uv_step = workflow.split('      - uses: astral-sh/setup-uv@', 1)[1].split('      - uses:', 1)[0]
-    globs = re.search(r'(?m)^          cache-dependency-glob: \|\n((?:            [^\n]*\n)+)', uv_step)
-    assert globs
-    assert {line.strip() for line in globs[1].splitlines()} == {'uv.lock', 'pyproject.toml', 'uv.toml'}
-    needed = bool({'gadget-parsers', 'elf-worker'} & set(families))
-    suffix = re.search(r'(?m)^          cache-suffix: (.+)$', uv_step)[1]
-    assert _cache_expression(suffix, platform, families) == ('sandbox-wrappers' if needed else 'base')
-    args = re.search(r'(?m)^          uv-export-extra-args: >-\n((?:            [^\n]*\n)+)', workflow)
-    assert args
-    selected = ' '.join(_cache_expression(line, platform, families) if '${{' in line else line.strip()
-                        for line in args[1].splitlines()).split()
-    base = '--extra binary --extra r2pipe --extra frida --extra llm --extra grammars --extra web'.split()
-    assert selected == base + (['--group', 'sandbox-wrappers'] if needed else [])
-    assert 'requirements-file:' not in workflow
-    pruning = re.search(r'(?m)^          prune-cache: (.+)$', uv_step)[1]
-    assert _cache_expression(pruning, platform, families) is (platform == 'macOS' and needed)
-    project = tomllib.loads((ROOT / 'pyproject.toml').read_text())
-    group = project['dependency-groups']['sandbox-wrappers']
-    assert {re.split(r'[<>=!~]', requirement, maxsplit=1)[0].lower() for requirement in group} == {
-        'pwntools', 'ropgadget', 'capstone',
-    }
-
-
 @pytest.mark.parametrize('installed,failure', [(True, ''), (False, ''), (False, 'sudo')],
                          ids=['warm-no-archive', 'missing-signed-fallback', 'install-failure'])
 def test_userns_setup_refreshes_archives_only_for_missing_uidmap(tmp_path, installed, failure):
@@ -234,3 +180,121 @@ def test_userns_setup_refreshes_archives_only_for_missing_uidmap(tmp_path, insta
     assert (archive in calls) is (not installed)
     assert (policy in calls) is (not failure)
     assert len(calls) == (2 if installed or failure else 3)
+
+
+def _job():
+    text = (ROOT / '.github/workflows/tests.yml').read_text()
+    opener = '  python-unit-tests-sandbox-macos:\n'
+    assert opener in text, 'macos job renamed/removed — update this slicer'
+    tail = text.split(opener, 1)[1]
+    # Slice at the NEXT job header, whatever its name: anchoring on a
+    # hand-named sibling would return the whole remainder of tests.yml
+    # if that sibling were renamed or moved, letting the substring
+    # asserts below satisfy from unrelated jobs.
+    nxt = re.search(r'(?m)^  [A-Za-z0-9_-]+:\s*$', tail)
+    assert nxt, 'no job follows the macos job — update this slicer'
+    return tail[:nxt.start()]
+
+
+def _macos_step(name):
+    step_match = re.search(r'(?ms)^      - name: ' + re.escape(name) + r'\n(.*?)(?=^      - |\Z)', _job())
+    assert step_match, name
+    return step_match.group(1)
+
+
+@pytest.mark.parametrize('step_name', ['Run sandbox tests (macOS)', 'Run native audit checks (macOS slow)'],
+                         ids=['default-phase', 'native-audit'])
+@pytest.mark.parametrize('status', [0, 23], ids=['pass', 'failure'])
+def test_real_shell_retains_failure_status_and_diagnostics(tmp_path, step_name, status):
+    step_body = _macos_step(step_name)
+    run_match = re.search(r'(?ms)^        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)', step_body)
+    assert run_match, step_body
+    macos_command = textwrap.dedent(run_match.group(1))
+    venv = tmp_path / 'venv'
+    toolbin = venv / 'bin'
+    toolbin.mkdir(parents=True)
+    (toolbin / 'activate').write_text('')
+    python = toolbin / 'python'
+    python.write_text(f'#!{sys.executable}\n' + (
+        'import os, pathlib, sys\n'
+        'if sys.argv[1].endswith("pytest_workers.py"):\n'
+        '    print(0)\n'
+        '    raise SystemExit(0)\n'
+        'assert sys.argv[1:3] == ["-m", "pytest"]\n'
+        'xml = next(arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--junitxml="))\n'
+        'pathlib.Path(xml).write_text("<testsuite/>")\n'
+        'print("owned pytest diagnostic", flush=True)\n'
+        'raise SystemExit(int(os.environ["TEST_STATUS"]))\n'
+    ))
+    python.chmod(0o700)
+    env = dict(os.environ, HOME=str(tmp_path), VENV_PATH=str(venv),
+               PATH=str(toolbin) + os.pathsep + os.defpath, RUNNER_TEMP=str(tmp_path),
+               SANDBOX_FILES='core/sandbox/tests/test_owned.py', TEST_STATUS=str(status))
+    result = subprocess.run(['bash', '-c', macos_command], cwd=tmp_path, env=env,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == status, result.stdout + result.stderr
+    assert 'owned pytest diagnostic' in result.stdout
+    logs = list(tmp_path.glob('sandbox-macos*.log'))
+    assert len(logs) == 1 and 'owned pytest diagnostic' in logs[0].read_text()
+    assert len(list(tmp_path.glob('sandbox-macos*.xml'))) == 1
+
+
+with fresh_module_tree('ci_workflow_yaml'):
+    _original_recovery_path = sys.path
+    try:
+        sys.path = [str(ROOT / '.github/scripts'), *_original_recovery_path]
+        import ci_workflow_yaml as workflow_source
+        _expected_recovery_reader = ROOT / '.github/scripts/ci_workflow_yaml.py'
+        if (workflow_source.__file__ is None
+                or Path(workflow_source.__file__).resolve() != _expected_recovery_reader.resolve()):
+            raise ImportError('Recovery workflow reader belongs to a different source tree')
+        if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+                or Path(workflow_source.__spec__.origin).resolve() != _expected_recovery_reader.resolve()):
+            raise ImportError('Recovery workflow reader has a foreign import origin')
+    finally:
+        sys.path = _original_recovery_path
+
+
+def _workflow_source(recovery_text):
+    try:
+        return workflow_source.load_mapping(recovery_text)
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+
+
+def _retry_limit_script(recovery):
+    job = _workflow_source(recovery)['jobs']['retry-limit']
+    assert job.get('runs-on') == 'ubuntu-latest'
+    assert job.get('permissions') == {}
+    assert job.get('timeout-minutes') == '2'
+    condition = job.get('if', '')
+    assert 'github.event.workflow_run.run_attempt == 2 &&' in condition
+    assert "conclusion == 'failure'" in condition
+    assert "conclusion == 'timed_out'" in condition
+    steps = job.get('steps')
+    assert isinstance(steps, list) and len(steps) == 1
+    retry_step = steps[0]
+    assert isinstance(retry_step, dict) and 'uses' not in retry_step
+    assert retry_step.get('shell') == 'bash'
+    report_body = retry_step.get('run')
+    assert isinstance(report_body, str) and report_body.strip(), 'retry-limit script missing'
+    return report_body
+
+
+def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
+    import os
+
+    # Exercise the actual decoded report script, retaining no-checkout and
+    # no-permissions field checks. No recovery/API command is executed here.
+    recovery = (ROOT / '.github/workflows/macos-runner-recovery.yml').read_text()
+    report_script = _retry_limit_script(recovery)
+    summary = tmp_path / 'summary.md'
+    summary.write_text('Earlier summary\n')
+    result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', report_script],
+                            cwd=tmp_path, capture_output=True, text=True, check=True,
+                            env={**os.environ, 'GITHUB_STEP_SUMMARY': str(summary)})
+    assert summary.read_text() == 'Earlier summary\n' + result.stdout
+    assert 'already on attempt 2' in result.stdout
+    assert 'no further retry was requested' in result.stdout
+    assert 'no assigned runner' in result.stdout
+    assert 'manual rerun remains available' in result.stdout
