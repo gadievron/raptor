@@ -101,6 +101,9 @@ def test_model_is_asked_once_after_the_earlier_audit_was_cleaned_up(tmp_path, pr
             done = audit(model, name)
             assert "Terminated: complete" in done.stdout, done.stdout + done.stderr
             assert _first_questions(model) == calls
+            # The user is told why a question costs again.
+            told = done.stderr.count("asks the model again for at least one review")
+            assert told == calls and ("review was deleted" in done.stderr) == bool(calls), done.stderr
 
 
 @pytest.mark.slow

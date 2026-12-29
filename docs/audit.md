@@ -441,12 +441,12 @@ leads to the finished review that it came from. If there is no such review, for
 example because the earlier audit was deleted with `/project clean`, or if it was
 made by another RAPTOR version, with other settings or when the file had other
 content, the audit asks the model again. That is a normal call with a cost, and it
-counts against the limits. Copies of a project in different folders do not share
-answers for reviews, so a project that was moved or renamed asks again once.
-Stored answers of other commands are not affected. An audit asks a question at
-most once because of this rule; each of several review passes has its own. If an
-audit was stopped after an answer arrived and before the review was finished, the
-resume asks that question once more, and the first call keeps its cost.
+counts against the limits. A warning gives each reason once. Copies of a project in
+different folders do not share answers for reviews, so a project that was moved or
+renamed asks again once. Stored answers of other commands are not affected. An audit
+asks a question at most once because of this rule; each of several review passes has
+its own. If an audit was stopped after an answer arrived and before the review was
+finished, the resume asks that question once more, and the first call keeps its cost.
 
 If an answer cannot be kept for later audits, for example because the machine is
 so slow that a time limit passes first, a warning says so. The finished reviews of

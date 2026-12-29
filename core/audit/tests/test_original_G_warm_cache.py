@@ -24,6 +24,28 @@ def latest_row(config):
     return loaded.entries[-1]
 
 
+_OTHER_NAMES=('setting-added','setting-removed','setting-added-forged','settings-no-object','name-twice')
+
+
+def _rename_settings(path,damage):
+    """Leave the link as another RAPTOR version, or somebody else, would write it."""
+    from core.llm import cache_integrity
+    link=json.loads(path.read_bytes())
+    token=link.pop('integrity')
+    settings=link['configuration']
+    if damage in ('setting-added','setting-added-forged'):settings['setting_of_another_version']=1
+    elif damage=='setting-removed':settings.pop(sorted(settings)[0])
+    elif damage=='settings-no-object':link['configuration']=sorted(settings)
+    if damage=='setting-added-forged':link['integrity']=token
+    else:link=cache_integrity.stamp('ordinary-g-link-'+path.stem,link)
+    text=json.dumps(link)
+    if damage=='name-twice':
+        # The last one counts for the signature, which therefore still fits.
+        text='{"version": 2, '+text[1:]
+        assert cache_integrity.verify_entry('ordinary-g-link-'+path.stem,json.loads(text))
+    path.write_text(text)
+
+
 @contextmanager
 def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None,**settings):
     model='claude-haiku-4-5-20251001' if provider=='anthropic' else None
@@ -53,6 +75,7 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None,**settings
         link.pop('integrity')
         link['origin_row']['function']='other'
         links[0].write_text(json.dumps(cache_integrity.stamp('ordinary-g-link-'+links[0].stem,link)))
+    elif damage in _OTHER_NAMES:_rename_settings(links[0],damage)
     elif damage=='link-byte-change':links[0].write_bytes(links[0].read_bytes()+b'foreign')
     review=retained['config'].out_dir/'ordinary-commits'/(row.review_claims[KEY]['commit_id']+'.json')
     if damage=='artifact-removed':review.unlink()
@@ -137,6 +160,9 @@ def test_answer_is_still_accepted_after_the_source_was_saved_without_changes(sdk
     ('artifact-unreadable','stored_answer_altered'),
     ('artifact-folder-replaced','stored_answer_altered'),
     ('link-to-another-function','stored_answer_altered'),
+    ('setting-added-forged','stored_answer_altered'),
+    ('settings-no-object','stored_answer_altered'),
+    ('name-twice','stored_answer_altered'),
     ('link-byte-change','stored_answer_altered')])
 def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(sdk_clients,tmp_path,damage,reason):
     with cross_run_case(sdk_clients,tmp_path,damage=damage) as (prior,current):
@@ -203,11 +229,13 @@ def _link(client):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize('damage,settings',[
-    ('link-removed',{}),('artifact-removed',{}),('run-removed',{}),('other-content-with-old-times',{}),(None,{'checkpoint_io_timeout_s':29.0})],
-    ids=['link-removed','artifact-removed','run-removed','other-content','other-settings'])
+@pytest.mark.parametrize('damage,settings,why',[
+    ('link-removed',{},'no finished review'),('artifact-removed',{},'was deleted'),('run-removed',{},'was deleted'),
+    ('other-content-with-old-times',{},'other content'),(None,{'checkpoint_io_timeout_s':29.0},'other settings'),
+    ('setting-added',{},'other settings'),('setting-removed',{},'other settings')],
+    ids=['link-removed','artifact-removed','run-removed','other-content','other-settings','setting-added','setting-removed'])
 def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
-        sdk_clients,tmp_path,monkeypatch,damage,settings):
+        sdk_clients,tmp_path,monkeypatch,caplog,damage,settings,why):
     first=tmp_path/'first'
     first.mkdir(mode=0o700)
     with cross_run_case(sdk_clients,first,damage=damage,**settings) as (prior,current):
@@ -219,6 +247,8 @@ def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
         second,_,_,_=invoke_actual_processor(runtime,config,bundle)
         primary._require_completion_or_publication(second)
         row=latest_row(config)
+        said=[record.getMessage() for record in caplog.records if 'asks the model again for' in record.getMessage()]
+        assert len(said)==1 and why in said[0]
         # One normal call, booked at its cost. No old link stands beside the new answer.
         assert len(bundle.state['requests'])==1 and bundle.client.cache_hits==0
         assert bundle.client.reported_spend_usd>0

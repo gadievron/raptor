@@ -13,6 +13,7 @@ from pathlib import Path
 from threading import RLock
 from weakref import WeakKeyDictionary, ref
 import hashlib
+import json
 import logging
 import os
 import stat
@@ -129,6 +130,13 @@ def _cache_slot(client,key):
     return Path(client.config.cache_dir).resolve(), 'structured-'+key+'.json'
 
 
+def _unique_names(pairs):
+    """Refuse a name that stands twice: the signature covers only the last one."""
+    value=dict(pairs)
+    if len(value)!=len(pairs):raise ValueError('name stands twice in a stored record')
+    return value
+
+
 def _read_owned(root,relative,cap):
     from core.source import open_regular_beneath
     stream=open_regular_beneath(root,relative,'rb')
@@ -144,6 +152,8 @@ def _read_owned(root,relative,cap):
         if len(raw)!=before.st_size or stamp(before)!=stamp(after):return None
         from core.json.bounded import loads_bounded
         value=loads_bounded(raw,max_bytes=cap)
+        try:json.loads(raw,object_pairs_hook=_unique_names)
+        except ValueError:return None
         return _g_clone_data(value) if type(value)is dict else None
     except BaseException as error:
         primary=error;raise
@@ -494,8 +504,9 @@ def _link_state(client,key,receipt):
         return _LINK_OTHER_CONTENT,None
     configuration=_configuration(receipt)
     if _g_builtin_pin(body['configuration'])!=_g_builtin_pin(configuration):
-        if type(body['configuration'])is not dict or frozenset(body['configuration'])!=frozenset(configuration):
-            return _ANSWER_ALTERED,None
+        # The signature over the whole record was verified above. Another version
+        # of RAPTOR can know more or fewer settings than this one.
+        if type(body['configuration'])is not dict:return _ANSWER_ALTERED,None
         return _LINK_OTHER_SETTINGS,None
     row=committed_snapshot(body['origin_row'],out_dir=body['origin_run'])
     if row is None:return (_REVIEW_GONE if _review_is_gone(body)else _ANSWER_ALTERED),None
@@ -554,7 +565,31 @@ def original_question_must_be_asked(client,key):
     receipt=_review_receipt()
     if receipt is None or client is not receipt.client:return False
     with _LOCK:answered=_question(receipt,key)in _ANSWERED.get(client,())
-    return not answered and _link_state(client,key,receipt)[0]in _ASK_AGAIN
+    if answered:return False
+    state=_link_state(client,key,receipt)[0]
+    if state not in _ASK_AGAIN:return False
+    _say_asked_again(client,state)
+    return True
+
+
+#: The reasons that each client has already told the user.
+_SAID_ASKED_AGAIN=WeakKeyDictionary()  # type: WeakKeyDictionary[object, set[str]]
+_WHY_ASKED_AGAIN={
+    _LINK_MISSING:'no finished review belongs to the stored answer',
+    _LINK_OTHER_SETTINGS:'the stored answer was made with other settings or another RAPTOR version',
+    _LINK_OTHER_CONTENT:'the file had other content when the stored answer was made',
+    _REVIEW_GONE:'the audit with the finished review was deleted'}
+
+
+def _say_asked_again(client,state):
+    """Tell the user once in an audit, for each reason, why a question costs again."""
+    with _LOCK:
+        said=_SAID_ASKED_AGAIN.setdefault(client,set())
+        if state in said:return
+        said.add(state)
+    logging.getLogger(__name__).warning(
+        "RAPTOR asks the model again for at least one review, at normal cost and within the "
+        "limits of the audit: %s.",_WHY_ASKED_AGAIN[state])
 
 
 @contextmanager
