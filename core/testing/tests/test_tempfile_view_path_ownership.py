@@ -1,4 +1,4 @@
-"""Real private tempfile allocations stay owned during pathname setup."""
+"""Check temporary directory, descriptor and stream ownership during setup."""
 import json
 from pathlib import Path
 import subprocess
@@ -164,3 +164,34 @@ def test_uds_directory_is_owned_during_setup(tmp_path, scenario):
     assert payload["mode_effects"] == [0o700]
     assert payload["success_yield_then_close"] is (scenario == "success")
     assert payload["forbidden_attempts"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("site", ["debugger", "crash"])
+def test_mode_interrupt_retires_unadopted_script(tmp_path, site):
+    payload = _read_setup_report(
+        tmp_path, "_debugger_mode_script_ownership.py", (site,),
+    )
+    assert payload["site"] == site
+    assert payload["primary_identity"] is True
+    assert payload["raw_descriptor_live_before_rescue"] is False
+    assert payload["path_present_before_rescue"] is False
+    assert payload["mode_effects"] == [0o600]
+    assert payload["source_close_attempts"] == payload["source_unlink_attempts"] == 1
+    assert payload["raw_descriptor_consumed_before_close"] is True
+    assert payload["adoption_calls"] == 0
+    assert payload["forbidden_attempts"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("stage", ["before", "after", "success"])
+def test_setup_stream_is_closed_before_rescue(tmp_path, stage):
+    payload = _read_setup_report(
+        tmp_path, "_r2_session_fixture_ownership.py", (stage,),
+    )
+    assert payload["stage"] == stage
+    assert payload["oracle_mode"] == "candidate-closed-before-rescue"
+    assert payload["native_stream_open_before_rescue"] is False
+    assert payload["primary_identity"] is (None if stage == "success" else True)
+    assert payload["publication_names"] == {"before": [], "after": ["_spawn_r2"], "success": ["_spawn_r2", "scratch_dir"]}[stage]
+    assert payload["consumer_body_attempts"] == []

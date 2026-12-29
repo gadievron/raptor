@@ -827,7 +827,6 @@
     "core/testing/tests/test_credential_free_process.py": "097145e651bd959bb08b99c562322b36717124b31c04596eec34cf025b81cfd1",
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
-    "core/testing/tests/test_debugger_mode_script_ownership.py": "87e36d29e3319051e0ec0c38306a50cbbf4c9b4829fc11ed897c3ef2061eecb3",
     "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "2704cb8ccba90bc7e5df09941bd09e48195760d4a685c107d1424f2e4e544b2f",
     "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
@@ -882,7 +881,6 @@
     "core/testing/tests/test_project_key_thread_ownership.py": "4c2c93c00c883a5f6d5ad29b6847fc0c0a1f8d5a91f29353f09251c5aa6cf600",
     "core/testing/tests/test_proxy_scope_ownership.py": "92f75d22437e479c9d95a3b2ebd25e593c3f182e404a0fd8d518bdf5dbf62d9a",
     "core/testing/tests/test_r2_launch_fixture_scope.py": "c62086445e4bc21a417361e9c60091ea26c1bd487c187c829b85a455b40e972b",
-    "core/testing/tests/test_r2_session_fixture_ownership.py": "8f592c4c47962734026bb98cdee79eba83e1873dcd6350c6b76d72315fc5c0be",
     "core/testing/tests/test_registry_fixture_lifetime.py": "69c18873550620d71f216559950577c50f06ab33c4ac097d058583a6cbec08ce",
     "core/testing/tests/test_relay_descriptor_ownership.py": "69f78a77657eacf436e9dacb884f597fc141ed7ae2a564a58e78a9176ff0374d",
     "core/testing/tests/test_remaining_import_path_ownership.py": "27e60a059d1bb9f1bc579c8dd6a3fb58a759c07725a91765f223d89a8db00894",
@@ -908,7 +906,7 @@
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
-    "core/testing/tests/test_tempfile_view_path_ownership.py": "ab9f0b0345becdd905f3ef988046c344616139c59c476c95824a80c8a5903508",
+    "core/testing/tests/test_tempfile_view_path_ownership.py": "2f3bdbc37c77ef2c2ee77d66448d2f2ecdd3b464c341d8f0da3e670147f39ef0",
     "core/testing/tests/test_thread_worker_ownership.py": "9e1486888dfc04fc02a9a78ea50085e9c85b0c183e3c1b4d1adba88d4fc6254d",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
@@ -31826,22 +31824,6 @@
       "purpose": "Start a short Python child for the process cleanup test. Arrange fallback cleanup in case the simulated error leaves it running."
     },
     {
-      "path": "core/testing/tests/test_debugger_mode_script_ownership.py",
-      "scope": "test_mode_interrupt_retires_unadopted_script",
-      "signature": "ab1919955c5655da9c0565c1703910b286478b1db8b4d62f81283f1c9b8a47a4",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Interrupt the permission change and check that setup closes the script descriptor and removes the unclaimed file. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_debugger_mode_script_ownership.py",
-      "scope": "test_mode_interrupt_retires_unadopted_script",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the debugger script permissions check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
       "path": "core/testing/tests/test_describe_log_worker_ownership.py",
       "scope": "_run_describe_worker",
       "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
@@ -33682,22 +33664,6 @@
       "purpose": "Run the launch fixture's policy and standard stream checks. Verify that it restores the caller's settings after the test."
     },
     {
-      "path": "core/testing/tests/test_r2_session_fixture_ownership.py",
-      "scope": "test_setup_stream_is_closed_before_rescue",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the session stream setup check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_r2_session_fixture_ownership.py",
-      "scope": "test_setup_stream_is_closed_before_rescue",
-      "signature": "e904e34f4a9a0799e370fe33f6387162d8ca15094ee7f66b4feba73a747046ec",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup closes the temporary session stream before fallback cleanup without entering the consumer. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
       "path": "core/testing/tests/test_registry_fixture_lifetime.py",
       "scope": "test_real_pytest_registry_owner_outlives_body_undo",
       "signature": "8652e7f5e015e9bf9d60ecc166cd8b44a6a4e5c63b2445124429921f65f3cd6d",
@@ -34528,6 +34494,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check cleanup of both socket directories, including the shorter path used for long names. Cover errors and interruptions as well as a normal change of permissions."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_mode_interrupt_retires_unadopted_script",
+      "signature": "4732a4ca43103749d556387574d86fc5f4536435210f80ca62ec0d59e4c7c674",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Interrupt the permission change for each temporary script. Verify that setup consumes and closes the unclaimed descriptor and removes its file exactly once before fallback cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_setup_stream_is_closed_before_rescue",
+      "signature": "a6377a8f86a420d762a9a3aefc3bc2c07a55b086cfdd49ed5ff4f9d94944286a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check session stream ownership across setup failures and successful publication. Verify that the stream closes before fallback cleanup, that publication follows the selected stage and that the consumer never runs."
     },
     {
       "path": "core/testing/tests/test_thread_worker_ownership.py",
