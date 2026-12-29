@@ -820,7 +820,7 @@
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
-    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "e7af950773cd7285681a1dae7b7789cf02cebe7050e6f5d40d14ef31f783cc12",
+    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "85abc008dac7ba2209516720567d42093b2f48b72986f10000133e80541d202b",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "b86700fcffbf400345551dbe71a9097c4a7d0e5b3c6c9d1c1e1f8c10204a1c76",
     "core/testing/tests/test_composite_registry_ownership.py": "b99dd15c7e1aa80d6c7cea2a45d35a37696a514f89a090ef74eb930bad9cd406",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -843,7 +843,6 @@
     "core/testing/tests/test_forecast_run_fixture_scope.py": "235e5409970100133216f5b78e95939b4b762f49d8394db28b3c3b456e7eb9ea",
     "core/testing/tests/test_foreign_import_worker_ownership.py": "7d41d36bcea137e89944d4d7c045ba9691c4448d63be6a04334cdadf0e08d022",
     "core/testing/tests/test_fresh_process.py": "99c9e584adf85ff9a509f0f9e59a1e76816ee324f817cdab877d334542ee8cdc",
-    "core/testing/tests/test_frida_log_path_adoption_ownership.py": "2001cfd7755ee9498a551f45675f1f808319ea133371178c3f186eb8aa649469",
     "core/testing/tests/test_git_hermeticity.py": "64e673b7ac504e1a423c93fc0744244c420aa6dc6c9cc9fd6337b24380eb029c",
     "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
@@ -31731,6 +31730,14 @@
       "purpose": "Check that a failed first write leaves no open descriptor or temporary audit file and skips the cleanup sweep. After three successful writes, verify that the sweep removes all three files and the caller finds them missing. All descriptors must be closed before fallback cleanup."
     },
     {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_observation_log_owns_allocation_before_path_conversion",
+      "signature": "f1461498bf1c856ef3fc0c632bef2054134c83c3fe638122cc9fe20266804c3b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that converting a new observation log path either hands the log to its caller or closes the descriptor and removes the file before fallback cleanup. Verify the written text on success and the original error on failure."
+    },
+    {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
       "scope": "_run_cleanup_worker",
       "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
@@ -32377,22 +32384,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the dependency mock with existing modules on success, error and interruption. Verify that it restores the original module objects, preserves another thread’s additions, replacements and deletions, and passes on the original error or interrupt."
-    },
-    {
-      "path": "core/testing/tests/test_frida_log_path_adoption_ownership.py",
-      "scope": "test_observation_log_owns_allocation_before_path_conversion",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the observation log path check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_frida_log_path_adoption_ownership.py",
-      "scope": "test_observation_log_owns_allocation_before_path_conversion",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a path conversion error closes the log descriptor and removes the temporary file before fallback cleanup. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_git_hermeticity.py",

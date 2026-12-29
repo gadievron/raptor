@@ -1,4 +1,4 @@
-"""Check file ownership during compaction, telemetry and temporary audit file setup."""
+"""Check ownership of writer descriptors, temporary files and observation logs."""
 
 import json
 from pathlib import Path
@@ -103,5 +103,19 @@ def test_stale_audit_loop_owns_files_before_write(tmp_path, mode):
     assert payload["actual_sweep_calls"] == int(mode == "healthy")
     assert payload["actual_sweep_lstats"] == payload["actual_sweep_unlinks"] == (0 if mode == "write_error" else 3)
     assert payload["exact_import_bindings"] == 1
+    assert payload["independent_verified_rescue_complete"]
+    assert payload["forbidden_attempts"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["path_error", "healthy"])
+def test_observation_log_owns_allocation_before_path_conversion(tmp_path, mode):
+    payload = _read_writer_report(tmp_path, mode, child="_frida_log_path_adoption_ownership.py")
+    assert payload["mode"] == mode and payload["expected_outcome_identity"]
+    assert payload["fd_closed_before_rescue"] and payload["path_absent_before_rescue"]
+    assert payload["caller_close_calls"] == payload["path_conversion_calls"] == 1
+    assert payload["raw_unlink_calls"] == int(mode == "path_error")
+    assert payload["success_transfer_then_caller_cleanup"] == int(mode == "healthy")
+    assert payload["written_text"] == ("owned-call\nowned-return" if mode == "healthy" else None)
     assert payload["independent_verified_rescue_complete"]
     assert payload["forbidden_attempts"] == []
