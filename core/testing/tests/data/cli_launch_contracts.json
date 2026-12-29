@@ -748,7 +748,7 @@
     "core/testing/tests/test_lifecycle_timeout_recorder_scope.py": "47d6b085d874aa4f6e69f2915a0da7377c1105231060b3b99678789be0b2bfed",
     "core/testing/tests/test_live_runner_home_ownership.py": "d7b8d67abaa26db829625a3cee62c519fbc636811facba207baa136338c4fdda",
     "core/testing/tests/test_llm_hosts_tripwire.py": "0cc3c90db38b1d2dfa9d3ec13e3837c0a6be87168d3abaa982b911693a3d4a48",
-    "core/testing/tests/test_llm_tripwire.py": "bb266852ae726a1f76f25f54a682bdd7ef0c13144ca780f2e658f551e1c1fff6",
+    "core/testing/tests/test_llm_tripwire.py": "250030ffc715c256e3e734b5f3fee6b35939e65401b68aa16e2d7313da89a8fd",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
     "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
     "core/testing/tests/test_logging_fixture_teardown_ownership.py": "772504ce372c19061d4492192b6059dae7cd3a906c484e6a8bc71669b6791880",
