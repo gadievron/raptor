@@ -40,7 +40,7 @@
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",
-    ".github/tests/test_aggregate_gate_diagnostics.py": "757c6a37e15ccaf116638403e0f3c1704434c752f5665afe522ba6c7eca8ea7d",
+    ".github/tests/test_aggregate_gate_diagnostics.py": "c7279c9379299bf2f32f813081d8552822c92c21a020bcce5c9652472ef01c75",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "8bb8590335f6f0936965158785ee9ce019385b288c41e606aa2a2bc32f881432",
     ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
@@ -52371,14 +52371,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/scripts/tests/test_ci_gate_bootstrap.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
-    },
-    {
-      "path": ".github/tests/test_aggregate_gate_diagnostics.py",
-      "scope": "",
-      "signature": "5e284d4cc91989eaeddd288fdbd4d125db8c7464c1d42334d27f0bf2158ab789",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('aggregate_workflow_source', Path(__file__).resolve().parents[1] / 'scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_aggregate_gate_diagnostics.py",

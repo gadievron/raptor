@@ -1,19 +1,28 @@
-import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 WORKFLOWS = ['tests.yml', 'preflight.yml', 'sandbox-wrappers.yml']
 
-_SPEC = importlib.util.spec_from_file_location('aggregate_workflow_source', Path(__file__).resolve().parents[1] / 'scripts/ci_workflow_yaml.py')
-assert _SPEC is not None and _SPEC.loader is not None
-_SOURCE = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_SOURCE)
+_reader_path = Path(__file__).resolve().parents[1] / 'scripts/ci_workflow_yaml.py'
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, 'path', [str(_reader_path.parent), *sys.path]):
+    import ci_workflow_yaml as _workflow_reader
+if (_workflow_reader.__file__ is None
+        or Path(_workflow_reader.__file__).resolve() != _reader_path):
+    raise ImportError('Workflow reader belongs to a different source tree')
+if (_workflow_reader.__spec__ is None or _workflow_reader.__spec__.loader is None
+        or _workflow_reader.__spec__.origin is None
+        or Path(_workflow_reader.__spec__.origin).resolve() != _reader_path):
+    raise ImportError('Workflow reader has a foreign import origin')
+_SOURCE = _workflow_reader
 
 
 def workflow_source(name):
