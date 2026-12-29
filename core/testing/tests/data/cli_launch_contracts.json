@@ -812,8 +812,7 @@
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
     "core/testing/tests/test_tempfile_view_path_ownership.py": "ab9f0b0345becdd905f3ef988046c344616139c59c476c95824a80c8a5903508",
-    "core/testing/tests/test_throttle_acquire_worker_ownership.py": "967936f7a210b88885b1138b24016ad92372f2fef9194d06b17369b84099631b",
-    "core/testing/tests/test_throttle_signal_worker_ownership.py": "f2a7a76692bec42661435decbfacb76a9918bf314fe1271722ca89972ad546ce",
+    "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
     "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
     "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
@@ -34369,52 +34368,20 @@
       "purpose": "Check cleanup of both socket directories, including the shorter path used for long names. Cover errors and interruptions as well as a normal change of permissions."
     },
     {
-      "path": "core/testing/tests/test_throttle_acquire_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "c8bf7db010e9b3b4de78ad3710af02e1460fdd52d53345dde582b3fa242132bd",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise several callers requesting slots and check that all started workers finish even if one of them fails. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_throttle_acquire_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the concurrency limit check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_throttle_acquire_worker_ownership.py",
-      "scope": "test_actual_acquire_worker_fault_retires_started_threads",
-      "signature": "504c5beffd38cf04800a124f36b8d797e51f5326fcdfdc73538854fbe0cb2d2f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt a worker while requesting a slot and check that every started worker stops."
-    },
-    {
-      "path": "core/testing/tests/test_throttle_acquire_worker_ownership.py",
-      "scope": "test_original_six_workers_preserve_concurrency_assertions",
-      "signature": "721e7f7865e8993372721b3061a95abde3b993ef45db8f0805d20eddf692cc67",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run six workers and check that at most two hold slots at once. Verify this both with an initial limit of two and after a rate limit reduces capacity from four to two."
-    },
-    {
       "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "_exercise",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the throttle worker check. Keep the parent’s session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for each throttle worker. Keep the parent session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "b10cfcea21539cf0df3a04f469e65fa79a34c8df0b6b4517eff96748b8668728",
+      "signature": "a56e0383f42754ba6a89199b0c514db61254d53903ec98272c8250ac3ea4c568",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the cooldown or signal check in isolated Python with no input. Give the child its own process group and a 40-second timeout. Require a clean exit and the matching success message."
+      "purpose": "Run the acquisition, cooldown or signal check in isolated Python with no input and a 40-second timeout for the child in its own process group. Only acquisition takes a method name between the fault and worker position. Capture both streams separately and require exit status zero and the exact expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
@@ -34447,6 +34414,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Have four workers report 50 rate limit events each. Verify that all workers finish without errors and the counter reaches 200."
+    },
+    {
+      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
+      "scope": "test_actual_acquire_worker_fault_retires_started_threads",
+      "signature": "f8a235d474387774757b5b1e69027fa14816edef93806d5428ed0b54e6f28ffd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "For both acquisition tests, simulate a runtime error or interrupt just before or after the caller starts or joins worker 0, 3 or 5. Check that the original exception survives, every worker that starts finishes and no slot remains occupied."
+    },
+    {
+      "path": "core/testing/tests/test_throttle_signal_worker_ownership.py",
+      "scope": "test_original_six_workers_preserve_concurrency_assertions",
+      "signature": "5af4813ff9d343741889f777968fd420293e0d72640e1cb27ce6dc1ac888a947",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run six workers and check that at most two hold slots at once. Verify this both with an initial limit of two and after a rate limit reduces capacity from four to two."
     },
     {
       "path": "core/testing/tests/test_tier_thread_ownership.py",
