@@ -57,6 +57,7 @@ class CheckedLock:
 
 @linux
 @pytest.mark.fresh_process
+@pytest.mark.wall_budget(90)  # The whole study flow, beside a thread that keeps compacting.
 @pytest.mark.parametrize("tool", [False, True], ids=["no tool", "tool running"])
 def test_writers_of_one_journal_do_not_block_each_other(sdk_clients, tmp_path, monkeypatch, tool):  # noqa: F811
     faulthandler.dump_traceback_later(400, exit=True)  # Two blocked threads never end.

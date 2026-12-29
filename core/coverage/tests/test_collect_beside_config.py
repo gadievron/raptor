@@ -70,6 +70,7 @@ def line_checker(tmp_path, collector):
             _WORKER, tmp_path / "checker-build", str(folder), "0", "checker") == (True, True)
 
 
+@pytest.mark.wall_budget(60)  # A real build and two new processes with a sandbox each.
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox lane")
 @pytest.mark.parametrize("collector,check", [
     ("gcov", _gcov), ("addr2line", _addr2line), ("report", _report), ("blamed", _blamed),

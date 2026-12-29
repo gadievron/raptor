@@ -26,6 +26,18 @@ if TYPE_CHECKING:
     from core.audit.tests.checklist_corpus import ChecklistBuildCache
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Give tests that review a function with every real check their own budget.
+
+    One such review takes three to five seconds on a quiet machine and up to
+    eleven on a busy runner. Thirty seconds still catches one that hangs.
+    """
+    for item in items:
+        if ("sdk_clients" in getattr(item, "fixturenames", ())
+                and item.get_closest_marker("wall_budget") is None):
+            item.add_marker(pytest.mark.wall_budget(30))
+
+
 @pytest.fixture(scope="session")
 def checklist_builds(
     tmp_path_factory: pytest.TempPathFactory,
