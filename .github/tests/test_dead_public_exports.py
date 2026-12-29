@@ -522,6 +522,12 @@ class TestDocumentedPublicApiEvidenceForms:
         ("## Internal helpers\ndead_public_function_name\n## Public API\nother", False),
         ("# Public API\n## Private API\ndead_public_function_name", False),
         ("# Public API: other\n\ndead_public_function_name", False),
+        pytest.param("# Public API\n\nPrivate API: `dead_public_function_name()`.",
+                     False, id="private-call-in-public-section"),
+        pytest.param("# Public API\n\ndead_public_function_name is a private interface.",
+                     False, id="private-name-in-public-section"),
+        pytest.param("# Public API\n\nInternal API: other.\n\ndead_public_function_name",
+                     True, id="unrelated-internal-description"),
         ("Public API: other.\n\ndead_public_function_name is not a public API.", False),
         ("- Public API: other\n- Internal: dead_public_function_name", False),
         ("| other | Public API |\n| dead_public_function_name | internal |", False),
@@ -543,6 +549,24 @@ class TestDocumentedPublicApiEvidenceForms:
         ("Public API\n==========\n\ndead_public_function_name", True),
         ("Public API: `dead_public_function_name` is supported.", True),
         ("The dead_public_function_name helper\nis part of the Public API.", True),
+        pytest.param("# Public API\n\nMember | Scope\n--- | ---\n"
+                     "dead_public_function_name | internal", False, id="internal-cell"),
+        pytest.param("# Public API\n\n| Visibility | Member |\n| :--- | ---: |\n"
+                     "| **Private** | dead_public_function_name |", False,
+                     id="private-visibility-first"),
+        pytest.param("# Public API\n\n- Internal: `dead_public_function_name`", False,
+                     id="internal-label"),
+        pytest.param("# Public API\n\n- `dead_public_function_name` is private.", False,
+                     id="private-predicate"),
+        pytest.param("# Public API\n\n- Private: another\n- dead_public_function_name",
+                     True, id="separate-entry-after-private-label"),
+        pytest.param("# Public API\n\nMember | Scope | Implementation\n--- | --- | ---\n"
+                     "dead_public_function_name | public | internal", True,
+                     id="unrelated-column"),
+        pytest.param("# Public API\n\n`dead_public_function_name(Renderer(...))` is private.",
+                     False, id="nested-private-member"),
+        pytest.param("# Public API\n\n`dead_public_function_name(Renderer(...))` is supported. "
+                     "`another()` is private.", True, id="nested-public-before-private"),
         pytest.param("Public API: other.\n\n<!--\n# Public API\n-->\n\ndead_public_function_name",
                      False, id="hidden-heading"),
         pytest.param("# Public API\n<!--\n## Internal\n-->\n\ndead_public_function_name",
@@ -559,6 +583,73 @@ class TestDocumentedPublicApiEvidenceForms:
         entry = payload["approved"][0]
         entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
         entry["evidence_quote"] = "Public API"
+        manifest.write_text(json.dumps(payload))
+        if expected:
+            assert fixture._helper(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                fixture._helper(root, manifest)
+
+    @pytest.mark.parametrize("text,expected", [
+        pytest.param("# Private API\n\n`dead_public_function_name()`", False,
+                     id="private-section"),
+        pytest.param("# Public API\n## Internal helpers\n### Examples\n"
+                     "```python\n# Public API\ndead_public_function_name()\n```", False,
+                     id="internal-subsection-fenced-call"),
+        pytest.param("Internal helpers\n================\n"
+                     "core.pkg.alpha.dead_public_function_name()", False,
+                     id="setext-private-section"),
+        pytest.param("## Not a public API\n\ndead_public_function_name()", False,
+                     id="negative-section"),
+        pytest.param("Private API: dead_public_function_name()\n"
+                     "========================================", False,
+                     id="private-title"),
+        pytest.param("# Public API\n## Private API\nother()\n"
+                     "## Examples\n`dead_public_function_name()`", True,
+                     id="sibling-restores-parent"),
+        pytest.param("# Internal helpers\n## Public API\n"
+                     "dead_public_function_name()", True, id="public-subsection"),
+        pytest.param("Usage\n=====\n```python\n# Private API\n"
+                     "dead_public_function_name()\n```", True,
+                     id="heading-in-example"),
+        pytest.param("Use dead_public_function_name() here.\n\n"
+                     "Internal helpers\n----------------\nother()", True,
+                     id="earlier-example"),
+        pytest.param("Member | Scope\n--- | ---\n"
+                     "`dead_public_function_name()` | Internal API", False,
+                     id="internal-table-call"),
+        pytest.param("Member | Scope\n--- | ---\nother() | public\n"
+                     "dead_public_function_name() | private", False, id="private-row"),
+        pytest.param("Member | Scope\n--- | ---\n"
+                     "dead_public_function_name() | private\n\n"
+                     "Use dead_public_function_name() separately.", True,
+                     id="positive-after-private-row"),
+        pytest.param("Internal: `dead_public_function_name()`", False,
+                     id="internal-prefix"),
+        pytest.param("`dead_public_function_name()` is private.", False,
+                     id="private-suffix"),
+        pytest.param("<!-- obsolete --> Use `dead_public_function_name()`.",
+                     True, id="visible-after-comment"),
+        pytest.param("Use `<!-- dead_public_function_name() -->` as the literal.",
+                     True, id="literal-inline-comment"),
+        pytest.param("```text\n<!-- dead_public_function_name() -->\n```",
+                     True, id="literal-fenced-comment"),
+        pytest.param(r"\<!-- dead_public_function_name() -->",
+                     True, id="escaped-comment-opener"),
+    ])
+    def test_markdown_example_scope(self, tmp_path, text, expected):
+        import hashlib
+        import json
+
+        fixture = TestDocumentedPublicApiExceptions()
+        root, manifest, payload = fixture._fixture(tmp_path)
+        document = root / "docs/public.md"
+        document.write_text(text)
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "dead_public_function_name()"
         manifest.write_text(json.dumps(payload))
         if expected:
             assert fixture._helper(root, manifest) == {
@@ -878,6 +969,7 @@ class TestDocumentedPublicApiEvidenceForms:
     @pytest.mark.parametrize("declaration", [
         "Not a public API.", "Not part of the public surface.",
         "No public interface.", "A non-public API.",
+        pytest.param("**Not** part of the public interface.", id="emphasized-denial"),
     ])
     @pytest.mark.parametrize("python_document", [False, True])
     def test_explicitly_negated_public_declarations_are_not_approvals(
@@ -987,6 +1079,10 @@ class TestDocumentedPublicApiEvidenceForms:
     @pytest.mark.parametrize("quote", [
         "core.pkg.alpha.dead_public_function_name",
         "`core.pkg.alpha.dead_public_function_name`",
+        pytest.param("**core.pkg.alpha.dead_public_function_name**", id="bold-reference"),
+        pytest.param("Do not call **dead_public_function_name()**.\n"
+                     "Use `core.pkg.alpha.dead_public_function_name` with an argument.",
+                     id="distinct-supported-use"),
     ])
     def test_exact_qualified_usage_identity_remains_supported(self, tmp_path, quote):
         import hashlib
@@ -1007,6 +1103,20 @@ class TestDocumentedPublicApiEvidenceForms:
         "Do not call dead_public_function_name()",
         "Never use core.pkg.alpha.dead_public_function_name",
         "Not supported: dead_public_function_name()",
+        pytest.param("Do not call **dead_public_function_name()**.", id="bold-call"),
+        pytest.param("Never use *core.pkg.alpha.dead_public_function_name*.",
+                     id="italic-qualified"),
+        pytest.param("**Do not call** `dead_public_function_name()`.", id="emphasized-instruction"),
+        pytest.param("**Not supported:** core.pkg.alpha.dead_public_function_name",
+                     id="emphasized-warning"),
+        pytest.param("Do **not** call `dead_public_function_name()`.", id="bold-negation"),
+        pytest.param("**Never** use core.pkg.alpha.dead_public_function_name",
+                     id="bold-never"),
+        pytest.param("Never *import* core.pkg.alpha.dead_public_function_name",
+                     id="italic-import"),
+        pytest.param("Not **supported**: dead_public_function_name()", id="bold-supported"),
+        pytest.param("`dead_public_function_name()` is **not** a public API.",
+                     id="bold-private-call"),
         pytest.param("dead_public_function_name is not a `public API`.", id="negative-label"),
         pytest.param("`dead_public_function_name()` is not a public API.", id="negative-call"),
         pytest.param(
@@ -1014,7 +1124,17 @@ class TestDocumentedPublicApiEvidenceForms:
             id="negative-qualified",
         ),
         pytest.param("Not a public API: dead_public_function_name()", id="negative-prefix"),
+        pytest.param("Private API: `dead_public_function_name()`.", id="private-call"),
+        pytest.param("`dead_public_function_name()` is an internal API.", id="internal-call"),
+        pytest.param("core.pkg.alpha.dead_public_function_name is a private interface.",
+                     id="private-qualified"),
         pytest.param("dead_public_function_name(value) is a non-public API.", id="nonpublic-call"),
+        pytest.param("`dead_public_function_name(Renderer(...))` is not a public API.",
+                     id="nested-denial"),
+        pytest.param("core.pkg.alpha.dead_public_function_name(\n    Renderer(...)\n) "
+                     "is a private interface.", id="multiline-denial"),
+        pytest.param("dead_public_function_name(')') is an internal API.",
+                     id="quoted-parenthesis"),
     ])
     @pytest.mark.parametrize("python_document", [False, True])
     def test_direct_usage_prohibitions_are_not_supported_examples(

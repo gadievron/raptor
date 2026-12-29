@@ -1110,9 +1110,13 @@ def _python_public_api_declaration_text(
 
 
 _PUBLIC_API_LABEL = r"\bpublic\s+(?:api|interface|surface)\b"
+# Markdown can emphasize individual words in a warning. Keep the space
+# between words mandatory so emphasis cannot join unrelated fragments.
+_API_WORD_GAP = r"[*]*\s+[*]*"
 _PUBLIC_API_NEGATION = (
-    r"\b(?:(?:not|no|never)(?:\s+(?:a|an|the|part|of|intended|as|supported))*\s*"
-    r"""|non[-\s]*)["'`*]*"""
+    r"\b(?:(?:not|no|never)"
+    rf"(?:{_API_WORD_GAP}(?:a|an|the|part|of|intended|as|supported))*"
+    r"""[\s"'`*]*|non[-\s]*["'`*]*)"""
 )
 
 
@@ -1124,6 +1128,56 @@ def _declares_public_api(text: str) -> bool:
             continue
         return True
     return False
+
+
+_PRIVATE_API_LABEL = (
+    rf"(?:{_PUBLIC_API_NEGATION}{_PUBLIC_API_LABEL}"
+    r"|\b(?:private|internal)(?:\s+(?:api|interface|surface))?\b)"
+)
+
+
+def _after_documented_call(suffix: str) -> str:
+    """Find the prose after the outer call, ignoring parentheses in strings."""
+    call = suffix.lstrip()
+    if not call.startswith("("):
+        return suffix
+    lines = call.splitlines(keepends=True)
+    stream = iter(lines)
+    depth = 0
+    try:
+        for token in tokenize.generate_tokens(lambda: next(stream, "")):
+            if token.type != tokenize.OP:
+                continue
+            if token.string == "(":
+                depth += 1
+            elif token.string == ")":
+                depth -= 1
+                if depth == 0:
+                    row, column = token.end
+                    return lines[row - 1][column:] + "".join(lines[row:])
+    except (tokenize.TokenError, IndentationError):
+        # Reviewed excerpts may end before a call is complete.
+        pass
+    return suffix
+
+
+def _reference_can_document_api(reference: re.Match[str]) -> bool:
+    """A private declaration or instruction against use applies to this mention."""
+    text = reference.string
+    prefix = text[:reference.start()]
+    if re.search(
+        rf"\b(?:(?:do{_API_WORD_GAP}not|don't|never){_API_WORD_GAP}(?:call|use|import)"
+        rf"""|not{_API_WORD_GAP}supported[*]*\s*:)[\s"'`*]*$""", prefix, re.I,
+    ):
+        return False
+    # Match both "Private API: f()" and "f() is not a public API".
+    # A separate example can still document a supported use.
+    if re.search(_PRIVATE_API_LABEL + r"""["'`*]*\s*:\s*["'`*]*$""", prefix, re.I):
+        return False
+    return re.match(
+        r"""["'`*]*\s+is\s+(?:an?\s+)?["'`*]*""" + _PRIVATE_API_LABEL,
+        _after_documented_call(text[reference.end():]), re.I,
+    ) is None
 
 
 def _visible_markdown(text: str) -> str:
@@ -1157,14 +1211,21 @@ def _visible_markdown(text: str) -> str:
     return "".join(visible) + text[start:]
 
 
-def _markdown_declares_public_api(text: str, name: str, import_name: str) -> bool:
-    """Match a declaration on this member or a public section containing it."""
+def _markdown_api_evidence(
+    text: str, name: str, import_name: str,
+) -> tuple[bool, list[str]]:
+    """Return membership in a public section and text eligible for usage examples."""
     member = re.compile(rf"(?<![\w.])(?:{re.escape(name)}|{re.escape(import_name)})\b")
-    sections = [(0, False)]
+    # True grants a public section, False explicitly excludes usage, and
+    # ordinary headings allow examples without declaring every member.
+    sections: list[tuple[int, bool | None]] = [(0, None)]
+    declared = False
+    examples: list[str] = []
+    example_start: int | None = 0
 
     def documents_member(block: str) -> bool:
         for clause in re.split(r"(?<=[.!?;])\s+", block):
-            if not member.search(clause):
+            if not any(_reference_can_document_api(m) for m in member.finditer(clause)):
                 continue
             if re.search(_PUBLIC_API_LABEL, clause, re.I):
                 if _declares_public_api(clause):
@@ -1173,35 +1234,48 @@ def _markdown_declares_public_api(text: str, name: str, import_name: str) -> boo
                 return True
         return False
 
-    # Keep headings in examples out of the documentation hierarchy. Usage
-    # examples are checked independently against the unmodified document.
+    def table_cells(row: str) -> list[str]:
+        return [cell.strip() for cell in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+
+    # A heading inside a fenced example cannot change the enclosing scope.
+    # Preserve contiguous excerpts so a warning still governs its example.
     fence = ""
     in_table = False
+    scope_columns: list[int] = []
     paragraph: list[str] = []
-    for line in text.splitlines():
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(text.splitlines()):
         if fence:
             if re.fullmatch(rf" {{0,3}}{fence}{fence[0]}*\s*", line):
                 fence = ""
             continue
         opening = re.match(r" {0,3}(`{3,}|~{3,})", line)
         heading = re.fullmatch(r" {0,3}(#{1,6})(?:[ \t]+(.*))?", line)
+        heading_start = index
         if heading:
             level, title = len(heading[1]), heading[2] or ""
         elif paragraph and re.fullmatch(r" {0,3}(?:=+|-+)\s*", line):
             level, title = (1 if line.lstrip().startswith("=") else 2), " ".join(paragraph)
+            heading_start -= len(paragraph)
             paragraph.clear()
         else:
             level, title = 0, ""
         # A table can omit its outer pipes. Once the delimiter row is
         # present, each row supplies its own declaration.
-        in_table = "|" in line and (in_table or all(
-            re.fullmatch(r":?-+:?", cell.strip())
-            for cell in line.strip().strip("|").split("|")
-        ))
+        if "|" not in line:
+            in_table = False
+        elif not in_table and all(
+            re.fullmatch(r":?-+:?", cell) for cell in table_cells(line)
+        ):
+            in_table = True
+            headers = table_cells(paragraph[-1]) if paragraph else []
+            scope_columns = [
+                i for i, header in enumerate(headers)
+                if header.strip("*`_").casefold() in {"scope", "visibility"}
+            ]
         new_item = re.match(r"\s*(?:\||(?:[-*+]|\d+[.)])\s)", line)
         if opening or level or in_table or new_item or not line.strip():
-            if documents_member(" ".join(paragraph)):
-                return True
+            declared = declared or documents_member(" ".join(paragraph))
             paragraph.clear()
         if opening:
             fence = opening[1]
@@ -1209,47 +1283,46 @@ def _markdown_declares_public_api(text: str, name: str, import_name: str) -> boo
             title = title.strip(" #*:")
             while sections[-1][0] >= level:
                 sections.pop()
-            public = sections[-1][1]
-            if re.search(_PUBLIC_API_LABEL, title, re.I):
-                # Named headings apply to the title alone. Only a bare
-                # public heading grants membership to subsequent entries.
-                public = bool(re.fullmatch(_PUBLIC_API_LABEL, title, re.I))
+            scope = sections[-1][1]
+            if re.fullmatch(_PUBLIC_API_LABEL, title, re.I):
+                scope = True
             elif re.match(r"(?:private|internal)\b", title, re.I):
-                public = False
-            sections.append((level, public))
-            if documents_member(title):
-                return True
+                scope = False
+            elif re.search(_PUBLIC_API_LABEL, title, re.I):
+                # A named heading declares only its title. A negated
+                # heading also excludes examples in its section.
+                scope = None if _declares_public_api(title) else False
+            sections.append((level, scope))
+            if scope is False and example_start is not None:
+                examples.append("".join(lines[example_start:heading_start]))
+                example_start = None
+            elif scope is not False and example_start is None:
+                example_start = heading_start
+            declared = declared or documents_member(title)
         elif in_table:
-            if documents_member(line):
-                return True
+            # Only a scope column can exclude an entire row. A reference
+            # to an internal implementation in another cell is ordinary prose.
+            cells = table_cells(line)
+            if any(i < len(cells) and re.fullmatch(
+                _PRIVATE_API_LABEL, cells[i].strip("*`_"), re.I,
+            ) for i in scope_columns):
+                if example_start is not None:
+                    examples.append("".join(lines[example_start:index]))
+                    example_start = index + 1
+            else:
+                declared = declared or documents_member(line)
         elif line.strip():
             paragraph.append(line.strip())
-    return documents_member(" ".join(paragraph))
+    if example_start is not None:
+        examples.append("".join(lines[example_start:]))
+    return declared or documents_member(" ".join(paragraph)), examples
 
 
 def _has_supported_api_usage(text: str, name: str, import_name: str) -> bool:
     """Keep usage examples distinct from direct instructions not to use an API."""
     pattern = (rf"(?<![\w.]){re.escape(name)}(?=\s*\()"
                rf"|(?<![\w.]){re.escape(import_name)}(?!\w)")
-    denial = _PUBLIC_API_NEGATION + _PUBLIC_API_LABEL
-    for usage in re.finditer(pattern, text):
-        prefix = text[:usage.start()]
-        if re.search(
-            r"\b(?:(?:do\s+not|don't|never)\s+(?:call|use|import)\s*"
-            r"""|not\s+supported\s*:\s*)["'`]*$""", prefix, re.I,
-        ):
-            continue
-        # A reference in "Not a public API: f()" or "f() is not a public
-        # API" documents the denial itself. Keep looking for a separate use.
-        if re.search(denial + r"""["'`*]*\s*:\s*["'`*]*$""", prefix, re.I):
-            continue
-        if re.match(
-            r"""(?:\s*\([^()\n]*\))?["'`*]*\s+is\s+(?:an?\s+)?["'`*]*""" + denial,
-            text[usage.end():], re.I,
-        ):
-            continue
-        return True
-    return False
+    return any(_reference_can_document_api(m) for m in re.finditer(pattern, text))
 
 
 def _documented_public_api_exceptions(
@@ -1351,22 +1424,20 @@ def _documented_public_api_exceptions(
             raise ValueError(f"documentation does not name the exact API: {qualified}")
         documentation_tree = ast.parse(raw) if document.suffix == ".py" else None
         if markdown:
-            actual_public_section = public_section and _markdown_declares_public_api(
-                text, name, import_name,
-            )
+            declared, examples = _markdown_api_evidence(text, name, import_name)
+            actual_public_section = public_section and declared
         else:
             declaration_text = (
                 _python_public_api_declaration_text(documentation_tree, text, name)
                 if documentation_tree is not None else text
             )
             actual_public_section = public_section and _declares_public_api(declaration_text)
-        # A Python function definition is not a documented usage example.
-        # Only the module documentation can establish supported usage;
-        # separately reviewed public-section comments remain valid above.
-        usage_text = (ast.get_docstring(documentation_tree) or ""
-                      if documentation_tree is not None else text)
-        actual_usage = supported_usage and _has_supported_api_usage(
-            usage_text, name, import_name,
+            # A Python definition is not a documented usage example.
+            # Only the module documentation can establish supported usage.
+            examples = [ast.get_docstring(documentation_tree) or ""
+                        if documentation_tree is not None else text]
+        actual_usage = supported_usage and any(
+            _has_supported_api_usage(example, name, import_name) for example in examples
         )
         if not (actual_public_section or actual_usage):
             raise ValueError(f"public API declaration is absent from documentation: {qualified}")
