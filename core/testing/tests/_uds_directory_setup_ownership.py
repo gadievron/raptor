@@ -6,16 +6,56 @@ parser.add_argument('root',type=Path)
 parser.add_argument('scenario',choices=('error','interrupt','success'))
 parser.add_argument('expect',choices=('candidate',))
 parser.add_argument('output',type=Path)
-a=parser.parse_args();attempts=[]
+a = parser.parse_args()
+attempts: list[str] = []
 def audit(event, values):
     if event.startswith(('subprocess.','socket.','ctypes.dlopen','ctypes.dlsym')) or event in {'os.system','os.fork','os.forkpty','os.posix_spawn','os.exec','pty.spawn'}:
         attempts.append(event);raise PermissionError(event)
 sys.addaudithook(audit)
-p=a.root/'packages/joern/tests/test_netns_forwarder.py';b=p.read_bytes()
-assert hashlib.sha256(b).hexdigest()=='1885372508e8638d7f65a8d1075e492efde5f52873a56feeaa01adbf24220d09'
-m=next(n for n in ast.parse(b).body if isinstance(n,ast.FunctionDef) and n.name=='uds_dir')
-assert len(m.decorator_list)==1;m.decorator_list=[]
-owned=[];removed=[];modes=[];requested=[]
+
+# Only the fixed catalogue beside this child can approve the input file.
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate launch catalogue field")
+    return fields
+
+
+source_name = "packages/joern/tests/test_netns_forwarder.py"
+p = a.root / source_name
+b = p.read_bytes()
+catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
+reviewed = json.loads(
+    catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
+)["sources"][source_name]
+assert hashlib.sha256(b).hexdigest() == reviewed
+
+# Keep the fixture itself under separate review before dropping its decorator.
+_expected_fixture = r"""@pytest.fixture
+def uds_dir():
+    # AF_UNIX sun_path is 108 bytes: the socket bound under this dir
+    # ("joern.sock") must fit, so a deep TMPDIR (private per-run tmp
+    # roots) overflows the bind. Fall back to /tmp when the budget
+    # doesn't fit rather than failing on hosts with long TMPDIRs.
+    d = tempfile.mkdtemp(prefix="raptor-joern-uds-test-")
+    try:
+        if len(os.fsencode(os.path.join(d, "joern.sock"))) > 107:
+            shutil.rmtree(d, ignore_errors=True)
+            d = tempfile.mkdtemp(prefix="raptor-joern-uds-test-", dir="/tmp")
+        os.chmod(d, 0o700)
+        yield d
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+"""
+m, = [n for n in ast.parse(b).body if isinstance(n, ast.FunctionDef) and n.name == 'uds_dir']
+assert len(m.decorator_list) == 1
+assert m.end_lineno is not None
+assert b''.join(b.splitlines(keepends=True)[m.decorator_list[0].lineno - 1:m.end_lineno]) == _expected_fixture.encode()
+m.decorator_list=[]
+owned: list[Path] = []
+removed: list[str] = []
+modes: list[int] = []
+requested: list[str | None] = []
 long_root=a.output.parent/('long-uds-parent-'+'x'*100)
 long_root.mkdir()
 primary=KeyboardInterrupt('owned directory mode interruption') if a.scenario=='interrupt' else OSError('owned directory mode refusal')
@@ -34,9 +74,11 @@ def chmod(path,mode):
     assert Path(path)==owned[-1] and mode==0o700 and not modes
     os.chmod(path,mode);modes.append(mode)
     if a.scenario!='success':raise primary
-ns={'tempfile':SimpleNamespace(mkdtemp=allocate),'os':SimpleNamespace(fsencode=os.fsencode,path=os.path,chmod=chmod),'shutil':SimpleNamespace(rmtree=remove)}
+ns: dict[str, object] = {'tempfile':SimpleNamespace(mkdtemp=allocate),'os':SimpleNamespace(fsencode=os.fsencode,path=os.path,chmod=chmod),'shutil':SimpleNamespace(rmtree=remove)}
 exec(compile(ast.Module(body=[m],type_ignores=[]),str(p),'exec'),ns)
-generator=ns['uds_dir']();caught=None;result=None;yielded=None
+fixture = ns['uds_dir']
+assert callable(fixture)
+generator=fixture();caught=None;result=None;yielded=None
 try:
     try:yielded=next(generator)
     except BaseException as e:caught=e
@@ -45,6 +87,7 @@ try:
     assert len(owned)==2 and requested==[None,'/tmp']
     assert not owned[0].exists()
     if a.scenario=='success':
+        assert yielded is not None
         assert caught is None and Path(yielded)==owned[-1] and owned[-1].is_dir()
         generator.close()
     else:assert caught is primary

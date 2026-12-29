@@ -722,7 +722,6 @@
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e73002c7b942e3556f22a2fd39d859cbb657cac0930d0808ff4a39f166ae97a4",
     "core/testing/tests/test_compaction_temp_handoff_ownership.py": "7fd1ee33f97426113c16db4114468164da272b0c8630c647a595b62260154dd5",
-    "core/testing/tests/test_compile_grant_fixture_ownership.py": "92c0974119ae9a25121654dc62df8be6064328987e25d9c3ea3694c7a23db4a2",
     "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
     "core/testing/tests/test_config_descriptor_observer_setup_ownership.py": "08bbba6b417aba58a6ddedc04f53bc356d22e18ed331f2a1d71cc5177a27132e",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -827,7 +826,6 @@
     "core/testing/tests/test_unittest_case_setup_ownership.py": "8bb4358a1e4da055550c7a803eb68b9d67df354790df79611be982e9c863b8aa",
     "core/testing/tests/test_sage_memory_setup_ownership.py": "8931159179fc693a3a168d3676ab504d2a28f7c000304d7378581d7c7bfd3873",
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
-    "core/testing/tests/test_scan_result_setup_ownership.py": "756f887cdf4b88a9ba17491f7bfb22334cb1fc081b4742176fe6efef22f91d5d",
     "core/testing/tests/test_scorecard_guard_owner.py": "5ae2d804bc49e1017cbdb27e2ae1693ac15cac308855f09f13c99ad5f5d52206",
     "core/testing/tests/test_scratch_cleanup_worker_ownership.py": "0b1e0e397eb13ebd5330ec6cbb0631c31459c075230f11d319c384e4391488cf",
     "core/testing/tests/test_security_mock_scope.py": "c0155726ac53064b00336b2742728e92c669c2bb909a24194f53510c815adcb2",
@@ -853,14 +851,13 @@
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
     "core/testing/tests/test_tempfile_directory_path_ownership.py": "a8ce23850e3d4334082d2daa65d92543e7488e5507ac800b54a5edb096fb0c8e",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
-    "core/testing/tests/test_tempfile_view_path_ownership.py": "ecff584dc8869c4dbad48af22ab2f2c86c70db2127b52a4fc7d951a796946157",
+    "core/testing/tests/test_tempfile_view_path_ownership.py": "765f5b0ddc75b74ba065f7f0d2a633f1f011d278b74ae1a04eb7cd38e833cb5b",
     "core/testing/tests/test_throttle_acquire_worker_ownership.py": "967936f7a210b88885b1138b24016ad92372f2fef9194d06b17369b84099631b",
     "core/testing/tests/test_throttle_restore_worker_ownership.py": "fa2b8f834db70fc407e9341a377f47460acea208caa91402f8811266c90bfc0e",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "878117bba7eba0866d499a90691769aec69b03075f1231c929ee5a809f2057b4",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
     "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
     "core/testing/tests/test_trace_pipe_observer_setup_ownership.py": "f6aecd4282ef55dc6188dfadce1dd093060a2fdf177b21c8b02de29699b3b613",
-    "core/testing/tests/test_uds_directory_setup_ownership.py": "6a7fc09d8d159b728ba3b234c73df1eba9cd7dac603456c646e91bb60f9623ea",
     "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
     "core/testing/tests/test_watchdog_trigger_worker_ownership.py": "86c2c4eccc7c16ecb219c9141311e2b98018e936c1e647d200df5a97cd5c3f92",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
@@ -31526,22 +31523,6 @@
       "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
     },
     {
-      "path": "core/testing/tests/test_compile_grant_fixture_ownership.py",
-      "scope": "test_compile_grant_fixture_owns_work_directory",
-      "signature": "25c241c4bd6fb6e3c3b04b5f6279d24c3dbb585ae1d8d644c9afb07449c449fc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "compile grant fixture owns work directory: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_compile_grant_fixture_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_compile_grant_fixture_ownership.py",
-      "scope": "test_compile_grant_fixture_owns_work_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "compile grant fixture owns work directory: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_compile_grant_fixture_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
       "path": "core/testing/tests/test_composite_registry_ownership.py",
       "scope": "test_composite_owner_without_conftests",
       "signature": "a6bbec8920673a65d020a8f5cda2460487fa190363bf82fe34e118015d191553",
@@ -34150,22 +34131,6 @@
       "purpose": "Private Popen view records the native positive live-PID fixture child; reap_on_exit and explicit rescue cover kill/wait/import interruptions and owned streams. Native OS liveness probe, not a RAPTOR CLI/session claim."
     },
     {
-      "path": "core/testing/tests/test_scan_result_setup_ownership.py",
-      "scope": "test_scan_result_path_is_owned_during_setup",
-      "signature": "25c241c4bd6fb6e3c3b04b5f6279d24c3dbb585ae1d8d644c9afb07449c449fc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "scan result path is owned during setup: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_scan_result_setup_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_scan_result_setup_ownership.py",
-      "scope": "test_scan_result_path_is_owned_during_setup",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "scan result path is owned during setup: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_scan_result_setup_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
       "path": "core/testing/tests/test_scorecard_guard_owner.py",
       "scope": "test_scorecard_guard_outlives_body_undo",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
@@ -34766,6 +34731,46 @@
       "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
     },
     {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "_run_path_setup",
+      "signature": "5acd842324024b3fb7e9eb33493285a4d920e26851c35027189efaeb7ceb2be3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Launch the fixed caller-selected directory or result-path setup child under the process-group owner with an isolated interpreter, a 20-second timeout, private streams and bounded result checks."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "_run_path_setup",
+      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Build the standalone environment for each temporary-path setup case and assign its private runtime directory before running the child."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_compile_grant_fixture_owns_work_directory",
+      "signature": "a47581cd4deedd33381598c0c2e31ceee9e52f66567862786f9d0b4676eb9e1e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _compile_grant_fixture_ownership.py through the temporary-path setup launcher. Check ownership of the work directory across target creation errors, interruptions and normal cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_scan_result_path_is_owned_during_setup",
+      "signature": "2b3478f24ff8c87ebf603340f4fb999f84cee10d514e22fbb761c5908d0474c5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _scan_result_setup_ownership.py through the temporary-path setup launcher. Check descriptor closure and result file removal after close errors, interruptions and failure at the clock boundary."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_uds_directory_is_owned_during_setup",
+      "signature": "6f25e2592e29aba3088954baf098706ba780f84f7014988e4a76be8be6a64127",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _uds_directory_setup_ownership.py through the temporary-path setup launcher. Check the long-path fallback, mode change and retirement of both socket directories across errors, interruptions and normal cleanup."
+    },
+    {
       "path": "core/testing/tests/test_throttle_acquire_worker_ownership.py",
       "scope": "_exercise",
       "signature": "c8bf7db010e9b3b4de78ad3710af02e1460fdd52d53345dde582b3fa242132bd",
@@ -34924,22 +34929,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "unpublished trace pipe pair retired after observer failure: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_trace_pipe_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_uds_directory_setup_ownership.py",
-      "scope": "test_uds_directory_is_owned_during_setup",
-      "signature": "25c241c4bd6fb6e3c3b04b5f6279d24c3dbb585ae1d8d644c9afb07449c449fc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "uds directory is owned during setup: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_uds_directory_setup_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_uds_directory_setup_ownership.py",
-      "scope": "test_uds_directory_is_owned_during_setup",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "uds directory is owned during setup: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_uds_directory_setup_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
     },
     {
       "path": "core/testing/tests/test_wallclock.py",
