@@ -788,7 +788,7 @@
     "core/testing/tests/test_perlasm_fifo_worker_ownership.py": "402cae0e595f043a7f34315a7ae519bfd8880661373fc1c9da7da796bd7cce5c",
     "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "bb70f5d502c1f8cb3cf799f9ed2f2c11f7f0cbb5497df1da7bdec3e82b8138e9",
     "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
-    "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "2f05d8cb6b49b3c4ac1900736fbdd9294f5053299ac0918b8d0a5641dc500359",
+    "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "61ce11fb16c96be47a5003ae31471aa62ab42a1da2ab6ca51be87afa78383eb4",
     "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py": "a3c6d2d26adf48d25eec204aa84723bbf57f407e73d09086d4a65c74903d6ddd",
     "core/testing/tests/test_poc_security_fixture_scope.py": "cd3694a40b1a704468285d149c2b9d3af513911b713a704ed6f4bbd1ee24a2f5",
     "core/testing/tests/test_process_cleanup_unwind.py": "92b9641469c8946ccf34f3b3653358f2d1e4bd78a38ef6c770f4d19c651c77b0",
@@ -847,7 +847,6 @@
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "878117bba7eba0866d499a90691769aec69b03075f1231c929ee5a809f2057b4",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
     "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
-    "core/testing/tests/test_trace_pipe_observer_setup_ownership.py": "f6aecd4282ef55dc6188dfadce1dd093060a2fdf177b21c8b02de29699b3b613",
     "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
     "core/testing/tests/test_watchdog_trigger_worker_ownership.py": "86c2c4eccc7c16ecb219c9141311e2b98018e936c1e647d200df5a97cd5c3f92",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
@@ -33330,6 +33329,30 @@
     },
     {
       "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
+      "scope": "_exercise",
+      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected pipe check in isolated Python with no input. Give the child its own process group. Allow 40 seconds to collect both streams and wait for the child to exit. Require a clean exit and the expected message."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
+      "scope": "_exercise",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare a temporary home and scratch directory for the pipe check. Keep the parent's session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
+      "scope": "test_unpublished_startup_pipe_pair_retired_after_metadata_failure",
+      "signature": "3167361ea6607196a8a45087917dfeedcc09e1f1c67701a050ee5ab8c59170d5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that both ends of the startup pipe close if setup cannot collect their metadata. Require a clean exit and the expected success message."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
       "scope": "test_original_drain_startup_fault_controls",
       "signature": "0f67e67891f583c139feb8597e9f01e6b8e716e1ebf70db8996e36c4bc7bd68a",
       "count": 1,
@@ -33338,19 +33361,19 @@
     },
     {
       "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
-      "scope": "test_unpublished_startup_pipe_pair_retired_after_metadata_failure",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
+      "scope": "test_unpublished_trace_pipe_pair_retired_after_observer_failure",
+      "signature": "3830cdc118eb97ec4b7d3aa1295cfb508240bae629f15bfac2c11c461e42e9de",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that both ends of the startup pipe close if setup cannot collect their metadata. Require a clean exit and the expected success message."
+      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the fixture closes both ends of a new trace pipe when the observer fails before handoff. Require a clean exit and the expected success message."
     },
     {
       "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
-      "scope": "test_unpublished_startup_pipe_pair_retired_after_metadata_failure",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "scope": "test_original_fake_trace_pipe_controls",
+      "signature": "36c56de345242ec286deecaab21f8294a4741423ee63a706e0a991fe79904c3a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the startup pipe check. Keep the parent's session settings out of the child environment."
+      "purpose": "Run the trace pipe setup checks with simulated process operations and verify cleanup of both pipe ends."
     },
     {
       "path": "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py",
@@ -34791,30 +34814,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Prepare a temporary home and scratch directory for the tool fixture cleanup check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_trace_pipe_observer_setup_ownership.py",
-      "scope": "test_original_fake_trace_pipe_controls",
-      "signature": "36c56de345242ec286deecaab21f8294a4741423ee63a706e0a991fe79904c3a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the trace pipe setup checks with simulated process operations and verify cleanup of both pipe ends."
-    },
-    {
-      "path": "core/testing/tests/test_trace_pipe_observer_setup_ownership.py",
-      "scope": "test_unpublished_trace_pipe_pair_retired_after_observer_failure",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the fixture closes both ends of a new trace pipe when the observer fails before handoff. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_trace_pipe_observer_setup_ownership.py",
-      "scope": "test_unpublished_trace_pipe_pair_retired_after_observer_failure",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the trace pipe check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_wallclock.py",
