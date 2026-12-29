@@ -14,7 +14,7 @@ def audit(event,args):
         raise PermissionError('outside private unittest setup boundary: '+event)
 sys.addaudithook(audit)
 # Read the reviewed digest beside this helper, independently of the
-# supplied source root. The two executable method pins below are separate.
+# supplied source root. The two method checks below are separate.
 def _unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
@@ -30,6 +30,20 @@ reviewed = json.loads(
     catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
 )["sources"][source_name]
 assert hashlib.sha256(raw).hexdigest() == reviewed
+# Keep both method comparisons independent of the supplied file and its catalogue entry.
+_EXPECTED_METHODS = {
+    "setUp": """def setUp(self):
+        # Per-test scratch dir so target/file path tests get hermetic
+        # values — avoids cwd-relative paths that leaked test-order
+        # pollution into the suite, and host-absolute paths like
+        # /etc/hostname that depend on the runner's filesystem.
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.scratch = Path(self._tmp.name)""",
+    "tearDown": """def tearDown(self):
+        self._tmp.cleanup()""",
+}
+
 text=raw.decode()
 cl=next(n for n in ast.parse(text).body if isinstance(n,ast.ClassDef) and n.name=='RaptorScaRunWrapperTests')
 assert [ast.unparse(b) for b in cl.bases]==['unittest.TestCase'] and not cl.decorator_list
@@ -38,7 +52,7 @@ assert len(methods)==2
 for method in methods:
     segment = ast.get_source_segment(text, method)
     assert segment is not None
-    assert hashlib.sha256(segment.encode()).hexdigest()=={'setUp': '0e17aa8d9c952064c2ff0100aa5d2e2e2f28dfa9aebfbbb5e3885c2044e3cf8c', 'tearDown': 'd48fa7d5f9eabb259197616c083eb62d00c5a303eddc154a3037dc0f957639a5'}[method.name]
+    assert segment == _EXPECTED_METHODS[method.name]
     assert not method.decorator_list and not method.args.defaults
 work=a.output.parent/'owned-work'
 work.mkdir(mode=0o700)

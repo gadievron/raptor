@@ -15,7 +15,7 @@ def audit(event,args):
         raise PermissionError('outside private unittest setup boundary: '+event)
 sys.addaudithook(audit)
 # Read the reviewed digest beside this helper, independently of the
-# supplied source root. The two executable method pins below are separate.
+# supplied source root. The two method checks below are separate.
 def _unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
@@ -31,6 +31,16 @@ reviewed = json.loads(
     catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
 )["sources"][source_name]
 assert hashlib.sha256(raw).hexdigest() == reviewed
+# Keep both method comparisons independent of the supplied file and its catalogue entry.
+_EXPECTED_METHODS = {
+    "setUp": """def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)""",
+    "tearDown": """def tearDown(self):
+        self.tmp.cleanup()""",
+}
+
 text=raw.decode()
 cl=next(n for n in ast.parse(text).body if isinstance(n,ast.ClassDef) and n.name=='ReviewerBase')
 assert [ast.unparse(b) for b in cl.bases]==['unittest.TestCase'] and not cl.decorator_list
@@ -39,7 +49,7 @@ assert len(methods)==2
 for method in methods:
     segment = ast.get_source_segment(text, method)
     assert segment is not None
-    assert hashlib.sha256(segment.encode()).hexdigest()=={'setUp': '6e89fe8a7d80766dcb44a888b53671067fbc41a1fadffda9080866d1481087c8', 'tearDown': 'ec4cd728e623a13c48dcc4618492fc45fb1d67c9b745c1d35aa0220a329ba42f'}[method.name]
+    assert segment == _EXPECTED_METHODS[method.name]
     assert not method.decorator_list and not method.args.defaults
 work=a.output.parent/'owned-work'
 work.mkdir(mode=0o700)
