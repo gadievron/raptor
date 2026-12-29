@@ -50,7 +50,7 @@ def _decision_class(cwe: str | None) -> str:
     return audit_decision_class(cwe)
 
 
-def classify_outcome(
+def _classify_outcome(
     prior_verdict: str, validate_verdict: str,
 ) -> str | None:
     """Map (audit verdict, /validate verdict) to a reliability outcome.
@@ -84,7 +84,7 @@ def _build_event(
     when the pair carries no reliability signal."""
     if not model:
         return None
-    outcome = classify_outcome(prior_verdict, validate_verdict)
+    outcome = _classify_outcome(prior_verdict, validate_verdict)
     if outcome is None:
         return None
     sample = None
@@ -185,7 +185,6 @@ def record_validate_feedback_outcomes(
 
 
 __all__ = [
-    "classify_outcome",
     "record_validate_feedback_outcome",
     "record_validate_feedback_outcomes",
 ]

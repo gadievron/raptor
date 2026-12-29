@@ -9,7 +9,7 @@ from core.llm.scorecard.scorecard import (
     ModelScorecard,
 )
 from core.llm.scorecard.validate_feedback import (
-    classify_outcome,
+    _classify_outcome,
     record_validate_feedback_outcome,
     record_validate_feedback_outcomes,
 )
@@ -33,25 +33,25 @@ class TestEventTypeRegistration:
 
 class TestClassifyOutcome:
     def test_positive_confirmed_is_correct(self):
-        assert classify_outcome("finding", "confirmed") == "correct"
-        assert classify_outcome("suspicious", "confirmed") == "correct"
+        assert _classify_outcome("finding", "confirmed") == "correct"
+        assert _classify_outcome("suspicious", "confirmed") == "correct"
 
     def test_positive_disproven_is_incorrect(self):
-        assert classify_outcome("finding", "disproven") == "incorrect"
-        assert classify_outcome("suspicious", "disproven") == "incorrect"
+        assert _classify_outcome("finding", "disproven") == "incorrect"
+        assert _classify_outcome("suspicious", "disproven") == "incorrect"
 
     def test_clean_confirmed_is_incorrect(self):
         # The model called it clean; /validate proved a finding — miss.
-        assert classify_outcome("clean", "confirmed") == "incorrect"
+        assert _classify_outcome("clean", "confirmed") == "incorrect"
 
     def test_clean_disproven_is_correct(self):
-        assert classify_outcome("clean", "disproven") == "correct"
+        assert _classify_outcome("clean", "disproven") == "correct"
 
     def test_inconclusive_is_no_signal(self):
-        assert classify_outcome("finding", "unknown") is None
-        assert classify_outcome("finding", "") is None
-        assert classify_outcome("error", "confirmed") is None
-        assert classify_outcome("", "confirmed") is None
+        assert _classify_outcome("finding", "unknown") is None
+        assert _classify_outcome("finding", "") is None
+        assert _classify_outcome("error", "confirmed") is None
+        assert _classify_outcome("", "confirmed") is None
 
 
 class TestRecording:
