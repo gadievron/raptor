@@ -368,7 +368,7 @@
     "core/inventory/tests/test_build_checklist_diff_priority.py": "82450eebb90f01121c9f12cda8b2994507161e225b9b0d723d356c4777a28cbf",
     "core/inventory/tests/test_build_checklist_script_io.py": "e01b391eb765fb15856a59395630da671e063395d2bc87ee747d22d39fb102e3",
     "core/inventory/tests/test_builder_stall_retry.py": "09991f0d98bc696bc3a9cc33f9ee5699cacbee76f493a2fcb09f19ab025e44d7",
-    "core/inventory/tests/test_corpora_tools_beside_config.py": "e0a76034c53777e848b906e24a7573b69916b6b109ff0aad6ff31d6ab37295a3",
+    "core/inventory/tests/test_corpora_tools_beside_config.py": "70d80b2f4c2cff07672a843c67485d70028876e1e2dcc4eab2a0dbc80eaa1612",
     "core/inventory/tests/test_extractors.py": "e58463f44b6cd510caddd8ad8ca4894977527828948a873ba42f7a1cc8025ff1",
     "core/inventory/tests/test_pool_teardown.py": "67414cd1174eb4e7ecdaf0dcfd8450e65dc9a9dc1ad2c4fc64313cd2bc351cc7",
     "core/iris/tests/conftest.py": "edef0ff7cba3c20393d2f6de69e65fc89d27b7c14593b87b5bcb6c146203a2dd",
@@ -54485,7 +54485,7 @@
     },
     {
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
-      "scope": "test_llvm_tools_beside_config",
+      "scope": "_llvm_report",
       "signature": "040f168848845a9567d45dd6a9b91ff2071ccbe935d0f885b6d26a7c0443d93c",
       "count": 1,
       "contract": "owned-custom-launch",
@@ -54493,15 +54493,15 @@
     },
     {
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
-      "scope": "test_llvm_tools_beside_config",
-      "signature": "85bf5a3c916d70d0acf6a0fa7c9084c824aaa7b485cab862539d9a0f4ce5a64e",
+      "scope": "_llvm_report",
+      "signature": "e4a70db092f27368e544071fee86084337fc8ab28f4f90c2276fe6b87c206603",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected corpus worker with and without a private models configuration, allowing 120 seconds each. Compare the reports, check which functions ran and verify the decoded symbol names for the Rust case."
+      "purpose": "Run the selected corpus worker with and without a private models configuration, allowing 120 seconds each. Require identical reports and return one of them."
     },
     {
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
-      "scope": "test_llvm_tools_beside_config",
+      "scope": "_llvm_report",
       "signature": "a46a4795513f3b4b31607a8f537df12325fc5ef8a0a0f7928cfbf732dc979581",
       "count": 1,
       "contract": "owned-custom-launch",
@@ -54509,11 +54509,27 @@
     },
     {
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
-      "scope": "test_llvm_tools_beside_config",
+      "scope": "_llvm_report",
       "signature": "b16d2370c8de5bffbb65d5bfe5db5abf787e6c4e4bcc2730506127c035c11752",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the sample program and write its raw LLVM profile to a temporary file for both workers to read."
+    },
+    {
+      "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
+      "scope": "test_llvm_tools_beside_config",
+      "signature": "96115c6b5bedeea64e71e1b213e125c041d2c78bfcd55ac16f78ba33acb6de0f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Build the sample C++ program and run the selected corpus worker on it. Check that called functions are told apart from unused ones and that no hidden file is left behind."
+    },
+    {
+      "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
+      "scope": "test_rust_names_are_readable_beside_config",
+      "signature": "cb41e481ccd872f5f1c97d60f971d8bf2c025543c912a8861d023adb9bc31a4d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Build the sample C++ program and check that the Rust corpus worker returns its function names in readable form."
     },
     {
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
