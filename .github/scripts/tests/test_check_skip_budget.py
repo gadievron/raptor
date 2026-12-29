@@ -24,7 +24,12 @@ from core.testing.standalone_cli import run_standalone_cli
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_skip_budget.py"
 SCRIPTS = Path(__file__).resolve().parents[1]
-with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]), module_registry_scope('repo_invariant_scope') as modules:
+with (
+    patch.object(sys, 'path', [str(SCRIPTS), *sys.path]),
+    module_registry_scope(
+        'repo_invariant_scope', 'check_env_docs', 'ci_change_scope', 'runtime_universe',
+    ) as modules,
+):
     modules.pop('repo_invariant_scope', None)
     import repo_invariant_scope as scope
 
@@ -32,7 +37,10 @@ with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]), module_registry_scope
 def _ci_skip_report_script():
     root = _SCRIPT.parents[2]
     expected = _SCRIPT.parent / "ci_workflow_yaml.py"
-    with _import_path.object(sys, "path", [str(expected.parent), *sys.path]):
+    with (
+        _import_path.object(sys, "path", [str(expected.parent), *sys.path]),
+        module_registry_scope("ci_workflow_yaml"),
+    ):
         import ci_workflow_yaml as source
     if source.__file__ is None or Path(source.__file__).resolve() != expected.resolve():
         raise ImportError("Skip-report reader belongs to a different checkout")
@@ -302,7 +310,7 @@ def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
 
 
 _WORKFLOW = ROOT / ".github/workflows/nightly.yml"
-with fresh_module_tree("check_workflow_pipefail"):
+with fresh_module_tree("check_workflow_pipefail"), module_registry_scope("ci_workflow_yaml"):
     _original_sys_path = sys.path
     try:
         sys.path = [str(_WORKFLOW.parents[1] / "scripts"), *_original_sys_path]

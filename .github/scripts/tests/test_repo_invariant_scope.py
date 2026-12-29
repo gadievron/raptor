@@ -15,9 +15,10 @@ from core.testing.module_registry import fresh_module_tree, module_registry_scop
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-_original_reader_sys_path = sys.path
-try:
-    sys.path = [str(SCRIPTS), *_original_reader_sys_path]
+with (
+    patch.object(sys, "path", [str(SCRIPTS), *sys.path]),
+    module_registry_scope("ci_workflow_yaml"),
+):
     import ci_workflow_yaml as workflow_source
 
     _expected_reader = (SCRIPTS / "ci_workflow_yaml.py").resolve()
@@ -27,9 +28,13 @@ try:
     if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
             or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
         raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_reader_sys_path
-with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]), module_registry_scope('repo_invariant_scope') as modules:
+
+with (
+    patch.object(sys, 'path', [str(SCRIPTS), *sys.path]),
+    module_registry_scope(
+        'repo_invariant_scope', 'check_env_docs', 'ci_change_scope', 'runtime_universe',
+    ) as modules,
+):
     modules.pop('repo_invariant_scope', None)
     import repo_invariant_scope as scope
 
@@ -238,7 +243,7 @@ def test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts(tmp
     launcher = tmp_path / 'libexec/owned'
     launcher.parent.mkdir()
     launcher.write_text('#!/usr/bin/env python3\nvalue = 1\n')
-    with module_registry_scope("check_canonical_json") as modules:
+    with module_registry_scope("check_canonical_json", "ast_census", "runtime_universe") as modules:
         modules.pop("check_canonical_json", None)
         original_sys_path = sys.path
         try:
@@ -298,7 +303,7 @@ def test_pipeline_scope_covers_both_actual_scanned_source_families(tmp_path):
     action.parent.mkdir(parents=True)
     workflow.write_text('jobs: {owned: {steps: [{name: Owned, run: "false | true"}]}}')
     action.write_text('runs: {using: composite, steps: [{name: Owned, shell: sh, run: "false | true"}]}')
-    with module_registry_scope("check_workflow_pipefail") as modules:
+    with module_registry_scope("check_workflow_pipefail", "ci_workflow_yaml") as modules:
         modules.pop("check_workflow_pipefail", None)
         original_sys_path = sys.path
         try:
