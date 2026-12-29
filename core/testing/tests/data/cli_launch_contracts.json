@@ -373,7 +373,7 @@
     "core/inventory/tests/test_build_checklist_script_io.py": "69b07c1bc8b13f8d9ab009e2d5a90777546c2649b65cb8f5e7afdbfec3eb16be",
     "core/inventory/tests/test_builder_stall_retry.py": "09991f0d98bc696bc3a9cc33f9ee5699cacbee76f493a2fcb09f19ab025e44d7",
     "core/inventory/tests/test_corpora_tools_beside_config.py": "70d80b2f4c2cff07672a843c67485d70028876e1e2dcc4eab2a0dbc80eaa1612",
-    "core/inventory/tests/test_extractors.py": "e58463f44b6cd510caddd8ad8ca4894977527828948a873ba42f7a1cc8025ff1",
+    "core/inventory/tests/test_extractors.py": "56590bbc6ebdadb5c22a0e59f5cf82d31eee53cb9ccbd132afa9024cda596e1b",
     "core/inventory/tests/test_pool_teardown.py": "67414cd1174eb4e7ecdaf0dcfd8450e65dc9a9dc1ad2c4fc64313cd2bc351cc7",
     "core/iris/tests/conftest.py": "edef0ff7cba3c20393d2f6de69e65fc89d27b7c14593b87b5bcb6c146203a2dd",
     "core/iris/tests/test_codeql_e2e.py": "e595e9fd294331a89f449d385949ccb3fb9c170c123e38746a21116067560290",
@@ -1375,7 +1375,7 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/audit/tests/test_listed_source.py": "c7550c83cd2123ae067e65fa33e0b5161774b7ea22516080ffbb67246e891c16"
+    "core/audit/tests/test_listed_source.py": "af2b92b8a88508ade01e3658ed4a4acc4235a2ce500069d07ad670bbee6ebbe5"
   },
   "sites": [
     {

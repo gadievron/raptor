@@ -501,7 +501,7 @@ def test_no_row_is_written_for_a_review_that_was_never_sent(tmp_path):
     assert not (tmp_path / "review-journal.jsonl").exists()
 
 
-@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\r"])
 def test_the_one_place_that_builds_a_request_refuses_changed_lines(tmp_path, ending):
     from core.audit.orchestrator import _build_context
     from core.audit.pipeline import AuditPipelineOpts, ReviewMode, _build_orchestrator_config

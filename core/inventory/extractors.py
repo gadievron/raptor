@@ -185,6 +185,24 @@ class FunctionInfo(CodeItem):
         )
 
 
+def _use_physical_lines(content: str, items: list[CodeItem]) -> None:
+    r"""Count lines as every reader of the inventory does: only ``\n`` ends one.
+
+    Python also ends a line at a lone ``\r``, so its line numbers name other
+    lines, or none, in a file that has any.
+    """
+    ends = re.findall(r"\r\n|\r|\n", content)
+    if "\r" not in ends:
+        return
+    physical = [1]
+    for end in ends:
+        physical.append(physical[-1] + (end != "\r"))
+    for item in items:
+        item.line_start = physical[item.line_start - 1]
+        if item.line_end:
+            item.line_end = physical[item.line_end - 1]
+
+
 class PythonExtractor:
     """Extract functions from Python files using AST.
 
@@ -209,7 +227,7 @@ class PythonExtractor:
             functions.extend(self._global_items(tree))
         except SyntaxError as e:
             logger.warning("Failed to parse %s: %s", filepath, e)
-            functions = list(self._regex_fallback(content))
+            return list(self._regex_fallback(content))
         except (RecursionError, MemoryError):
             from .python_parse_worker import parse_captured_python
             self.worker_result = parse_captured_python(content)
@@ -219,7 +237,7 @@ class PythonExtractor:
                          else CodeItem(name=record["name"], kind=KIND_CLASS,
                                        line_start=record["line_start"], line_end=record["line_end"])
                          for record in self.worker_result.definitions]
-
+        _use_physical_lines(content, functions)
         return functions
 
     def _top_level_items(self, tree: ast.Module) -> list["CodeItem"]:

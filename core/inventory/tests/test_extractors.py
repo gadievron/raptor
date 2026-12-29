@@ -1794,3 +1794,15 @@ def test_c_fragmented_parse_flood_is_linear():
     elapsed = time.perf_counter() - start
     assert elapsed < 15.0, f"extract took {elapsed:.1f}s on {n} headers"
     assert len(funcs) == n
+
+
+def test_python_lines_are_counted_like_the_readers_of_the_inventory():
+    """Python ends a line at a lone CR, the readers do not."""
+    mixed = "# old\rx = 1\r\ndef first(a):\r    return a\n\ndef second(b):\n    return b\n"
+    items = {item.name: (item.line_start, item.line_end)
+             for item in PythonExtractor().extract("a.py", mixed) if item.kind == "function"}
+    assert items == {"first": (2, 2), "second": (4, 5)}
+    only = PythonExtractor().extract("b.py", "def first(a):\r    return a\rdef second(b):\r    return b\r")
+    assert {(item.name, item.line_start, item.line_end) for item in only} == {("first", 1, 1), ("second", 1, 1)}
+    plain = PythonExtractor().extract("c.py", "\r\ndef first(a):\r\n    return a\r\n")
+    assert [(item.line_start, item.line_end) for item in plain] == [(2, 3)]
