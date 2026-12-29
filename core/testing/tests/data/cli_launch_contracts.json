@@ -765,7 +765,7 @@
     "core/testing/tests/test_llm_tripwire.py": "bb266852ae726a1f76f25f54a682bdd7ef0c13144ca780f2e658f551e1c1fff6",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
     "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
-    "core/testing/tests/test_logging_fixture_teardown_ownership.py": "64c5d73a56ba163ec9f906942bb16e33dc3764fcfff5826eb678a1baeefefc39",
+    "core/testing/tests/test_logging_fixture_teardown_ownership.py": "772504ce372c19061d4492192b6059dae7cd3a906c484e6a8bc71669b6791880",
     "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_metadata_holder_retirement_ownership.py": "12fb45e8a25d0899b732e0b8e6ff5181617605dba91745fda6779f0a92d57688",
@@ -799,7 +799,6 @@
     "core/testing/tests/test_registry_resource_owners.py": "0bdc8fd5790318de7570173208934105fd47a8c5ce47da3831e6649c99dfd2aa",
     "core/testing/tests/test_relay_descriptor_ownership.py": "4e09ee8371e804f92e1925f7c7acc426c38f78486c3d6cf714e2c8f252bf976a",
     "core/testing/tests/test_remaining_import_path_ownership.py": "27e60a059d1bb9f1bc579c8dd6a3fb58a759c07725a91765f223d89a8db00894",
-    "core/testing/tests/test_remaining_log_fixture_teardown_ownership.py": "7c95840dce2510ae63d882a64722a92842a3075eb91b8a4ddf9e4ee855a755d7",
     "core/testing/tests/test_remaining_module_fixture_scope.py": "ab025060a14052689ac81deff8e96863704d6ab512fca8a2fefb73e71c82dfc7",
     "core/testing/tests/test_reset_cache_ownership.py": "6c8236cdaba5c67dda377d6dc42292f0644b074796e8235303fea25f95c264f3",
     "core/testing/tests/test_resource_setup_cleanup.py": "1286e79de0eb40b065bdbacdd0cf5027a7f2227a431fdffc71028efe77fec31d",
@@ -32787,7 +32786,7 @@
       "signature": "23da89a9bd04593fc025f8df4f8607a59ebabed12975ae9dafd5462e5c8ddfb4",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that the fixture still releases later logging resources when an earlier cleanup step fails. Require a clean exit and the expected success message."
+      "purpose": "Use isolated Python with no input and a 20-second timeout for the child in its own process group to check that the second handler and both streams close even if the first handler raises an exception. Require exit status zero, empty standard error and the exact success message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
@@ -32796,6 +32795,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Prepare a temporary home and scratch directory for the logging teardown check. Keep the parent's session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
+      "scope": "test_remaining_logging_fixture_retires_later_owners",
+      "signature": "4f70c1e2c5ed79d39a7252d7d846b39c39bbf999b4c247c5db1804b97d22281a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Use isolated Python with no input and a 20-second timeout for the child in its own process group to check that the second handler and its stream close even if the first handler raises an exception. Require exit status zero, empty standard error and the expected result field anywhere in standard output."
+    },
+    {
+      "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
+      "scope": "test_remaining_logging_fixture_retires_later_owners",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare a temporary home and scratch directory for the logger teardown check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
@@ -33596,22 +33611,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the summary command module during the coverage check and confirm that the caller's import path is retained."
-    },
-    {
-      "path": "core/testing/tests/test_remaining_log_fixture_teardown_ownership.py",
-      "scope": "test_remaining_logging_fixture_retires_later_owners",
-      "signature": "edc8ff25a31bf4e0ab89d89faf35f1143367fc37f75bc6170bf870c2b126fbd7",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that an error in one logging cleanup step leaves the remaining resources covered by later cleanup steps. Require a clean exit and the expected result in the report."
-    },
-    {
-      "path": "core/testing/tests/test_remaining_log_fixture_teardown_ownership.py",
-      "scope": "test_remaining_logging_fixture_retires_later_owners",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the logger teardown check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_remaining_module_fixture_scope.py",

@@ -1,4 +1,4 @@
-"""Logging fixture teardown attempts every owned handler and stream."""
+"""Check that the next handler and its stream close if the first handler raises an error."""
 
 from pathlib import Path
 import subprocess
@@ -45,4 +45,44 @@ def test_logging_fixture_teardown_retires_later_resources(tmp_path, phase, kind)
         )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "LOGGING_FIXTURE_TEARDOWN_OK"
+    assert not result.stderr
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("kind", ["owners", "private-log", "private-logs"])
+@pytest.mark.parametrize(
+    "phase,outcome",
+    [
+        ("before", "error"),
+        ("before", "interrupt"),
+        ("after", "error"),
+        ("after", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_remaining_logging_fixture_retires_later_owners(tmp_path, kind, phase, outcome):
+    root = Path(__file__).resolve().parents[3]
+    owner_script = Path(__file__).with_name("_remaining_log_fixture_teardown.py")
+    with standalone_cli_env() as env:
+        result = run_in_process_group(
+            [
+                sys.executable,
+                "-I",
+                str(owner_script),
+                str(root),
+                str(tmp_path),
+                kind,
+                phase,
+                outcome,
+                "candidate",
+            ],
+            timeout=20,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    assert result.returncode == 0, result.stderr
+    assert '"result": "LOG_FIXTURE_TEARDOWN_OK"' in result.stdout
     assert not result.stderr
