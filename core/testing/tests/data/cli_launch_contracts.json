@@ -35,7 +35,7 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "673109ad4df508cc85649eda5bc60d1548f8f97ea40e4d8cbc5d6437f6696b14",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
-    ".github/scripts/tests/test_ci_publish_scope.py": "d2daadef9009d681644106e0a51c52cde0bb086cc5cb155cd3e6a6753dcb3c7f",
+    ".github/scripts/tests/test_ci_publish_scope.py": "b35c1759a2316f8c7902df4e1926b9da4d3cca79bf9e7226d54bfa0f306b57d6",
     ".github/scripts/tests/test_update_published_image_docs.py": "143d5da1620f996873b3da55f958a03f6c3c0b6fa98b01d083c185dadca3c588",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",

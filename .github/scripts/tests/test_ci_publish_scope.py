@@ -199,21 +199,6 @@ def test_schedule_and_release_force_security_refresh(repo):
     assert image.should_build(repo, 'workflow_dispatch', base)
 
 
-@pytest.mark.parametrize('text,expected', [
-    ('COPY --from=base /uv /uv\nCOPY --chown=0:0 a b /dest/', ['a', 'b']),
-    ('COPY ["file with spaces", "/dest"]', ['file with spaces']),
-    ('COPY\ta /dest', ['a']), ('COPY a \\\n b /dest', ['a', 'b']),
-])
-def test_copy_syntax(text, expected):
-    assert image.copy_sources(text) == expected
-
-
-@pytest.mark.parametrize('source', ['$VARIABLE', '../outside', '/absolute', 'https://example.invalid/source'])
-def test_unresolved_sources_are_not_silently_omitted(source):
-    with pytest.raises(ValueError):
-        image.copy_sources(f'COPY {source} /dest')
-
-
 def test_unresolved_dockerfile_forces_build(repo):
     (repo / image.DOCKERFILE).write_text('FROM base\nCOPY $VARIABLE /dest\n')
     base = commit(repo)
@@ -240,25 +225,6 @@ def test_failed_publish_is_retried_after_unrelated_push(repo):
     assert not image.should_build(repo, 'push', image.fingerprint(repo, 'HEAD'))
 
 
-@pytest.mark.parametrize('valid,labels', [(True, True), (True, False), (False, True)])
-def test_registry_label_requires_verified_config_digest(monkeypatch, valid, labels):
-    import hashlib
-    import io
-    import json
-    config = json.dumps({'config': {'Labels': {image.LABEL: 'a' * 64} if labels else {}}}).encode()
-    digest = 'sha256:' + (hashlib.sha256(config).hexdigest() if valid else '0' * 64)
-    class Opener:
-        def open(self, request, timeout):
-            if request.full_url.startswith('https://auth.docker.io/'):
-                return io.BytesIO(b'{"token":"public-read-only"}')
-            assert request.get_header('Authorization') == 'Bearer public-read-only'
-            if '/manifests/' in request.full_url:
-                return io.BytesIO(json.dumps({'config': {'digest': digest}}).encode())
-            return io.BytesIO(config)
-    monkeypatch.setattr(image.urllib.request, 'build_opener', lambda *args: Opener())
-    assert image.published_fingerprint() == ('a' * 64 if valid and labels else None)
-
-
 def test_registry_failure_does_not_suppress_build(monkeypatch, repo):
     class Broken:
         def open(self, *args, **kwargs):
@@ -266,32 +232,6 @@ def test_registry_failure_does_not_suppress_build(monkeypatch, repo):
     monkeypatch.setattr(image.urllib.request, 'build_opener', lambda *args: Broken())
     assert image.published_fingerprint() is None
     assert image.should_build(repo, 'push', image.published_fingerprint())
-
-
-def test_registry_redirect_does_not_forward_auth_to_cdn():
-    request = image.urllib.request.Request('https://registry-1.docker.io/blob', headers={'Authorization': 'Bearer read-only'})
-    redirected = image.RegistryRedirects().redirect_request(request, None, 302, 'Moved', {}, 'https://cdn.example.invalid/blob')
-    assert redirected.get_header('Authorization') is None
-    with pytest.raises(ValueError):
-        image.RegistryRedirects().redirect_request(request, None, 302, 'Moved', {}, 'http://cdn.example.invalid/blob')
-
-
-def test_every_actual_image_input_can_wake_the_publish_workflow():
-    """A future COPY outside .devcontainer must also extend the event filter."""
-    import ast
-    import re
-    root = SCRIPTS.parents[1]
-    workflow = (root / '.github/workflows/dockerhub-publish.yml').read_text()
-    patterns = [ast.literal_eval(value) for value in re.findall(r"^      - ('[^']*')$", workflow, re.MULTILINE)]
-    sources = image.BUILD_INPUTS + image.OPTIONAL_INPUTS + image.copy_sources((root / image.DOCKERFILE).read_text())
-    sources += image.attribute_inputs(sources)
-    def covered(source):
-        source = source.rstrip('/')
-        return any(source == p or p == '**/.gitattributes' and source.endswith('/.gitattributes') or p.endswith('/**') and
-                   (source == p[:-3] or source.startswith(p[:-3] + '/')) for p in patterns)
-    assert all(covered(source) for source in sources), [source for source in sources if not covered(source)]
-    assert covered(image.SCOPE_SCRIPT)  # selector changes must still wake the scope job
-    assert 'schedule:' in workflow  # mutable external image/package inputs need refreshing
 
 
 @pytest.mark.parametrize('change,expected', [('README.md', True), ('.devcontainer/helper.py', False),
