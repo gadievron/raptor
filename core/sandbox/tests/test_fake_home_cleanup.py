@@ -26,7 +26,7 @@ class _OwnedOps:
         self.home_fd = None
 
     def open(self, path, flags, *args, **kwargs):
-        assert flags == home._DIR_FLAGS
+        assert flags in (home._DIR_FLAGS, home._WALK_FLAGS)
         target = (self.action == "walk" and "dir_fd" in kwargs) or (
             self.action in ("open_home", "prepare_output") and path == ".home"
         ) or (self.action == "prepare_nested" and path == ".config")
@@ -155,3 +155,15 @@ def test_final_close_failure_still_propagates(tmp_path, ops):
     assert ops.close_fired
     assert not ops.live
     assert ops.duplicates == []
+
+
+@pytest.mark.skipif(not hasattr(os, "O_PATH"), reason="needs O_PATH")
+def test_home_below_a_folder_that_cannot_be_listed(tmp_path):
+    output = tmp_path / "closed" / "output"
+    output.mkdir(parents=True)
+    (tmp_path / "closed").chmod(0o300)
+    try:
+        home.prepare_home(str(output))
+        assert (output / ".home" / ".cache").is_dir()
+    finally:
+        (tmp_path / "closed").chmod(0o700)

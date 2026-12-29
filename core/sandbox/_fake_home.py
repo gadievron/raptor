@@ -3,6 +3,9 @@ from contextlib import suppress
 import os
 
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+# Folders that are only walked through. A sandboxed caller may use a folder
+# whose parents it cannot list, and O_PATH does not ask for that right.
+_WALK_FLAGS = _DIR_FLAGS | getattr(os, "O_PATH", 0)
 
 
 def _close_after_error(fd):
@@ -12,13 +15,16 @@ def _close_after_error(fd):
 
 
 def _open_directory(path):
-    """Walk an already canonical directory without following new symlinks."""
-    fd = os.open('/', _DIR_FLAGS)
+    """Walk an already canonical directory without following new symlinks.
+
+    The descriptor only locates the directory: use it as ``dir_fd``.
+    """
+    fd = os.open('/', _WALK_FLAGS)
     try:
         for component in path.split('/'):
             if not component:
                 continue
-            nxt = os.open(component, _DIR_FLAGS, dir_fd=fd)
+            nxt = os.open(component, _WALK_FLAGS, dir_fd=fd)
             previous, fd = fd, nxt
             os.close(previous)
         return fd
