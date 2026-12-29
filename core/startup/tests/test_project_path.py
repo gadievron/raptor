@@ -24,6 +24,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(folder))
     for name in project_path._TOOL_VARIABLES:
         monkeypatch.delenv(name, raising=False)
+    # Set first, so that what a test leaves in it is removed again at the end.
+    monkeypatch.setenv("_RAPTOR_LEFT_OUT", "")
+    monkeypatch.delenv("_RAPTOR_LEFT_OUT")
     return folder
 
 
