@@ -220,12 +220,10 @@ def _mode_of(call: ast.Call, positional_index: int) -> str | None:
             and isinstance(kw.value.value, str)
         ):
             return kw.value.value
-    if (
-        len(call.args) > positional_index
-        and isinstance(call.args[positional_index], ast.Constant)
-        and isinstance(call.args[positional_index].value, str)
-    ):
-        return call.args[positional_index].value
+    if len(call.args) > positional_index:
+        mode = call.args[positional_index]
+        if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+            return mode.value
     return None
 
 
@@ -317,7 +315,16 @@ def _flagged_calls(text: str) -> list[tuple[ast.Call, str]]:
 # Builtin open owns descriptor cleanup if text wrapping fails; the delegating
 # opener supplies core.atomic_fs nofollow/nonblock/regular-file admission.
 _TELEMETRY_APPEND_MODULE_AST = "e2cc943a68f8322ca70036f8501bc335bacdda2f521ae2eb163b55f743c1dcea"
-_TELEMETRY_APPEND_AST = "b92265c762a9e73fe57289b1fef587567d627fd6c02ae028392fae6cb0b70861"
+# Keep the call independent of the producer. Compare the entire reviewed
+# expression, including keyword order and the opener's argument binding.
+_TELEMETRY_APPEND_AST = ast.dump(
+    ast.parse(
+        'open(str(self.events_path), "a", buffering=1, encoding="utf-8", '
+        'closefd=True, opener=lambda path, _flags: open_hardened_append(path))',
+        mode="eval",
+    ).body,
+    include_attributes=False,
+)
 _TELEMETRY_APPEND_DEPENDENCY = "9c6741c79bba0c53e4aaa9c691516509e10a39c224482283bfe4e9eeeb169bc9"
 
 
@@ -332,8 +339,7 @@ def _reviewed_hardened_append(rel, source, node, root):
         return False
     return (
         hashlib.sha256(producer_ast.encode()).hexdigest() == _TELEMETRY_APPEND_MODULE_AST
-        and hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-            == _TELEMETRY_APPEND_AST
+        and ast.dump(node, include_attributes=False) == _TELEMETRY_APPEND_AST
         and hashlib.sha256((root / "core/atomic_fs/__init__.py").read_bytes()).hexdigest()
             == _TELEMETRY_APPEND_DEPENDENCY
     )
@@ -432,8 +438,7 @@ def test_custom_append_adjudication_is_source_ast_and_dependency_bound(tmp_path)
     rel = "packages/fuzzing/telemetry.py"
     source = (root / rel).read_text()
     node = next(node for node, _why in _flagged_calls(source)
-                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-                == _TELEMETRY_APPEND_AST)
+                if ast.dump(node, include_attributes=False) == _TELEMETRY_APPEND_AST)
     assert _reviewed_hardened_append(rel, source, node, root)
     assert not _reviewed_hardened_append("packages/fuzzing/other.py", source, node, root)
     for changed in (
@@ -594,8 +599,7 @@ def _pinned_telemetry_source_and_node():
     rel = 'packages/fuzzing/telemetry.py'
     source = (root / rel).read_text()
     node = next(node for node, _why in _flagged_calls(source)
-                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-                == _TELEMETRY_APPEND_AST)
+                if ast.dump(node, include_attributes=False) == _TELEMETRY_APPEND_AST)
     return root, rel, source, node
 
 
@@ -613,8 +617,7 @@ def test_adjudicated_append_does_not_need_refresh_for_identical_module_ast(forma
     # Bytes honor the Python encoding declaration; positions are not binding evidence.
     assert ast.dump(ast.parse(changed.encode()), include_attributes=False) == ast.dump(ast.parse(source.encode()), include_attributes=False)
     node = next(node for node, _why in _flagged_calls(changed)
-                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-                == _TELEMETRY_APPEND_AST)
+                if ast.dump(node, include_attributes=False) == _TELEMETRY_APPEND_AST)
     assert _reviewed_hardened_append(rel, changed, node, root)
 
 
