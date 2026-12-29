@@ -10,6 +10,71 @@ from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
 
 
+def _read_setup_report(
+    tmp_path: Path, script_name: str, arguments: tuple[str] | tuple[str, str],
+) -> dict[str, object]:
+    root = Path(__file__).resolve().parents[3]
+    child_path = Path(__file__).with_name(script_name)
+    result_path = tmp_path / "result.json"
+    output, errors = tmp_path / "stdout.bin", tmp_path / "stderr.bin"
+    with output.open("xb") as stdout, errors.open("xb") as stderr:
+        with standalone_cli_env(env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TZ": "UTC", "PYTHONFAULTHANDLER": "1"}) as env:
+            runtime = tmp_path / "runtime"
+            runtime.mkdir(mode=0o700)
+            env["XDG_RUNTIME_DIR"] = str(runtime)
+            result = run_in_process_group(
+                [sys.executable, "-I", str(child_path), str(root),
+                 *arguments, str(result_path)],
+                timeout=20, env=env, cwd=root, stdin=subprocess.DEVNULL,
+                stdout=stdout, stderr=stderr,
+            )
+
+    def bounded(path):
+        with path.open("rb") as stream:
+            value = stream.read(65537)
+        assert len(value) <= 65536
+        return value.decode("utf-8")
+
+    message, error = bounded(output), bounded(errors)
+    assert result.returncode == 0, error
+    assert message == error == ""
+    report = json.loads(bounded(result_path))
+    return report
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("site", ["demotion", "landlock"])
+@pytest.mark.parametrize("scenario", ["second-error", "second-interrupt", "healthy"])
+def test_paired_directory_setup_owns_first_allocation(tmp_path, site, scenario):
+    payload = _read_setup_report(
+        tmp_path, "_paired_directory_setup_ownership.py", (site, scenario),
+    )
+    assert payload["site"] == site
+    assert payload["scenario"] == scenario
+    assert payload["primary_identity"] is (None if scenario == "healthy" else True)
+    assert payload["remaining_before_rescue"] == (
+        [False, False] if scenario == "healthy" else [False]
+    )
+    assert payload["scope"] == "selected allocation suffix only"
+    assert payload["forbidden_attempts"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_project_directory(tmp_path, mode):
+    payload = _read_setup_report(
+        tmp_path, "_project_case_setup_ownership.py", (mode,),
+    )
+    assert payload["mode"] == mode
+    failed = mode == "error"
+    assert payload["primary_identity"] is (True if failed else None)
+    assert payload["directory_present_before_rescue"] is False
+    assert payload["unittest_errors"] == int(failed)
+    assert payload["body_calls"] == payload["teardown_calls"] == int(not failed)
+    assert payload["path_effect_calls"] == 1
+    assert payload["forbidden_attempts"] == []
+
+
 def _run_tempfile_factory(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
     root = Path(__file__).resolve().parents[3]
     helper = Path(__file__).with_name(script_name)
@@ -57,35 +122,10 @@ def test_tempfile_directory_path_setup_retires_allocation(tmp_path, mode):
 
 
 def _run_path_setup(tmp_path: Path, scenario: str, script_name: str) -> dict[str, object]:
-    root = Path(__file__).resolve().parents[3]
-    child_path = Path(__file__).with_name(script_name)
-    result_path = tmp_path / "result.json"
-    output, errors = tmp_path / "stdout.bin", tmp_path / "stderr.bin"
-    with output.open("xb") as stdout, errors.open("xb") as stderr:
-        with standalone_cli_env(env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TZ": "UTC", "PYTHONFAULTHANDLER": "1"}) as env:
-            runtime = tmp_path / "runtime"
-            runtime.mkdir(mode=0o700)
-            env["XDG_RUNTIME_DIR"] = str(runtime)
-            result = run_in_process_group(
-                [sys.executable, "-I", str(child_path), str(root),
-                 scenario, "candidate", str(result_path)],
-                timeout=20, env=env, cwd=root, stdin=subprocess.DEVNULL,
-                stdout=stdout, stderr=stderr,
-            )
-
-    def bounded(path):
-        with path.open("rb") as stream:
-            value = stream.read(65537)
-        assert len(value) <= 65536
-        return value.decode("utf-8")
-
-    message, error = bounded(output), bounded(errors)
-    assert result.returncode == 0, error
-    assert message == error == ""
-    report = json.loads(bounded(result_path))
-    assert report["scenario"] == scenario
-    assert report["expect"] == "candidate"
-    return report
+    candidate_report = _read_setup_report(tmp_path, script_name, (scenario, "candidate"))
+    assert candidate_report["scenario"] == scenario
+    assert candidate_report["expect"] == "candidate"
+    return candidate_report
 
 
 @pytest.mark.slow

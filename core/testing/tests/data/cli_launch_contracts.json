@@ -773,7 +773,6 @@
     "core/testing/tests/test_observation_log_setup_ownership.py": "dbc5a3ac739ea309c05ca893b1dd4f8a22bb6d6bacf84726a61648ba111e8a72",
     "core/testing/tests/test_os_boundary_fixture_scope.py": "6c535b6ef8f4c5d690edebb4efb5c4123a4754e621344967bc44006a61c3ab18",
     "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
-    "core/testing/tests/test_paired_directory_setup_ownership.py": "f0ca900e9f6bb0172533a52e9b58415c74894ae74778bc9a3ecb84db72094603",
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
     "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "b916cd30175555221b9bf534b516793d9aadd3d8c07a1cbce6203ec14a378b02",
     "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
@@ -785,7 +784,6 @@
     "core/testing/tests/test_process_group_probe.py": "b978d14a7a54a166dc27ade8a93b89f3cf3a08914ec45d2c271765797e8f1643",
     "core/testing/tests/test_process_state_guards.py": "ae93ce7fe0936171f470a4c3d436a744462a33756e85e257f231046e478af5e8",
     "core/testing/tests/test_process_wait_interrupt.py": "bf8254d50f5bb7ab5732c7840a63b9af61ddf8ab7cb7284c26fe0c66511173dc",
-    "core/testing/tests/test_project_case_setup_ownership.py": "fac035183923a20e31dbc88877d7766ff1b3d1b09760655f122c771758b88bd7",
     "core/testing/tests/test_project_key_thread_ownership.py": "4c2c93c00c883a5f6d5ad29b6847fc0c0a1f8d5a91f29353f09251c5aa6cf600",
     "core/testing/tests/test_project_pin_worker_ownership.py": "f99a1c3152557968879cd805e471cb3e31af4bee3765af57d2fd766fae30283f",
     "core/testing/tests/test_proxy_scope_ownership.py": "92f75d22437e479c9d95a3b2ebd25e593c3f182e404a0fd8d518bdf5dbf62d9a",
@@ -828,7 +826,7 @@
     "core/testing/tests/test_summary_writer_fixture_activation_ownership.py": "55784fa4ccd701172173daaa0e98973b32cbd5dd8fec25c61a6f423927173986",
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
-    "core/testing/tests/test_tempfile_view_path_ownership.py": "0a10250d8f7fa24ec933b36deb1e563fa565b9eb22aa12298448a4d0485c2dbc",
+    "core/testing/tests/test_tempfile_view_path_ownership.py": "ab9f0b0345becdd905f3ef988046c344616139c59c476c95824a80c8a5903508",
     "core/testing/tests/test_throttle_acquire_worker_ownership.py": "967936f7a210b88885b1138b24016ad92372f2fef9194d06b17369b84099631b",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "f2a7a76692bec42661435decbfacb76a9918bf314fe1271722ca89972ad546ce",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
@@ -33098,22 +33096,6 @@
       "purpose": "Run the selected log capture case and check that the fixture closes its schema connection."
     },
     {
-      "path": "core/testing/tests/test_paired_directory_setup_ownership.py",
-      "scope": "test_paired_directory_setup_owns_first_allocation",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the paired directories check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_paired_directory_setup_ownership.py",
-      "scope": "test_paired_directory_setup_owns_first_allocation",
-      "signature": "d23267878384e4a13cb0dd5bec38f69ac058b178cfcd0146e2e158ee2c80a05f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup removes the first temporary directory if creating or preparing the second one fails. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
       "path": "core/testing/tests/test_parser_proxy_fixture_state.py",
       "scope": "test_ladder_import_preserves_the_callers_path_list",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
@@ -33360,22 +33342,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Wait for the sample child, interrupt the wait and check that cleanup still collects the process."
-    },
-    {
-      "path": "core/testing/tests/test_project_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_project_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give each Project setup case a temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_project_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_project_directory",
-      "signature": "ddd0f4a63ec11f552c34d4fd99e64ee6e0f7bb20994cb32d2aefaceff02ecdcd",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the Project setup helper in isolated Python with no input and a 20-second timeout for the child in its own process group. Check that the temporary directory is gone before fallback cleanup on both success and a simulated setup error. Require a clean exit and empty output. Reject any output or result file over 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_project_key_thread_ownership.py",
@@ -34483,19 +34449,43 @@
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
-      "scope": "_run_path_setup",
-      "signature": "5acd842324024b3fb7e9eb33493285a4d920e26851c35027189efaeb7ceb2be3",
+      "scope": "test_paired_directory_setup_owns_first_allocation",
+      "signature": "29883460edb7e8c04177f237296506bcbd0c865c050633ab623e4103afef730e",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected setup scenario in isolated Python with no input. Give the child its own process group and a 20-second timeout. Check for a successful exit, empty output streams and a matching report of at most 65,536 bytes."
+      "purpose": "Run the paired directory check in isolated Python without input. Give the child its own process group and a 20-second timeout. Check that cleanup removes the first directory if creating the second fails or is interrupted, and both on success. Require exit status zero and empty stdout and stderr. Reject any stream or UTF-8 JSON report over 65,536 bytes."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_setup_error_retires_project_directory",
+      "signature": "55cb5016271c584141d50186ca6f139ef77dea511ee9206be4e987a6c8d1ab40",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the TestProject setup helper in isolated Python with no input. Give the child its own process group and a 20-second timeout. On success or a simulated setup error, check that the temporary directory is gone before fallback cleanup. Require exit status zero and empty output streams. Reject any stream or UTF-8 JSON report over 65,536 bytes."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "_read_setup_report",
+      "signature": "9167d9ca3b92fc9845271c274de8602809153957db7eabbd0b3a7a6a028c9cc4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected setup helper in isolated Python with no input. Give the child its own process group and a 20-second timeout. Require exit status zero, empty standard output and standard error, and a UTF-8 JSON report. Reject any stream or report larger than 65,536 bytes."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "_read_setup_report",
+      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare a temporary home, scratch directory and private runtime directory for each setup check. Set the child’s search path, locale and time zone without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
       "scope": "_run_path_setup",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
+      "signature": "28addb55bb3634bef280d0e1926ef34ce0c75221b62f3c65115241ea93b32140",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Set up the child’s environment with a fixed search path, locale and time zone. Give it a private runtime directory for the setup check."
+      "purpose": "Run the setup scenario in candidate mode. Check that the report names the same scenario and confirms that mode."
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
