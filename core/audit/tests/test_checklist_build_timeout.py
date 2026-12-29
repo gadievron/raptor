@@ -37,6 +37,7 @@ from unittest.mock import patch
 
 import pytest
 
+from core.inventory import refresh
 from core.testing.module_views import scoped_function_imports
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -110,6 +111,8 @@ def _no_override(monkeypatch):
                 {"subprocess": subprocess, "core.audit.run_lock": run_lock},
             ))
             monkeypatch.setattr(imports.subprocess, "run", fake_run)
+            monkeypatch.setattr(refresh, "subprocess", SimpleNamespace(
+                run=fake_run, TimeoutExpired=subprocess.TimeoutExpired))
             monkeypatch.setattr(getattr(imports, "core.audit.run_lock"),
                                 "acquire_run_lock", acquire_owned)
 

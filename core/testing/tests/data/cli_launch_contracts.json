@@ -138,11 +138,11 @@
     "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
     "core/audit/tests/conftest.py": "2151102b3020b2be7ed4c95f2bd313373461b03b388040bfa193f2fdc9e04183",
     "core/audit/tests/reuse_foundation_fixtures.py": "543bdd218b79b9d5f4b905dab415901576768d453ba24577e1bc664db4fdafdd",
-    "core/audit/tests/test_audit_cli_lifecycle.py": "743a973bc70d61a51ffbbdb361792b70748ef054e09597d66f22fc227a3dbb08",
+    "core/audit/tests/test_audit_cli_lifecycle.py": "33205879f8a675fd41b5d8b00863d088a6c1d2ba28e95892b0afa53657cf5833",
     "core/audit/tests/test_audit_cli_project_pin.py": "236b5e897f80b418277ccaf311053bcc5b7f451f63cac9fb6045e914912793c0",
     "core/audit/tests/test_audit_cli_terminal_scrub.py": "7730f14bd1fe375c64686833cc09e4b579f389bf353288cca6136ceaaaaa4991",
     "core/audit/tests/test_audit_exit_code.py": "a2f750723189af0d26aa577af42bbc21d595976fc06f43cb4e8db2b997104a5c",
-    "core/audit/tests/test_audit_forecast_cli.py": "96950f8a48bfe3bcabac0fb2b178ad50a06c60bde77dd477ed30f7e377bb403d",
+    "core/audit/tests/test_audit_forecast_cli.py": "b06405da78df0c12315522599a9365f79a9fa7ced940a8d1fa2ae0174430fe61",
     "core/audit/tests/test_audit_log_authority.py": "1b0d393f093ccc33a937efb46652aa8bfc7dc44b4b011525f93e7b2cf994f49b",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "f7e454e9d05f8f5ca8ae244085e52e5b9c2c02a2c533b2e90211b1e698ee696c",
     "core/audit/tests/test_audit_program_refused.py": "31dc9a9c0c00218f5f8441a6cd096b1cb57736b97004342819a5f6a0fb5d1a51",
@@ -157,8 +157,8 @@
     "core/audit/tests/test_build_checklist_archive_error.py": "16b0dd5ec47788f2540ab73b08a67f87176fb8c684e37dd2d38a3cd07e8b0e20",
     "core/audit/tests/test_build_checklist_strict_args.py": "4ff338d57b79fa6952061f4bf2dec1fdcc47dbea6481e4c9bc37bbed2822930a",
     "core/audit/tests/test_callee_unreviewed_participants.py": "f95189d85baa5a27b26a594ad5e84e700abd77b71ac977209cfac080aa910e4b",
-    "core/audit/tests/test_checklist_build_timeout.py": "7163bbb2d863fd0970cf2ea13fa8dd7bc7d4232e9169fb5254c126ec739afe0d",
-    "core/audit/tests/test_checklist_target_mismatch.py": "6714c79f38b078f103ca3d7912a67e937e8b9f6b938fb40e3f5422c4898f86ae",
+    "core/audit/tests/test_checklist_build_timeout.py": "9cdfb21bb568608a833acb0bcf5146a1a994d3fc74d530a8a3cad57c988cce1f",
+    "core/audit/tests/test_checklist_target_mismatch.py": "72610a77b85ebd124aadab06d8d4e752fc8eec012cd7000e6d34a2da9da189d9",
     "core/audit/tests/test_checkpoint_key_after_launch.py": "ce5605078d6c2ad14bd19c4ea6b4d0c2c5139d24beb0bf09c3945eb55ba1d66c",
     "core/audit/tests/test_compiler_sweep.py": "de1ce5e8b3d3f9adad98720e1642a75067fb57417bbd100e31759314c4d2a4db",
     "core/audit/tests/test_consistency_wiring.py": "719067a77bdbbb8ab5c19ca450450ddc7f38dc844f1948a960b909c0b819b761",
@@ -822,7 +822,7 @@
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "f06caf3d8cc96d5ff4a51011e324a569a511d821821da27e04cdf640560958ca",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "817f49fba7158eafd47bfe7e553a480f81e910394abcb4888f3faa1b8ed6f030",
-    "core/testing/tests/test_checklist_target_fixture_scope.py": "5527a5a111c335bc9fe5b604a95e99de662ed3014a050d5ec6fd23edcf8abef2",
+    "core/testing/tests/test_checklist_target_fixture_scope.py": "076bde112a6cf8b7c96cc7e06e1daf82eb31744a5ebfb1a974b0d85a434a156c",
     "core/testing/tests/test_checklist_timeout_cache_scope.py": "1f46b222e96f110cd81efe77040a7fb12763cb8b84fc9aa303f71b6c17e139f5",
     "core/testing/tests/test_checklist_timeout_runtime_scope.py": "7ffe06714944808bf80a61852e94653962d0402f849de42367838d9ef03ef19a",
     "core/testing/tests/test_cli_import_ownership.py": "5a56e51a614c49924f46c46da6112795b70429c92cd207b0d61f40ac02084dd3",
@@ -1375,7 +1375,7 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/audit/tests/test_listed_source.py": "6e75f799bcc6e8cb53822291c97333f9f45e80989891938be3c5a0bd3974106a"
+    "core/audit/tests/test_listed_source.py": "c7550c83cd2123ae067e65fa33e0b5161774b7ea22516080ffbb67246e891c16"
   },
   "sites": [
     {
@@ -10132,14 +10132,6 @@
     },
     {
       "path": "core/audit/tests/test_checklist_target_mismatch.py",
-      "scope": "TestCmdRunChecklistGate.test_matching_checklist_kept_no_rebuild",
-      "signature": "71463534624a2d9fbe7c26d2fbc6eefcae8c376c64d0f24e08fa5bd8a0856f00",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Prepare an audit in the test process with a matching checklist. Check that the command keeps its contents unchanged and never requests a rebuild."
-    },
-    {
-      "path": "core/audit/tests/test_checklist_target_mismatch.py",
       "scope": "TestCmdRunChecklistGate.test_mismatch_discards_and_rebuilds",
       "signature": "2d0331f19ffa3222e2656f292f57054b66297811111a55d534fb8c5644c6e94a",
       "count": 1,
@@ -10161,14 +10153,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Prepare an audit in the test process and present two successive checklists for the wrong target. Check that each failed rebuild leaves a separate copy of the previous checklist."
-    },
-    {
-      "path": "core/audit/tests/test_checklist_target_mismatch.py",
-      "scope": "TestCmdRunChecklistGate.test_sharded_match_kept_no_rebuild",
-      "signature": "71463534624a2d9fbe7c26d2fbc6eefcae8c376c64d0f24e08fa5bd8a0856f00",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Prepare an audit in the test process with a matching checklist split across several files. Check that the index stays in place and the builder is never called."
     },
     {
       "path": "core/audit/tests/test_checklist_target_mismatch.py",
@@ -57579,6 +57563,22 @@
       "purpose": "Give the audit 900 seconds with a local model stand-in. Require success, at least two reviews of the caller, no reported errors and a report that lists the call graph as missing only when absent."
     },
     {
+      "path": "core/audit/tests/test_checklist_target_mismatch.py",
+      "scope": "TestCmdRunChecklistGate.test_match_keeps_the_entries_of_unchanged_source",
+      "signature": "9aa43f08b8768fe2df49dab9e3d1e0f62b3422eb161f5f7f9e50a06db2713548",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test loads the audit command as a module into its own process and lets it start an audit up to the step after the list of functions. The command that prepares the run folder is replaced by a stand-in. The command that makes the list of functions really runs, on two small files in temporary folders, and RAPTOR sets its time limit. The test checks that the list keeps the entries of the unchanged file. No model or scanner is started."
+    },
+    {
+      "path": "core/audit/tests/test_checklist_target_mismatch.py",
+      "scope": "_run_cmd_run.fake_run",
+      "signature": "71f931d1cbae56bff331693c7667eb10b864e1dffbb2210800523dd7c57f38c4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "This helper stands in for the start of other programs in tests of the audit command, and normally starts none. One test lets it start RAPTOR's own command that makes the list of functions, for two small files in a temporary folder. RAPTOR sets the time limit of that command."
+    },
+    {
       "path": "core/audit/tests/test_finalize_interrupt_lifecycle.py",
       "scope": "test_a_limit_stop_is_resumable_while_reviews_are_open",
       "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
@@ -57716,11 +57716,51 @@
     },
     {
       "path": "core/audit/tests/test_listed_source.py",
+      "scope": "_make_project",
+      "signature": "60896ee107660fd5db583f0e30616f3c3c491d4308b0c9704fc7be7b66996730",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The helper starts RAPTOR's project command once to create the project in which the audits of a test run. The command works only in temporary folders with a temporary home folder and is stopped after at most 300 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
       "scope": "test_a_group_request_never_holds_lines_of_other_code",
       "signature": "0bc1254f9f74f95826b041d9438bf00970f025fc698bbde4bad83a1dad65e4fb",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "The test runs a real audit of 24 very small functions, which RAPTOR sends to the model in groups, and edits the source file while the model has a request. It checks that no result is recorded for lines that now hold other code, and that the audit names the functions without a review and ends as interrupted. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_new_audit_in_a_project_reviews_the_present_source",
+      "signature": "07e49d47db23b62bd19c1f9aeaec1b6d54c437ba26f6a83a24d6e04a00386ea9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and edits, adds and deletes source files between them. It checks that the second audit reviews exactly the changed and new functions, although the list of functions in the project was older. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_new_audit_in_a_project_reviews_the_present_source",
+      "signature": "2f421d735ff6531f823f173f9adc552676f4cf404a62811e34fab4dc545caf02",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and edits, adds and deletes source files between them. It checks that the second audit reviews exactly the changed and new functions, although the list of functions in the project was older. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_new_audit_in_a_project_reviews_the_present_source",
+      "signature": "eb0ee953526de0249f180656c8ae36c21da91013afd6f2e8b33b2ec48bdda039",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and edits, adds and deletes source files between them. It checks that the second audit reviews exactly the changed and new functions, although the list of functions in the project was older. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_new_audit_in_a_project_reviews_the_present_source.audit",
+      "signature": "68e100a45c88c2ac19ffd7c9871217a185961587f3cd4de133330eb4ba3adb07",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and edits, adds and deletes source files between them. It checks that the second audit reviews exactly the changed and new functions, although the list of functions in the project was older. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
     },
     {
       "path": "core/audit/tests/test_listed_source.py",
@@ -57753,6 +57793,54 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "The test runs a real audit of three small functions and edits the source file while the model reviews one of them for the second time. It checks that no result is recorded for lines that now hold other code. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one",
+      "signature": "cb32f65464587f505a07f4f06bbacb9d9e7e1f3f5f03058e65022b065172dc70",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one",
+      "signature": "07e49d47db23b62bd19c1f9aeaec1b6d54c437ba26f6a83a24d6e04a00386ea9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one",
+      "signature": "2f421d735ff6531f823f173f9adc552676f4cf404a62811e34fab4dc545caf02",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one",
+      "signature": "eb0ee953526de0249f180656c8ae36c21da91013afd6f2e8b33b2ec48bdda039",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one",
+      "signature": "6443f449006ec92caafeb73a73090552518a4061985700aa12277089ae123578",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one.audit",
+      "signature": "2c06a2d5db360ba7197e0aea212920e884e1de5f5e29daec99900a423185a8b6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
     },
     {
       "path": "core/audit/tests/test_no_review_succeeded.py",

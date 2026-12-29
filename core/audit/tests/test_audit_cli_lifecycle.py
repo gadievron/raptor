@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.inventory import refresh
 from core.testing.module_views import scoped_function_imports
 
 
@@ -51,6 +52,8 @@ def _private_cli_run(monkeypatch):
                 mod, ("cmd_run",), {"subprocess": subprocess},
             ))
             monkeypatch.setattr(imports.subprocess, "run", fake_run)
+            monkeypatch.setattr(refresh, "subprocess", SimpleNamespace(
+                run=fake_run, TimeoutExpired=subprocess.TimeoutExpired))
 
         try:
             yield install

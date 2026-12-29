@@ -394,6 +394,90 @@ def test_every_review_request_is_built_by_the_shared_function():
     assert senders == SENDERS | QUESTIONS
 
 
+def _make_project(tmp_path, target, project):
+    for name in ("home", "data"):
+        (tmp_path / name).mkdir(mode=0o700)
+    subprocess.run(
+        [sys.executable, str(REPO / "libexec/raptor-project-manager"), "create", "demo", "--target",
+         str(target), "--output-dir", str(project)], cwd=REPO, capture_output=True, timeout=300, check=True,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path / "home"), "LANG": "C.UTF-8",
+             "XDG_DATA_HOME": str(tmp_path / "data"), "_RAPTOR_TRUSTED": "1"})
+
+
+@pytest.mark.slow
+def test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one(tmp_path):
+    """Also for functions of one name."""
+    tmp_path.chmod(0o700)
+    target, project = tmp_path / "target", tmp_path / "project"
+    target.mkdir()
+    unit = target / "unit.py"
+    code = UNITS + "\n\n" + A + B
+    unit.write_text(code)
+    _make_project(tmp_path, target, project)
+    with StandInModel(clean=("run", "", *(f"handle_{number}" for number in range(3)))) as model:
+        def audit(name, *command):
+            done = audit_command(tmp_path, model, *(command or (
+                "run", str(target), "--project", "demo", "--out", str(project / name), "--model", "gpt-4.1-mini",
+                "--max-workers", "1", "--max-cost", "5")))
+            return done, done.stdout + done.stderr
+
+        def edit():
+            if len(model.reviews) == 2:
+                unit.write_text("#\n" + code)
+
+        model.on_request = edit
+        _, text = audit("one")
+        assert load_review_failures(project / "one")["failed"], text[-3000:]
+        listing = re.search(r"First make it again: libexec/raptor-build-checklist (.+?) \.", text)
+        again = re.search(r"Resume with: libexec/raptor-audit (.+)", text)
+        model.on_request = lambda: None
+        done, text = audit("two")
+        assert done.returncode == 0 and "Terminated: complete" in done.stdout, text[-3000:]
+        subprocess.run([sys.executable, str(REPO / "libexec" / "raptor-build-checklist"),
+                        *shlex.split(listing[1])], check=True, capture_output=True, timeout=300,
+                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path / "home"),
+                            "XDG_DATA_HOME": str(tmp_path / "data"), "_RAPTOR_TRUSTED": "1"})
+        done, text = audit("one", *shlex.split(again[1]))
+    assert load_review_failures(project / "one") is None, text[-3000:]
+    assert done.returncode == 0 and "Terminated: complete" in done.stdout, text[-3000:]
+
+
+@pytest.mark.slow
+def test_a_new_audit_in_a_project_reviews_the_present_source(tmp_path):
+    """The project keeps one function list; it is older than the edit."""
+    tmp_path.chmod(0o700)
+    target, project = tmp_path / "target", tmp_path / "project"
+    target.mkdir()
+    unit, kept, gone = target / "unit.py", target / "kept.py", target / "gone.py"
+    unit.write_text(UNITS)
+    kept.write_text(UNITS.replace("handle_", "kept_"))
+    gone.write_text(UNITS.replace("handle_", "gone_"))
+    clean = [f"{kind}_{number}" for kind in ("handle", "kept", "gone", "added", "new") for number in range(3)]
+
+    _make_project(tmp_path, target, project)
+    with StandInModel(clean=clean) as model:
+        def audit(name):
+            model.reviews.clear()
+            done = audit_command(tmp_path, model, "run", str(target), "--project", "demo", "--out",
+                                 str(project / name), "--model", "gpt-4.1-mini", "--max-workers", "1",
+                                 "--max-cost", "5")
+            assert done.returncode == 0 and "Terminated: complete" in done.stdout, done.stderr[-3000:]
+            return set(model.reviews), done.stdout
+
+        first, _ = audit("one")
+        assert first == {f"{kind}_{number}" for kind in ("handle", "kept", "gone") for number in range(3)}
+        assert (project / "one" / "checklist.json").is_symlink()
+        unit.write_text("import os\n\n\n" + UNITS.replace("handle_1", "added_1"))
+        gone.unlink()
+        (target / "new.py").write_text(UNITS.replace("handle_", "new_"))
+        second, text = audit("two")
+    assert "Source files changed since the function list was made" in text
+    assert second == {"added_1", "new_0", "new_1", "new_2"}
+    listed, recorded = _listed_and_recorded(project / "two", "unit.py")
+    assert all(hashes == {listed[name]} for name, hashes in recorded.items() if name in listed)
+    assert "gone.py" not in {row["path"] for row in load_json(project / "checklist.json")["files"]}
+
+
 def test_a_review_that_was_never_sent_does_not_replace_a_review(tmp_path):
     from core.coverage.journal import (
         ReviewJournalEntry, append_entry, entry_earns_function_coverage, is_mechanical_echo,

@@ -436,11 +436,13 @@ classes. `review-failures.json` in the run directory lists the functions.
 The console names them and the cause. An audit that went through its list but has
 such functions ends with "Terminated: reviews_missing" and not with "complete".
 
-A function whose source changed after the function list was made is not reviewed
-either, because its lines can hold other code now. If a file is edited while the
-audit runs, the audit keeps its finished reviews and stops after the present round of
-reviews. The console prints the command
-that makes the list again and the one that resumes the audit.
+A new audit first brings the function list up to date with the source. This also
+holds in a project, whose audits share one list: changed and new files are read
+again, deleted files leave the list, and reviews of unchanged functions stay valid.
+A function whose source changed after that is not reviewed, because its lines can
+hold other code now. If a file is edited while the audit runs, the audit keeps its
+finished reviews and stops after the present round of reviews. The console prints
+the command that makes the list again and the one that resumes the audit.
 
 | Outcome over the whole run | Exit code | Run status |
 |---|---|---|

@@ -4,7 +4,7 @@ A pre-existing run-local checklist (a reused --out dir, or a project
 symlink minted before the lifecycle-level target-match gate) whose
 recorded ``target_path`` mismatches the run's resolved target is
 discarded loudly and rebuilt for the actual target. A matching
-checklist keeps today's inheritance byte-for-byte.
+checklist is brought up to date and keeps the entries of unchanged source.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.inventory import refresh
 from core.testing.module_views import scoped_function_imports
 
 
@@ -51,6 +52,8 @@ def _private_cli_runtime(monkeypatch):
                 {"subprocess": subprocess, "core.audit.run_lock": run_lock},
             ))
             monkeypatch.setattr(imports.subprocess, "run", fake_run)
+            monkeypatch.setattr(refresh, "subprocess", SimpleNamespace(
+                run=fake_run, TimeoutExpired=subprocess.TimeoutExpired))
             monkeypatch.setattr(getattr(imports, "core.audit.run_lock"),
                                 "acquire_run_lock", acquire_owned)
 
@@ -181,9 +184,13 @@ class _SentinelStop(Exception):
     after the checklist gate + build decision under test."""
 
 
-def _run_cmd_run(tmp_path, monkeypatch, out_dir, target, _private_cli_runtime):
+_BUILD = subprocess.run  # also for a caller that replaces it meanwhile
+
+
+def _run_cmd_run(tmp_path, monkeypatch, out_dir, target, _private_cli_runtime, *, build=False):
     """Drive cmd_run with lifecycle stubbed to OUTPUT_DIR=out_dir and
-    the checklist build stubbed to fail fast; returns (rc, calls)."""
+    the checklist build stubbed to fail fast, or real with *build*;
+    returns (rc, calls)."""
     mod = _load_cli()
     calls: list[list[str]] = []
 
@@ -192,6 +199,8 @@ def _run_cmd_run(tmp_path, monkeypatch, out_dir, target, _private_cli_runtime):
         if "raptor-run-lifecycle" in str(cmd[0]):
             return SimpleNamespace(
                 returncode=0, stdout=f"OUTPUT_DIR={out_dir}\n", stderr="")
+        if build and "raptor-build-checklist" in str(cmd[0]):
+            return _BUILD(cmd, **kwargs)
         return SimpleNamespace(returncode=1, stdout="", stderr="stub stop")
 
     _private_cli_runtime(mod, fake_run)
@@ -297,7 +306,7 @@ class TestCmdRunChecklistGate:
         rounds = {json.loads(p.read_text())["round"] for p in asides}
         assert rounds == {1, 2}
 
-    def _write_sharded(self, out_dir: Path, target: Path) -> None:
+    def _write_sharded(self, out_dir: Path, target: Path, content=None) -> None:
         """A run-local SHARDED checklist recording *target*.
 
         Uses a LOCAL MonkeyPatch context for the byte-budget shrink:
@@ -315,6 +324,7 @@ class TestCmdRunChecklistGate:
             save_checklist(out_dir, {
                 "target_path": str(target),
                 "files": [{"path": "a.c", "items": [], "sloc": 1}],
+                **(content or {}),
             })
         assert (out_dir / "checklist" / "index.json").is_file()
 
@@ -350,43 +360,43 @@ class TestCmdRunChecklistGate:
         err = capsys.readouterr().err
         assert "checklist target mismatch" in err
 
-    def test_sharded_match_kept_no_rebuild(
-        self, tmp_path: Path, monkeypatch,
+    @pytest.mark.parametrize("sharded", [False, True])
+    def test_match_keeps_the_entries_of_unchanged_source(
+        self, tmp_path: Path, monkeypatch, sharded,
         _private_cli_runtime,
     ):
+        from core.inventory import read_checklist, save_checklist
+        from core.inventory.builder import build_inventory
+
+        monkeypatch.setenv("_RAPTOR_TRUSTED", "1")
         target_a = tmp_path / "target-a"
         target_a.mkdir()
+        (target_a / "kept.py").write_text("def kept(a):\n    return a\n")
+        (target_a / "edited.py").write_text("def edited(a):\n    return a\n")
         out_dir = tmp_path / "out"
         out_dir.mkdir()
-        self._write_sharded(out_dir, target_a)
+        listed = build_inventory(str(target_a), str(out_dir))
+        for row in listed["files"]:
+            for item in row["items"]:
+                item["checked_by"] = ["audit:test"]
+        if sharded:
+            (out_dir / "checklist.json").unlink()
+            self._write_sharded(out_dir, target_a, listed)
+        else:
+            save_checklist(out_dir, listed)
+        before = {row["path"]: row for row in read_checklist(out_dir)["files"]}
+        (target_a / "edited.py").write_text("def edited(a):\n    return a + 1\n")
 
         mod, calls, args = _run_cmd_run(
-            tmp_path, monkeypatch, out_dir, target_a, _private_cli_runtime)
+            tmp_path, monkeypatch, out_dir, target_a, _private_cli_runtime, build=True)
         with pytest.raises(_SentinelStop):
             mod.cmd_run(args)
 
-        assert (out_dir / "checklist" / "index.json").is_file()
-        assert not any(
-            "raptor-build-checklist" in c[0] for c in calls
-        ), "a matching sharded checklist must be inherited, not rebuilt"
-
-    def test_matching_checklist_kept_no_rebuild(
-        self, tmp_path: Path, monkeypatch,
-        _private_cli_runtime,
-    ):
-        target_a = tmp_path / "target-a"
-        target_a.mkdir()
-        out_dir = tmp_path / "out"
-        out_dir.mkdir()
-        before = json.dumps({"target_path": str(target_a), "files": []})
-        (out_dir / "checklist.json").write_text(before)
-
-        mod, calls, args = _run_cmd_run(
-            tmp_path, monkeypatch, out_dir, target_a, _private_cli_runtime)
-        with pytest.raises(_SentinelStop):
-            mod.cmd_run(args)
-
-        assert (out_dir / "checklist.json").read_text() == before
-        assert not any(
-            "raptor-build-checklist" in c[0] for c in calls
-        ), "a matching checklist must keep today's inheritance"
+        assert not list(out_dir.glob("*.mismatched-target-*"))
+        builds = [c for c in calls if "raptor-build-checklist" in c[0]]
+        assert [c[1:3] for c in builds] == [[str(target_a), str(out_dir)]]
+        after = {row["path"]: row for row in read_checklist(out_dir)["files"]}
+        assert after["kept.py"] == before["kept.py"]
+        assert after["kept.py"]["items"][0]["checked_by"] == ["audit:test"]
+        assert after["edited.py"]["sha256"] != before["edited.py"]["sha256"]
+        assert not after["edited.py"]["items"][0].get("checked_by")

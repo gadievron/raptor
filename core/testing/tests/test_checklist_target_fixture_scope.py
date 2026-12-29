@@ -11,7 +11,7 @@ from core.audit import run_lock
 from core.audit.tests import test_checklist_target_mismatch as native
 
 
-@pytest.mark.parametrize("name", ["test_mismatch_discards_and_rebuilds", "test_matching_checklist_kept_no_rebuild"])
+@pytest.mark.parametrize("name", ["test_mismatch_discards_and_rebuilds", "test_match_keeps_the_entries_of_unchanged_source"])
 @pytest.mark.parametrize("failure", [None, RuntimeError, KeyboardInterrupt],
                          ids=["normal", "error", "interrupt"])
 def test_actual_checklist_fixture_owns_only_its_resources(tmp_path, capsys, name, failure):
@@ -47,7 +47,7 @@ def test_actual_checklist_fixture_owns_only_its_resources(tmp_path, capsys, name
 
                         method = getattr(native.TestCmdRunChecklistGate(), name)
                         args = {"tmp_path": tmp_path, "monkeypatch": patch,
-                                "capsys": capsys, "_private_cli_runtime": checked}
+                                "capsys": capsys, "_private_cli_runtime": checked, "sharded": False}
                         method(**{k: args[k] for k in inspect.signature(method).parameters})
                         assert subprocess.run(["unrelated-owned-sentinel"], timeout=7) is token
                         assert calls == [(["unrelated-owned-sentinel"], {"timeout": 7})]

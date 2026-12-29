@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
+from core.inventory import refresh
 from core.testing.module_views import scoped_function_imports
 
 _RAPTOR_DIR = Path(__file__).resolve().parents[3]
@@ -136,6 +137,8 @@ def cli_env(tmp_path, monkeypatch):
                             "acquire_run_lock", acquire_owned)
         try:
             monkeypatch.setattr(imports.subprocess, "run", fake_run)
+            # The function list above is given; its two functions are the queue.
+            monkeypatch.setattr(refresh, "refresh_checklist", lambda *a, **k: "")
             # Provisioning is incidental to forecast routing; no discovery or
             # background extraction belongs in this paying-pipeline tripwire.
             monkeypatch.setattr(getattr(imports, "core.audit.codeql_provision"),

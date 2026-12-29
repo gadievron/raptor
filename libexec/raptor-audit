@@ -2207,51 +2207,13 @@ def cmd_run(args: argparse.Namespace) -> int:
                 )
                 _lifecycle_fail(out_dir, "mismatched checklist not removable")
                 return 1
-    if not _checklist_exists(out_dir):
-        # The builder's contract is two positionals: <target> <output_dir>
-        # (it has no --out flag).
-        # This fires after lifecycle start: an uncaught TimeoutExpired
-        # here left the run wedged in status=running (unresumable,
-        # invisible to `fail`) with a raw traceback on the console.
-        try:
-            # int() is a taint-neutral coercion for the report-writer
-            # closure: the bound is a computed number, and without the
-            # coercion the lifecycle-derived out_dir taints the value
-            # at the timeout message below.
-            build_timeout_s = int(_checklist_build_timeout_s(
-                target_path, out_dir))
-        except ValueError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            _lifecycle_fail(
-                out_dir, "invalid checklist-build timeout override")
+    # A run in a project shares the project's list, which can be older than the
+    # source, so the list is brought up to date and not only made when missing.
+    if target_path.is_dir() or not _checklist_exists(out_dir):
+        _list_error = _refresh_checklist(target_path, out_dir)
+        if _list_error:
+            _lifecycle_fail(out_dir, _list_error)
             return 1
-        try:
-            ck = subprocess.run(
-                [str(_RAPTOR_DIR / "libexec" / "raptor-build-checklist"),
-                 str(target_path), str(out_dir)],
-                capture_output=True, text=True, timeout=build_timeout_s,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            print(
-                f"checklist build timed out after {build_timeout_s}s — "
-                f"build it untimed with 'libexec/raptor-build-checklist "
-                f"{sanitise_for_terminal(str(target_path), max_len=300)} "
-                f"{sanitise_for_terminal(str(out_dir), max_len=300)}' "
-                f"and relaunch (the run inherits the built checklist), "
-                f"or set {_CHECKLIST_BUILD_TIMEOUT_ENV}",
-                file=sys.stderr,
-            )
-            _lifecycle_fail(out_dir, "checklist build timed out")
-            return 1
-        if ck.returncode != 0:
-            print("checklist build failed: "
-                  f"{sanitise_for_terminal(ck.stderr.strip(), max_len=500)}",
-                  file=sys.stderr)
-            _lifecycle_fail(out_dir, "checklist build failed")
-            return 1
-        for line in ck.stdout.strip().splitlines():
-            print(sanitise_for_terminal(line, max_len=300))
 
     # --- context map ---
     # /audit .md runs /understand --map before dispatching here, so
@@ -4950,6 +4912,55 @@ def _lifecycle_fail(out_dir: Path, reason: str) -> None:
             check=False,
             timeout=_LIFECYCLE_TIMEOUT_S,
         )
+
+
+def _refresh_checklist(target_path: Path, out_dir: Path) -> str | None:
+    """Make or renew the function list of *out_dir*; a short reason if that failed.
+
+    An existing list that still fits the source is enough when the builder fails.
+    """
+    from core.audit.listed_source import edited_files
+    from core.inventory import read_checklist
+    from core.inventory.refresh import ChecklistRefreshFailed, refresh_checklist
+    listed = read_checklist(out_dir) or {}
+    try:
+        # int() is a taint-neutral coercion for the report-writer closure: the
+        # bound is a computed number, and without the coercion the
+        # lifecycle-derived out_dir taints the message below.
+        timeout_s = int(_checklist_build_timeout_s(target_path, out_dir))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return "invalid checklist-build timeout override"
+    edited = edited_files(listed, target_path)
+    if edited:
+        print("Source files changed since the function list was made; it is made again: "
+              f"{sanitise_for_terminal(', '.join(sorted(edited)[:20]), max_len=500)}", flush=True)
+    scope = listed.get("scope")
+    try:
+        text = refresh_checklist(
+            target_path, out_dir, timeout_s=timeout_s,
+            scope=[entry for entry in scope if isinstance(entry, str)] if isinstance(scope, list) else None)
+    except ChecklistRefreshFailed as exc:
+        if exc.timed_out:
+            print(
+                f"checklist build timed out after {timeout_s}s — "
+                f"build it untimed with 'libexec/raptor-build-checklist "
+                f"{sanitise_for_terminal(str(target_path), max_len=300)} "
+                f"{sanitise_for_terminal(str(out_dir), max_len=300)}' "
+                f"and relaunch (the run inherits the built checklist), "
+                f"or set {_CHECKLIST_BUILD_TIMEOUT_ENV}",
+                file=sys.stderr,
+            )
+        else:
+            print(f"checklist build failed: {sanitise_for_terminal(exc.detail, max_len=500)}", file=sys.stderr)
+        if listed.get("files") and not edited:
+            print("warning: the audit goes on with the existing function list, which fits the "
+                  "listed files; new files are not in it", file=sys.stderr)
+            return None
+        return exc.reason
+    for line in text.strip().splitlines():
+        print(sanitise_for_terminal(line, max_len=300))
+    return None
 
 
 def _resume_checklist_gate(out_dir: Path, target_path: Path) -> str | None:
