@@ -4,7 +4,7 @@ from enum import Enum
 
 import pytest
 
-from core.audit.protocol_state import _invariant_receipt, learned_state_fields
+from core.audit.protocol_state import _invariant_receipt, _learned_state_fields
 
 
 class Tier(str, Enum):
@@ -34,7 +34,7 @@ def test_provenance_uses_the_stored_marker_value(consumer: str, provenance: str,
         assert out is entry if accepted else out is None
     else:
         entry = {"field": "State", "provenance": provenance}
-        out = learned_state_fields({"state_fields": [entry]})
+        out = _learned_state_fields({"state_fields": [entry]})
         assert ("State" in out) is accepted
         if accepted:
             assert out["State"] is entry
@@ -43,4 +43,4 @@ def test_provenance_uses_the_stored_marker_value(consumer: str, provenance: str,
 @pytest.mark.parametrize("provenance", [None, "", False, 1, ["llm_prior"], {"source": "test"}])
 def test_untiered_legacy_state_hints_remain_available(provenance: object) -> None:
     entry = {"field": "State", "provenance": provenance}
-    assert learned_state_fields({"state_fields": [entry]})["State"] is entry
+    assert _learned_state_fields({"state_fields": [entry]})["State"] is entry

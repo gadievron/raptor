@@ -27,7 +27,7 @@ from core.audit.protocol_state import (
     classify_protocol_state_hypothesis,
     is_detection_rule_id,
     is_protocol_state_hypothesis,
-    learned_state_fields,
+    _learned_state_fields,
     protocol_state_applicable,
     run_protocol_state_check,
     run_protocol_state_prepass,
@@ -255,7 +255,7 @@ class TestFieldIndex:
             {"field": "bad", "authority": "peer",
              "provenance": "llm_prior"},
         ]}
-        vocab = learned_state_fields(dm)
+        vocab = _learned_state_fields(dm)
         assert set(vocab) == {"highest_sent"}
 
 

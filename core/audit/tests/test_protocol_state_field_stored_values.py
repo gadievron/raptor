@@ -4,7 +4,7 @@ from enum import Enum
 
 import pytest
 
-from core.audit.protocol_state import learned_state_fields
+from core.audit.protocol_state import _learned_state_fields
 
 
 class FieldName(str, Enum):
@@ -30,7 +30,7 @@ class DisplayName(str):
 ])
 def test_field_lookup_uses_stored_name(field: str, expected: str | None) -> None:
     entry = {"field": field, "provenance": "study_receipt"}
-    actual = learned_state_fields({"state_fields": [entry]})
+    actual = _learned_state_fields({"state_fields": [entry]})
     if expected is None:
         assert actual == {}
     else:

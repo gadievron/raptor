@@ -5,7 +5,7 @@ from dataclasses import asdict
 import pytest
 
 from core.audit.condition_smt import DomainVocabulary
-from core.audit.protocol_state import learned_state_fields
+from core.audit.protocol_state import _learned_state_fields
 from core.concepts.model import DomainModel, StudyItem
 from core.concepts.receipts import TIER_LLM_SUMMARIZED, TIER_MECHANICAL
 from core.concepts.study import _assemble_vocabulary, _parse_api_vocabulary
@@ -46,7 +46,7 @@ def test_visible_qualified_field_survives_persistence_and_consumers(tmp_path):
     model.save(path)
     loaded = asdict(DomainModel.load(path))
     assert 'authenticated' in DomainVocabulary.from_domain_model(loaded).security_fields
-    learned = learned_state_fields(loaded)
+    learned = _learned_state_fields(loaded)
     assert learned['authenticated']['struct'] == 'auth_context'
     assert learned['authenticated']['provenance'] == TIER_LLM_SUMMARIZED
 

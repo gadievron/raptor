@@ -308,7 +308,7 @@ def _inconclusive(reason: str, detail: str = "") -> StateEvidence:
 # ── learned protocol-state vocabulary (channel-local parsing) ───────
 
 
-def learned_state_fields(
+def _learned_state_fields(
     domain_model: dict[str, Any] | None,
 ) -> dict[str, dict[str, Any]]:
     """Entries from the optional ``state_fields`` domain-model key
@@ -1322,7 +1322,7 @@ def run_protocol_state_check(
         state_index if state_index is not None
         else build_state_field_index(source_texts)
     )
-    state_vocab = learned_state_fields(domain_model)
+    state_vocab = _learned_state_fields(domain_model)
 
     if invariant is None:
         _fires, invariant = classify_protocol_state_hypothesis(hypothesis)
@@ -1476,7 +1476,7 @@ def run_protocol_state_prepass(
 
     index = build_state_field_index(source_texts)
     telemetry["census_tier"] = index.get("tier", "")
-    state_vocab = learned_state_fields(domain_model)
+    state_vocab = _learned_state_fields(domain_model)
     fields = index.get("fields") or {}
     per_file: dict[str, int] = {}
 
