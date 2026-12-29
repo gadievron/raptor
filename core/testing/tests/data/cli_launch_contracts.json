@@ -49,7 +49,7 @@
     ".github/tests/test_contact_gate_tiers.py": "89eba1b50a8b53615adfe30a425e8e9a3388a281e5434c446bd2c34228830e49",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
-    ".github/tests/test_image_retention.py": "1ad8515eb3360154a39236ad230c5e18639475a21bdba5492c0d867c0627f1e6",
+    ".github/tests/test_image_retention.py": "783da160539cb6e9b56faf803d71c4779ff6c5d3ee3c794406ecc62a6f42b7e7",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
     ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
@@ -53595,10 +53595,18 @@
     {
       "path": ".github/tests/test_image_retention.py",
       "scope": "test_host_spatch_recipe_and_failure_boundaries",
-      "signature": "681e4666e620bdc52fc27c578af14974ca72266911e9b219447f7829e47811a1",
+      "signature": "8f4cf4dc4daa84ced843c7f7a6e0e5b9892947dce13e4f0247395d1d2e419746",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Run the spatch setup script for up to 10 seconds with stand-ins for installation, build and verification commands. Check their order and require any failure to leave the workflow path unchanged."
+      "purpose": "Runs the setup script for Coccinelle on a CI runner, with small stand-ins for apt, Git, configure, make and spatch that the test owns. It checks that a wrong pin, a missing prerequisite or a failing trial run stops the script before the tool is put on the PATH, and that an earlier build is used again only if its trial run passes. Nothing is really downloaded, compiled or installed."
+    },
+    {
+      "path": ".github/tests/test_image_retention.py",
+      "scope": "test_the_spatch_cache_is_exact_and_not_written_for_forks",
+      "signature": "bac78236c0cd84d7c491c2493bee43403ad56c1c04967e904d191f59e1333177",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Asks the setup script for Coccinelle which version and commit it is pinned to, so that the test can compare them with the container image. The script only prints them and ends; it builds and downloads nothing. It is stopped after ten seconds."
     },
     {
       "path": "core/sandbox/tests/test_host_tmpdir_grant_drop.py",

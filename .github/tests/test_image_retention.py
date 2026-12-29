@@ -344,6 +344,7 @@ def test_native_tool_install_failure_stops_before_tests(tmp_path, tier, failure)
     ("", 0), ("packages", 19), ("clone", 19), ("commit", 1),
     ("autogen", 19), ("configure", 19), ("build", 19), ("install", 19),
     ("silent-canary", 1), ("failed-canary", 19), ("ambiguous-pin", 1),
+    ("cached", 0), ("cached-broken", 0),
 ])
 def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
     tier_workflow = (ROOT / ".github/workflows/_tier.yml").read_text()
@@ -351,10 +352,8 @@ def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
     heading = "      - name: Build pinned Coccinelle for the native host\n"
     setup_step = runner_job.split(heading, 1)[1].split("      - name:", 1)[0]
     assert "if: inputs.tier == 'engine' || inputs.tier == 'source_intel'" in setup_step
-    assert "        shell: bash\n" in setup_step
-    match = re.search(r"        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", setup_step)
-    assert match is not None
-    setup_script = dedent(match.group(1))
+    assert "        uses: ./.github/actions/setup-spatch\n" in setup_step
+    setup_script = (ROOT / ".github/scripts/build-spatch.sh").read_text()
     recipe = (ROOT / ".github/docker/ci-deps.Dockerfile").read_text()
     owned_recipe = tmp_path / ".github/docker/ci-deps.Dockerfile"
     owned_recipe.parent.mkdir(parents=True)
@@ -398,7 +397,8 @@ def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
         elif tool == "configure":
             assert args[:2] == ["--enable-python", "--with-python=/usr/bin/python3"]
             prefix = Path(args[2].removeprefix("--prefix="))
-            assert prefix == Path.cwd().parent / "install"
+            assert prefix in (Path.cwd().parent / "install",
+                              Path(os.environ["RUNNER_TEMP"]) / "cached")
             (Path.cwd() / "prefix").write_text(str(prefix))
         elif tool == "make":
             phase = "install" if args == ["install"] else "build"
@@ -434,15 +434,22 @@ def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
     for name in ("git", "sudo", "make"):
         (build_tools / name).symlink_to(stub)
     (build_tools / "python").symlink_to(sys.executable)
-    for name in ("mktemp", "nproc", "grep"):
+    for name in ("mktemp", "nproc", "grep", "rm"):
         resolved = shutil.which(name)
         assert resolved is not None
         (build_tools / name).symlink_to(resolved)
     setup_env = {"PATH": str(build_tools), "RUNNER_TEMP": str(runner_temp),
            "GITHUB_PATH": str(output_path), "CALL_LOG": str(trace),
+           "GITHUB_OUTPUT": str(runner_temp / "output"),
            "FAIL_PHASE": failure, "STANDIN": str(stub)}
+    arguments = []
+    if failure.startswith("cached"):
+        arguments = [str(runner_temp / "cached")]
+        cached = runner_temp / "cached/bin/spatch"
+        cached.parent.mkdir(parents=True)
+        cached.symlink_to(stub if failure == "cached" else "/bin/false")
     tool_result = subprocess.run(
-        ["/bin/bash", "-euo", "pipefail", "-c", setup_script],
+        ["/bin/bash", "-euo", "pipefail", "-c", setup_script, "build-spatch.sh", *arguments],
         cwd=tmp_path, env=setup_env, text=True, capture_output=True, timeout=10,
     )
     assert tool_result.returncode == expected, tool_result.stdout + tool_result.stderr
@@ -451,10 +458,32 @@ def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
         assert not output_path.exists()
     else:
         prefix, = output_path.read_text().splitlines()
-        assert Path(prefix).parent.parent.parent == runner_temp
-        assert [row["phase"] for row in records] == [
-            "packages", "clone", "commit", "autogen", "configure",
-            "build", "install", "version", "canary",
-        ]
+        if arguments:
+            assert prefix == arguments[0] + "/bin"
+        else:
+            assert Path(prefix).parent.parent.parent == runner_temp
+        built = [] if failure == "cached" else [
+            "packages", "clone", "commit", "autogen", "configure", "build", "install"]
+        assert [row["phase"] for row in records] == [*built, "version", "canary"]
+        written = runner_temp / "output"
+        assert (written.read_text() if written.exists() else "") == ("built=true\n" if built else "")
     if failure == "ambiguous-pin":
         assert records == []
+
+
+def test_the_spatch_cache_is_exact_and_not_written_for_forks(tmp_path):
+    import yaml
+    action = yaml.safe_load((ROOT / ".github/actions/setup-spatch/action.yml").read_text())
+    key, restore, build, save = action["runs"]["steps"]
+    pin = subprocess.run(["bash", ".github/scripts/build-spatch.sh", "--pin"], cwd=ROOT,
+                         env=os.environ | {"RUNNER_TEMP": str(tmp_path)},
+                         capture_output=True, text=True, timeout=10, check=True)
+    _version, commit = pin.stdout.split()
+    assert len(commit) == 40 and commit in (ROOT / ".github/docker/ci-deps.Dockerfile").read_text()
+    assert "$commit-$script" in key["run"]
+    assert "sha256sum .github/scripts/build-spatch.sh" in key["run"]
+    assert restore["with"] == save["with"] and "restore-keys" not in restore["with"]
+    assert restore["continue-on-error"] and save["continue-on-error"]
+    assert "if" not in build and "continue-on-error" not in build
+    assert "steps.build.outputs.built == 'true'" in save["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in save["if"]

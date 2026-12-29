@@ -1,0 +1,50 @@
+name: Set up the pinned Coccinelle
+description: >
+  Put the pinned Coccinelle release on PATH: from the actions cache when it is
+  there and works, otherwise built from source. Ubuntu runners only.
+
+runs:
+  using: composite
+  steps:
+    - name: Compute the exact cache key
+      id: key
+      # The prefix is compiled in, so it is the same in every job. It lies
+      # below /usr, where a sandboxed program can read it.
+      shell: bash
+      env:
+        PREFIX: /usr/local/lib/raptor-spatch
+      run: |
+        set -euo pipefail
+        read -r _version commit < <(bash .github/scripts/build-spatch.sh --pin)
+        [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+        script="$(sha256sum .github/scripts/build-spatch.sh | cut -d' ' -f1)"
+        echo "key=spatch-v1-${ImageOS:?}-$(uname -m)-$commit-$script" >> "$GITHUB_OUTPUT"
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+        sudo install -d -o "$(id -u)" -g "$(id -g)" "$PREFIX"
+
+    - name: Restore the build
+      # A cache that cannot be reached means a build, not a failed job.
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # was v6.1.0
+      with:
+        path: ${{ steps.key.outputs.prefix }}
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Check the build, or make it
+      id: build
+      shell: bash
+      env:
+        PREFIX: ${{ steps.key.outputs.prefix }}
+      run: bash .github/scripts/build-spatch.sh "$PREFIX"
+
+    - name: Save the build
+      # Pull requests from forks only read the cache.
+      if: >-
+        steps.build.outputs.built == 'true' &&
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository)
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # was v6.1.0
+      with:
+        path: ${{ steps.key.outputs.prefix }}
+        key: ${{ steps.key.outputs.key }}
