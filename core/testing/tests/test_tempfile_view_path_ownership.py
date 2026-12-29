@@ -10,11 +10,9 @@ from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("mode", ["path_error", "healthy"])
-def test_tempfile_view_path_setup_retires_allocation(tmp_path, mode):
+def _run_tempfile_factory(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
     root = Path(__file__).resolve().parents[3]
-    helper = Path(__file__).with_name("_tempfile_view_path_ownership.py")
+    helper = Path(__file__).with_name(script_name)
     output, errors = tmp_path / "stdout.bin", tmp_path / "stderr.bin"
     result_path = tmp_path / "result.json"
     with output.open("xb") as stdout, errors.open("xb") as stderr:
@@ -31,12 +29,29 @@ def test_tempfile_view_path_setup_retires_allocation(tmp_path, mode):
         return value
     assert result.returncode == 0, bounded(errors).decode()
     assert bounded(output) == bounded(errors) == b""
-    payload = json.loads(bounded(result_path))
-    assert payload["mode"] == mode
-    assert payload["outward_assertion"] is (mode == "path_error")
-    assert payload["path_error_context_identity"] is (True if mode == "path_error" else None)
+    report = json.loads(bounded(result_path))
+    assert report["mode"] == mode
+    assert report["outward_assertion"] is (mode == "path_error")
+    assert report["path_error_context_identity"] is (True if mode == "path_error" else None)
+    return report
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["path_error", "healthy"])
+def test_tempfile_view_path_setup_retires_allocation(tmp_path, mode):
+    payload = _run_tempfile_factory(tmp_path, mode, "_tempfile_view_path_ownership.py")
     assert payload["owned_fd_closed_before_rescue"] and payload["owned_path_absent_before_rescue"]
     assert payload["source_close_calls"] == payload["source_unlink_calls"] == 1
+    assert payload["source_body_unchanged_except_cleanup_registration"]
+    assert payload["forbidden_attempts"] == [] and payload["independent_verified_rescue_complete"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["path_error", "healthy"])
+def test_tempfile_directory_path_setup_retires_allocation(tmp_path, mode):
+    payload = _run_tempfile_factory(tmp_path, mode, "_tempfile_directory_path_ownership.py")
+    assert payload["owned_directory_absent_before_rescue"]
+    assert payload["source_removal_calls"] == 1
     assert payload["source_body_unchanged_except_cleanup_registration"]
     assert payload["forbidden_attempts"] == [] and payload["independent_verified_rescue_complete"]
 

@@ -849,9 +849,8 @@
     "core/testing/tests/test_summary_thread_worker_ownership.py": "f68ef95e45181e5b48a9d8f816ef6d3828db6231d64773dc7cd7d6b6862be3e3",
     "core/testing/tests/test_summary_writer_fixture_activation_ownership.py": "55784fa4ccd701172173daaa0e98973b32cbd5dd8fec25c61a6f423927173986",
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
-    "core/testing/tests/test_tempfile_directory_path_ownership.py": "a8ce23850e3d4334082d2daa65d92543e7488e5507ac800b54a5edb096fb0c8e",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
-    "core/testing/tests/test_tempfile_view_path_ownership.py": "765f5b0ddc75b74ba065f7f0d2a633f1f011d278b74ae1a04eb7cd38e833cb5b",
+    "core/testing/tests/test_tempfile_view_path_ownership.py": "0a10250d8f7fa24ec933b36deb1e563fa565b9eb22aa12298448a4d0485c2dbc",
     "core/testing/tests/test_throttle_acquire_worker_ownership.py": "967936f7a210b88885b1138b24016ad92372f2fef9194d06b17369b84099631b",
     "core/testing/tests/test_throttle_restore_worker_ownership.py": "fa2b8f834db70fc407e9341a377f47460acea208caa91402f8811266c90bfc0e",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "878117bba7eba0866d499a90691769aec69b03075f1231c929ee5a809f2057b4",
@@ -34667,22 +34666,6 @@
       "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
     },
     {
-      "path": "core/testing/tests/test_tempfile_directory_path_ownership.py",
-      "scope": "test_tempfile_directory_path_setup_retires_allocation",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_tempfile_directory_path_ownership.py",
-      "scope": "test_tempfile_directory_path_setup_retires_allocation",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
       "path": "core/testing/tests/test_tempfile_fixture_scope.py",
       "scope": "_native",
       "signature": "8149385652f244e16d720a717008a1a5cd1e2bb9967addc9d57175d5b42b4559",
@@ -34716,19 +34699,35 @@
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
-      "scope": "test_tempfile_view_path_setup_retires_allocation",
+      "scope": "_run_tempfile_factory",
+      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the fixed caller-selected tempfile factory child in an isolated interpreter without writing bytecode. The process-group owner limits execution to 20 seconds and the parent checks exit, bounded binary streams and the setup result."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "_run_tempfile_factory",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
+      "purpose": "Create the scrubbed standalone environment for each private tempfile factory case. This context owns only the environment."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_tempfile_directory_path_setup_retires_allocation",
+      "signature": "b7f5e80f588f26cc7fc7f2ce067ba7d26df06fa4e612c8f18631f5dec2580438",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _tempfile_directory_path_ownership.py through the isolated tempfile factory launcher. Require removal of the owned directory in both path construction failure and healthy cases."
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
       "scope": "test_tempfile_view_path_setup_retires_allocation",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "bb6944481ac793686ad8a3cfa463345ecbca0d26020b92cddc5a43c3f7d01597",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
+      "purpose": "Run _tempfile_view_path_ownership.py through the isolated tempfile factory launcher. Require descriptor closure and unlink of the owned file in both path construction failure and healthy cases."
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",

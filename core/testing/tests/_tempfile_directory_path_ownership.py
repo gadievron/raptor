@@ -1,38 +1,30 @@
 from pathlib import Path
-import ast, errno, hashlib, json, os, sys, tempfile
+import json, os, shutil, sys
 from types import FunctionType, ModuleType
 root = Path(sys.argv[1]).resolve()
 mode = sys.argv[2]
 assert mode in {"path_error", "healthy"}
 output = Path(sys.argv[3]).resolve()
 assert output.parent.is_dir() and not output.exists()
+# The parent launches this script from the same checkout as the source reader.
+assert root == Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(root))
-import pytest
 from core.testing.tempdirs import private_tempfile_module
-from core.testing.module_views import module_function_view
-source = root / "core/testing/tests/test_tempfile_views.py"
-data = source.read_bytes()
-assert hashlib.sha256(data).hexdigest() == "e7ca53ee28e5c30ab22b0d23de1c2c8f78c7c2551934e84b3f5abc6cb5896b2d"
-tree = ast.parse(data)
-node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "test_real_factory_obeys_private_root_and_releases_resources")
-node.decorator_list = []
-namespace = {"pytest": pytest, "tempfile": tempfile, "Path": Path, "os": os, "errno": errno, "module_function_view": module_function_view, "private_tempfile_module": private_tempfile_module}
-from contextlib import ExitStack
-import shutil
-namespace.update(ExitStack=ExitStack, shutil=shutil)
-exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
-original = namespace[node.name]
-owned = []
-removal_calls = []
+from core.testing.tests import _tempfile_factory_source
+
+assert Path(_tempfile_factory_source.__file__).resolve() == Path(__file__).resolve().with_name("_tempfile_factory_source.py")
+original = _tempfile_factory_source._load_factory(root)
+owned: list[tuple[str, tuple[int, int]]] = []
+removal_calls: list[str] = []
 private_shutil = ModuleType("shutil")
 vars(private_shutil).update(vars(shutil))
 def remove(name):
     removal_calls.append(name)
     return shutil.rmtree(name)
-private_shutil.rmtree = remove
+private_shutil.__dict__["rmtree"] = remove
 sentinel = RuntimeError("private Path setup refusal")
 real_factory = private_tempfile_module
-forbidden = []
+forbidden: list[str] = []
 def audit(event, args):
     if event.startswith(("subprocess.", "socket.", "ctypes.")) or event in {"os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec"}:
         forbidden.append(event)
