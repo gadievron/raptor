@@ -244,7 +244,7 @@ _raptor_add_target() {
 
 # REPLY is the text of key $2 at the top level of RAPTOR's own JSON file $1.
 _raptor_recorded() {
-    local line text
+    local line text problem
     REPLY=
     [ -f "$1" ] && [ -r "$1" ] || return 0
     while IFS= read -r line; do
@@ -259,8 +259,14 @@ _raptor_recorded() {
             case "$line" in
                 \"*) text="$text\"" ;;
                 \\*) text="$text\\" ;;
-                *) printf 'raptor: the folder recorded in %s has a control character in its name; rename it\n' \
-                        "${1//[![:print:]]/}" >&2
+                /*) text="$text/" ;;
+                *)
+                    problem="has a control character in its name; rename it"
+                    case "$line" in
+                        u00[01]*|u007[Ff]*) ;;
+                        u*) problem="is written with the escape \\${line:0:5}; write that character itself" ;;
+                    esac
+                    printf 'raptor: the folder recorded in %s %s\n' "${1//[![:print:]]/}" "${problem//[![:print:]]/}" >&2
                     exit 1 ;;
             esac
             line="${line#?}"

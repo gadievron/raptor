@@ -191,7 +191,9 @@ stderr names what was left out.
 
 - The project is each existing path on the command line, the target of a
   run folder named there, the active RAPTOR project, and the folder
-  RAPTOR is started in. The folder of a single file counts, and so do the
+  RAPTOR is started in. A run file in the scanned project itself does not
+  name another target, and neither does one whose target holds the home
+  folder. The folder of a single file counts, and so do the
   folders above a target with a project marker (`.git`, `package.json`,
   `pyproject.toml`, ...) up to the home folder. For a git worktree, the
   main checkout counts too.
@@ -204,7 +206,9 @@ stderr names what was left out.
   are refused, also with `--openant-core-unpinned`.
 - System folders and RAPTOR's own checkout stay.
 - If the recorded folder of a project has a control character in its name,
-  the launchers stop with an error and do not guess.
+  or is written with an escape such as `\u00e9`, the launchers stop with an
+  error that says what to change. RAPTOR itself writes such letters as they
+  are.
 
 No option, variable or trust marker allows a tool from the project. The
 names both sides use are in `core/security/project_path.txt`.
@@ -225,6 +229,9 @@ leaves out the tools in it, such as `~/.local/bin`.
   programs are not used, and the notice says so. Use `bin/raptor`, or
   RAPTOR's own environment. In the same way the system looks up the
   `bash` that starts `bin/raptor` before the launcher runs.
+- An environment in a project without a project marker that also holds
+  RAPTOR's checkout, when only a subfolder of that project is scanned: it
+  is taken for RAPTOR's own. Scan the whole project, or add a marker.
 - A folder outside the project whose entries are links to, or copies of,
   the project's programs, and a bind mount of only a part of the project.
 

@@ -1013,3 +1013,20 @@ def test_everybodys_folder_behind_a_link(both, tmp_path):
     assert both("--repo", link / "x", path=path) == path
     shared.chmod(0o1755)
     assert both("--repo", link / "x", path=path) == ["/usr/bin"]
+
+
+@pytest.mark.wall_budget(120)
+def test_a_recorded_name_with_an_escape(both, project, home, tmp_path):
+    path = [_tools(project), "/usr/bin"]
+    record = _folder(home / ".raptor/projects") / "x.json"
+    record.write_text(json.dumps({"target": str(project)}, indent=2).replace("/", "\\/"))
+    assert both("-p", "x", path=path) == ["/usr/bin"]
+    registry = _folder(tmp_path / "registry/projects")
+    for name, reason in (("\u00e9", "is written with the escape \\u00e9; write that character itself"),
+                         ("\U0001f600", "is written with the escape \\ud83d; write that character itself"),
+                         ("\x01", "has a control character in its name"), ("\t", "has a control character in its name")):
+        (registry / "x.json").write_text(json.dumps({"target": f"{project}/{name}"}, indent=2))
+        done = _run(project, "/bin/bash", _REPO / "bin/raptor", "scan", "-p", "x", "--help",
+                    cwd=_folder(tmp_path / "elsewhere"), RAPTOR_REGISTRY_HOME=str(registry.parent))
+        assert done.returncode == 1 and f"x.json {reason}" in done.stderr, (name, done.stderr[-2000:])
+        assert _ran(project) == ""
