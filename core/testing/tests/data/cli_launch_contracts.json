@@ -53,9 +53,8 @@
     ".github/tests/test_image_retention.py": "a678ba4ee0a75e9958e9d63d8ff5596e49f6ad8cc11a9dd82dc9b1a891a0f73d",
     ".github/tests/test_intentional_crash_marker.py": "20ef21e2247a2411d4996293adf20dcc19d640fbb24e6dcdef7ea69ab498c706",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
-    ".github/tests/test_launcher_path_scrub.py": "a58380ac26703a73ecdde2671215a03ec3bda7174784c59381cbc9dba4e7de6d",
+    ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
-    ".github/tests/test_launcher_scratch_sweep.py": "cc3dff57c8fb4c996aa9569c89114c217631d0e7e2d672a3bafb6ee1e6d32909",
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
@@ -5710,36 +5709,36 @@
       "purpose": ".github/tests/test_launcher_review_route.py:_run_launcher: explicit launcher/installed-interpreter or host-consent fixture; retain its supplied environment and refusal semantics."
     },
     {
-      "path": ".github/tests/test_launcher_scratch_sweep.py",
+      "path": ".github/tests/test_launcher_path_scrub.py",
       "scope": "TestManagedSessionRetention.test_managed_roots_survive_dead_pid_sweeps_with_partial_or_broken_metadata",
-      "signature": "1a3b2849f7fbe5e5c69f6951a822741a704befebddad72340387404b2448a8bb",
+      "signature": "7ce03679ec533e48e55c8aeb9b486c4427aa91d972c5c3e8fba09e23cffe8f29",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": ".github/tests/test_launcher_scratch_sweep.py:TestManagedSessionRetention.test_managed_roots_survive_dead_pid_sweeps_with_partial_or_broken_metadata: delegates through reviewed helper(s) _run_help; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_launcher_path_scrub.py:TestManagedSessionRetention.test_managed_roots_survive_dead_pid_sweeps_with_partial_or_broken_metadata: delegates through reviewed helper(s) _run_scratch_help; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_launcher_scratch_sweep.py",
+      "path": ".github/tests/test_launcher_path_scrub.py",
       "scope": "TestScratchMaintenanceSurvivesFailure.test_undeletable_stale_session_dir_does_not_abort_launch",
-      "signature": "67321dc49815debd5671b5c64dcab2c7ab4dca1f391c3ea00d15329eb36fd1d5",
+      "signature": "d867f70f47b0cb60010f598b25e2f39e31b5c8cac1e2b18d8838e60d01c1addd",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": ".github/tests/test_launcher_scratch_sweep.py:TestScratchMaintenanceSurvivesFailure.test_undeletable_stale_session_dir_does_not_abort_launch: delegates through reviewed helper(s) _run_help; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_launcher_path_scrub.py:TestScratchMaintenanceSurvivesFailure.test_undeletable_stale_session_dir_does_not_abort_launch: delegates through reviewed helper(s) _run_scratch_help; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_launcher_scratch_sweep.py",
+      "path": ".github/tests/test_launcher_path_scrub.py",
       "scope": "TestScratchMaintenanceSurvivesFailure.test_unreadable_scratch_entry_does_not_abort_launch",
-      "signature": "67321dc49815debd5671b5c64dcab2c7ab4dca1f391c3ea00d15329eb36fd1d5",
+      "signature": "d867f70f47b0cb60010f598b25e2f39e31b5c8cac1e2b18d8838e60d01c1addd",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": ".github/tests/test_launcher_scratch_sweep.py:TestScratchMaintenanceSurvivesFailure.test_unreadable_scratch_entry_does_not_abort_launch: delegates through reviewed helper(s) _run_help; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_launcher_path_scrub.py:TestScratchMaintenanceSurvivesFailure.test_unreadable_scratch_entry_does_not_abort_launch: delegates through reviewed helper(s) _run_scratch_help; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_launcher_scratch_sweep.py",
-      "scope": "_run_help",
-      "signature": "88faa1990867ce823bdbe407b31c1305e2fd8bfad6df98cff75a51606a9fe923",
+      "path": ".github/tests/test_launcher_path_scrub.py",
+      "scope": "_run_scratch_help",
+      "signature": "760778d2dfdb56f319ac48634d89fbcf366a5e602d543936454ea0cedb75f9dd",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": ".github/tests/test_launcher_scratch_sweep.py:_run_help: explicit launcher/installed-interpreter or host-consent fixture; retain its supplied environment and refusal semantics."
+      "purpose": ".github/tests/test_launcher_path_scrub.py:_run_scratch_help: explicit launcher/installed-interpreter or host-consent fixture; retain its supplied environment and refusal semantics."
     },
     {
       "path": ".github/tests/test_launcher_target_resolution.py",

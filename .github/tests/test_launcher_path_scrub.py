@@ -1,5 +1,6 @@
 """The launcher's PATH-scrub warnings must not echo the hostile bytes
-they classified.
+they classified. Scratch maintenance also has to survive unreadable
+entries and preserve managed sessions.
 
 Why this test exists
 --------------------
@@ -33,12 +34,16 @@ _LAUNCHER = _REPO / "bin" / "raptor"
 _HOSTILE = "\x1b]0;pwned\x07"
 
 
-def _run_help(path_value: str, extra_env: dict | None = None):
-    env = {
+def _help_environment(path_value: str) -> dict[str, str]:
+    return {
         "HOME": os.environ.get("HOME", "/tmp"),
         "PATH": path_value,
         "_RAPTOR_DEP_CHECK": "0",
     }
+
+
+def _run_help(path_value: str, extra_env: dict | None = None):
+    env = _help_environment(path_value)
     if extra_env:
         env.update(extra_env)
     with tempfile.TemporaryDirectory() as scratch:
@@ -95,8 +100,8 @@ class TestPathScrubWarningsEscaped(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d) / "work"
             work.mkdir()
-            base = work / f"raptor-{os.getuid()}"
-            base.symlink_to("/nonexistent")
+            legacy_base = work / f"raptor-{os.getuid()}"
+            legacy_base.symlink_to("/nonexistent")
             proc = _run_help(
                 "/usr/bin:/bin",
                 extra_env={"RAPTOR_WORK_DIR": str(work)},
@@ -120,5 +125,95 @@ class TestPathScrubWarningsEscaped(unittest.TestCase):
         self.assertNotIn("\x07", proc.stderr)
 
 
+# Scratch maintenance runs before the usage exit. Its callers supply
+# RAPTOR_WORK_DIR or TMPDIR so the launcher sees the exact tree under test.
+def _run_scratch_help(extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    scratch_env = _help_environment("/usr/bin:/bin")
+    scratch_env.update(extra_env)
+    return subprocess.run(
+        ["bash", str(_LAUNCHER), "--help"],
+        capture_output=True, text=True, timeout=60, env=scratch_env,
+    )
+
+
+def _dead_pid() -> int:
+    """A pid that ``kill -0`` rejects (ESRCH), so the sweep treats a
+    session dir named for it as stale. Values above the kernel's
+    pid_max also raise ESRCH, which serves equally."""
+    pid = 4194000
+    while pid > 2:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return pid
+        except PermissionError:
+            pass  # alive under another uid — keep looking
+        pid -= 1
+    raise RuntimeError("no dead pid found")
+
+
+class TestScratchMaintenanceSurvivesFailure(unittest.TestCase):
+    def test_unreadable_scratch_entry_does_not_abort_launch(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root ignores directory mode bits; du cannot fail")
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / f"raptor-{os.getuid()}"
+            base.mkdir(mode=0o700)
+            unreadable = base / "scratch-junk"
+            unreadable.mkdir()
+            unreadable.chmod(0)
+            try:
+                proc = _run_scratch_help({"RAPTOR_WORK_DIR": d})
+            finally:
+                unreadable.chmod(0o700)
+        self.assertEqual(
+            proc.returncode, 0,
+            f"launcher died on a failing du (advisory lane):\n{proc.stderr}",
+        )
+        self.assertIn("Usage:", proc.stdout)
+
+    def test_undeletable_stale_session_dir_does_not_abort_launch(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root ignores directory mode bits; rm cannot fail")
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / f"raptor-{os.getuid()}"
+            base.mkdir(mode=0o700)
+            junk = base / f"session-{_dead_pid()}-1" / "junk"
+            junk.mkdir(parents=True)
+            (junk / "f").write_text("x")
+            junk.chmod(0)
+            try:
+                proc = _run_scratch_help({"RAPTOR_WORK_DIR": d})
+            finally:
+                junk.chmod(0o700)
+        self.assertEqual(
+            proc.returncode, 0,
+            f"launcher died on a failing stale-dir rm (sweep lane):\n{proc.stderr}",
+        )
+        self.assertIn("Usage:", proc.stdout)
+        self.assertIn("could not fully remove stale session dir", proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestManagedSessionRetention(unittest.TestCase):
+    def test_managed_roots_survive_dead_pid_sweeps_with_partial_or_broken_metadata(self):
+        for kind in ("directory", "file", "dangling-symlink"):
+            with self.subTest(marker=kind), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)
+                family = base / f"raptor-{os.geteuid()}"
+                managed = family / f"session-{_dead_pid()}-123"
+                managed.mkdir(parents=True)
+                (managed / "keep").write_text("a descendant still needs this")
+                marker = managed / "metadata"
+                if kind == "directory":
+                    marker.mkdir()
+                elif kind == "file":
+                    marker.write_text("invalid metadata must be retained")
+                else:
+                    marker.symlink_to("missing-metadata")
+                result = _run_scratch_help({"TMPDIR": str(base)})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((managed / "keep").read_text(), "a descendant still needs this")
