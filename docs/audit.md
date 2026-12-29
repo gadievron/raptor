@@ -465,6 +465,10 @@ RAPTOR_LLM_CACHE=off libexec/raptor-audit resume <run-dir>
 The resume then asks the model again for the functions without a review. Finished
 reviews are kept, and the limits of the audit still hold.
 
+If a very busy machine could not check a stored answer in time, the answer is not used
+and nothing is charged. A resume checks it again. `RAPTOR_LLM_CACHE=off` helps here
+too, at normal cost.
+
 A new audit first brings the function list up to date with the source. This also
 holds in a project, whose audits share one list: changed and new files are read
 again, deleted files leave the list, and reviews of unchanged functions stay valid.

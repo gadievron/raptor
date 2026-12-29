@@ -224,12 +224,66 @@ def _publication():
     return ordinary_primary_publication
 
 
-def _configuration(receipt):
+#: A machine under heavy load gets this long to read the settings and files of a
+#: review, but never more than the audit has left.
+_SETTINGS_SECONDS=120
+#: An answer that is in use already gets longer. Its check costs nothing, so it
+#: does not end with the time of the audit either: that would lose the review.
+_ACCEPTED_SECONDS=600
+
+
+class _SettingsNotRead(TimeoutError):
+    """The settings of a review could not be read in time, so nothing was compared."""
+    audit_ended=False
+
+
+def stored_answer_not_compared(error):
+    """Whether *error* goes back to a comparison that did not end in time.
+
+    A stored answer is compared again while its review is recorded. The end of
+    the audit's own time does not count: it says nothing about the machine.
+    """
+    seen=[]  # type: list[BaseException]
+    while error is not None and error not in seen and len(seen)<16:
+        if isinstance(error,_SettingsNotRead):return not error.audit_ended
+        seen.append(error)
+        error=error.__cause__ or error.__context__
+    return False
+
+
+#: Whether the review that this thread records could not be compared in time. The
+#: journal writer reports each failure as "not written", without its reason.
+_RECORDING_TOO_SLOW=ContextVar('ordinary_recording_too_slow',default=False)  # type: ContextVar[bool]
+
+
+def note_recording_failure(error):
+    """Keep the reason if *error* is a comparison that did not end in time."""
+    too_slow=stored_answer_not_compared(error)
+    if too_slow:_RECORDING_TOO_SLOW.set(True)
+    return too_slow
+
+
+def take_recording_too_slow():
+    """Whether such a failure was noted since the last call."""
+    noted=_RECORDING_TOO_SLOW.get()
+    _RECORDING_TOO_SLOW.set(False)
+    return noted
+
+
+def _configuration(receipt,accepted=False):
     """Original normal implementation/options/target identity, no run identity."""
     from .knowledge_resume_normal import current_live_normal_fingerprint_context
     from time import monotonic
-    value=current_live_normal_fingerprint_context(receipt.runtime,receipt.config,
-        files=(receipt.source.file,),deadline_monotonic=min(receipt.runtime.deadline,monotonic()+10))
+    deadline=(monotonic()+_ACCEPTED_SECONDS if accepted
+        else min(receipt.runtime.deadline,monotonic()+_SETTINGS_SECONDS))
+    try:
+        value=current_live_normal_fingerprint_context(receipt.runtime,receipt.config,
+            files=(receipt.source.file,),deadline_monotonic=deadline)
+    except ValueError as error:
+        if monotonic()<deadline:raise
+        unread=_SettingsNotRead('the settings of a review could not be read in time')
+        unread.audit_ended=not accepted and monotonic()>=receipt.runtime.deadline
+        raise unread from error
     return _g_clone_data(value)
 
 
@@ -411,6 +465,7 @@ _REVIEW_GONE='review_gone'
 #: Refusals, as named in the report. The model is not asked.
 _ANSWER_ALTERED='stored_answer_altered'
 _ANSWER_UNFINISHED='stored_answer_unfinished'
+_ANSWER_NOT_COMPARED='stored_answer_not_compared'
 #: With these states the model is asked again at normal cost.
 _ASK_AGAIN=frozenset((_LINK_MISSING,_LINK_OTHER_SETTINGS,_LINK_OTHER_CONTENT,_REVIEW_GONE))
 
@@ -467,17 +522,17 @@ def _review_is_gone(body):
     return False
 
 
-def _link_state(client,key,receipt):
+def _link_state(client,key,receipt,accepted=False):
     """``_link_state_now``, again if another audit wrote the link in the meantime."""
     root,_relative=_cache_slot(client,key)
     for _ in range(3):
         before=_link_bytes(root,key)
-        state=_link_state_now(client,key,receipt)
+        state=_link_state_now(client,key,receipt,accepted)
         if state[0]!=_ANSWER_ALTERED or _link_bytes(root,key)==before:break
     return state
 
 
-def _link_state_now(client,key,receipt):
+def _link_state_now(client,key,receipt,accepted):
     """Tell whether the stored answer of *key* belongs to a finished review.
 
     Returns ``(state, link)``; the link is given for a valid one only. "Missing"
@@ -512,7 +567,7 @@ def _link_state_now(client,key,receipt):
     # that was saved again without changes keeps its completed answers.
     if body['source_sha256']!=receipt.source.source_identity.sha256:
         return _LINK_OTHER_CONTENT,None
-    configuration=_configuration(receipt)
+    configuration=_configuration(receipt,accepted)
     if _g_builtin_pin(body['configuration'])!=_g_builtin_pin(configuration):
         # The signature over the whole record was verified above. Another version
         # of RAPTOR can know more or fewer settings than this one.
@@ -522,6 +577,16 @@ def _link_state_now(client,key,receipt):
     if row is None:return (_REVIEW_GONE if _review_is_gone(body)else _ANSWER_ALTERED),None
     body['origin_row']=row
     return _LINK_VALID,body
+
+
+def _link_state_in_time(client,key,receipt):
+    """``_link_state`` before a model call; without a result nothing is used or paid."""
+    try:return _link_state(client,key,receipt)
+    except _SettingsNotRead as error:
+        from time import monotonic
+        from .knowledge_calls import KnowledgeCallRefused
+        raise KnowledgeCallRefused(
+            'deadline' if monotonic()>=receipt.runtime.deadline else _ANSWER_NOT_COMPARED) from error
 
 
 #: The questions that each client got an answer to, so that this rule does not
@@ -576,7 +641,7 @@ def original_question_must_be_asked(client,key):
     if receipt is None or client is not receipt.client:return False
     with _LOCK:answered=_question(receipt,key)in _ANSWERED.get(client,())
     if answered:return False
-    state=_link_state(client,key,receipt)[0]
+    state=_link_state_in_time(client,key,receipt)[0]
     if state not in _ASK_AGAIN:return False
     _say_asked_again(client,state)
     return True
@@ -835,7 +900,7 @@ def original_cached_structured_return(client,key,response):
     original_pin=_g_builtin_pin(fields)
     original_result=fields['result']
     original_result_pin=_g_builtin_pin(original_result)
-    state,link=_link_state(client,key,receipt)
+    state,link=_link_state_in_time(client,key,receipt)
     if link is None:
         # A stored answer without its finished review stays DATA: no receipt and
         # no link is made from it. Where the review must be published, say so
@@ -1066,7 +1131,7 @@ def original_warm_identity_current(evidence,receipt,outcome):
 def _accepted_review_holds(link,receipt):
     """Whether the finished review behind an accepted answer is still the same."""
     if (link['source_sha256']!=receipt.source.source_identity.sha256
-            or _g_builtin_pin(link['configuration'])!=_g_builtin_pin(_configuration(receipt))):return False
+            or _g_builtin_pin(link['configuration'])!=_g_builtin_pin(_configuration(receipt,accepted=True))):return False
     row=committed_snapshot(link['origin_row'],out_dir=link['origin_run'])
     return row is not None and _g_builtin_pin(row)==_g_builtin_pin(link['origin_row'])
 
@@ -1075,7 +1140,7 @@ def original_warm_physical_current(evidence,receipt,outcome):
     if not original_warm_identity_current(evidence,receipt,outcome):return False
     replay=_read(_read(evidence,'capture'),'replay')
     accepted=_read(evidence,'link')
-    state,link=_link_state(receipt.client,_read(replay,'key'),receipt)
+    state,link=_link_state(receipt.client,_read(replay,'key'),receipt,accepted=True)
     current=link is not None and _g_builtin_pin(link)==_g_builtin_pin(accepted)
     if not current and (state==_LINK_VALID or state in _ASK_AGAIN):
         # Another audit of the same files stored its own answer or link. The

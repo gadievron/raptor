@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from core.audit.review_failures import (
-    blocked_by_stored_answers, conclude_reviews, load_review_failures, name_failures)
+    blocked_by_stored_answers, conclude_reviews, load_review_failures, name_failures, slow_answer_advice)
 from core.audit.tests.test_listed_source import _make_project
 from core.audit.tests.test_no_review_succeeded import _result
 from core.json import load_json
@@ -165,11 +165,12 @@ def test_two_copies_audited_at_the_same_time_each_keep_their_answer(tmp_path):
 
 @pytest.mark.parametrize("reason,blocked", [
     ("stored_answer_altered", True),
-    ("stored_answer_unfinished", False), ("api_error", False)])
+    ("stored_answer_unfinished", False), ("stored_answer_not_compared", False), ("api_error", False)])
 def test_only_a_refused_answer_needs_a_resume_without_stored_answers(tmp_path, reason, blocked):
     result = _result()
     result.failed_reviews[("tool.pl", "lookup", 1)] = reason
     conclude_reviews(tmp_path, result, resumed=False)
     failures = load_review_failures(tmp_path)
     assert blocked_by_stored_answers(failures) is blocked
+    assert ("RAPTOR_LLM_CACHE=off" in slow_answer_advice(failures)) is (reason == "stored_answer_not_compared")
     assert ("stored model answer" in name_failures(failures)[0]) is reason.startswith("stored_answer")

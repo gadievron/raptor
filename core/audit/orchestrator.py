@@ -5256,17 +5256,22 @@ def _review_one_function_impl(
     # Mandatory journal acknowledgement precedes shared publication and
     # chain/constraint propagation. Optional telemetry is not this ACK.
     source_publication_scope = outcome.review_input_scope
+    from .ordinary_warm_cache import note_recording_failure, take_recording_too_slow
     acknowledgement = None
+    take_recording_too_slow()
     try:
         if collector is not None:
             acknowledgement = collector.submit(outcome, gap)
         else:
             acknowledgement = _commit_outcome(config, outcome, gap)
-    except Exception:
+    except Exception as error:
+        note_recording_failure(error)
         logger.warning("initial publication failed for %s:%s", gap["file"], gap["name"], exc_info=True)
     if not _initial_publication_acknowledged(acknowledgement, outcome, gap,
             target_path=config.target_path, source_scope=source_publication_scope):
         rejected = _retain_initial_publication_failure(result, config, outcome, gap)
+        if take_recording_too_slow():
+            rejected.error_class = "stored_answer_not_compared"
         if _prior_outcome is not None:
             with result._lock:
                 _tally_outcome_unlocked(result, _prior_outcome, reused=_prior_outcome.reused, book_cost=False)
@@ -17104,6 +17109,10 @@ _RECOVERABLE_ERROR_CLASSES = frozenset(
 def _classify_error(
     exc: Exception, config: OrchestratorConfig | None = None,
 ) -> str:
+    # Not a recoverable class: another try would use a shorter request and pay for it.
+    from .ordinary_warm_cache import stored_answer_not_compared
+    if stored_answer_not_compared(exc):
+        return "stored_answer_not_compared"
     msg = str(exc).lower()
     if "content filter" in msg or "blocked" in msg:
         return "content_filter"

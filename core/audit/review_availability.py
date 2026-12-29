@@ -20,6 +20,7 @@ _STORED_ANSWER_REFUSED = "A stored model answer could not be used for a review; 
 _REVIEW_DEFERRAL_REASONS = {
     "stored_answer_altered": _STORED_ANSWER_REFUSED,
     "stored_answer_unfinished": _STORED_ANSWER_REFUSED,
+    "stored_answer_not_compared": _STORED_ANSWER_REFUSED,
     "ordinary_G_required_processing_ticket_unavailable": REVIEW_NOT_RECORDED,
     "binary_implementation_unavailable":
         "No implementation view was available for this binary unit; review deferred",

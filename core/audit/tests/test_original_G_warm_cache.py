@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import time
 import pytest
 from core.audit import primary_review_input as primary
 from core.audit import ordinary_primary_publication as publication
@@ -268,6 +269,105 @@ def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize('speed',['slow','too-slow','end-of-the-audit'])
+def test_stored_answer_waits_for_a_slow_machine_and_is_never_used_unchecked(sdk_clients,tmp_path,monkeypatch,speed):
+    from core.audit import knowledge_resume_normal as normal,ordinary_warm_cache as warm
+    with cross_run_case(sdk_clients,tmp_path) as (prior,current):
+        runtime,config,ctx,bundle=current
+        read,limits=normal.current_live_normal_fingerprint_context,[]
+        if speed!='slow':monkeypatch.setattr(warm,'_SETTINGS_SECONDS',0.0)
+
+        def slowly(*args,deadline_monotonic,**kwargs):
+            limits.append(deadline_monotonic-time.monotonic())
+            if speed=='end-of-the-audit':monkeypatch.setattr(runtime,'deadline',time.monotonic())
+            return read(*args,deadline_monotonic=deadline_monotonic,**kwargs)
+
+        monkeypatch.setattr(normal,'current_live_normal_fingerprint_context',slowly)
+        if speed=='slow':
+            outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+            primary._require_completion_or_publication(outcome)
+            assert latest_row(config).review_claims[KEY]['predecessor_commit'] is not None
+            assert 100<limits[0]<=120 and 500<limits[-1]<=600  # An answer in use gets longer.
+        else:
+            with pytest.raises(KnowledgeCallRefused) as refused:invoke_actual_processor(runtime,config,bundle)
+            assert refused.value.reason==('deadline' if speed=='end-of-the-audit' else 'stored_answer_not_compared')
+            assert journal.load_entries(config.out_dir,fresh=True)==[]
+        assert limits and bundle.state['requests']==[] and bundle.client.reported_spend_usd==0
+        assert not bundle.client._attempt_reservation_store.pending()
+
+
+def test_each_review_keeps_its_own_reason_for_a_failed_record(tmp_path,monkeypatch):
+    """One review runs out of time while another one, on the next worker, cannot be written."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from core.audit import ordinary_warm_cache as warm
+    from core.audit.collector import Collector
+    from core.audit.orchestrator import ReviewOutcome
+    together=Barrier(2)
+
+    def fails(_out_dir,_entry,outcome,*_rest):
+        together.wait(30)
+        raise warm._SettingsNotRead('slow') if outcome.function=='slow' else OSError(28,'No space left on device')
+
+    monkeypatch.setattr(publication,'append_original_ordinary_publication',fails)
+    collector=Collector(out_dir=tmp_path,target_path=tmp_path)
+
+    def record(function):
+        warm.take_recording_too_slow()
+        outcome=ReviewOutcome(file='unit.py',function=function,status='clean',body='')
+        row=collector.submit(outcome,{'file':'unit.py','name':function,'line_start':1,'line_end':2})
+        together.wait(30)
+        return row,warm.take_recording_too_slow()
+
+    with ThreadPoolExecutor(2) as workers:
+        for order in (('slow','full'),('full','slow'),('slow','full')):
+            assert list(workers.map(record,order))==[(None,function=='slow') for function in order]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('ending',[False,True])
+def test_a_machine_that_gets_slow_later_is_named_as_the_reason(sdk_clients,tmp_path,monkeypatch,ending):
+    """The answer is compared again while its review is recorded.
+
+    If only the time of the audit ends, a review whose answer is in use already is still saved.
+    """
+    from core.audit import knowledge_resume_normal as normal,ordinary_warm_cache as warm
+    from core.audit.orchestrator import _classify_error
+    from core.coverage.ordinary_commit import row_admitted
+    read,limits=normal.current_live_normal_fingerprint_context,('_SETTINGS_SECONDS','_ACCEPTED_SECONDS')
+    seconds=[getattr(warm,limit) for limit in limits]
+    # Refused, proposed, while the review is written, after it is written.
+    for in_time in (1,4,8,12,15):
+        folder=tmp_path/str(in_time)
+        folder.mkdir(mode=0o700)
+        shutil.rmtree(tmp_path/'unused-cache',ignore_errors=True)  # The answers of the last round.
+        with cross_run_case(sdk_clients,folder) as (prior,current):
+            runtime,config,ctx,bundle=current
+            compared=[]
+
+            def slow_later(*args,**kwargs):
+                compared.append(True)
+                if len(compared)>in_time and ending:monkeypatch.setattr(runtime,'deadline',time.monotonic())
+                value=read(*args,**kwargs)
+                if len(compared)==in_time and not ending:
+                    for limit in limits:monkeypatch.setattr(warm,limit,0.0)
+                return value
+
+            monkeypatch.setattr(normal,'current_live_normal_fingerprint_context',slow_later)
+            try:reason=invoke_actual_processor(runtime,config,bundle)[0].error_class
+            except KnowledgeCallRefused as refused:reason=refused.reason
+            except Exception as error:reason=_classify_error(error,config)
+            monkeypatch.setattr(normal,'current_live_normal_fingerprint_context',read)
+            for limit,value in zip(limits,seconds):monkeypatch.setattr(warm,limit,value)
+            assert bundle.state['requests']==[] and bundle.client.reported_spend_usd==0
+            assert len(compared)>in_time
+            assert reason==('' if ending else 'stored_answer_not_compared')
+            recorded=[row_admitted(row,out_dir=config.out_dir)
+                for row in journal.load_entries(config.out_dir,fresh=True)]
+            assert recorded==([True] if in_time==15 or ending else [])  # A written review stays valid.
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize('change,recorded',[
     ('link-renewed',True),('link-removed',True),('link-altered',False),('review-altered',False)])
 def test_an_accepted_answer_outlives_only_a_link_of_another_audit(sdk_clients,tmp_path,change,recorded):
@@ -400,7 +500,7 @@ def test_each_audit_asks_once_and_says_so_while_no_link_can_be_written(sdk_clien
     """A machine too slow for the link pays one question in each new audit, not more."""
     from core.audit import ordinary_warm_cache as warm
 
-    def too_slow(_receipt):raise ValueError('resume_fingerprint_deadline')
+    def too_slow(_receipt,_accepted=False):raise ValueError('resume_fingerprint_deadline')
 
     target=None
     for name in ('one','two'):

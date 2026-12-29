@@ -1376,7 +1376,7 @@
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
     "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4",
-    "core/audit/tests/test_stored_model_answers.py": "a310efceaca5997041b38be320f9d37105761cb8156f56c05b9c4c1f358bfa6b",
+    "core/audit/tests/test_stored_model_answers.py": "f3ac08b3e477f0f0f3547d9a38d27943dcb88638698b2c1439393a40cd823928",
     "core/inventory/tests/test_unchanged_files_without_workers.py": "3444e548f9cd053fdc8a85fae00b657e1309f6f1a2f0bcb4a3fd939dde276f8d"
   },
   "sites": [

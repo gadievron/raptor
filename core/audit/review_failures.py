@@ -28,6 +28,7 @@ _REASON_TEXT = {
     "source_changed_since_listing": "its source code changed after the function list was made",
     "stored_answer_altered": "the stored model answer to it was altered or damaged",
     "stored_answer_unfinished": "the review with its stored model answer did not finish",
+    "stored_answer_not_compared": "the machine was too slow to check its stored model answer in time",
     "source_lines_unreadable": "its lines could not be read from the source file",
     "source_written_during_review": "its source file was written while the model had it",
 }
@@ -118,6 +119,15 @@ def describe_failures(failures: dict[str, Any]) -> str:
 def blocked_by_stored_answers(failures: dict[str, Any] | None) -> bool:
     """Whether a resume can only succeed when it does not use stored answers."""
     return failures is not None and any(row["reason"] in _BLOCKED_BY_ANSWER for row in failures["failed"])
+
+
+def slow_answer_advice(failures: dict[str, Any] | None) -> str:
+    """What helps when stored answers could not be checked in time, or ``""``."""
+    if failures is None or all(row["reason"] != "stored_answer_not_compared" for row in failures["failed"]):
+        return ""
+    return ("The machine was too slow to check a stored model answer in time, so it was not used. "
+            "Nothing was charged for it. Resume when the machine is less busy, or set "
+            "RAPTOR_LLM_CACHE=off for the resume to ask the model again at normal cost.")
 
 
 def name_failures(failures: dict[str, Any]) -> list[str]:

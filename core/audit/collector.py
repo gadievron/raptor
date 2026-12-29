@@ -1014,6 +1014,11 @@ def append_journal_for_outcome(
         from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
         if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
             raise  # Preserve actual typed after-effect append/flush stop identity.
+        from .ordinary_warm_cache import note_recording_failure
+        if note_recording_failure(error):
+            logger.debug("stored answer not compared in time for %s:%s",
+                         outcome.file, outcome.function, exc_info=True)
+            return None  # The caller names the reason.
         from core.security.log_sanitisation import (
             sanitise_exception_message, sanitise_for_terminal,
         )
