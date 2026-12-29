@@ -698,7 +698,7 @@
     "core/testing/tests/test_borrowed_worker_owner.py": "5ad8cdb0ee97cacc6645d79bb99a68c9e1b3f32cddeb438e891f08d00b926315",
     "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "454461b7655d093e28dd1bb272628b458d4ccadf4b9ceb6e2c2484cdd7757f00",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
-    "core/testing/tests/test_build_script_fifo_worker_ownership.py": "bf7704c3a92d4fd068167c5bb3312273af48ba4c4c5a0d864c509ba0332d4c5c",
+    "core/testing/tests/test_build_script_fifo_worker_ownership.py": "f06caf3d8cc96d5ff4a51011e324a569a511d821821da27e04cdf640560958ca",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "2125840adcedb2e8fa0574ed8f5ef8ed99a307126f9638ae0951b70d9638711a",
     "core/testing/tests/test_cc_prompt_file_worker_ownership.py": "559f5f51853309c75e7ef480ebba0d8d4717ffaa03420de1cd740d82d3d5593e",
     "core/testing/tests/test_checklist_reader_worker_ownership.py": "682c9090be1b7b364274ed2d0304c93f071de79753495923bfd26566c4696cfa",
@@ -719,7 +719,6 @@
     "core/testing/tests/test_debugger_mode_script_ownership.py": "87e36d29e3319051e0ec0c38306a50cbbf4c9b4829fc11ed897c3ef2061eecb3",
     "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "8a0ed6091f92cf38d2816e51c93695dc03887ae15173d33a76455e9b7ea24ffa",
-    "core/testing/tests/test_detection_fifo_worker_ownership.py": "1f24c4a189cac0cb8020a2fda7a35a62ec4f46acf1ae265d512a58ed9bd9ee0a",
     "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
     "core/testing/tests/test_dispatcher_route_guard_owner.py": "267ca7eb9b01cd9d14c2db36b763ae70e8b2a575291b158632aaaf2b38cafaf7",
     "core/testing/tests/test_egress_first_call_worker_ownership.py": "487c3a880d50ed846baedb4650230980d2ad9dcdb11c2b26da22d3110e13819f",
@@ -30784,10 +30783,10 @@
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
+      "signature": "2cc1f7e43fbfc94d56648fd44c4b587bf619eaf51c2438d6fdaea098409f6da8",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected named pipe check in isolated Python with no standard input. Give the child its own process group and a 40-second timeout. Capture both streams and require exit status 0 and the expected message on standard output."
+      "purpose": "Run the selected build check in isolated Python, in its own process group with no standard input and a 40-second timeout. Capture both streams and require exit status 0 and exactly the worker’s success message on standard output after trimming whitespace."
     },
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
@@ -30819,7 +30818,7 @@
       "signature": "5a61d0bd3224c15a063449bc2f4d21fc1566c5fcbddb14abf163652b392b83c4",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that the macro reader rejects a named pipe and still accepts a regular file."
+      "purpose": "Check that the macro reader rejects a named pipe without blocking and returns the original configuration text from a regular file."
     },
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
@@ -31358,36 +31357,20 @@
       "purpose": "Check that both ends of the startup pipe close if reading their metadata fails before the caller receives them."
     },
     {
-      "path": "core/testing/tests/test_detection_fifo_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "c6dd43c9d1e34c02e78cadc0acfd0b8085e6cd7eac7e036a5673a85524bf59df",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise the reader with the selected input and check that any worker finishes before the fixture releases the other end. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_detection_fifo_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the detection input pipe check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_detection_fifo_worker_ownership.py",
+      "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "test_actual_detection_fifo_worker_fault_retires_before_peer_close",
-      "signature": "3e869e2c95f0479f180619f950d128e4b3d9aed2969eb2837b072f445e398e68",
+      "signature": "133b7c389950b7507497e0eaf73e169cd347c3486a377b21ddbeaf573e677638",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Simulate a failure in the detection reader and check that the worker stops before the other end of the pipe closes."
+      "purpose": "Simulate an error or interruption before or after starting or joining the header or CMake reader. If it starts, check that it closes its descriptor and stops before any temporary writer closes its end of the pipe."
     },
     {
-      "path": "core/testing/tests/test_detection_fifo_worker_ownership.py",
+      "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "test_original_refusal_and_real_positive_signal",
-      "signature": "c479da3faf4b77df5ee29f0353cf3cb7145ef7bdec0a81d486e41b8b58fae3da",
+      "signature": "04511da3166658ec9bb07b3d3491633f34bc2795bea9fb69b828c151e44e8e64",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that a named pipe cannot block either scan. The header scan must still report a missing header in a regular file, and the CMake check must recognize a regular project file while rejecting the pipe."
+      "purpose": "Check that the header scan skips a named pipe and reports the missing foo_config.h in b.c. In the CMake case, check that the detector rejects a named pipe at CMakeLists.txt and recognizes a regular project file."
     },
     {
       "path": "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py",
