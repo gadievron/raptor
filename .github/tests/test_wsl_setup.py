@@ -114,29 +114,6 @@ def test_provisioning_failure_stops_subsequent_commands(tmp_path, failure, last_
         assert [call for call in calls if call[0] == "apt-get"] == [_APT_UPDATE_COMMAND] * 2
 
 
-@pytest.mark.parametrize("command,expected", [
-    (["apt-get", "update", "--quiet"], "apt-get:update"),
-    (_APT_UPDATE_COMMAND, "apt-get:update"),
-    (["apt-get", "install", "--quiet", "--yes", "python3"], "apt-get:install"),
-])
-def test_stub_apt_phase_recognizes_supported_options(command, expected):
-    assert _apt_phase(command) == expected
-
-
-@pytest.mark.parametrize("command", [
-    ["apt-get", "-o"],
-    ["apt-get", "-o", "Acquire::http::No-Cache=false", "update"],
-    ["apt-get", "-o", "APT::Update::Error-Mode=none", "update"],
-    ["apt-get", "-o", "Unknown=true", "update"],
-    ["apt-get", "--unknown", "update"],
-    ["apt-get", "-o", "Acquire::http::No-Cache=true"],
-    ["apt-get", "upgrade"],
-])
-def test_stub_apt_phase_refuses_unknown_options_and_missing_verbs(command):
-    with pytest.raises(ValueError):
-        _apt_phase(command)
-
-
 def write_stub_gh(tmp_path: Path, runs: list[dict], jobs_by_run: dict[str, list[dict]]) -> dict:
     stub_dir = tmp_path / "stub"
     stub_dir.mkdir()

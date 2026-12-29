@@ -1,9 +1,11 @@
-"""Check signed archive policy and toolchain cache inputs in the CI sources."""
+"""Check APT options, signed archive policy and toolchain cache inputs in the CI sources."""
 
 from pathlib import Path
 import re
 import sys
 from unittest.mock import patch
+
+import pytest
 
 from core.testing.module_registry import fresh_module_tree
 
@@ -20,6 +22,16 @@ with fresh_module_tree('test_nightly_apt_window'), patch.object(sys, 'path', [st
             or _nightly.__spec__.origin is None or Path(_nightly.__spec__.origin).resolve() != _expected):
         raise ImportError("Nightly APT reader has a foreign import origin")
     _step = _nightly._step
+
+_setup_file = _tests / 'test_wsl_setup.py'
+with fresh_module_tree('test_wsl_setup'), patch.object(sys, 'path', [str(_tests), *sys.path]):
+    import test_wsl_setup as _wsl
+
+    if _wsl.__file__ is None or Path(_wsl.__file__).resolve() != _setup_file:
+        raise ImportError("WSL setup fixture belongs to a different checkout")
+    if (_wsl.__spec__ is None or _wsl.__spec__.loader is None
+            or _wsl.__spec__.origin is None or Path(_wsl.__spec__.origin).resolve() != _setup_file):
+        raise ImportError("WSL setup fixture has a foreign import origin")
 
 
 def test_cache_save_remains_bound_to_successful_outcome():
@@ -75,3 +87,26 @@ def test_uidmap_fallback_keeps_the_existing_host_policy_and_avoids_warm_refresh(
     assert "grep -qx 'install ok installed'" in action
     assert 'with-ubuntu-apt.sh packages uidmap' in action
     assert 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0' in action
+
+
+@pytest.mark.parametrize("command,expected", [
+    (["apt-get", "update", "--quiet"], "apt-get:update"),
+    (_wsl._APT_UPDATE_COMMAND, "apt-get:update"),
+    (["apt-get", "install", "--quiet", "--yes", "python3"], "apt-get:install"),
+])
+def test_stub_apt_phase_recognizes_supported_options(command, expected):
+    assert _wsl._apt_phase(command) == expected
+
+
+@pytest.mark.parametrize("command", [
+    ["apt-get", "-o"],
+    ["apt-get", "-o", "Acquire::http::No-Cache=false", "update"],
+    ["apt-get", "-o", "APT::Update::Error-Mode=none", "update"],
+    ["apt-get", "-o", "Unknown=true", "update"],
+    ["apt-get", "--unknown", "update"],
+    ["apt-get", "-o", "Acquire::http::No-Cache=true"],
+    ["apt-get", "upgrade"],
+])
+def test_stub_apt_phase_refuses_unknown_options_and_missing_verbs(command):
+    with pytest.raises(ValueError):
+        _wsl._apt_phase(command)
