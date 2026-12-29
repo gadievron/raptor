@@ -717,7 +717,7 @@
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
     "core/testing/tests/test_debugger_mode_script_ownership.py": "87e36d29e3319051e0ec0c38306a50cbbf4c9b4829fc11ed897c3ef2061eecb3",
     "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
-    "core/testing/tests/test_descriptor_observer_setup_ownership.py": "8a0ed6091f92cf38d2816e51c93695dc03887ae15173d33a76455e9b7ea24ffa",
+    "core/testing/tests/test_descriptor_observer_setup_ownership.py": "2704cb8ccba90bc7e5df09941bd09e48195760d4a685c107d1424f2e4e544b2f",
     "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
     "core/testing/tests/test_dispatcher_route_guard_owner.py": "cdc1fbfcf166e6ed697b88c49e2c96ea3f31f9388ee127093d6196ae32b0b103",
     "core/testing/tests/test_egress_first_call_worker_ownership.py": "487c3a880d50ed846baedb4650230980d2ad9dcdb11c2b26da22d3110e13819f",
@@ -771,7 +771,6 @@
     "core/testing/tests/test_proxy_scope_ownership.py": "92f75d22437e479c9d95a3b2ebd25e593c3f182e404a0fd8d518bdf5dbf62d9a",
     "core/testing/tests/test_r2_launch_fixture_scope.py": "c62086445e4bc21a417361e9c60091ea26c1bd487c187c829b85a455b40e972b",
     "core/testing/tests/test_r2_session_fixture_ownership.py": "8f592c4c47962734026bb98cdee79eba83e1873dcd6350c6b76d72315fc5c0be",
-    "core/testing/tests/test_raw_fixture_transfer_ownership.py": "1b61df7ac50e63cc4b70a7727dfed4ebba0d5f2a7665c0e00ba1f82da863915f",
     "core/testing/tests/test_registry_fixture_lifetime.py": "69c18873550620d71f216559950577c50f06ab33c4ac097d058583a6cbec08ce",
     "core/testing/tests/test_relay_descriptor_ownership.py": "69f78a77657eacf436e9dacb884f597fc141ed7ae2a564a58e78a9176ff0374d",
     "core/testing/tests/test_remaining_import_path_ownership.py": "27e60a059d1bb9f1bc579c8dd6a3fb58a759c07725a91765f223d89a8db00894",
@@ -31311,6 +31310,38 @@
       "purpose": "Check that both ends of the startup pipe close if reading their metadata fails before the caller receives them."
     },
     {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_consumed_append_generations_preserve_same_inode_reopen",
+      "signature": "2abaf2df811b22357956dead3a40008537961d932cd38c6acfd01a47fe63a3e2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Reopen the coverage file after the appender consumes its descriptor. Check that later cleanup leaves the new handle open."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_refused_rollback_preserves_reopened_caller_descriptor",
+      "signature": "04876a8c27b211bc2f28acfea8eb63199c5321e0e2a381b1b9e3e4683fb6ead5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Raise an error or interrupt before or after rollback removes the partial write. Reopen the coverage file on the same descriptor number and check that it still yields the expected contents after fixture cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_actual_consumption_preserves_same_inode_replacement",
+      "signature": "dabe13fc6f8dcf6e4ab6214aa1d3f5e0b05da368108f77bbf7f11e038245f629",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Let the consumer take the raw descriptor, then reopen the same file. Check that the replacement survives cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_private_consumer_setup_failure_retires_raw_owner",
+      "signature": "dabe13fc6f8dcf6e4ab6214aa1d3f5e0b05da368108f77bbf7f11e038245f629",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Fail before or after creating the private consumer, while the fixture still owns the descriptor. Check that the original closes once and that cleanup leaves the next file open."
+    },
+    {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "test_actual_detection_fifo_worker_fault_retires_before_peer_close",
       "signature": "133b7c389950b7507497e0eaf73e169cd347c3486a377b21ddbeaf573e677638",
@@ -33029,54 +33060,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that setup closes the temporary session stream before fallback cleanup without entering the consumer. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_raw_fixture_transfer_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the descriptor transfer check. Keep the parent’s session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_raw_fixture_transfer_ownership.py",
-      "scope": "_exercise",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the selected transfer check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and the expected message on standard output after trimming whitespace."
-    },
-    {
-      "path": "core/testing/tests/test_raw_fixture_transfer_ownership.py",
-      "scope": "test_consumed_append_generations_preserve_same_inode_reopen",
-      "signature": "2abaf2df811b22357956dead3a40008537961d932cd38c6acfd01a47fe63a3e2",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Reopen the coverage file after the appender consumes its descriptor. Check that later cleanup leaves the new handle open."
-    },
-    {
-      "path": "core/testing/tests/test_raw_fixture_transfer_ownership.py",
-      "scope": "test_refused_rollback_preserves_reopened_caller_descriptor",
-      "signature": "04876a8c27b211bc2f28acfea8eb63199c5321e0e2a381b1b9e3e4683fb6ead5",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Raise an error or interrupt before or after rollback removes the partial write. Reopen the coverage file on the same descriptor number and check that it still yields the expected contents after fixture cleanup."
-    },
-    {
-      "path": "core/testing/tests/test_raw_fixture_transfer_ownership.py",
-      "scope": "test_actual_consumption_preserves_same_inode_replacement",
-      "signature": "dabe13fc6f8dcf6e4ab6214aa1d3f5e0b05da368108f77bbf7f11e038245f629",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Let the consumer take the raw descriptor, then reopen the same file. Check that the replacement survives cleanup."
-    },
-    {
-      "path": "core/testing/tests/test_raw_fixture_transfer_ownership.py",
-      "scope": "test_private_consumer_setup_failure_retires_raw_owner",
-      "signature": "dabe13fc6f8dcf6e4ab6214aa1d3f5e0b05da368108f77bbf7f11e038245f629",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fail before or after creating the private consumer, while the fixture still owns the descriptor. Check that the original closes once and that cleanup leaves the next file open."
     },
     {
       "path": "core/testing/tests/test_registry_fixture_lifetime.py",

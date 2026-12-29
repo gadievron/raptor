@@ -81,3 +81,43 @@ def test_metadata_observation_failure_retires_both_unpublished_endpoints(tmp_pat
         child="_spawn_pipe_observer_setup.py",
         expected="SPAWN_PIPE_OBSERVER_OK",
     )
+
+
+@pytest.mark.parametrize('consumer', ['borrow-once', 'borrow-twice'])
+@pytest.mark.parametrize('outcome', ['normal', 'error', 'interrupt'])
+def test_consumed_append_generations_preserve_same_inode_reopen(tmp_path, consumer, outcome):
+    _exercise(
+        tmp_path, consumer, outcome,
+        child="_coverage_append_fixture_transfers.py",
+        expected="COVERAGE_APPEND_FIXTURE_OK",
+    )
+
+
+@pytest.mark.parametrize('consumer', ['before', 'after'])
+@pytest.mark.parametrize('outcome', ['error', 'interrupt'])
+def test_refused_rollback_preserves_reopened_caller_descriptor(tmp_path, consumer, outcome):
+    _exercise(
+        tmp_path, consumer, outcome,
+        child="_coverage_rollback_fixture_transfers.py",
+        expected="COVERAGE_ROLLBACK_FIXTURE_OK",
+    )
+
+
+@pytest.mark.parametrize('consumer', ['raw', 'stream'])
+@pytest.mark.parametrize('outcome', ['normal', 'error', 'interrupt'])
+def test_actual_consumption_preserves_same_inode_replacement(tmp_path, consumer, outcome):
+    _exercise(
+        tmp_path, consumer, outcome,
+        child="_raw_fixture_transfers.py",
+        expected="RAW_FIXTURE_TRANSFER_OK",
+    )
+
+
+@pytest.mark.parametrize('consumer', ['setup-before', 'setup-after'])
+@pytest.mark.parametrize('outcome', ['error', 'interrupt'])
+def test_private_consumer_setup_failure_retires_raw_owner(tmp_path, consumer, outcome):
+    _exercise(
+        tmp_path, consumer, outcome,
+        child="_raw_fixture_transfers.py",
+        expected="RAW_FIXTURE_TRANSFER_OK",
+    )
