@@ -684,7 +684,7 @@
     "core/testing/tests/async_loop_probe.py": "22cd73d345913f277c2551e2f92739351688829805cb1fb366729eb463f8372d",
     "core/testing/tests/conftest.py": "4448550dece53fa5ba7df0b334342adaf1963fb9e799230262422c265d90d7d4",
     "core/testing/tests/test_annotation_fifo_release_ownership.py": "960a38d11d7d0bc8e188ce804f545e8e760a98de5ccb57f4cf6fafedf07e5f79",
-    "core/testing/tests/test_annotation_holder_retirement_ownership.py": "dad29876778e3df76ee16058c067926c4acec7c91eb3be469375010588a90eb1",
+    "core/testing/tests/test_annotation_holder_retirement_ownership.py": "22833176c9ada345d3d860d9aaf2ad1aaad102ddfb820a5cb39bb0c9e964682c",
     "core/testing/tests/test_announcement_thread_ownership.py": "b7cf28177b4086917abe11f95861cbbbe68848dfa093ca32aab93a1329cd5e0c",
     "core/testing/tests/test_asan.py": "0a71b581c484d99088010dc70514a86f318f953f9633759d90dce62af6741f5d",
     "core/testing/tests/test_asan_transport_scope.py": "e65a9d1ef07509ab0b6c4accf32445e888796881e4c0ae11a18976b5b8106a9b",
@@ -716,7 +716,6 @@
     "core/testing/tests/test_compaction_temp_handoff_ownership.py": "7fd1ee33f97426113c16db4114468164da272b0c8630c647a595b62260154dd5",
     "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
-    "core/testing/tests/test_coverage_holder_retirement_ownership.py": "b38fee58ad075acb423c9bf186389601ff113bb74c5c6d4ef6f999d99e5e15ff",
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
     "core/testing/tests/test_debugger_mode_script_ownership.py": "87e36d29e3319051e0ec0c38306a50cbbf4c9b4829fc11ed897c3ef2061eecb3",
@@ -764,7 +763,6 @@
     "core/testing/tests/test_logging_fixture_teardown_ownership.py": "772504ce372c19061d4492192b6059dae7cd3a906c484e6a8bc71669b6791880",
     "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
-    "core/testing/tests/test_metadata_holder_retirement_ownership.py": "12fb45e8a25d0899b732e0b8e6ff5181617605dba91745fda6779f0a92d57688",
     "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "b15239e3fc5400128be3c8b8b9a0f0ce94da99b1af7ec966205d43b0a72e8766",
     "core/testing/tests/test_neutral_cwd_worker_ownership.py": "bb2496861dc96cf733ef0d832843864d5e54cdb625fcad6de1fcb1718a3058e9",
     "core/testing/tests/test_observation_log_setup_ownership.py": "dbc5a3ac739ea309c05ca893b1dd4f8a22bb6d6bacf84726a61648ba111e8a72",
@@ -30676,19 +30674,43 @@
     },
     {
       "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "test_holder_close_error_still_joins_worker",
+      "scope": "_read_holder_report",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give the annotation worker cleanup check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
+      "purpose": "Prepare a temporary home, scratch directory and private runtime directory for each holder cleanup check. Set the child’s environment variables for the search path, locale, time zone and Python fault reporting without changing the parent environment."
+    },
+    {
+      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
+      "scope": "_read_holder_report",
+      "signature": "7249fe89737273ffb977d78848b2b2be9f143009f0c478cc061a5fe4563ad146",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the selected helper in isolated Python with no input or bytecode writes and a 20-second timeout for the child in its own process group. Require exit status zero, empty standard output and standard error, and a UTF-8 JSON report. Reject any captured stream or report over 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
       "scope": "test_holder_close_error_still_joins_worker",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
+      "signature": "105174c27894117b3d0f780caca6af401282378998f3ab452e15e55e4a3d1a75",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that the caller still joins the worker and closes its file descriptor when closing the annotation holder raises an error. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Check that the caller joins the annotation worker once even when closing the holder raises an error or interrupt. Verify that the close exception retains the earlier start error as its context and that the worker has stopped and the descriptor is closed before fallback cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
+      "scope": "test_coverage_holder_close_error_still_joins_worker",
+      "signature": "0cd92109699bc809f11aff502aab9e48129c3e8478456fa1aeb2bc0099249873",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the caller joins the coverage worker once after an error or interrupt on close, with the original start error preserved as context. Before fallback cleanup the worker must have stopped and the descriptor must be closed. Only the journal case expects two entry creations and two calls to the local append callback."
+    },
+    {
+      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
+      "scope": "test_metadata_holder_close_error_still_joins_worker",
+      "signature": "d6c00b03a65d06400ade2d69b8316910495fcb70583f68f3a4ce5d421c9c8211",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the caller joins the run metadata worker once even when closing the holder raises an error or interrupt. Verify that the close exception retains the earlier start error as its context and that the worker has stopped and the descriptor is closed before fallback cleanup."
     },
     {
       "path": "core/testing/tests/test_announcement_thread_ownership.py",
@@ -31457,22 +31479,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Pass a marker command to the caller's runner with a seven-second timeout. Check that the Git recorder restores the original binding after the corpus test."
-    },
-    {
-      "path": "core/testing/tests/test_coverage_holder_retirement_ownership.py",
-      "scope": "test_coverage_holder_close_error_still_joins_worker",
-      "signature": "ac4c4b22f7bcfee545ae8a7b0e1e131b6e2d25c1c75d555839d9348c3e4f66e8",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a close error still leaves the coverage worker joined and its file descriptor closed before fallback cleanup. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_coverage_holder_retirement_ownership.py",
-      "scope": "test_coverage_holder_close_error_still_joins_worker",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the coverage worker cleanup check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_darwin_cwd_fixture_scope.py",
@@ -32857,22 +32863,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run two memory writers concurrently and check that all 20 entries survive the flush."
-    },
-    {
-      "path": "core/testing/tests/test_metadata_holder_retirement_ownership.py",
-      "scope": "test_metadata_holder_close_error_still_joins_worker",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the metadata worker cleanup check its own temporary home and scratch directory. The caller adds a private runtime directory without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_metadata_holder_retirement_ownership.py",
-      "scope": "test_metadata_holder_close_error_still_joins_worker",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that a close error still leaves the metadata worker joined and its descriptor closed before fallback cleanup. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_multi_holder_observer_setup_ownership.py",
