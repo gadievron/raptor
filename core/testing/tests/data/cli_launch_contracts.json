@@ -711,7 +711,7 @@
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "e7af950773cd7285681a1dae7b7789cf02cebe7050e6f5d40d14ef31f783cc12",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "b86700fcffbf400345551dbe71a9097c4a7d0e5b3c6c9d1c1e1f8c10204a1c76",
-    "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
+    "core/testing/tests/test_composite_registry_ownership.py": "b99dd15c7e1aa80d6c7cea2a45d35a37696a514f89a090ef74eb930bad9cd406",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
@@ -774,7 +774,6 @@
     "core/testing/tests/test_r2_session_fixture_ownership.py": "8f592c4c47962734026bb98cdee79eba83e1873dcd6350c6b76d72315fc5c0be",
     "core/testing/tests/test_raw_fixture_transfer_ownership.py": "1b61df7ac50e63cc4b70a7727dfed4ebba0d5f2a7665c0e00ba1f82da863915f",
     "core/testing/tests/test_registry_fixture_lifetime.py": "69c18873550620d71f216559950577c50f06ab33c4ac097d058583a6cbec08ce",
-    "core/testing/tests/test_registry_resource_owners.py": "0bdc8fd5790318de7570173208934105fd47a8c5ce47da3831e6649c99dfd2aa",
     "core/testing/tests/test_relay_descriptor_ownership.py": "69f78a77657eacf436e9dacb884f597fc141ed7ae2a564a58e78a9176ff0374d",
     "core/testing/tests/test_remaining_import_path_ownership.py": "27e60a059d1bb9f1bc579c8dd6a3fb58a759c07725a91765f223d89a8db00894",
     "core/testing/tests/test_remaining_module_fixture_scope.py": "ab025060a14052689ac81deff8e96863704d6ab512fca8a2fefb73e71c82dfc7",
@@ -31195,6 +31194,14 @@
       "purpose": "Run a separate pytest session without repository fixtures and allow 90 seconds. Check registry cleanup across different ways of leaving the test body."
     },
     {
+      "path": "core/testing/tests/test_composite_registry_ownership.py",
+      "scope": "test_registry_and_evidence_owner",
+      "signature": "a6bbec8920673a65d020a8f5cda2460487fa190363bf82fe34e118015d191553",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Allow 90 seconds for each separate pytest session. Expect exit status 1 for a registry or evidence fixture setup error and 2 for an interrupted setup or the sequence of test bodies. Check the restoration report for cleanup failures."
+    },
+    {
       "path": "core/testing/tests/test_corpus_git_recorder_scope.py",
       "scope": "test_actual_git_recorder_restores_consumer_binding",
       "signature": "dc95af5aeea2f359fc33c9835ea59f089531552ac745638ff325e99fa4108573",
@@ -33073,14 +33080,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Allow 60 seconds for a separate pytest session to check that undoing changes made in a test still leaves the registry available until fixture teardown."
-    },
-    {
-      "path": "core/testing/tests/test_registry_resource_owners.py",
-      "scope": "test_registry_and_evidence_owner",
-      "signature": "a6bbec8920673a65d020a8f5cda2460487fa190363bf82fe34e118015d191553",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Run the registry and evidence fixtures in a separate pytest session with a 90-second timeout. Check restoration after a setup error or interruption."
     },
     {
       "path": "core/testing/tests/test_relay_descriptor_ownership.py",
