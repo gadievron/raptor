@@ -73,7 +73,7 @@
     ".github/tests/test_wrapper_runner_fresh_process.py": "e3e302d2e3d6af231f3613df3f244864c50ee3010e876c55b94adc5a5b5d919b",
     ".github/tests/test_wrapper_workflow_setup.py": "7728e37c2171dcf28edbb67505af86ca956ff38c15bc68be9056b4601308a9c7",
     ".github/tests/test_wsl_setup.py": "a156534dfcda0bb68d8d093d71c85c5dd20e0eb2f3c5e293dcd9a41fd48701b6",
-    "conftest.py": "e2516d63718e2ffefe1baf62c5d88bf2424504a5867cca9124bc9bef295cb4a6",
+    "conftest.py": "366abde33f03bf1518b7b853b78eb437aae8d481baf1fc9d208fd4e0b1e8f548",
     "core/analysis/tests/test_binary_oracle.py": "e2cf8514daf423690f3089dea43321617402f6e295d427cb675b5e2786398cee",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "19512b591628b2001bb6b41b89b16c9fd2272b04000d1fa4248ffdd2f9738f84",
     "core/analysis/tests/test_binary_oracle_cli.py": "1ccfd1c596e0534c6a76951516f0a74d2a11eb64910aadb9a2f97a52431a5a44",
@@ -1330,6 +1330,8 @@
     ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
     "packages/binary_analysis/tests/test_crash_analyser_beside_config.py": "0f4c2edb12176542f433917d02aad39a5b442f12d8762637e98bad067a68ff52",
     "core/security/tests/test_private_parent_refusal_message.py": "ae819e9a94ca74a1a12c320e259c24ebe5a7a53e928468db2206a7815dd90611",
+    "core/testing/provider_access_block.py": "47519ea7d9123e16954b3fbef053b0f150c428eddf509d96e73e2e36f382f0d7",
+    "core/testing/tests/test_provider_access_block.py": "3bd91516b69bd1961684f57342b1e66f3f3f27f26ac5431f1c0c28cdfa897680",
     "core/coverage/tests/test_collect_beside_config.py": "ddfb4176cb4ec36ec2c4d9a040c78336c833c74fd22aa35eb6d57e1d59d1ebb4",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_key_private_procfs.py": "54ccd7b96519bd99e475e048b64fe262a6dbd08e113f826d959d3606e85fa5b7",
@@ -54530,6 +54532,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run a test-owned mvn shim directly in the hostile repository as the non-vacuity control; no RAPTOR CLI, signing key or provider is involved."
+    },
+    {
+      "path": "core/testing/tests/test_provider_access_block.py",
+      "scope": "test_an_attempt_fails_the_test_that_made_it",
+      "signature": "e3beb53bda000b31a19b89d7e734d08bed83b68a449eb7c325eccca2a8b1587e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a separate pytest process, with a time limit, that runs a few small test cases written by this test. It checks that a test fails if it tries to contact a model provider. The attempts are refused before anything is sent, and the only real connection is to a server on the same computer."
+    },
+    {
+      "path": "core/testing/tests/test_provider_access_block.py",
+      "scope": "test_an_attempt_fails_the_test_that_made_it",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a separate pytest process, with a time limit, that runs a few small test cases written by this test. It checks that a test fails if it tries to contact a model provider. The attempts are refused before anything is sent, and the only real connection is to a server on the same computer."
     },
     {
       "path": "core/coverage/tests/test_collect_beside_config.py",

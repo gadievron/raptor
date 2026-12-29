@@ -713,6 +713,12 @@ merely because filtering moved into a lower layer.
 
 ### Detecting accidental LLM calls
 
+By default, pytest blocks Python code from looking up or connecting to known
+model provider hosts. An attempt in the test process fails the test even
+if the code catches the error. Forked processes inherit the block. Programs
+started separately need their own protection. Set `RAPTOR_TEST_LIVE_LLM=1`
+only when you intend to make live calls that may incur charges.
+
 The fast CI unit-test job loads `core.testing.llm_tripwire`. Every worker
 gets a loopback OpenAI error endpoint and private model configuration;
 subprocesses inherit that configuration. Any traffic fails the session,

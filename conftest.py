@@ -189,6 +189,7 @@ if _conftest_dir not in sys.path:
 
 # Pytest consults this hook only when a case has no explicit ID.
 from core.testing import fresh_process as _fresh_process  # noqa: E402
+from core.testing import provider_access_block as _provider_access_block  # noqa: E402
 from core.testing.param_ids import (  # noqa: E402
     pytest_make_parametrize_id as pytest_make_parametrize_id,
 )
@@ -1298,6 +1299,8 @@ def pytest_configure(config):
         config.add_cleanup(probe_cleanup)
     _apply_platform_emulation(config)
     config.pluginmanager.register(_fresh_process, "raptor-fresh-process")
+    if not config.pluginmanager.is_registered(_provider_access_block):
+        config.pluginmanager.register(_provider_access_block, "raptor-provider-access-block")
     _sweep_dead_session_scratch(config)
     global _egress_leak_dir, _egress_leak_dir_owner
     if getattr(config, "workerinput", None) is not None:
