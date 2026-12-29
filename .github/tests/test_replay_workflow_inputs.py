@@ -1,53 +1,28 @@
 """Replay jobs keep their coverage while absent private cases stay lightweight."""
 from pathlib import Path
-import os
 import re
-import subprocess
 import sys
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
+_expected = Path(__file__).resolve().with_name("test_aggregate_gate_diagnostics.py")
+with fresh_module_tree("test_aggregate_gate_diagnostics"), patch.object(sys, "path", [str(_expected.parent), *sys.path]):
+    import test_aggregate_gate_diagnostics as _commands
 
-_original_sys_path = sys.path
-try:
-    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
-    import ci_workflow_yaml as source
+_spec = _commands.__spec__
+if (_commands.__file__ is None or Path(_commands.__file__).resolve() != _expected
+        or _spec is None or _spec.loader is None or _spec.origin is None
+        or Path(_spec.origin).resolve() != _expected):
+    raise ImportError("Workflow Python steps belong to a different source tree")
 
-    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
-    if (source.__file__ is None
-            or Path(source.__file__).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml resolved outside the repository")
-    if (source.__spec__ is None or source.__spec__.origin is None
-            or Path(source.__spec__.origin).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
-
-
-def _workflow_mapping(workflow):
-    try:
-        return source.load_mapping(workflow)
-    except source.SourceError as exc:
-        raise AssertionError('unsupported workflow source') from exc
-
-
-@pytest.fixture(scope='module')
-def workflow():
-    return (ROOT / '.github/workflows/replay-determinism.yml').read_text()
-
-
-def workflow_steps(workflow, name):
-    # Use the same strict source reader as the cache contracts; YAML quoting,
-    # folding and aliases belong to the parser, not a second hand-built lexer.
-    return _workflow_mapping(workflow)['jobs'][name]['steps']
-
-
-def step(workflow, name):
-    matches = [item for item in workflow_steps(workflow, 'replay-eval-private')
-               if item.get('name') == name]
-    assert len(matches) == 1, f'expected one step: {name}'
-    return matches[0]
+workflow = _commands.replay_workflow
+_workflow_mapping = _commands._workflow_mapping
+workflow_steps = _commands.workflow_steps
+step = _commands.step
 
 
 def _event_source(workflow, name):
@@ -114,60 +89,6 @@ def test_real_private_collection_and_skip_budget_remain_unconditional(workflow):
     install = next(item for item in public if item.get('name') == 'Install deps')
     assert 'if' not in install
     assert 'uv export --locked --no-hashes' in install['run']
-
-
-def discovery_code(workflow):
-    lines = step(workflow, 'Discover local replay cases')['run'].splitlines()
-    assert lines[0] == "python3 - <<'PY'" and lines[-1] == 'PY'
-    return '\n'.join(lines[1:-1])
-
-
-def run_discovery(workflow, tmp_path, helper):
-    repo = tmp_path / 'repo'
-    destination = repo / '.github/evals/replay_eval.py'
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(helper)
-    output = tmp_path / 'github-output'
-    env = dict(os.environ, GITHUB_OUTPUT=str(output), PYTHONDONTWRITEBYTECODE='1')
-    env.pop('PYTHONPATH', None)
-    code = discovery_code(workflow) + "\nassert 'packages.llm_analysis.agent' not in sys.modules\nassert 'core.llm.client' not in sys.modules\n"
-    result = subprocess.run([sys.executable, '-I', '-c', code], cwd=repo, env=env,
-                            capture_output=True, text=True, timeout=10)
-    return result, output
-
-
-@pytest.mark.parametrize('paths,present', [
-    ([], False),
-    (['core/audit/corpus/replay-cases/'], False),
-    (['core/audit/corpus/replay-cases/one/notes.txt'], False),
-    (['core/audit/corpus/replay-cases/one/llm-transcript.jsonl'], True),
-    (['core/audit/corpus/replay-cases/group/one/llm-transcript.jsonl'], True),
-    (['core/audit/corpus/replay-cases/one/llm-transcript.jsonl/'], False),
-    (['unrelated/llm-transcript.jsonl'], False),
-])
-def test_native_discovery_reuses_the_lane_case_contract(workflow, tmp_path, paths, present):
-    for name in paths:
-        path = tmp_path / 'repo' / name
-        if name.endswith('/'):
-            path.mkdir(parents=True, exist_ok=True)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Even an invalid transcript must request full deps, never be
-            # mistaken for absence and hidden behind the expected skip.
-            path.write_text('invalid transcript fixture')
-    result, output = run_discovery(workflow, tmp_path,
-                                   (ROOT / '.github/evals/replay_eval.py').read_text())
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert output.read_text() == f'present={str(present).lower()}\n'
-
-
-def test_discovery_failure_cannot_publish_an_absent_corpus(workflow, tmp_path):
-    result, output = run_discovery(workflow, tmp_path,
-                                   "def discover_cases():\n    raise OSError('owned discovery failure')\n")
-    assert result.returncode != 0
-    assert 'owned discovery failure' in result.stderr
-    assert not output.exists()
-
 
 
 def _with_replay_path_layout(workflow, alias):

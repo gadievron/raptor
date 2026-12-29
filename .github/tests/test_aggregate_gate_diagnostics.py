@@ -1,3 +1,4 @@
+"""Isolated Python steps for aggregate diagnostics and replay case discovery."""
 import json
 import os
 from pathlib import Path
@@ -109,3 +110,84 @@ def test_real_gate_process_preserves_success_with_unwritable_summary(tmp_path, n
     assert result.returncode == 0, result.stdout + result.stderr
     assert '::warning::Could not write job summary.' in result.stdout
     assert 'tests: success' in result.stdout
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _workflow_mapping(replay_workflow):
+    try:
+        return _workflow_reader.load_mapping(replay_workflow)
+    except _workflow_reader.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+
+
+@pytest.fixture(scope='module')
+def replay_workflow():
+    return (ROOT / '.github/workflows/replay-determinism.yml').read_text()
+
+
+def workflow_steps(replay_workflow, name):
+    # Use the same strict source reader as the cache contracts; YAML quoting,
+    # folding and aliases belong to the parser, not a second hand-built lexer.
+    return _workflow_mapping(replay_workflow)['jobs'][name]['steps']
+
+
+def step(replay_workflow, name):
+    matches = [item for item in workflow_steps(replay_workflow, 'replay-eval-private')
+               if item.get('name') == name]
+    assert len(matches) == 1, f'expected one step: {name}'
+    return matches[0]
+
+
+def discovery_code(replay_workflow):
+    lines = step(replay_workflow, 'Discover local replay cases')['run'].splitlines()
+    assert lines[0] == "python3 - <<'PY'" and lines[-1] == 'PY'
+    return '\n'.join(lines[1:-1])
+
+
+def run_discovery(replay_workflow, tmp_path, helper):
+    repo = tmp_path / 'repo'
+    destination = repo / '.github/evals/replay_eval.py'
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(helper)
+    output = tmp_path / 'github-output'
+    discovery_env = dict(os.environ, GITHUB_OUTPUT=str(output), PYTHONDONTWRITEBYTECODE='1')
+    discovery_env.pop('PYTHONPATH', None)
+    code = discovery_code(replay_workflow) + "\nassert 'packages.llm_analysis.agent' not in sys.modules\nassert 'core.llm.client' not in sys.modules\n"
+    actual = subprocess.run([sys.executable, '-I', '-c', code], cwd=repo, env=discovery_env,
+                            capture_output=True, text=True, timeout=10)
+    return actual, output
+
+
+@pytest.mark.parametrize('paths,present', [
+    ([], False),
+    (['core/audit/corpus/replay-cases/'], False),
+    (['core/audit/corpus/replay-cases/one/notes.txt'], False),
+    (['core/audit/corpus/replay-cases/one/llm-transcript.jsonl'], True),
+    (['core/audit/corpus/replay-cases/group/one/llm-transcript.jsonl'], True),
+    (['core/audit/corpus/replay-cases/one/llm-transcript.jsonl/'], False),
+    (['unrelated/llm-transcript.jsonl'], False),
+])
+def test_native_discovery_reuses_the_lane_case_contract(replay_workflow, tmp_path, paths, present):
+    for name in paths:
+        path = tmp_path / 'repo' / name
+        if name.endswith('/'):
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Even an invalid transcript must request full deps, never be
+            # mistaken for absence and hidden behind the expected skip.
+            path.write_text('invalid transcript fixture')
+    actual, output = run_discovery(replay_workflow, tmp_path,
+                                   (ROOT / '.github/evals/replay_eval.py').read_text())
+    assert actual.returncode == 0, actual.stdout + actual.stderr
+    assert output.read_text() == f'present={str(present).lower()}\n'
+
+
+def test_discovery_failure_cannot_publish_an_absent_corpus(replay_workflow, tmp_path):
+    actual, output = run_discovery(replay_workflow, tmp_path,
+                                   "def discover_cases():\n    raise OSError('owned discovery failure')\n")
+    assert actual.returncode != 0
+    assert 'owned discovery failure' in actual.stderr
+    assert not output.exists()

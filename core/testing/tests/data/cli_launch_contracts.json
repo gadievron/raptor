@@ -40,7 +40,7 @@
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "9970d34b356b5c70a7646323f2d086971f84e4fc2decb724e1faa7bdbb79161e",
-    ".github/tests/test_aggregate_gate_diagnostics.py": "c7279c9379299bf2f32f813081d8552822c92c21a020bcce5c9652472ef01c75",
+    ".github/tests/test_aggregate_gate_diagnostics.py": "e87787d7d9c18fa227a4fb7d585664baf6e4ba370dc8512961b941ef35a0bee5",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "79b1012f94ed9f45eb33d57eda9389f021c06f372a15c8ce7cdeafcb7a8efe94",
     ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
@@ -64,7 +64,6 @@
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "1f6f7ed3684def3c8086d873746c862288f5f65ff5879f5b0ddbd3e9c4391448",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
-    ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
@@ -6287,28 +6286,28 @@
       "purpose": ".github/tests/test_refresh_source_streaks.py:test_zero_parsed_sources_is_a_loud_failure: launches the streak-check gate script against an unparseable log; asserts the loud failure."
     },
     {
-      "path": ".github/tests/test_replay_workflow_inputs.py",
+      "path": ".github/tests/test_aggregate_gate_diagnostics.py",
       "scope": "run_discovery",
-      "signature": "4565f58741064acb2c68b9def251094d858d7434c6b88c636f89dafa58fc2dbe",
+      "signature": "70bd963d4c2811235dbe9e6f4fb9b1724381ed8ee70df63357970a0178038ceb",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_replay_workflow_inputs.py:run_discovery: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:run_discovery: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_replay_workflow_inputs.py",
+      "path": ".github/tests/test_aggregate_gate_diagnostics.py",
       "scope": "test_discovery_failure_cannot_publish_an_absent_corpus",
-      "signature": "a999ccc29b9185c3e6b01f4f722544f6672976911be6d9b4f8cf8cf66f8f5c14",
+      "signature": "9b6e159c374c18796531d56da0aa764df9a40b8995282ad3dcbb5befca4666da",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_replay_workflow_inputs.py:test_discovery_failure_cannot_publish_an_absent_corpus: delegates through reviewed helper(s) run_discovery; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:test_discovery_failure_cannot_publish_an_absent_corpus: delegates through reviewed helper(s) run_discovery; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_replay_workflow_inputs.py",
+      "path": ".github/tests/test_aggregate_gate_diagnostics.py",
       "scope": "test_native_discovery_reuses_the_lane_case_contract",
-      "signature": "fc7eee1f616d636863b45251a8b6287d05e7f1cf51c5997b5dfe65b563aa59cb",
+      "signature": "cf66421d6a430068c4c88e8f6d3076183f9f656b3b1291fe152216d1bd4c3a04",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_replay_workflow_inputs.py:test_native_discovery_reuses_the_lane_case_contract: delegates through reviewed helper(s) run_discovery; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:test_native_discovery_reuses_the_lane_case_contract: delegates through reviewed helper(s) run_discovery; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",
