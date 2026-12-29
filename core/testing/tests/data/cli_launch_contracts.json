@@ -1312,8 +1312,7 @@
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "38308aff0d026081253fb04e62d514ad265daf0d0cab3e5f7ad212a532b10484",
     ".github/tests/test_metadata_capacity_process_isolation.py": "2b7908c54c02224d054014e40d082b3011ddfd0c757461a3bef3e1c3466b44fe",
-    ".github/tests/test_frame_preparation_process_isolation.py": "5597b7c404b31e6a2f131c7199af5f458758c02b2a06f78b2f903d6d4bf5ca0c",
-    ".github/tests/test_key_metadata_process_isolation.py": "14c1ee214d9bd6219d1930cb8b9692502ab0a76234d482d2fd9e1997349c696d",
+    ".github/tests/test_key_metadata_process_isolation.py": "75672365389675bf256aa652617b6a8914f8e3683059dd806b0f80ad06b5eb7e",
     "core/security/tests/test_descriptor_association_publication.py": "ecb50bc3dcee87ebc578cd5bb41df7866401a7ad13b8f345a65d7ebe3767cfa7",
     ".github/scripts/ast_census.py": "8c53e7c6bcb2bf709becd7261842727f8351a3087ef4f070b287571bd12c3b43",
     ".github/scripts/check_env_docs.py": "065cf16312fd73bb797d9890f8ae7b4769dabc7b56a1faf72210cb1555b8fa89",
@@ -53025,25 +53024,25 @@
       "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
     },
     {
-      "path": ".github/tests/test_frame_preparation_process_isolation.py",
-      "scope": "_run",
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "_run_preparation",
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
     },
     {
-      "path": ".github/tests/test_frame_preparation_process_isolation.py",
-      "scope": "test_fresh_children_attempt_all_and_validate_reports",
-      "signature": "43cd546faf681385bfecc1eefbdd53087fb6375fb43fe0c1d099aa8604f70185",
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "test_fresh_children_attempt_all_and_validate_reports_for_preparation",
+      "signature": "aadd5403d939bd2d6c9ddafd289c6d89968e9b2200bbf873dcb7217a1c11c045",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
     },
     {
-      "path": ".github/tests/test_frame_preparation_process_isolation.py",
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_preparation",
-      "signature": "5dcdab28031eb87b3b0d7cdb4ca566d9c53b7e44ceb28b8c1e457d71d866e8ce",
+      "signature": "989f6cf147ae664c3a8b98f83b8223dc65747708c36cc3d4907c2a33ef220b3d",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."

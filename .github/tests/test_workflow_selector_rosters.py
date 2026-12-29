@@ -13,21 +13,18 @@ from core.testing.module_registry import fresh_module_tree
 _here = Path(__file__).resolve().parent
 with (
     fresh_module_tree('ci_workflow_yaml'),
-    fresh_module_tree('test_frame_preparation_process_isolation'),
     fresh_module_tree('test_key_metadata_process_isolation'),
     fresh_module_tree('test_orchestration_tier_process_isolation'),
     fresh_module_tree('test_witness_process_isolation'),
     fresh_module_tree('test_sandbox_disabled_process_isolation'),
     patch.object(sys, 'path', [str(_here), *sys.path]),
 ):
-    import test_frame_preparation_process_isolation as _frame
     import test_key_metadata_process_isolation as _metadata
     import test_orchestration_tier_process_isolation as _orchestration
     import test_witness_process_isolation as _witness
     import test_sandbox_disabled_process_isolation as _sandbox
 
 for _suite, _filename in (
-    (_frame, 'test_frame_preparation_process_isolation.py'),
     (_metadata, 'test_key_metadata_process_isolation.py'),
     (_orchestration, 'test_orchestration_tier_process_isolation.py'),
     (_witness, 'test_witness_process_isolation.py'),
@@ -41,13 +38,13 @@ for _suite, _filename in (
         raise ImportError(f'Expected the workflow controls in {_expected}')
 
 
-@pytest.mark.parametrize('filename,job', _frame.WORKFLOWS)
+@pytest.mark.parametrize('filename,job', _metadata.WORKFLOWS)
 def test_bulk_exact_deselection_and_retained_reports(filename, job):
-    steps = _frame._steps(filename, job)
+    steps = _metadata._steps(filename, job)
     bulk = next(s for s in steps if ('Run unit tests (batch' in s.get('name','') if filename=='tests.yml' else s.get('name','').startswith('Shuffled default-tier tests')))
-    for node in _frame.NODES:
+    for node in _metadata.FRAME_NODES:
         assert bulk['run'].count('"--deselect=' + node + '"') == 1
-    assert '"--deselect=' + _frame.MODULE + '"' not in bulk['run']
+    assert '"--deselect=' + _metadata.FRAME_MODULE + '"' not in bulk['run']
     uploads = [s for s in steps if s.get('name') == 'Upload process-isolated frame preparation results']
     assert len(uploads) == 1 and 'always()' in uploads[0]['if']
     assert uploads[0]['with']['path'].splitlines() == ['${{ runner.temp }}/pytest-frame-preparation-fresh-*.xml','${{ runner.temp }}/pytest-frame-preparation-fresh-pids.txt']
@@ -59,11 +56,11 @@ def test_bulk_exact_deselection_and_retained_reports(filename, job):
 
 def test_preparation_selector_contract_matches_original_source():
     cases = []
-    for node in ast.parse((_frame.ROOT / _frame.MODULE).read_bytes()).body:
+    for node in ast.parse((_metadata.ROOT / _metadata.FRAME_MODULE).read_bytes()).body:
         if not isinstance(node, ast.FunctionDef) or not node.name.startswith('test_'):
             continue
         if not node.decorator_list:
-            cases.append(_frame.MODULE + '::' + node.name)
+            cases.append(_metadata.FRAME_MODULE + '::' + node.name)
             continue
         assert len(node.decorator_list) == 1
         decorator = node.decorator_list[0]
@@ -72,8 +69,8 @@ def test_preparation_selector_contract_matches_original_source():
         values = ast.literal_eval(decorator.args[1])
         ids = next((ast.literal_eval(k.value) for k in decorator.keywords if k.arg == 'ids'), values)
         assert all(isinstance(value, str) for value in ids)
-        cases.extend(_frame.MODULE + '::' + node.name + '[' + value + ']' for value in ids)
-    assert cases == _frame.NODES and len(_frame.NODES) == 19
+        cases.extend(_metadata.FRAME_MODULE + '::' + node.name + '[' + value + ']' for value in ids)
+    assert cases == _metadata.FRAME_NODES and len(_metadata.FRAME_NODES) == 19
 
 
 @pytest.mark.parametrize('filename,job', _metadata.WORKFLOWS)
