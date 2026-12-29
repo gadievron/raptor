@@ -47,7 +47,7 @@ SPEC = [
             "distro_base": "973d1e0da1e801f8da03ffe12accb2818960ffb1880d4b442bf9d7fe30a534d4"
         },
         "constant_names": ["DISTRO_ECOSYSTEM_BASES"],
-        "constants_sha256": "375ac6aabf58b7f9f83e87f406d09ecebf874b812dd6a20fe10dd33b03b783af",
+        "constant_source": 'DISTRO_ECOSYSTEM_BASES = ("Alpine", "Debian", "Red Hat", "Ubuntu")',
     },
     {
         "path": "packages/sca/osv.py",
@@ -64,7 +64,7 @@ SPEC = [
             "fold_name": "77e67f425d145ab7df80d9fed8b31daba4c426f7b315e0ab5c0bad934bb8326b",
         },
         "constant_names": ["_PEP503_RUNS_RE"],
-        "constants_sha256": "d5607076871f6a32d6bbff8425b1bc60b89043867e55443f37947104033a5841",
+        "constant_source": '_PEP503_RUNS_RE = re.compile(r"[-_.]+")',
     },
     {
         "path": "core/oci/distro.py",
@@ -72,7 +72,10 @@ SPEC = [
             "context_error": "26b0c3cc0007c5737bcc7a18532dc0d70847778716379c36655566785048e568"
         },
         "constant_names": ["_UBUNTU_LTS"],
-        "constants_sha256": "7c422f50e0758e2be54ae244298858613bf08a5a971fa44bacfb90bb8555282b",
+        "constant_source": (
+            '_UBUNTU_LTS = frozenset({"10.04", "12.04", "14.04", "16.04", "18.04",\n'
+            '                         "20.04", "22.04", "24.04", "26.04"})'
+        ),
     },
 ]
 
@@ -173,12 +176,12 @@ def exercise(tmp_path, deny, expected_closed):
         ]
         assert len(constants) == len(spec["constant_names"])
         if spec["constant_names"]:
-            assert (
-                hashlib.sha256(
-                    "\n".join(ast.get_source_segment(text, n) for n in constants).encode()
-                ).hexdigest()
-                == spec["constants_sha256"]
-            )
+            declarations = "\n".join(ast.get_source_segment(text, n) for n in constants)
+            if "constant_source" in spec:
+                assert "constants_sha256" not in spec
+                assert declarations == spec["constant_source"]
+            else:
+                assert hashlib.sha256(declarations.encode()).hexdigest() == spec["constants_sha256"]
         definitions = [
             n
             for n in tree.body
