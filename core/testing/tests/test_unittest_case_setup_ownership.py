@@ -63,3 +63,15 @@ def test_setup_error_retires_sage_reviewer_directory(tmp_path, mode):
 @pytest.mark.parametrize("mode", ["error", "healthy"])
 def test_setup_error_retires_sca_wrapper_directory(tmp_path, mode):
     _check_setup_projection(tmp_path, mode, "_sca_wrapper_case_setup_ownership.py")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_resume_fingerprint_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_resume_fingerprint_setup_ownership.py")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["error", "healthy"])
+def test_setup_error_retires_resume_seed_directory(tmp_path, mode):
+    _check_setup_projection(tmp_path, mode, "_resume_seed_setup_ownership.py")

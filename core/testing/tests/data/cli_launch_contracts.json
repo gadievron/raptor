@@ -820,13 +820,11 @@
     "core/testing/tests/test_remaining_module_fixture_scope.py": "ab025060a14052689ac81deff8e96863704d6ab512fca8a2fefb73e71c82dfc7",
     "core/testing/tests/test_reset_cache_ownership.py": "6c8236cdaba5c67dda377d6dc42292f0644b074796e8235303fea25f95c264f3",
     "core/testing/tests/test_resource_setup_cleanup.py": "1286e79de0eb40b065bdbacdd0cf5027a7f2227a431fdffc71028efe77fec31d",
-    "core/testing/tests/test_resume_fingerprint_setup_ownership.py": "e7684c786341ce60a55f84a7831736ed30aac5d8c5a37a9da8c9783b16b764a1",
-    "core/testing/tests/test_resume_seed_setup_ownership.py": "06bb80c96cdf06a403a9caebea14f3bc89be8d77639731fb7e9586eb75235546",
     "core/testing/tests/test_reused_writer_dup2_ownership.py": "0290bc68c3524f7d051ef736d448aabdbca37417550b0ac4a563206d8c4e2430",
     "core/testing/tests/test_review_delegate_fixture_scope.py": "59d4b09098bf0942ca81726ad59663ffac75106a1209ae781f1f62d3b9332e07",
     "core/testing/tests/test_runner_cleanup.py": "5b4e9b63792dab2af133b566a4585dd1e5b256ed314e37ac133767dcbfe26e23",
     "core/testing/tests/test_runtime_fault_fixture_scope.py": "de61b9b0749f3641da4d6ad0c3e8292240b81d0318ef98626fc9b71c57f7946f",
-    "core/testing/tests/test_unittest_case_setup_ownership.py": "9e9bd2df3daa6264fe64b6ab77d37760fe5be97d0c540f92f163956efe854067",
+    "core/testing/tests/test_unittest_case_setup_ownership.py": "8bb4358a1e4da055550c7a803eb68b9d67df354790df79611be982e9c863b8aa",
     "core/testing/tests/test_sage_memory_setup_ownership.py": "8931159179fc693a3a168d3676ab504d2a28f7c000304d7378581d7c7bfd3873",
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
     "core/testing/tests/test_scan_result_setup_ownership.py": "756f887cdf4b88a9ba17491f7bfb22334cb1fc081b4742176fe6efef22f91d5d",
@@ -33934,38 +33932,6 @@
       "purpose": "core/testing/tests/test_resource_setup_cleanup.py:test_process_setup_failure_reaps_and_closes.popen: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": "core/testing/tests/test_resume_fingerprint_setup_ownership.py",
-      "scope": "test_setup_error_retires_resume_fingerprint_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_resume_fingerprint_setup_ownership.py",
-      "scope": "test_setup_error_retires_resume_fingerprint_directory",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_resume_seed_setup_ownership.py",
-      "scope": "test_setup_error_retires_resume_seed_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_resume_seed_setup_ownership.py",
-      "scope": "test_setup_error_retires_resume_seed_directory",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
       "path": "core/testing/tests/test_reused_writer_dup2_ownership.py",
       "scope": "test_reused_writer_callback_owns_duplication_setup",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
@@ -34140,6 +34106,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run _sca_wrapper_case_setup_ownership.py for the controlled error and healthy cases. Require clean exit, the original directory cleanup assertions and no forbidden calls."
+    },
+    {
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "test_setup_error_retires_resume_fingerprint_directory",
+      "signature": "7b98c8c2c3b63512b00ea2e16bd1bf85d1026f2fe85c956395338ea60f8d18d1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _resume_fingerprint_setup_ownership.py for the controlled error and healthy cases. Require clean exit, the original directory cleanup assertions and no forbidden calls."
+    },
+    {
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "test_setup_error_retires_resume_seed_directory",
+      "signature": "6e8f3018e8245e46646cf5691e8f10c9b2d7ebcf0fbb11cf92d9d01838b2c07c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _resume_seed_setup_ownership.py for the controlled error and healthy cases. Require clean exit, the original directory cleanup assertions and no forbidden calls."
     },
     {
       "path": "core/testing/tests/test_sage_memory_setup_ownership.py",
