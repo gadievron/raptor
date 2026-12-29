@@ -83,9 +83,36 @@ def _ghidra_install(tool, _work, patch):
     return _install_read_paths(str(tool.parent / "support/analyzeHeadless"))
 
 
-def _ghidra_server(tool, work, _patch):
-    from packages.ghidra.server import _readable_paths
-    return _readable_paths(work / "worker.py", str(tool.parent))
+def _ghidra_server(tool, work, patch):
+    from packages.ghidra import server as module
+    launched = []
+
+    def run(command, **options):
+        try:
+            _record(command, **options)
+        except _Launched as end:
+            launched.append(end)
+        raise OSError("not started")
+
+    patch.setenv("GHIDRA_INSTALL_DIR", str(tool.parent))
+    patch.setattr("shutil.which", lambda *_, **__: None)
+    patch.setattr("core.sandbox.run", run)
+    patch.setattr(module, "pyghidra_available", lambda: True)
+    patch.setattr(module, "prepare_working_copy", lambda *_: work / "project.gpr")
+    with pytest.raises((module.GhidraServerError, OSError)) as refused:
+        module.GhidraServer(work / "project.gpr").start()
+    assert launched, refused.value
+    raise launched[0]
+
+
+def _java_build(tool, work, patch):
+    from core.build import build_detector as module
+    from core.build import toolchain
+    patch.setitem(toolchain.DETECTORS, "JAVA_HOME", lambda: str(tool.parent))
+    patch.setattr(module, "_sandbox_run", _record)
+    kind = next(item for item in vars(module).values()
+                if isinstance(item, type) and "_dry_run" in vars(item))
+    _new(kind, repo_path=work)._dry_run(work / "build.py", language="java")
 
 
 def _jazzer(tool, _work, _patch):
@@ -169,7 +196,7 @@ def _witness(tool, _work, _patch):
 TOOLS = [_scanner, _semgrep, _validation, _coccinelle, _coccinelle_hunt, _codeql,
          _history_build, _ghidra, _ghidra_install, _ghidra_server, _jazzer, _jazzer_build,
          _cargo_fuzz, _afl_tool, _ffuf, _nuclei, _browser, _browser_driver, _rr, _claude,
-         _witness]
+         _witness, _java_build]
 
 
 # Launches that read a file the user names.
@@ -204,10 +231,17 @@ def _gcov(file, work, _patch):
     _default_runner(["gcov", str(file)], cwd=work)
 
 
-def _afl_campaign(file, _work, _patch):
-    from packages.fuzzing.afl_runner import AFLRunner
-    return _new(AFLRunner, binary=file, cmplog_binary=file, dict_path=file,
-                custom_mutator=file)._campaign_readable_paths()
+def _afl_campaign(file, work, patch):
+    from packages.fuzzing import afl_runner
+    patch.setattr(afl_runner, "_SandboxedAFLInstance", lambda **options: _record([], **options))
+    kind = afl_runner.AFLRunner
+    patch.setattr(kind, "_check_afl_compatibility", lambda _self: None)
+    patch.setattr(kind, "check_binary_instrumentation", lambda _self: True)
+    patch.setattr(kind, "_build_afl_command", lambda _self, **_options: [])
+    _new(kind, binary=file, cmplog_binary=file, dict_path=file, custom_mutator=file,
+         output_dir=work, corpus_dir=work, check_sanitizers=False, recompile_guide=False,
+         mem_limit_mb=0, sandbox_rootfs=None, _binary_only_support_dir=None,
+         env_overrides={}).run_fuzzing(duration=1)
 
 
 def _afl_showmap(file, work, patch):
@@ -219,11 +253,18 @@ def _afl_showmap(file, work, patch):
          input_mode="stdin", sandbox_rootfs=None, _resolved_binary_mode=None).run_showmap()
 
 
-def _libfuzzer(file, work, _patch):
-    from packages.fuzzing.libfuzzer_runner import LibFuzzerRunner
-    runner = _new(LibFuzzerRunner, harness=file, dict_path=file, output_dir=work,
-                  corpus_dir=work, source_corpus_dir=work, binary=file)
-    return [runner._harness_folder(), *runner._readable_paths()]
+def _libfuzzer(file, work, patch):
+    from packages.fuzzing import libfuzzer_runner as module
+    patch.setattr(module, "_sandbox_run", _record)
+    patch.setattr(module.LibFuzzerRunner, "_build_command", lambda _self: [])
+    module.LibFuzzerRunner(harness_path=file, dict_path=file, output_dir=work / "out",
+                           corpus_dir=work, max_total_time=1).run()
+
+
+def _codeql_query(file, work, _patch):
+    from packages.codeql.query_runner import QueryRunner
+    _record([], **_new(QueryRunner, codeql_cli="/usr/bin/true")._filesystem_scope(
+        work, readonly=[file]))
 
 
 def _agentic_replay(file, work, patch):
@@ -291,7 +332,7 @@ def _radare(calls_before):
 
 
 FILES = [_objdump, _readelf, _addr2line, _llvm_cov, _coverage_replay, _gcov, _afl_campaign,
-         _afl_showmap, _libfuzzer, _agentic_replay, _crash_policy, _inspection, _joern_binary,
+         _afl_showmap, _libfuzzer, _codeql_query, _agentic_replay, _crash_policy, _inspection, _joern_binary,
          _joern_slice, _ghidra_import, _frida("--script"), _frida("--target"),
          _radare(0), _radare(1)]
 
@@ -330,7 +371,7 @@ def _granted(launch, home, folder, tmp_path, monkeypatch) -> list | None:
 
 #: These are given an installation folder by name, wherever it is.
 BY_FOLDER = {_ghidra_install, _ghidra_server, _witness, _rr, _jazzer, _jazzer_build,
-             _cargo_fuzz, _claude}
+             _cargo_fuzz, _claude, _java_build}
 
 
 @pytest.mark.parametrize(("launch", "folder"), [

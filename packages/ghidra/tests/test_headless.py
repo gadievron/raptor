@@ -275,7 +275,8 @@ class TestCreateFailureDiagnostics:
         import packages.ghidra.headless as headless
         from core.security.log_sanitisation import escape_nonprintable
 
-        binary = tmp_path / "owned.bin"
+        binary = tmp_path / "app/owned.bin"
+        binary.parent.mkdir()
         binary.write_bytes(b"\x7fELF")
         project = tmp_path / "project"
         calls = []
