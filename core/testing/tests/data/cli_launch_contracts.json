@@ -71,7 +71,7 @@
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_image_retention.py": "783da160539cb6e9b56faf803d71c4779ff6c5d3ee3c794406ecc62a6f42b7e7",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
-    ".github/tests/test_key_metadata_process_isolation.py": "75672365389675bf256aa652617b6a8914f8e3683059dd806b0f80ad06b5eb7e",
+    ".github/tests/test_key_metadata_process_isolation.py": "9317be038b7dec10b60f0181562eef2d6f8d9500de6739b0ec03eb75f6ee745f",
     ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
@@ -52735,16 +52735,8 @@
     },
     {
       "path": ".github/tests/test_key_metadata_process_isolation.py",
-      "scope": "_run_preparation",
-      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the frame preparation step in Bash with a 10-second timeout. A stand-in for pytest records the arguments and process IDs and supplies test reports without running the underlying tests."
-    },
-    {
-      "path": ".github/tests/test_key_metadata_process_isolation.py",
       "scope": "test_fresh_children_attempt_all_and_validate_reports_for_preparation",
-      "signature": "aadd5403d939bd2d6c9ddafd289c6d89968e9b2200bbf873dcb7217a1c11c045",
+      "signature": "094271d5a14f33eb0660f8872778a096f72eb32a025786b1ba890f56a4c92a1e",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Use a pytest stand-in to check that both workflows attempt each frame preparation case in a separate process and record each process ID. Missing or invalid JUnit reports must fail the step. Verify that child exit codes 5 and 7 pass through unchanged."
@@ -52752,7 +52744,7 @@
     {
       "path": ".github/tests/test_key_metadata_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_preparation",
-      "signature": "989f6cf147ae664c3a8b98f83b8223dc65747708c36cc3d4907c2a33ef220b3d",
+      "signature": "132e1deefdf966655e359198caa788e59aa79bdabbd5555ab8ac77c678620710",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give the fast job an unrelated file. Check that the step succeeds, reports selected=false, makes no preparation calls and leaves the reports directory empty."
@@ -52779,7 +52771,7 @@
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the key metadata step in Bash with a 10-second timeout. A pytest stand-in records each requested case and process ID and supplies sample reports."
+      "purpose": "Run the key metadata or frame preparation step in Bash with a 10-second timeout. A pytest stand-in records each request and process ID and supplies local JUnit reports for the selected cases."
     },
     {
       "path": ".github/tests/test_key_metadata_process_isolation.py",

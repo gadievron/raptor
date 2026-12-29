@@ -81,9 +81,28 @@ def _steps(filename, job):
     return SOURCE.expanded_job_steps(ROOT, text, job)
 
 
-def _run(tmp_path, filename, job, mode='success', files=None):
+def _run(tmp_path, filename, job, mode='success', files=None, *, frame_selected=None):
+    if frame_selected is None:
+        step_id = 'key_metadata_fresh_tests'
+        program, nodes = FAKE, NODES
+        nodes_key = 'OWNED_KEY_METADATA_NODES'
+        evidence_key = 'OWNED_KEY_METADATA_EVIDENCE'
+        ledger = 'pytest-key-metadata-fresh-pids.txt'
+        selection_key = 'files'
+        selection = MODULES if files is None else files
+    else:
+        if files is not None:
+            raise ValueError('Frame preparation does not take a module list')
+        step_id = 'frame_preparation_fresh_tests'
+        program, nodes = FRAME_FAKE, FRAME_NODES
+        nodes_key = 'OWNED_PREPARATION_NODES'
+        evidence_key = 'OWNED_PREPARATION_EVIDENCE'
+        ledger = 'pytest-frame-preparation-fresh-pids.txt'
+        selection_key = 'selected'
+        selection = frame_selected
+
     steps = _steps(filename, job)
-    owners = [s for s in steps if s.get('id') == 'key_metadata_fresh_tests']
+    owners = [s for s in steps if s.get('id') == step_id]
     assert len(owners) == 1
     body = owners[0]['run'].replace('${{ github.run_id }}', '101').replace('${{ matrix.iteration }}', '2')
     script = tmp_path / 'actual.sh'
@@ -92,19 +111,45 @@ def _run(tmp_path, filename, job, mode='success', files=None):
     (venv / 'bin').mkdir(parents=True)
     (venv / 'bin/activate').write_text('')
     binary = venv / 'bin/python'
-    binary.write_text('#!' + sys.executable + '\n' + FAKE)
+    binary.write_text('#!' + sys.executable + '\n' + program)
     binary.chmod(0o700)
     reports = tmp_path / 'reports'
     reports.mkdir()
     log = tmp_path / 'calls.jsonl'
     output = tmp_path / 'output'
     env = dict(os.environ)
-    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':' '.join(MODULES if files is None else files), 'GITHUB_OUTPUT':str(output), 'OWNED_KEY_METADATA_NODES':json.dumps(NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
-    result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
+    if frame_selected is None:
+        test_files = ' '.join(selection)
+    else:
+        test_files = FRAME_MODULE if selection else 'core/owned_unrelated.py'
+    env.update({
+        'PATH': str(binary.parent) + os.pathsep + env['PATH'],
+        'VENV_PATH': str(venv),
+        'RUNNER_TEMP': str(reports),
+        'TEST_FILES': test_files,
+        'GITHUB_OUTPUT': str(output),
+        nodes_key: json.dumps(nodes),
+        'OWNED_MODE': mode,
+        'OWNED_LOG': str(log),
+    })
+    result = subprocess.run(
+        ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', str(script)],
+        cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
+    )
     calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_KEY_METADATA_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
+    evidence = Path(os.environ.get(evidence_key, str(tmp_path / 'evidence'))) / tmp_path.name
     evidence.mkdir(parents=True, exist_ok=True)
-    (evidence / 'RESULT.json').write_text(json.dumps({'workflow':filename,'mode':mode,'files':MODULES if files is None else files,'exit':result.returncode,'calls':calls,'stdout':result.stdout,'stderr':result.stderr,'reports':{p.name:p.read_text() for p in reports.glob('*.xml')},'ledger':(reports / 'pytest-key-metadata-fresh-pids.txt').read_text() if (reports / 'pytest-key-metadata-fresh-pids.txt').exists() else None},indent=2))
+    (evidence / 'RESULT.json').write_text(json.dumps({
+        'workflow': filename,
+        'mode': mode,
+        selection_key: selection,
+        'exit': result.returncode,
+        'calls': calls,
+        'stdout': result.stdout,
+        'stderr': result.stderr,
+        'reports': {p.name: p.read_text() for p in reports.glob('*.xml')},
+        'ledger': (reports / ledger).read_text() if (reports / ledger).exists() else None,
+    }, indent=2))
     return result, calls, reports, output
 
 
@@ -175,37 +220,10 @@ def test_fast_node_selector_is_not_a_literal_module(tmp_path):
     assert list(reports.iterdir()) == []
 
 
-def _run_preparation(tmp_path, filename, job, mode='success', selected=True):
-    steps = _steps(filename, job)
-    owners = [s for s in steps if s.get('id') == 'frame_preparation_fresh_tests']
-    assert len(owners) == 1
-    body = owners[0]['run'].replace('${{ github.run_id }}', '101').replace('${{ matrix.iteration }}', '2')
-    script = tmp_path / 'actual.sh'
-    script.write_text(body)
-    venv = tmp_path / 'venv'
-    (venv / 'bin').mkdir(parents=True)
-    (venv / 'bin/activate').write_text('')
-    binary = venv / 'bin/python'
-    binary.write_text('#!' + sys.executable + '\n' + FRAME_FAKE)
-    binary.chmod(0o700)
-    reports = tmp_path / 'reports'
-    reports.mkdir()
-    log = tmp_path / 'calls.jsonl'
-    output = tmp_path / 'output'
-    env = dict(os.environ)
-    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':FRAME_MODULE if selected else 'core/owned_unrelated.py', 'GITHUB_OUTPUT':str(output), 'OWNED_PREPARATION_NODES':json.dumps(FRAME_NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
-    result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
-    calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_PREPARATION_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    evidence.mkdir(parents=True, exist_ok=True)
-    (evidence / 'RESULT.json').write_text(json.dumps({'workflow':filename,'mode':mode,'selected':selected,'exit':result.returncode,'calls':calls,'stdout':result.stdout,'stderr':result.stderr,'reports':{p.name:p.read_text() for p in reports.glob('*.xml')},'ledger':(reports / 'pytest-frame-preparation-fresh-pids.txt').read_text() if (reports / 'pytest-frame-preparation-fresh-pids.txt').exists() else None},indent=2))
-    return result, calls, reports, output
-
-
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
 @pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
 def test_fresh_children_attempt_all_and_validate_reports_for_preparation(tmp_path, filename, job, mode):
-    result, calls, reports, _ = _run_preparation(tmp_path, filename, job, mode)
+    result, calls, reports, _ = _run(tmp_path, filename, job, mode, frame_selected=True)
     assert (result.returncode == 0) == (mode == 'success'), result.stderr
     if mode in {'nonzero','status5'}:
         assert result.returncode == {'nonzero':7,'status5':5}[mode]
@@ -231,7 +249,7 @@ def test_fresh_children_attempt_all_and_validate_reports_for_preparation(tmp_pat
 
 
 def test_unaffected_fast_batch_does_not_launch_preparation(tmp_path):
-    result, calls, reports, output = _run_preparation(tmp_path, *WORKFLOWS[0], selected=False)
+    result, calls, reports, output = _run(tmp_path, *WORKFLOWS[0], frame_selected=False)
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []
