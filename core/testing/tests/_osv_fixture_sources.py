@@ -13,6 +13,11 @@ OFFLINE_HELPERS = MappingProxyType({
     "_osv": "3299ea1897f88336e8fb589319b4061876d40576b8511ab8cc949f25014a0b9c",
 })
 
+DATABASE_SETTINGS = (
+    "_DEFAULT_TTL = 24 * 3600",
+    "_BUSY_TIMEOUT_SECONDS = 60",
+)
+
 DATABASE_METHODS = MappingProxyType({
     "__init__": "ac3320734fc9ff1b6765979b7e5fbfddf2ecfff1ecaf78b41f3725e00d4aacb7",
     "close": "8e461a9115af3afa45bb666cbc0ff8abfd4e9b8f1f90f3d77474f287193748ce",
@@ -58,9 +63,6 @@ def database_setup(source: Path, *, include_refresh: bool) -> ast.Module:
             for target in node.targets
         )
     ]
-    assert [ast.get_source_segment(text, node) for node in settings] == [
-        "_DEFAULT_TTL = 24 * 3600",
-        "_BUSY_TIMEOUT_SECONDS = 60",
-    ]
+    assert tuple(ast.get_source_segment(text, node) for node in settings) == DATABASE_SETTINGS
     cls.body = list(methods)
     return ast.Module(body=[*settings, cls], type_ignores=[])

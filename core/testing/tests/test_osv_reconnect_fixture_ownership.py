@@ -15,26 +15,27 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.testing.tests._osv_fixture_sources import DATABASE_METHODS, OFFLINE_HELPERS
+
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = [
     {
         "path": "packages/sca/tests/test_osv_offline.py",
         "pins": {
-            "_ZipServingHttp": "76d0196ec55c5571b9c37cb3082477bda904dfd7d723fecb1e5daed7e4b73237",
+            "_ZipServingHttp": OFFLINE_HELPERS["_ZipServingHttp"],
             "test_close_releases_connection": "76f2e29198336ab6f79cb71853b0b276cecfb567f59027e0def2c4169ddf3e04",
         },
         "constant_names": [],
-        "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     },
     {
         "path": "packages/sca/osv_offline.py",
         "pins": {
             "_storage_ecosystem": "df4679e684e8ac9e8e40c2a82f76c1cb7aca7d3eb059995a5f97b6cb945b8398",
-            "__init__": "ac3320734fc9ff1b6765979b7e5fbfddf2ecfff1ecaf78b41f3725e00d4aacb7",
-            "ensure_fresh": "783fbcd142abb0510168f6172f3e7c4a928b11b4665af0a44dcde4856092e347",
+            "__init__": DATABASE_METHODS["__init__"],
+            "ensure_fresh": DATABASE_METHODS["ensure_fresh"],
             "query": "582f9bd3a53bea265dcec093a6db037b6d914c72e29d4c3f8566f30f0082f353",
-            "close": "8e461a9115af3afa45bb666cbc0ff8abfd4e9b8f1f90f3d77474f287193748ce",
-            "_init_db": "1fb90685d68a191dc43f4292bdbfe048609c30d9a16ee4e330bf43fbbf18c11f",
+            "close": DATABASE_METHODS["close"],
+            "_init_db": DATABASE_METHODS["_init_db"],
             "_lookup_rows": "f041ebf34ae60373be2fa15b8b8e4c4093c37f104ed5826811b5c86163463d67",
         },
         "constant_names": ["_DEFAULT_TTL", "_BUSY_TIMEOUT_SECONDS", "_BUCKET_NAME"],
@@ -55,7 +56,6 @@ SPEC = [
             "_gha_parent_repo": "8b14a5cffead18ccb7baad28409fe24d3cd7290c26f43d1acc4903400ba576b8",
         },
         "constant_names": [],
-        "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     },
     {
         "path": "packages/sca/naming.py",
@@ -172,12 +172,13 @@ def exercise(tmp_path, deny, expected_closed):
             )
         ]
         assert len(constants) == len(spec["constant_names"])
-        assert (
-            hashlib.sha256(
-                "\n".join(ast.get_source_segment(text, n) for n in constants).encode()
-            ).hexdigest()
-            == spec["constants_sha256"]
-        )
+        if spec["constant_names"]:
+            assert (
+                hashlib.sha256(
+                    "\n".join(ast.get_source_segment(text, n) for n in constants).encode()
+                ).hexdigest()
+                == spec["constants_sha256"]
+            )
         definitions = [
             n
             for n in tree.body

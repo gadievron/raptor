@@ -3,7 +3,6 @@
 import __future__
 import ast
 from contextlib import closing
-import copy
 import hashlib
 import json
 from pathlib import Path
@@ -14,19 +13,12 @@ import zipfile
 import pytest
 from types import SimpleNamespace
 
+from core.testing.tests._osv_fixture_sources import OFFLINE_HELPERS, database_setup
+
 ROOT = Path(__file__).resolve().parents[3]
 PINS = {
-    "_ZipServingHttp": "76d0196ec55c5571b9c37cb3082477bda904dfd7d723fecb1e5daed7e4b73237",
-    "_make_zip": "f732af7e35826c8e0b292c07919703f0dad5e262ffffe7deeb37f540c902e9c5",
-    "_osv": "3299ea1897f88336e8fb589319b4061876d40576b8511ab8cc949f25014a0b9c",
+    **OFFLINE_HELPERS,
     "test_ingest_rechecks_freshness_after_taking_the_write_lock": "bb42a88c21bed9230cf1ee1151c5b6300c734af39d136cef344a4d90cdc46812",
-    "__init__": "ac3320734fc9ff1b6765979b7e5fbfddf2ecfff1ecaf78b41f3725e00d4aacb7",
-    "ensure_fresh": "783fbcd142abb0510168f6172f3e7c4a928b11b4665af0a44dcde4856092e347",
-    "close": "8e461a9115af3afa45bb666cbc0ff8abfd4e9b8f1f90f3d77474f287193748ce",
-    "_init_db": "1fb90685d68a191dc43f4292bdbfe048609c30d9a16ee4e330bf43fbbf18c11f",
-    "_is_fresh": "d730633572c04592b0eb7eb7967c9290e6ebea93dafa94cc6d0ecd6279d09131",
-    "_ingest_ecosystem": "902f9115cf8e6b0bc2c9022a40539d1931539bb823a6beaa34f60016ae7a9642",
-    "_insert_record": "dd33b58bede38556d85425f08d5b266db89eca495a76096c4ef3ffd2ec334336",
 }
 
 
@@ -36,37 +28,7 @@ class SetupBoundary(Exception):
 
 def _exercise(tmp_path, role, refusal):
     owner = ROOT / "packages/sca/osv_offline.py"
-    text = owner.read_text()
-    tree = ast.parse(text)
-    cls = copy.deepcopy(
-        next(
-            n
-            for n in tree.body
-            if isinstance(n, ast.ClassDef) and n.name == "OsvOfflineDB"
-        )
-    )
-    cls.body = [
-        n
-        for n in cls.body
-        if isinstance(n, ast.FunctionDef)
-        and n.name in {"__init__", "_init_db", "close", "ensure_fresh"}
-    ]
-    assert len(cls.body) == 4
-    for node in cls.body:
-        assert (
-            hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
-            == PINS[node.name]
-        )
-    constants = [
-        n
-        for n in tree.body
-        if isinstance(n, ast.Assign)
-        and any(
-            isinstance(z, ast.Name)
-            and z.id in {"_DEFAULT_TTL", "_BUSY_TIMEOUT_SECONDS"}
-            for z in n.targets
-        )
-    ]
+    setup = database_setup(owner, include_refresh=True)
     ns = {
         "sqlite3": sqlite3,
         "io": io,
@@ -76,7 +38,7 @@ def _exercise(tmp_path, role, refusal):
     }
     exec(
         compile(
-            ast.Module(body=[*constants, cls], type_ignores=[]),
+            setup,
             str(owner),
             "exec",
             flags=__future__.annotations.compiler_flag,
