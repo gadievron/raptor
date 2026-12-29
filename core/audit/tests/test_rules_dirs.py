@@ -15,7 +15,7 @@ from unittest.mock import patch
 from core.audit.rules_dirs import (
     graduation_dir,
     standalone_read_candidates,
-    target_rules_key,
+    _target_rules_key,
 )
 from core.json import save_json
 from core.project.project import ProjectManager
@@ -63,7 +63,7 @@ class GraduationDirMatrixTest(unittest.TestCase):
             out = graduation_dir(d, other)
         self.assertIsNotNone(out)
         self.assertNotIn("gradproj", str(out))
-        self.assertIn(target_rules_key(other), str(out))
+        self.assertIn(_target_rules_key(other), str(out))
 
     def test_pin_null_standalone_writes_target_keyed_dir(self):
         d = self._run(None, target=self.target, source="none")
@@ -71,7 +71,7 @@ class GraduationDirMatrixTest(unittest.TestCase):
                    return_value=self.root / "out"):
             out = graduation_dir(d, self.target)
         self.assertIsNotNone(out)
-        self.assertIn(target_rules_key(self.target), str(out))
+        self.assertIn(_target_rules_key(self.target), str(out))
 
     def test_pinless_legacy_dir_is_suppressed(self):
         d = Path(self.proj.output_dir) / "audit_legacy"
@@ -87,7 +87,7 @@ class GraduationDirMatrixTest(unittest.TestCase):
                    return_value=self.root / "out"):
             cands = standalone_read_candidates(self.target)
         self.assertEqual(len(cands), 1)
-        self.assertIn(target_rules_key(self.target), str(cands[0]))
+        self.assertIn(_target_rules_key(self.target), str(cands[0]))
         self.assertEqual(standalone_read_candidates(None), [])
 
 

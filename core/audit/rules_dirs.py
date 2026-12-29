@@ -29,7 +29,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-def target_rules_key(target: Path | str) -> str:
+def _target_rules_key(target: Path | str) -> str:
     """Stable per-target subdir name: sha256 of the resolved target
     path (16 hex chars — the SAGE repo-key idiom)."""
     resolved = str(Path(target).resolve())
@@ -58,7 +58,7 @@ def graduation_dir(out_dir: Path | str | None,
             return None
         from core.config import RaptorConfig
         return (RaptorConfig.get_out_dir() / "engine-rules"
-                / target_rules_key(target))
+                / _target_rules_key(target))
     except Exception:  # noqa: BLE001 — graduation is best-effort
         logger.debug("rule library: graduation dir resolution failed",
                      exc_info=True)
@@ -72,6 +72,6 @@ def standalone_read_candidates(target: Path | str | None) -> list[Path]:
     try:
         from core.config import RaptorConfig
         return [RaptorConfig.get_out_dir() / "engine-rules"
-                / target_rules_key(target)]
+                / _target_rules_key(target)]
     except Exception:  # noqa: BLE001
         return []
