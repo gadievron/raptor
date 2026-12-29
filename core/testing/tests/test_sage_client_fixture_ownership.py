@@ -15,9 +15,23 @@ import pytest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-PINS = {
-    "setUp": "ca331cef52ba6d9c88dfabe04fdb0a142c5a995d57209ca86676f6d03570e550",
-    "tearDown": "16f733923cdc59e527c50f5c02f06d23168e11520bdcdc35e24d397546a4430c",
+# Compare the complete method text, including indentation, before running it
+# with the private hooks module. This table is independent of the test input.
+_EXPECTED_METHODS = {
+    "setUp": """def setUp(self):
+        from core.sage import hooks
+        self.enterContext(isolated_module_state(hooks, {
+            "_client": None,
+            "_client_initialised": False,
+            "_client_none_decided_at": hooks._client_none_decided_at,
+        }, lock=hooks._client_lock))
+        self._gpu_patch = patch("core.sage.hooks._ollama_gpu_available", return_value=True)
+        self._gpu_patch.start()""",
+    "tearDown": """def tearDown(self):
+        self._gpu_patch.stop()
+        from core.sage import hooks
+        hooks._client = None
+        hooks._client_initialised = False""",
 }
 GET_CLIENT_SHA256 = "893664e7edf28fceea5f381ce773ebdd7c012c90b9b0d4fded07b4a99e47afaa"
 
@@ -38,15 +52,15 @@ def _exercise(tmp_path, body_error, expected_restored):
         for n in tree.body
         if isinstance(n, ast.ClassDef) and n.name == "TestGetClientThreadSafety"
     )
-    nodes = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in PINS]
+    nodes = [
+        n for n in cls.body
+        if isinstance(n, ast.FunctionDef) and n.name in _EXPECTED_METHODS
+    ]
     assert len(nodes) == 2
-    assert {n.name for n in nodes} == PINS.keys()
+    assert {n.name for n in nodes} == _EXPECTED_METHODS.keys()
     for n in nodes:
         assert not n.decorator_list
-        assert (
-            hashlib.sha256(ast.get_source_segment(text, n).encode()).hexdigest()
-            == PINS[n.name]
-        )
+        assert ast.get_source_segment(text, n) == _EXPECTED_METHODS[n.name]
     producer = ROOT / "core/sage/hooks.py"
     pt = producer.read_text()
     selected = [
