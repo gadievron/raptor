@@ -194,10 +194,10 @@ def _holder_hint(lock_path: Path) -> str:
     return f" (lock file last stamped by pid {pid}; may be stale)"
 
 
-def _try_flock_nb(fd: int) -> bool:
-    """One non-blocking LOCK_EX attempt; ``False`` means contended."""
+def _try_flock_nb(fd: int, operation: int = fcntl.LOCK_EX) -> bool:
+    """One non-blocking attempt; ``False`` means contended."""
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, operation | fcntl.LOCK_NB)
     except OSError as exc:
         if exc.errno in _CONTENTION_ERRNOS:
             return False
@@ -265,9 +265,13 @@ def acquire_flock_bounded(
     poll_s: float | None = None,
     expiry_note: str | None = None,
     holder_hint: bool | None = None,
+    shared: bool = False,
 ) -> bool:
     """Take ``LOCK_EX`` on *fd* without ever waiting silently or
     unboundedly.
+
+    With *shared* it is ``LOCK_SH``, for a reader whose handle cannot write:
+    NFS refuses it an exclusive lock. It still excludes every writer.
 
     Non-blocking first attempt; on contention emit ONE warning naming
     *subject* and *lock_path* (plus the advisory holder stamp when one
@@ -292,7 +296,9 @@ def acquire_flock_bounded(
     """
     deadline_s = _duration(deadline_s, _ACQUIRE_DEADLINE_S)
     poll_s = _duration(poll_s, _ACQUIRE_POLL_S, positive=True)
-    if _try_flock_nb(fd):
+    # One argument for the usual lock.
+    lock = (fd, fcntl.LOCK_SH) if shared else (fd,)
+    if _try_flock_nb(*lock):
         if stamp:
             stamp_lock_holder(fd)
         return True
@@ -316,7 +322,7 @@ def acquire_flock_bounded(
             )
             return False
         time.sleep(min(poll_s, remaining))
-        if _try_flock_nb(fd):
+        if _try_flock_nb(*lock):
             if stamp:
                 stamp_lock_holder(fd)
             return True

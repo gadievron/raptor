@@ -10,6 +10,7 @@ checklist writer silently and forever.
 from __future__ import annotations
 
 from contextlib import ExitStack
+import errno
 import os
 import threading
 from pathlib import Path
@@ -119,3 +120,39 @@ def test_fifo_at_lock_path_fails_the_update_promptly(tmp_path: Path):
                 assert errors, "the FIFO lock path was neither refused nor hung"
             finally:
                 thread.join(timeout=10)
+
+
+@pytest.mark.parametrize("refusal", [errno.EROFS, errno.EACCES])
+def test_a_reader_locks_a_file_that_it_may_not_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: int,
+):
+    import fcntl
+    lock = tmp_path / "checklist.lock"
+    lock.touch()
+    real_open = os.open
+
+    def read_only(path, flags, *rest, **options):
+        if Path(path) == lock and flags & os.O_ACCMODE != os.O_RDONLY:
+            raise OSError(refusal, os.strerror(refusal), str(path))
+        return real_open(path, flags, *rest, **options)
+
+    real_flock = fcntl.flock
+
+    def as_on_nfs(fd, operation):
+        mode = fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE
+        if operation & fcntl.LOCK_EX and mode == os.O_RDONLY:
+            raise OSError(errno.EBADF, os.strerror(errno.EBADF))
+        return real_flock(fd, operation)
+
+    monkeypatch.setattr("core.inventory.os.open", read_only)
+    monkeypatch.setattr(fs_lock.fcntl, "flock", as_on_nfs)
+    with lock.open("r+b") as other:
+        with _checklist_lock(tmp_path / "checklist.json", create=False):
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # A writer still needs to write.
+    with pytest.raises(OSError) as raised:
+        with _checklist_lock(tmp_path / "checklist.json"):
+            pass
+    assert raised.value.errno == refusal

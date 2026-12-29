@@ -49,6 +49,7 @@ from .extractors import (
 )
 from .languages import LANGUAGE_MAP, detect_language
 from .lookup import lookup_function, normalise_path
+import errno
 import logging
 from core.atomic_fs import rename_without_replace
 from core.atomic_fs.fs_lock import release_flock_fd
@@ -1006,7 +1007,9 @@ class _checklist_lock:
     lock file present the reader proceeds lockless: no writer has ever
     locked that dir, which is exactly the pre-accessor exposure (a
     FIRST concurrent writer racing the lockless read), in the safe
-    direction — the writers' create-mode lock is untouched.
+    direction — the writers' create-mode lock is untouched. A lock file
+    that may only be read is opened for reading and locked as shared, which
+    excludes writers as well.
     """
 
     __slots__ = ("_lock_fd", "_lock_path", "_create")
@@ -1031,6 +1034,7 @@ class _checklist_lock:
                  | getattr(os, "O_NONBLOCK", 0))
         if self._create:
             flags |= os.O_CREAT | os.O_TRUNC
+        read_only = False
         try:
             fd = os.open(self._lock_path, flags, 0o600)
         except FileNotFoundError:
@@ -1039,6 +1043,14 @@ class _checklist_lock:
             # Reader mode, no lock file: lockless read (see class
             # docstring).
             return self
+        except OSError as error:
+            if self._create or error.errno not in (errno.EROFS, errno.EACCES):
+                raise
+            # The run of another process, which this one may only read. A
+            # shared lock needs no write access.
+            read_only = True
+            fd = os.open(self._lock_path,
+                         flags & ~os.O_WRONLY | os.O_RDONLY)
         self._lock_fd = fd
         try:
             # Regularity + foreign-uid refusal, then bounded
@@ -1055,7 +1067,8 @@ class _checklist_lock:
             validate_lock_fd(fd, self._lock_path)
             if not acquire_flock_bounded(
                     fd, self._lock_path,
-                    subject="inventory checklist", stamp=True):
+                    subject="inventory checklist",
+                    stamp=not read_only, shared=read_only):
                 msg = (
                     f"checklist lock {self._lock_path} still held "
                     "past the bounded wait — refusing to proceed "
