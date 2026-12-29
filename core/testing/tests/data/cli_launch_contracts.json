@@ -719,8 +719,7 @@
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
     "core/testing/tests/test_debugger_mode_script_ownership.py": "87e36d29e3319051e0ec0c38306a50cbbf4c9b4829fc11ed897c3ef2061eecb3",
-    "core/testing/tests/test_describe_log_worker_ownership.py": "7f2411d6b0ef330c3801cb7e6fe7aea6af4d3928fee72f6085864d9e12535cc1",
-    "core/testing/tests/test_describe_probe_worker_ownership.py": "1b5ef98967b4d9dc76220f3961ab9dccdf6390cc5cb113b3584f4c43b98c927e",
+    "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "8a0ed6091f92cf38d2816e51c93695dc03887ae15173d33a76455e9b7ea24ffa",
     "core/testing/tests/test_detection_fifo_worker_ownership.py": "1f24c4a189cac0cb8020a2fda7a35a62ec4f46acf1ae265d512a58ed9bd9ee0a",
     "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
@@ -31528,67 +31527,51 @@
     },
     {
       "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_describe_worker",
       "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check how a worker and its log handler finish when logging overlaps a suppression interval or the caller fails. Require a clean exit and the expected success message."
+      "purpose": "Run the selected logging worker check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_describe_worker",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the log suppression check. Keep the parent's session settings out of the child environment."
+      "purpose": "Give each logging check a temporary home and scratch directory. Exclude the parent session’s launch settings from the child environment."
     },
     {
       "path": "core/testing/tests/test_describe_log_worker_ownership.py",
       "scope": "test_actual_worker_fault_stops_before_handler_retirement",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
+      "signature": "649a62fa00e5b8170802cc60bfe9683d121430b20717158b5d8959122d2c47ed",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt the logging worker and require it to stop before the test detaches its log handler."
+      "purpose": "Simulate a runtime error or interrupt just before or after the call to start or join the logging worker. Check that any worker that starts finishes logging before the capture handler is removed and that the original log handlers are restored."
     },
     {
       "path": "core/testing/tests/test_describe_log_worker_ownership.py",
       "scope": "test_original_log_record_survives_suppression_window",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
+      "signature": "3b25c7574d137b721d37f0e6940c6c7cb6c8b2c2fd708822be0a7532b4e6b197",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Log a message from another thread while the dependency check suppresses its own messages. Verify that the other thread’s message reaches the log."
     },
     {
-      "path": "core/testing/tests/test_describe_probe_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
+      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
+      "scope": "TestProbeMessages.test_actual_worker_fault_stops_before_handler_retirement",
+      "signature": "fbd6a767654e73fa1a9b3d1d37547a5fc0bdf8da2ee7014fb99ccc9d23c8841a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check how the log filter handles output from another thread and when the fixture removes its handler. Require a clean exit and the expected success message."
+      "purpose": "Simulate a runtime error or interrupt just before or after the call to start or join the probe worker. Check that any worker that starts finishes logging before the capture handler is removed and that the original log handlers are restored."
     },
     {
-      "path": "core/testing/tests/test_describe_probe_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
+      "scope": "TestProbeMessages.test_original_probe_lines_preserve_thread_scoped_filter",
+      "signature": "aa6e774e0815be212f68cbc05feb8ee9439c048e8dc2d0beccfc603c5eb1486f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the thread-specific log filtering check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_describe_probe_worker_ownership.py",
-      "scope": "test_actual_worker_fault_stops_before_handler_retirement",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt the worker producing probe output and check that it stops before the log handler is removed."
-    },
-    {
-      "path": "core/testing/tests/test_describe_probe_worker_ownership.py",
-      "scope": "test_original_probe_lines_preserve_thread_scoped_filter",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the log filtering check with probe lines from different threads. Verify that the filter stays local to the intended thread."
+      "purpose": "Check that the filter suppresses the calling thread’s probe message while the same logger still records the other thread’s probe message."
     },
     {
       "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
