@@ -1,6 +1,5 @@
 """Published instructions follow verified pushes without changing local-build commands."""
 from dataclasses import replace
-import importlib.util
 import re
 import tomllib
 from pathlib import Path
@@ -10,17 +9,24 @@ from unittest.mock import patch
 
 import pytest
 
-from core.testing.module_registry import module_registry_scope
+from core.testing.module_registry import fresh_module_tree, module_registry_scope
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", sys.path.copy()), module_registry_scope("update_published_image_docs") as modules:
-    sys.path.insert(0, str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location("update_published_image_docs", SCRIPTS / "update_published_image_docs.py")
-    if spec is None or spec.loader is None:
-        raise ImportError("Published-documentation helper has no source loader")
-    module = importlib.util.module_from_spec(spec)
-    modules[spec.name] = module
-    spec.loader.exec_module(module)
+with (
+    fresh_module_tree("update_published_image_docs"),
+    fresh_module_tree("dockerhub_scope"),
+    patch.object(sys, "path", [str(SCRIPTS), *sys.path]),
+):
+    import update_published_image_docs as module
+
+spec = module.__spec__
+if spec is None or spec.loader is None:
+    raise ImportError("Published-documentation helper has no source loader")
+_expected = (SCRIPTS / "update_published_image_docs.py").resolve()
+if (spec.name != "update_published_image_docs"
+        or module.__file__ is None or Path(module.__file__).resolve() != _expected
+        or spec.origin is None or Path(spec.origin).resolve() != _expected):
+    raise ImportError("Published-documentation helper belongs to a different checkout")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -106,19 +112,38 @@ def test_push_race_preserves_new_main_changes_and_uses_fast_forward(repo, tmp_pa
     assert command(remote, "rev-parse", "main") == before
 
 
-@pytest.mark.parametrize("filename", ["test_update_published_image_docs.py", "test_ci_publish_scope.py"])
+@pytest.mark.parametrize("filename", [
+    "test_update_published_image_docs.py", "test_ci_publish_scope.py", "test_published_image_doc_data.py",
+])
 def test_test_collection_restores_import_state(filename):
-    path_object = sys.path
-    path_values = list(sys.path)
-    missing = object()
-    names = ("update_published_image_docs", "dockerhub_scope", "ci_change_scope")
-    before = {name: sys.modules.get(name, missing) for name in names}
-    loader = importlib.util.spec_from_file_location("publication_collection_probe", SCRIPTS / "tests" / filename)
-    probe = importlib.util.module_from_spec(loader)
-    loader.loader.exec_module(probe)
-    assert sys.path is path_object
-    assert sys.path == path_values
-    assert all(sys.modules.get(name, missing) is value for name, value in before.items())
+    directory = SCRIPTS / "tests"
+    with (
+        fresh_module_tree(Path(filename).stem),
+        patch.object(sys, "path", [str(directory), *sys.path]),
+    ):
+        # Check the live import state before our own path patch unwinds.
+        path_object = sys.path
+        path_values = list(sys.path)
+        missing = object()
+        names = ("update_published_image_docs", "dockerhub_scope", "ci_change_scope")
+        if filename == "test_published_image_doc_data.py":
+            names += ("test_update_published_image_docs",)
+        before = {name: sys.modules.get(name, missing) for name in names}
+        if filename == "test_update_published_image_docs.py":
+            import test_update_published_image_docs as probe
+        elif filename == "test_ci_publish_scope.py":
+            import test_ci_publish_scope as probe
+        elif filename == "test_published_image_doc_data.py":
+            import test_published_image_doc_data as probe
+        else:
+            raise AssertionError(filename)
+        expected = (directory / filename).resolve()
+        assert probe.__file__ is not None and Path(probe.__file__).resolve() == expected
+        assert probe.__spec__ is not None and probe.__spec__.loader is not None
+        assert probe.__spec__.origin is not None and Path(probe.__spec__.origin).resolve() == expected
+        assert sys.path is path_object
+        assert sys.path == path_values
+        assert all(sys.modules.get(name, missing) is value for name, value in before.items())
 
 
 

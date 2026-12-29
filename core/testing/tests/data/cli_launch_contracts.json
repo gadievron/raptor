@@ -36,7 +36,7 @@
     ".github/scripts/tests/test_check_skip_budget.py": "673109ad4df508cc85649eda5bc60d1548f8f97ea40e4d8cbc5d6437f6696b14",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
     ".github/scripts/tests/test_ci_publish_scope.py": "d2daadef9009d681644106e0a51c52cde0bb086cc5cb155cd3e6a6753dcb3c7f",
-    ".github/scripts/tests/test_update_published_image_docs.py": "d916874b85e95a0c4923b74c542911d88f99d131dd1b2ee41b170efa717030e3",
+    ".github/scripts/tests/test_update_published_image_docs.py": "143d5da1620f996873b3da55f958a03f6c3c0b6fa98b01d083c185dadca3c588",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "9970d34b356b5c70a7646323f2d086971f84e4fc2decb724e1faa7bdbb79161e",
@@ -3553,14 +3553,6 @@
     },
     {
       "path": ".github/scripts/tests/test_update_published_image_docs.py",
-      "scope": "",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_update_published_image_docs.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_update_published_image_docs.py",
       "scope": "command",
       "signature": "1bd87d1da58718024db96fb6acb663f0b0dde5666c44c14daad89d7c8f1537f4",
       "count": 1,
@@ -3649,6 +3641,14 @@
     },
     {
       "path": ".github/scripts/tests/test_update_published_image_docs.py",
+      "scope": "test_push_race_preserves_new_main_changes_and_uses_fast_forward",
+      "signature": "346b0bc7b473e5b0bf62de01bba5f7408624151b20c6929405e074f84a19e5c4",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": "Exercise the published-image sync helper against the fixture repository and its local bare remote. Both the concurrent change and the subsequent clean sync use the original Git command boundary."
+    },
+    {
+      "path": ".github/scripts/tests/test_update_published_image_docs.py",
       "scope": "test_push_race_preserves_new_main_changes_and_uses_fast_forward.race",
       "signature": "442b79e112347bc1b36e1bd9bf3e655e35264a8030c569ca0fa2643689f345ee",
       "count": 1,
@@ -3665,11 +3665,11 @@
     },
     {
       "path": ".github/scripts/tests/test_update_published_image_docs.py",
-      "scope": "test_test_collection_restores_import_state",
-      "signature": "3cf68f25be9ae5dc5fbbab793bd543504f81bab2a3c21388ec123a8506ae4dc6",
+      "scope": "test_push_race_preserves_new_main_changes_and_uses_fast_forward.race",
+      "signature": "1b5ed08b8498a18e1b2ca2c759f3ada6bd961da3cc5b0ab6fdd6f7dbf613c8fc",
       "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_update_published_image_docs.py:test_test_collection_restores_import_state: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+      "contract": "non-cli-probe",
+      "purpose": "Forward each intercepted publication command to the original Git helper after the fixture injects its concurrent local commit and push."
     },
     {
       "path": ".github/scripts/update_published_image_docs.py",

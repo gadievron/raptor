@@ -7,12 +7,22 @@ from unittest.mock import patch
 
 import pytest
 
-with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+from core.testing.module_registry import fresh_module_tree
+
+with (
+    fresh_module_tree("test_update_published_image_docs"),
+    patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]),
+):
     import test_update_published_image_docs as _publication_tests
 
 if (_publication_tests.__file__ is None or Path(_publication_tests.__file__).resolve()
         != Path(__file__).with_name("test_update_published_image_docs.py").resolve()):
     raise ImportError("publication fixtures belong to a different checkout")
+
+_spec = _publication_tests.__spec__
+if (_spec is None or _spec.loader is None or _spec.origin is None
+        or Path(_spec.origin).resolve() != Path(__file__).with_name("test_update_published_image_docs.py").resolve()):
+    raise ImportError("publication fixtures have a foreign import origin")
 
 _registered_helpers = _publication_tests._registered_helpers
 publication = _publication_tests.publication
