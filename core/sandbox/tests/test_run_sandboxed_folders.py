@@ -97,16 +97,15 @@ def test_program_outside_the_view_cannot_read_a_login(place):
     tmp, home, login = place
     out = tmp / "out"
     own = home / "project" / "bin" / "own-cat"
+    script = out / "script"
     if sys.platform == "linux":
         shutil.copy("/bin/cat", own)
-    else:  # macOS may not run a copy of a system program.
-        own.write_text('#!/bin/sh\nexec /bin/cat "$@"\n')
-        own.chmod(0o755)
-    script = out / "script"
-    # On macOS a script cannot be the interpreter of another one.
-    script.write_text(f"#!{own}\n" if sys.platform == "linux"
-                      else f'#!/bin/sh\nexec "{own}" "$@"\n')
-    script.chmod(0o755)
+        script.write_text(f"#!{own}\n")
+    else:  # macOS may not run a copy of a system program, nor use a script as interpreter.
+        for program in (own, script):
+            program.write_text('#!/bin/sh\nexec /bin/cat "$@"\n')
+    for program in (own, script):
+        program.chmod(0o755)
     allowed = out / "allowed"
     allowed.write_text("allowed-content")
     for program in (own, script):

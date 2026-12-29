@@ -622,7 +622,7 @@
     "core/sandbox/tests/test_rr_unix_scope.py": "c659ea8f9a7d103e37394fb3b0346ad702fbdf58a7ed2d57c986461e209b3166",
     "core/sandbox/tests/test_run_sandboxed_args.py": "8df2110ba2f83d54395fdca695d12991284dffdf02f887cdfc0d58e51e63a721",
     "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "f798893efbe36261fd92a97a4d88a2069410ff1fbcc59378f366d89fd1f89960",
-    "core/sandbox/tests/test_run_sandboxed_folders.py": "43ecb6a2566b272ed37da7ee8225ff317c26d2996a81dd81ad57ffb06367a3f1",
+    "core/sandbox/tests/test_run_sandboxed_folders.py": "4f423aa4ba0c9db136a1c034674727268d518d75dd6b95acd8de497cef6725e4",
     "core/sandbox/tests/test_run_sandboxed_timeout.py": "dc3f8055e58673c27a2b0aa6861655fcbd1f139abfdc4f8e905b17b82ac0c26d",
     "core/sandbox/tests/test_sandbox.py": "e6d05cb618a1f08b78af5aba3b4723c06beb9cf194acdc0d5ff1f28b2d8b762a",
     "core/sandbox/tests/test_sandbox_attack_scenarios.py": "d19216c8760dfd191c053b701b91bd7c54325c29a825836d514c9d640255b27e",
@@ -58812,7 +58812,7 @@
       "signature": "4a65efac1eb3f76db3fc2baf2debbac69263dc798aacc478aad92d2d99562996",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the project's cat program and the script on an allowed file with a 120-second timeout for each run. Require exit status 0 for both. The direct program and the macOS script must print exactly the file contents. On Linux, cat must print the script contents followed by the file contents."
+      "purpose": "Read the allowed file with both programs, allowing 120 seconds each. Require status 0 and exactly the file contents on stdout from both macOS scripts and the Linux copy of cat. The Linux script must print its interpreter line first, then the file contents."
     },
     {
       "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
@@ -58820,7 +58820,7 @@
       "signature": "a972c3bbf15d9963c3fd010b68e88425b7f52b779f22f6ba7aab83ebbda70d2d",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the project's copy of cat and a script that uses it as its interpreter against the sample login file. Allow 120 seconds per launch and expect a nonzero exit status and no sample login text on either stream."
+      "purpose": "Try to read the sample login file with both macOS scripts or with the Linux copy of cat and its script. Allow 120 seconds per run. Require a nonzero exit status each time and no sample login text on either output stream."
     },
     {
       "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
