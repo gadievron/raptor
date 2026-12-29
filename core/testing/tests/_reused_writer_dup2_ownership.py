@@ -1,23 +1,47 @@
 from pathlib import Path
 import ast, errno, hashlib, json, os, sys
 from types import ModuleType
+from typing import TypedDict
+
+
+class _StagedDescriptor(TypedDict):
+    fd: int
+    identity: tuple[int, int]
+    active: bool
+
+
 root = Path(sys.argv[1]).resolve()
 mode = sys.argv[2]
 assert mode in {"dup_error", "duplicate", "same"}
 output = Path(sys.argv[3]).resolve()
 assert output.parent.is_dir() and not output.exists()
-source = root / "core/testing/tests/test_pipe_setup_cleanup.py"
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate launch catalogue field")
+    return fields
+
+
+# Read the approval from this helper's checkout, independent of the input root.
+source_name = "core/testing/tests/test_pipe_setup_cleanup.py"
+catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
+reviewed = json.loads(
+    catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
+)["sources"][source_name]
+source = root / source_name
 data = source.read_bytes()
-assert hashlib.sha256(data).hexdigest() == "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d"
+assert hashlib.sha256(data).hexdigest() == reviewed
 tree = ast.parse(data)
 owner = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "test_tier_reader_preserves_reused_writer_descriptor")
 node = next(n for n in ast.walk(owner) if isinstance(n, ast.FunctionDef) and n.name == "read")
 assert node.decorator_list == []
 private_os = ModuleType("os")
 vars(private_os).update(vars(os))
-opened = []
-closes = []
-duplicates = []
+opened: list[tuple[int, tuple[int, int]]] = []
+closes: list[int] = []
+duplicates: list[tuple[int, int]] = []
 sentinel = OSError("private dup2 before-effect refusal")
 def allocate(*args, **kwargs):
     fd = os.open(*args, **kwargs)
@@ -33,8 +57,8 @@ def duplicate(fd, target):
 def close(fd):
     closes.append(fd)
     return os.close(fd)
-private_os.open, private_os.dup2, private_os.close = allocate, duplicate, close
-forbidden = []
+vars(private_os).update(open=allocate, dup2=duplicate, close=close)
+forbidden: list[str] = []
 def audit(event, args):
     if event.startswith(("subprocess.", "socket.", "ctypes.")) or event in {"os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec", "os.kill", "os.killpg"}:
         forbidden.append(event)
@@ -42,22 +66,26 @@ def audit(event, args):
 sys.addaudithook(audit)
 work = output.parent / "callback-root"
 work.mkdir(mode=0o700)
-staged = []
-borrowed = []
+staged: list[_StagedDescriptor] = []
+borrowed: list[int] = []
 try:
     for name in ["hole", "guard", "old-writer"]:
         fd = os.open(work / name, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
         st = os.fstat(fd)
-        staged.append([fd, (st.st_dev, st.st_ino), True])
-    assert staged[0][0] < staged[2][0]
-    old_writer = staged[0][0] if mode == "same" else staged[2][0]
-    os.close(staged[0][0]); staged[0][2] = False
-    os.close(staged[2][0]); staged[2][2] = False
+        staged.append({"fd": fd, "identity": (st.st_dev, st.st_ino), "active": True})
+    assert staged[0]["fd"] < staged[2]["fd"]
+    old_writer = staged[0]["fd"] if mode == "same" else staged[2]["fd"]
+    os.close(staged[0]["fd"])
+    staged[0]["active"] = False
+    os.close(staged[2]["fd"])
+    staged[2]["active"] = False
     namespace = {"os": private_os, "tmp_path": work, "pairs": [(None, old_writer)], "borrowed": borrowed}
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
+    reader = namespace["read"]
+    assert callable(reader)
     observed = None
     try:
-        namespace["read"]()
+        reader()
     except BaseException as error:
         observed = error
     assert len(opened) == 1 and not forbidden
@@ -107,11 +135,11 @@ finally:
         else:
             assert (stat.st_dev, stat.st_ino) == opened[0][1]
             os.close(fd)
-    for fd, identity, active in staged:
-        if active:
-            stat = os.fstat(fd)
-            assert (stat.st_dev, stat.st_ino) == identity
-            os.close(fd)
+    for record in staged:
+        if record["active"]:
+            stat = os.fstat(record["fd"])
+            assert (stat.st_dev, stat.st_ino) == record["identity"]
+            os.close(record["fd"])
     for file in work.iterdir():
         assert file.name in {"hole", "guard", "old-writer", "other-owner"} and file.is_file()
         file.unlink()

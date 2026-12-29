@@ -33249,7 +33249,7 @@
       "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check when the source closes and the target remains usable during duplication, including a failed call and identical descriptors. Require a successful exit, empty output streams and a report no larger than 65,536 bytes."
+      "purpose": "Run the isolated Python helper with no input and a 20-second timeout. When the descriptor numbers differ, check that the source closes once. A successful duplication or reuse of the same number leaves a writable target. A failed duplication leaves it closed. Require exit status 0, empty output streams and a JSON report no larger than 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_review_delegate_fixture_scope.py",
