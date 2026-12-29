@@ -251,7 +251,7 @@ def _alias_unresolved_evidence(
 # ── vocabulary (seeds < learned) ────────────────────────────────────
 
 
-def learned_verify_release_pairs(
+def _learned_verify_release_pairs(
     domain_model: dict[str, Any] | None,
 ) -> list[dict[str, str]]:
     """Finalizer/output pairs from study-learned ``paired_operations``
@@ -283,7 +283,7 @@ def _finalizer_vocabulary(
     domain_model: dict[str, Any] | None,
 ) -> dict[str, tuple[str, str]]:
     vocab: dict[str, tuple[str, str]] = dict.fromkeys(_SEED_FINALIZER_NAMES, ("seed", "seed"))
-    for pair in learned_verify_release_pairs(domain_model):
+    for pair in _learned_verify_release_pairs(domain_model):
         vocab[pair["finalizer"]] = ("learned", pair["provenance"])
     return vocab
 
@@ -292,7 +292,7 @@ def _release_vocabulary(
     domain_model: dict[str, Any] | None,
 ) -> dict[str, tuple[str, str]]:
     vocab: dict[str, tuple[str, str]] = dict.fromkeys(_SEED_RELEASE_NAMES, ("seed", "seed"))
-    for pair in learned_verify_release_pairs(domain_model):
+    for pair in _learned_verify_release_pairs(domain_model):
         vocab[pair["release"]] = ("learned", pair["provenance"])
     return vocab
 

@@ -21,7 +21,7 @@ from core.audit.release_order import (
     RULE_RELEASE_BEFORE_VERIFY,
     is_detection_rule_id,
     is_release_order_hypothesis,
-    learned_verify_release_pairs,
+    _learned_verify_release_pairs,
     release_order_applicable,
     run_release_order_check,
     run_release_order_prepass,
@@ -205,7 +205,7 @@ class TestVocabPolicy:
             {"acquire": "bad", "release": "worse",
              "kind": "verify_release", "provenance": "llm_prior"},
         ]}
-        pairs = learned_verify_release_pairs(dm)
+        pairs = _learned_verify_release_pairs(dm)
         assert [p["finalizer"] for p in pairs] == ["my_mac_check"]
 
 
