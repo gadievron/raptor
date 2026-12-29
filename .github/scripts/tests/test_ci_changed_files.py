@@ -15,12 +15,14 @@ from unittest.mock import patch
 import pytest
 
 from core.testing.gitrepo import git_run, init_scratch_repo
+from core.testing.module_registry import module_registry_scope
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci_changed_files.py"
 _original_sys_path = sys.path
 try:
     sys.path = [str(Path(__file__).resolve().parents[1]), *_original_sys_path]
-    import ci_changed_files as producer
+    with module_registry_scope("ci_changed_files"):
+        import ci_changed_files as producer
 
     _expected_tool = (Path(__file__).resolve().parents[1] / "ci_changed_files.py").resolve()
     if producer.__file__ is None or Path(producer.__file__).resolve() != _expected_tool:
@@ -393,7 +395,8 @@ def test_action_passes_isolated_parent_argv_and_preserves_refusal(tmp_path, mode
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
-    import corpus_label_scope as scope
+    with module_registry_scope("corpus_label_scope", "ci_change_scope"):
+        import corpus_label_scope as scope
 
 
 def write(repo, name, text='{}'):

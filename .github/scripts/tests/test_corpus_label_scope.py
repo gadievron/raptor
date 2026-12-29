@@ -6,10 +6,13 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
-    import corpus_label_scope as scope
+    with module_registry_scope("corpus_label_scope", "ci_change_scope"):
+        import corpus_label_scope as scope
 
 
 def write(repo, name, text='{}'):
