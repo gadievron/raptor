@@ -2,7 +2,6 @@
 
 import ast
 from contextlib import closing
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -10,6 +9,20 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+
+
+_EXPECTED_SETUP = '''def test_missing_table_is_unavailable_read_not_completed_empty_query(tmp_path: Path):
+    source = tmp_path / "no-table.db"
+    con = sqlite3.connect(source)
+    try:
+        con.execute("CREATE TABLE unrelated (value TEXT)")
+    finally:
+        con.close()
+    before = source.read_bytes()
+    rep = r.analyze(source)
+    assert rep.processed == 0 and rep.read_rows is None
+    assert rep.read_state == "failed" and rep.read_reason == "synth_results query unavailable"
+    assert source.read_bytes() == before'''
 
 
 class AnalyzeBoundary(Exception):
@@ -22,16 +35,14 @@ def exercise(deny, expected_closed, tmp_path):
         / "core/dataflow/tests/test_trust_corpus_report.py"
     )
     text = source.read_text()
-    node = next(
+    (node,) = (
         n
         for n in ast.parse(text).body
         if isinstance(n, ast.FunctionDef)
         and n.name == "test_missing_table_is_unavailable_read_not_completed_empty_query"
     )
-    assert (
-        hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
-        == "79afd398b0d1aad9523851a4885901031be26eff2b010fff4ab966da47712ab9"
-    )
+    assert not node.decorator_list
+    assert ast.get_source_segment(text, node) == _EXPECTED_SETUP
     connections, paths, denials, boundaries = [], [], [], []
 
     def authorize(action, table, *rest):
