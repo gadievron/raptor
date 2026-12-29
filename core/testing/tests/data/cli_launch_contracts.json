@@ -61,8 +61,7 @@
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "1f6f7ed3684def3c8086d873746c862288f5f65ff5879f5b0ddbd3e9c4391448",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
-    ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
-    ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
+    ".github/tests/test_review_partition_closure.py": "2571cfb8482e77899915164479931e9f055890dda6e0a000723d9fb4117ed0ed",
     ".github/tests/test_sca_pr_baseline.py": "e25475580cf3832ba2a41dd7307e54e53684218354a870c6f384dae3674b600f",
     ".github/tests/test_sca_self_bump_report.py": "e0003bd3d9126997c92efd1d81bed780c675f59a864b11d44c9ac1301e8bc99f",
     ".github/tests/test_scheduled_ci_provisioning.py": "421d0d419e23289c149b4d3ad16bf106e76ef2327cb314cd4c54bc6559d94b11",
@@ -6322,188 +6321,188 @@
       "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_report_import_requires_only_the_standard_library: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
-      "scope": "_run",
-      "signature": "7ffd56c66bbffd9dcb57f594cb9906fe9d39e030690d2fe90ba245372cd90e3c",
+      "path": ".github/tests/test_review_partition_closure.py",
+      "scope": "_run_carry",
+      "signature": "e8ee3a378585aea8e6ae55138ff92ddb82689b78d029bd67a9c8752e876b31fa",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:_run: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_review_partition_closure.py:_run_carry: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_claims_outside_bullet_rows_are_inert",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_claims_outside_bullet_rows_are_inert: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_claims_outside_bullet_rows_are_inert: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_double_aggregate_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_double_aggregate_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_double_aggregate_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_double_claim_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_double_claim_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_double_claim_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_dropped_finding_heading_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_dropped_finding_heading_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_dropped_finding_heading_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_dropped_prior_row_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_dropped_prior_row_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_dropped_prior_row_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_emit_stubs_generates_carry_skeleton",
-      "signature": "4b97f325adbc44fee5a221e6fa82634b012c0df92f29c6356d53ce741fff77a0",
+      "signature": "403a3d755ae759873848acce3b94037d28751158fa3ad73bb55d962c8dd29426",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_emit_stubs_generates_carry_skeleton: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_emit_stubs_generates_carry_skeleton: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_exempt_prior_row_needs_no_claim",
-      "signature": "7ffd56c66bbffd9dcb57f594cb9906fe9d39e030690d2fe90ba245372cd90e3c",
+      "signature": "e8ee3a378585aea8e6ae55138ff92ddb82689b78d029bd67a9c8752e876b31fa",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_exempt_prior_row_needs_no_claim: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_exempt_prior_row_needs_no_claim: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_fully_disposed_carry_is_clean",
-      "signature": "4647cd0d5c62b2d89ca75a55c740c0026fb556240af44ed28055b82f71c11eaa",
+      "signature": "3d89aea710c2116804dc5a117152b589e6cd47fcd46d22babab805f567e2e1cc",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_fully_disposed_carry_is_clean: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_fully_disposed_carry_is_clean: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_heading_like_lines_emit_counted_advisory",
-      "signature": "4b97f325adbc44fee5a221e6fa82634b012c0df92f29c6356d53ce741fff77a0",
+      "signature": "403a3d755ae759873848acce3b94037d28751158fa3ad73bb55d962c8dd29426",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_heading_like_lines_emit_counted_advisory: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_heading_like_lines_emit_counted_advisory: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_lowercase_deferral_spelling_joins_universe",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_lowercase_deferral_spelling_joins_universe: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_lowercase_deferral_spelling_joins_universe: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_missing_known_open_without_stub_mode_is_usage_error",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_missing_known_open_without_stub_mode_is_usage_error: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_missing_known_open_without_stub_mode_is_usage_error: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_missing_required_ref_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_missing_required_ref_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_missing_required_ref_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_observed_deferral_spellings_join_universe",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_observed_deferral_spellings_join_universe: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_observed_deferral_spellings_join_universe: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_p1_ownership_hole_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_p1_ownership_hole_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_p1_ownership_hole_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_residual_risks_section_rows_join_universe",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_residual_risks_section_rows_join_universe: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_residual_risks_section_rows_join_universe: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_table_deferral_emits_counted_advisory",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_table_deferral_emits_counted_advisory: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_table_deferral_emits_counted_advisory: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_tracka_annotation_rows_validate",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 2,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_tracka_annotation_rows_validate: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_tracka_annotation_rows_validate: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_unknown_reference_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_unknown_reference_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_unknown_reference_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_unmirrored_notes_deferral_fails",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_unmirrored_notes_deferral_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_unmirrored_notes_deferral_fails: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_whitespace_drifted_headings_still_join_universe",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_whitespace_drifted_headings_still_join_universe: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_whitespace_drifted_headings_still_join_universe: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_zero_contribution_notes_warns",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_zero_contribution_notes_warns: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_zero_contribution_notes_warns: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_review_carry_recon.py",
+      "path": ".github/tests/test_review_partition_closure.py",
       "scope": "test_zero_space_heading_joins_universe",
-      "signature": "faa4de43ea591e9ad9369e44214c6373877fdb24e79a77684e6a4e9740568eac",
+      "signature": "1e7f214582293f1b5dbcb42b07f623e0a99a90b37251ad7e45a091c74604e6e4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_review_carry_recon.py:test_zero_space_heading_joins_universe: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_review_partition_closure.py:test_zero_space_heading_joins_universe: delegates through reviewed helper(s) _run_carry; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_review_partition_closure.py",
