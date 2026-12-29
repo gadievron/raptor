@@ -453,20 +453,20 @@ def test_partial_probe_fixture_publication_unwinds(file, borrowed, builtin_shape
     with _seed(file, borrowed, builtin_shape, True) as state:
         native, _, instance, snapshots, _ = state
         failure = error_type("probe publication")
-        class Publish(pytest.MonkeyPatch):
+        class Publish:
             def setitem(self, mapping, key, value):
-                super().setitem(mapping, key, value)
+                scope.setitem(mapping, key, value)
                 selected = ("wsl" if stage == "first" else "_host_platform_consumer") if instance is None else "available"
                 if mapping is vars(native) and key == selected and (instance is None or stage == "second"):
                     raise failure
 
             def setattr(self, target, name, value, raising=True):
-                super().setattr(target, name, value, raising=raising)
+                scope.setattr(target, name, value, raising=raising)
                 if instance is not None and target is instance and name == "_mod" and stage == "first":
                     raise failure
         caught = None
         try:
-            with Publish.context() as scope, _open(native, instance, scope):
+            with pytest.MonkeyPatch.context() as scope, _open(native, instance, Publish()):
                 pass
         except BaseException as error:
             caught = error

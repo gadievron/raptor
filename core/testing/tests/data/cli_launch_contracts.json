@@ -693,7 +693,7 @@
     "core/testing/tests/test_audit_cli_recorder_scope.py": "1868bbd0118fc4e8d7dc80c8e63c03fcea203e7fc5a664e7904e712e3822600a",
     "core/testing/tests/test_audit_fresh_file_ownership.py": "8dc5d46d62030b41a0e2ce9ab91c398d2f87d87d8cd5e8356580b0a1cf579209",
     "core/testing/tests/test_audit_worker_start_rescue_ownership.py": "f922855c4058669e6044f382da6727660a1fc3366be0da038cb4a03cfffc9b4b",
-    "core/testing/tests/test_availability_probe_fixture_scope.py": "2686b91fbbc17fea0c2690a822337244c407de7e926e9a652b88b3b09bd3ca0a",
+    "core/testing/tests/test_availability_probe_fixture_scope.py": "616ffda04e6e2a707a7dc79177cbef4079ae845785f2953c63fc5e5b74090c87",
     "core/testing/tests/test_binary_discovery_recorder_scope.py": "f9daab3b4183b39f2dc7724d57b9bab4df81d654e27d3ec7afcdb8a67442399f",
     "core/testing/tests/test_borrowed_worker_owner.py": "5ad8cdb0ee97cacc6645d79bb99a68c9e1b3f32cddeb438e891f08d00b926315",
     "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "454461b7655d093e28dd1bb272628b458d4ccadf4b9ceb6e2c2484cdd7757f00",
