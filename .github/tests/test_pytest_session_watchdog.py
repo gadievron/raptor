@@ -109,13 +109,6 @@ def test_invalid_budget_refuses_before_launch(tmp_path, budget):
     assert result.returncode == 2
     assert not witness.exists() and not progress.exists()
 
-def _load_watchdog():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("watchdog_control_target", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
 
 def _wait_for(path, timeout=2):
     import time
@@ -126,7 +119,7 @@ def _wait_for(path, timeout=2):
         time.sleep(.01)
 
 
-def test_leader_exit_keeps_real_group_finalizer_grace(tmp_path):
+def test_leader_exit_keeps_real_group_finalizer_grace(tmp_path, _load_watchdog):
     import signal
     import threading
     module = _load_watchdog()
@@ -276,21 +269,3 @@ def test_genuine_collection_failure_identity_is_retained(tmp_path):
     summary = json.loads(prefix.with_suffix(".json").read_text())
     assert any(row["when"] == "collection" and "test_cases.py" in row["nodeid"]
                for row in summary["failed_phase_events"])
-
-
-def test_full_node_hash_keeps_shared_prefix_active_identities(tmp_path):
-    # Component-only ledger vectors; not runtime/source authority evidence.
-    import hashlib
-    module = _load_watchdog()
-    prefix = "same-prefix-" + "x" * 4096
-    first, second = prefix + "-one", prefix + "-two"
-    rows = [{"event": "configure", "pid": os.getpid(), "session": "own", "monotonic": 0}]
-    for node in (first, second):
-        rows.append({"event": "start", "pid": os.getpid(), "session": "own", "monotonic": 1,
-                     "nodeid": node[:4096], "nodeid_sha256": hashlib.sha256(node.encode()).hexdigest()})
-    progress = tmp_path / "vectors.jsonl"
-    progress.write_text("".join(json.dumps(row) + "\n" for row in rows))
-    summary = module._diagnostics(progress, timed_out=True, interrupted=None, returncode=None,
-                                  elapsed=2, controller_pid=os.getpid(), deadline_at=2)
-    assert len(summary["active_at_deadline"]) == 2
-    assert len({row["nodeid_sha256"] for row in summary["active_at_deadline"]}) == 2

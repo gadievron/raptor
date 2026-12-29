@@ -39,7 +39,7 @@
     ".github/scripts/tests/test_update_published_image_docs.py": "d916874b85e95a0c4923b74c542911d88f99d131dd1b2ee41b170efa717030e3",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
-    ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",
+    ".github/tests/conftest.py": "9970d34b356b5c70a7646323f2d086971f84e4fc2decb724e1faa7bdbb79161e",
     ".github/tests/test_aggregate_gate_diagnostics.py": "c7279c9379299bf2f32f813081d8552822c92c21a020bcce5c9652472ef01c75",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "8bb8590335f6f0936965158785ee9ce019385b288c41e606aa2a2bc32f881432",
@@ -61,7 +61,7 @@
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
     ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
-    ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
+    ".github/tests/test_pytest_session_watchdog.py": "f42913a31db0bd65f36ded025f4e8e4d2aa6f60e19c1045e6360b8ee601c24a5",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "1f6f7ed3684def3c8086d873746c862288f5f65ff5879f5b0ddbd3e9c4391448",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
@@ -52133,14 +52133,6 @@
     },
     {
       "path": ".github/tests/test_pytest_session_watchdog.py",
-      "scope": "_load_watchdog",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Load the fixed watchdog module for bounded control assertions without invoking its CLI."
-    },
-    {
-      "path": ".github/tests/test_pytest_session_watchdog.py",
       "scope": "test_leader_exit_keeps_real_group_finalizer_grace",
       "signature": "2d3ff403b5928e77ed7511888efd9be9e5c777ec348f42aefdf010424c68cb8c",
       "count": 1,
@@ -52205,24 +52197,8 @@
     },
     {
       "path": ".github/tests/test_pytest_session_watchdog.py",
-      "scope": "test_leader_exit_keeps_real_group_finalizer_grace",
-      "signature": "1a33faff22afcdf0f0b3106ace28e05e0b577791da772cbdbce237762ee3bcf4",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
-    },
-    {
-      "path": ".github/tests/test_pytest_session_watchdog.py",
       "scope": "test_genuine_collection_failure_identity_is_retained",
       "signature": "482abc383846c9973e7fba0a53da17aee3c237f332f8b62fe6073927f2476308",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
-    },
-    {
-      "path": ".github/tests/test_pytest_session_watchdog.py",
-      "scope": "test_full_node_hash_keeps_shared_prefix_active_identities",
-      "signature": "1a33faff22afcdf0f0b3106ace28e05e0b577791da772cbdbce237762ee3bcf4",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."

@@ -59,3 +59,29 @@ def sbom_license_data():
 
 
     return inputs, save
+
+
+@pytest.fixture
+def _load_watchdog():
+    """Give each caller a fresh supervisor module without invoking its CLI."""
+    def load():
+        import sys
+        from unittest.mock import patch
+
+        from core.testing.module_registry import fresh_module_tree
+
+        script = Path(__file__).resolve().parents[1] / "scripts/pytest_session_watchdog.py"
+        with fresh_module_tree("pytest_session_watchdog"), patch.object(
+            sys, "path", [str(script.parent), *sys.path]
+        ):
+            import pytest_session_watchdog as module
+
+        if module.__file__ is None or Path(module.__file__).resolve() != script:
+            raise ImportError("Watchdog belongs to a different source tree")
+        spec = module.__spec__
+        if (spec is None or spec.loader is None or spec.origin is None
+                or Path(spec.origin).resolve() != script):
+            raise ImportError("Watchdog has a foreign import origin")
+        return module
+
+    return load
