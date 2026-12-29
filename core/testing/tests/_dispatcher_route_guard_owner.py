@@ -6,18 +6,22 @@ mode = sys.argv[2]
 assert mode in {"present", "empty", "absent", "override", "error", "interrupt"}
 output = Path(sys.argv[3]).resolve()
 assert not output.exists() and output.parent.is_dir()
-pins = {'core/llm/tests/conftest.py': 'f6a3fd21e9fc63ba1a90c1271acddd79a750e410661e9cd2be515c2ff75dc1bc'}
-for name, digest in pins.items():
-    assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest
 source = root / "core/llm/tests/conftest.py"
-fn = next(n for n in ast.parse(source.read_bytes()).body if isinstance(n, ast.FunctionDef) and n.name == "_scrub_dispatcher_route")
+data = source.read_bytes()
+# This reader approves the full fixture independently of the launch catalogue.
+assert hashlib.sha256(data).hexdigest() == "e4cc140039f5e772c20e97e30d7330bc2c9e05e27de83a352f0ea7dc304f127e"
+tree = ast.parse(data)
+fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_scrub_dispatcher_route")
 fn.decorator_list = []
-wrapper = next(n for n in ast.parse(source.read_bytes()).body if isinstance(n, ast.FunctionDef) and n.name == "monkeypatch")
+wrapper = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "monkeypatch")
 wrapper.decorator_list = []
 assert not any(isinstance(n, (ast.Import, ast.ImportFrom)) for node in (fn, wrapper) for n in ast.walk(node))
 namespace = {"pytest": pytest}
 exec(compile(ast.Module(body=[fn, wrapper], type_ignores=[]), str(source), "exec"), namespace)
-forbidden = []
+scrub_route = namespace["_scrub_dispatcher_route"]
+patch_body = namespace["monkeypatch"]
+assert callable(scrub_route) and callable(patch_body)
+forbidden: list[str] = []
 def audit(event, args):
     if event.startswith(("subprocess.", "socket.", "ctypes.")) or event in {"os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec", "os.kill", "os.killpg"}:
         forbidden.append(event)
@@ -39,9 +43,9 @@ try:
     else:
         os.environ[name] = caller
     prepared = dict(os.environ)
-    owner = namespace["_scrub_dispatcher_route"]()
+    owner = scrub_route()
     assert next(owner) is None and name not in os.environ
-    body_scope = namespace["monkeypatch"](None, None, body)
+    body_scope = patch_body(None, None, body)
     assert next(body_scope) is body
     if mode == "absent":
         os.environ[name] = body_value
