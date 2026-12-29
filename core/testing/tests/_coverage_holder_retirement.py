@@ -5,18 +5,87 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from typing import BinaryIO
 assert sys.flags.isolated and sys.flags.optimize==0 and sys.dont_write_bytecode
 HERE=Path(__file__).resolve().parent
-CFG={'source_sha256': '61238797c0d08a98ba1c646a4392ee7ceba60a66e746332c335bd737b1de8f9f', 'function_names': {'store': 'test_store_lock_degrades_after_bounded_wait', 'journal': 'test_journal_append_fails_loudly_after_bounded_wait'}, 'function_sha256': {'store': 'abb8b44d335a38f0d57df8a839e30cc76978c53b2185298e236955761ec94215', 'journal': 'a695f784773b4d70a414412162bcae31f3db6d0f0abde9f9419eb6e5aaf30fcd'}, 'journal_source_sha256': 'cd75f2efbaf50dbad948a445c0332e5d5a57bc2c4ce9ba07c9b453c70eba1690', 'journal_class_sha256': 'cd0776b50036b6ddc4164d51ebb283bc0a68661fac5a145fcc0599fd58031aef', 'journal_now_iso_sha256': 'd7689f51d95198cec48571958babad560ed59eb07097e01e9aabdd0cc3e4cc5b', 'schema_source_sha256': '8fb29803d3d131301db2bbe72bbaab5314981664272c6a9d57f2a75684ae1811', 'entry_builder_sha256': '057af476c31e83330f0ce3fce18b292db6223fc0e12e0c42fcfbb6a041af70cf'}
+# Verify each file before parsing it. Only the journal case reads the journal module.
+_CALLER_SOURCE_SHA256 = "8c5dfa2d5ff1e7a166704492b328692aafdfc2f94cf5d12cc3631367ec0ea66d"
+_JOURNAL_SOURCE_SHA256 = "bb673c775d96d50f252dcb26d1054505af6a4b1ecbbe3fedb3bc5b5d0344a106"
+# Check every declaration compiled in the private namespace. The source
+# modules themselves are never imported or executed.
+_CALLERS = {
+    "store": (
+        "test_store_lock_degrades_after_bounded_wait",
+        "abb8b44d335a38f0d57df8a839e30cc76978c53b2185298e236955761ec94215",
+    ),
+    "journal": (
+        "test_journal_append_fails_loudly_after_bounded_wait",
+        "a695f784773b4d70a414412162bcae31f3db6d0f0abde9f9419eb6e5aaf30fcd",
+    ),
+}
+_JOURNAL_CLASS_SHA256 = "cd0776b50036b6ddc4164d51ebb283bc0a68661fac5a145fcc0599fd58031aef"
+_NOW_ISO_SHA256 = "d7689f51d95198cec48571958babad560ed59eb07097e01e9aabdd0cc3e4cc5b"
+_ENTRY_SOURCE = """def _entry(i: int) -> ReviewJournalEntry:
+    return ReviewJournalEntry(
+        ts=now_iso(),
+        run_id="run-1",
+        file=f"src/f{i}.c",
+        function=f"fn{i}",
+        verdict="clean",
+        source_hash="abc123",
+        line_start=i + 1,
+    )"""
+
+
+def _function(module: ast.Module, name: str) -> ast.FunctionDef:
+    functions = [
+        node for node in module.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+    ]
+    assert len(functions) == 1
+    function = functions[0]
+    assert isinstance(function, ast.FunctionDef)
+    return function
+
+
+def _check_source(text: str, node: ast.AST, digest: str) -> None:
+    segment = ast.get_source_segment(text, node)
+    assert segment is not None
+    assert hashlib.sha256(segment.encode()).hexdigest() == digest
+
+
 parser=argparse.ArgumentParser();parser.add_argument('root',type=Path);parser.add_argument('case',choices=('store','journal'));parser.add_argument('mode',choices=('error','interrupt'));parser.add_argument('output',type=Path)
 a=parser.parse_args()
-source=a.root/'core/coverage/tests/test_lock_bounded.py';raw=source.read_bytes();assert hashlib.sha256(raw).hexdigest()==CFG['source_sha256']
-text=raw.decode();tree=ast.parse(text);fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==CFG['function_names'][a.case])
+source = a.root / "core/coverage/tests/test_lock_bounded.py"
+raw = source.read_bytes()
+assert hashlib.sha256(raw).hexdigest() == _CALLER_SOURCE_SHA256
+text = raw.decode()
+tree = ast.parse(text)
+name, digest = _CALLERS[a.case]
+fn = _function(tree, name)
+_check_source(text, fn, digest)
+if a.case == "journal":
+    # The real pytest case owns signing metadata. This isolated caller uses
+    # declared_append below and never loads pytest or the signing code.
+    assert len(fn.decorator_list) == 1
+    assert ast.get_source_segment(text, fn.decorator_list[0]) == (
+        'pytest.mark.usefixtures("_owned_coverage_key_metadata")'
+    )
+    fn.decorator_list = []
 assert not fn.decorator_list and not fn.args.defaults
-assert hashlib.sha256(ast.get_source_segment(text,fn).encode()).hexdigest()==CFG['function_sha256'][a.case]
 work=a.output.parent/'owned-work';work.mkdir(mode=0o700)
 holder=work/('coverage.json.lock' if a.case=='store' else 'review-journal.jsonl')
-owned=[];workers=[];closes=[];joins=[];worker_errors=[];flocks=[];clocks=[];entries=[];append_calls=[];initial_streams=[];attempts=[]
+owned: list[tuple[int, os.stat_result]] = []
+workers: list[threading.Thread] = []
+closes: list[int] = []
+joins: list[tuple[tuple[object, ...], dict[str, object]]] = []
+worker_errors: list[BaseException] = []
+flocks: list[bool] = []
+clocks: list[bool] = []
+entries: list[object] = []
+append_calls: list[object] = []
+initial_streams: list[BinaryIO] = []
+attempts: list[str] = []
 entered=threading.Event();release=threading.Event();LOCK_EX=object();fs_lock=SimpleNamespace()
 primary=RuntimeError('controlled after-effect Thread.start failure');secondary=(OSError if a.mode=='error' else KeyboardInterrupt)('controlled after-effect holder close failure')
 def audit(event,args):
@@ -28,14 +97,30 @@ record=None
 with ExitStack() as rescue:
     data=None
     if a.case=='journal':
-        jf=a.root/'core/coverage/journal.py';jraw=jf.read_bytes();assert hashlib.sha256(jraw).hexdigest()==CFG['journal_source_sha256']
-        jt=jraw.decode();jtree=ast.parse(jt)
-        schema=next(n for n in jtree.body if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id=='SCHEMA_VERSION')
-        cl=next(n for n in jtree.body if isinstance(n,ast.ClassDef) and n.name=='ReviewJournalEntry')
-        now=next(n for n in jtree.body if isinstance(n,ast.FunctionDef) and n.name=='now_iso')
-        builder=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='_entry')
-        for node,pin,src in [(schema,'schema_source_sha256',jt),(cl,'journal_class_sha256',jt),(now,'journal_now_iso_sha256',jt),(builder,'entry_builder_sha256',text)]:
-            assert hashlib.sha256(ast.get_source_segment(src,node).encode()).hexdigest()==CFG[pin]
+        jf = a.root / "core/coverage/journal.py"
+        jraw = jf.read_bytes()
+        assert hashlib.sha256(jraw).hexdigest() == _JOURNAL_SOURCE_SHA256
+        jt = jraw.decode()
+        jtree = ast.parse(jt)
+        versions = [
+            node for node in jtree.body if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "SCHEMA_VERSION"
+                    for target in node.targets)
+        ]
+        assert len(versions) == 1
+        schema = versions[0]
+        assert ast.get_source_segment(jt, schema) == "SCHEMA_VERSION = 1"
+        classes = [
+            node for node in jtree.body
+            if isinstance(node, ast.ClassDef) and node.name == "ReviewJournalEntry"
+        ]
+        assert len(classes) == 1
+        cl = classes[0]
+        now = _function(jtree, "now_iso")
+        builder = _function(tree, "_entry")
+        _check_source(jt, cl, _JOURNAL_CLASS_SHA256)
+        _check_source(jt, now, _NOW_ISO_SHA256)
+        assert ast.get_source_segment(text, builder) == _ENTRY_SOURCE
         assert ast.literal_eval(schema.value)==1 and not cl.bases and not cl.keywords
         assert [ast.unparse(d) for d in cl.decorator_list]==['dataclass']
         fields=[n for n in cl.body if isinstance(n,ast.AnnAssign)];assert len(fields)==56
@@ -58,7 +143,7 @@ with ExitStack() as rescue:
         # body gets a behaviour-matched stand-in (microsecond Z-suffixed UTC).
         def _owned_utc_now_iso(*,suffix):
             assert suffix=='Z';return datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00','Z')
-        data.utc_now_iso=_owned_utc_now_iso
+        data.__dict__["utc_now_iso"] = _owned_utc_now_iso
         def retire_module():
             assert sys.modules.get(module_name) is data;del sys.modules[module_name]
         rescue.callback(retire_module)
@@ -126,11 +211,14 @@ with ExitStack() as rescue:
         assert len(owned)==1 and fd==owned[0][0] and operation is LOCK_EX and not flocks;flocks.append(True)
     def importing(name,globals=None,locals=None,fromlist=(),level=0):
         assert name=='fcntl' and level==0;return SimpleNamespace(flock=record_flock,LOCK_EX=LOCK_EX)
-    private={'__builtins__':{**vars(builtins),'__import__':importing},'Path':Path,'os':SimpleNamespace(open=open_owned,close=close_owned,O_WRONLY=os.O_WRONLY,O_CREAT=os.O_CREAT,O_APPEND=os.O_APPEND),'threading':SimpleNamespace(Thread=Worker,Event=threading.Event),'fs_lock':fs_lock,'install_poll_clock':clock_factory,'coverage_store_lock':declared_lock,'append_entry':declared_append,'_entry':actual_entry}
+    private: dict[str, object] = {'__builtins__':{**vars(builtins),'__import__':importing},'Path':Path,'os':SimpleNamespace(open=open_owned,close=close_owned,O_WRONLY=os.O_WRONLY,O_CREAT=os.O_CREAT,O_APPEND=os.O_APPEND),'threading':SimpleNamespace(Thread=Worker,Event=threading.Event),'fs_lock':fs_lock,'install_poll_clock':clock_factory,'coverage_store_lock':declared_lock,'append_entry':declared_append,'_entry':actual_entry}
     exec(compile(ast.Module(body=[fn],type_ignores=[]),str(source),'exec',flags=__future__.annotations.compiler_flag,dont_inherit=True),private)
     args={'tmp_path':work,'monkeypatch':Patch()}
     if a.case=='store':args['caplog']=SimpleNamespace(at_level=lambda level:nullcontext(),records=[])
-    try:private[fn.name](**args)
+    try:
+        run_case = private[fn.name]
+        assert callable(run_case)
+        run_case(**args)
     except BaseException as observed:assert observed is secondary and observed.__context__ is primary
     else:raise AssertionError('authoritative close error absent')
     assert len(owned)==len(workers)==len(closes)==len(flocks)==len(clocks)==1
