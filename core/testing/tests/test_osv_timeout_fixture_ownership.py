@@ -1,10 +1,6 @@
 """Exact configured-timeout fixture ownership, without contention workers."""
 
-import __future__
-import ast
 from contextlib import closing
-import copy
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -12,34 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.testing.tests._osv_fixture_sources import (
-    DATABASE_METHODS,
-    DATABASE_SETTINGS,
-    OFFLINE_HELPERS,
-)
+from core.testing.tests._osv_fixture_sources import connection_fixture_code
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = [
-    {
-        "path": "packages/sca/tests/test_osv_offline.py",
-        "pins": {
-            "_ZipServingHttp": OFFLINE_HELPERS["_ZipServingHttp"],
-            "test_connection_waits_out_a_concurrent_ingest": "d993fa781e220c873f84f079431dd3ebd5360039213fca76a81a97357f7e0b16",
-        },
-        "constant_names": [],
-        "constants": (),
-    },
-    {
-        "path": "packages/sca/osv_offline.py",
-        "pins": {
-            "__init__": DATABASE_METHODS["__init__"],
-            "close": DATABASE_METHODS["close"],
-            "_init_db": DATABASE_METHODS["_init_db"],
-        },
-        "constant_names": ["_DEFAULT_TTL", "_BUSY_TIMEOUT_SECONDS"],
-        "constants": DATABASE_SETTINGS,
-    },
-]
 
 
 def exercise(tmp_path, deny, expected_closed):
@@ -76,63 +47,8 @@ def exercise(tmp_path, deny, expected_closed):
         "closing": closing,
         "Path": Path,
     }
-    for spec in SPEC:
-        source = ROOT / spec["path"]
-        text = source.read_text()
-        tree = ast.parse(text)
-        pinned = {
-            n.name: n
-            for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in spec["pins"]
-        }
-        assert set(pinned) == set(spec["pins"])
-        for name, pin in spec["pins"].items():
-            assert (
-                hashlib.sha256(
-                    ast.get_source_segment(text, pinned[name]).encode()
-                ).hexdigest()
-                == pin
-            )
-        constants = [
-            n
-            for n in tree.body
-            if isinstance(n, ast.Assign)
-            and any(
-                isinstance(t, ast.Name) and t.id in spec["constant_names"]
-                for t in n.targets
-            )
-        ]
-        assert len(constants) == len(spec["constant_names"])
-        assert tuple(ast.get_source_segment(text, n) for n in constants) == spec["constants"]
-        definitions = [
-            n
-            for n in tree.body
-            if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in spec["pins"]
-        ]
-        if spec["path"] == "packages/sca/osv_offline.py":
-            cls = copy.deepcopy(
-                next(
-                    n
-                    for n in tree.body
-                    if isinstance(n, ast.ClassDef) and n.name == "OsvOfflineDB"
-                )
-            )
-            cls.body = [
-                n
-                for n in cls.body
-                if isinstance(n, ast.FunctionDef) and n.name in spec["pins"]
-            ]
-            assert len(cls.body) == 3
-            definitions.append(cls)
-        exec(
-            compile(
-                ast.Module(body=[*constants, *definitions], type_ignores=[]),
-                str(source),
-                "exec",
-                flags=__future__.annotations.compiler_flag,
-            ),
-            namespace,
-        )
+    for code in connection_fixture_code(ROOT, reconnect=False):
+        exec(code, namespace)
     component = namespace["OsvOfflineDB"]
 
     def constructed(*args, **kwargs):

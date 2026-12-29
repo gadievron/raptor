@@ -4,7 +4,6 @@ import __future__
 import ast
 import builtins
 from contextlib import closing
-import copy
 import hashlib
 import json
 import logging
@@ -15,32 +14,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.testing.tests._osv_fixture_sources import DATABASE_METHODS, OFFLINE_HELPERS
+from core.testing.tests._osv_fixture_sources import connection_fixture_code
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = [
-    {
-        "path": "packages/sca/tests/test_osv_offline.py",
-        "pins": {
-            "_ZipServingHttp": OFFLINE_HELPERS["_ZipServingHttp"],
-            "test_close_releases_connection": "76f2e29198336ab6f79cb71853b0b276cecfb567f59027e0def2c4169ddf3e04",
-        },
-        "constant_names": [],
-    },
-    {
-        "path": "packages/sca/osv_offline.py",
-        "pins": {
-            "_storage_ecosystem": "df4679e684e8ac9e8e40c2a82f76c1cb7aca7d3eb059995a5f97b6cb945b8398",
-            "__init__": DATABASE_METHODS["__init__"],
-            "ensure_fresh": DATABASE_METHODS["ensure_fresh"],
-            "query": "582f9bd3a53bea265dcec093a6db037b6d914c72e29d4c3f8566f30f0082f353",
-            "close": DATABASE_METHODS["close"],
-            "_init_db": DATABASE_METHODS["_init_db"],
-            "_lookup_rows": "f041ebf34ae60373be2fa15b8b8e4c4093c37f104ed5826811b5c86163463d67",
-        },
-        "constant_names": ["_DEFAULT_TTL", "_BUSY_TIMEOUT_SECONDS", "_BUCKET_NAME"],
-        "constants_sha256": "dc0d7c6917195cd761d966fe3ecd762e86ed1f6bdbb3207455db747f0ee29c92",
-    },
     {
         "path": "packages/sca/ecosystems.py",
         "pins": {
@@ -148,23 +125,28 @@ def exercise(tmp_path, deny, expected_closed):
         return connection
 
     namespace["sqlite3"] = SimpleNamespace(connect=connected)
+    for code in connection_fixture_code(ROOT, reconnect=True):
+        exec(code, namespace)
     for spec in SPEC:
         source = ROOT / spec["path"]
         text = source.read_text()
         tree = ast.parse(text)
-        pinned = {
-            n.name: n
+        definitions = [
+            n
+            for n in tree.body
+            if isinstance(n, ast.FunctionDef) and n.name in spec["pins"]
+        ]
+        assert len(definitions) == len(spec["pins"])
+        assert {n.name for n in definitions} == set(spec["pins"])
+        assert sum(
+            isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in spec["pins"]
             for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in spec["pins"]
-        }
-        assert set(pinned) == set(spec["pins"])
-        for name, pin in spec["pins"].items():
-            assert (
-                hashlib.sha256(
-                    ast.get_source_segment(text, pinned[name]).encode()
-                ).hexdigest()
-                == pin
-            )
+        ) == len(definitions)
+        for node in definitions:
+            assert not node.decorator_list
+            segment = ast.get_source_segment(text, node)
+            assert segment is not None
+            assert hashlib.sha256(segment.encode()).hexdigest() == spec["pins"][node.name]
         constants = [
             n
             for n in tree.body
@@ -177,31 +159,8 @@ def exercise(tmp_path, deny, expected_closed):
         assert len(constants) == len(spec["constant_names"])
         if spec["constant_names"]:
             declarations = "\n".join(ast.get_source_segment(text, n) for n in constants)
-            if "constant_source" in spec:
-                assert "constants_sha256" not in spec
-                assert declarations == spec["constant_source"]
-            else:
-                assert hashlib.sha256(declarations.encode()).hexdigest() == spec["constants_sha256"]
-        definitions = [
-            n
-            for n in tree.body
-            if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in spec["pins"]
-        ]
-        if spec["path"] == "packages/sca/osv_offline.py":
-            cls = copy.deepcopy(
-                next(
-                    n
-                    for n in tree.body
-                    if isinstance(n, ast.ClassDef) and n.name == "OsvOfflineDB"
-                )
-            )
-            cls.body = [
-                n
-                for n in cls.body
-                if isinstance(n, ast.FunctionDef) and n.name in spec["pins"]
-            ]
-            assert len(cls.body) == 6
-            definitions.append(cls)
+            assert "constants_sha256" not in spec
+            assert declarations == spec["constant_source"]
         exec(
             compile(
                 ast.Module(body=[*constants, *definitions], type_ignores=[]),
