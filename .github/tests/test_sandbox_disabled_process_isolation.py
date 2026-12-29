@@ -1,18 +1,29 @@
 """Exercise only owned CLI stubs for the sandbox disabled entry contract."""
 
-import ast
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import textwrap
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / ".github/scripts"))
-from ci_workflow_yaml import load_mapping
+_READER = ROOT / ".github/scripts/ci_workflow_yaml.py"
+with module_registry_scope("ci_workflow_yaml"), patch.object(sys, "path", [str(_READER.parent), *sys.path]):
+    import ci_workflow_yaml as _yaml
+
+    if _yaml.__file__ is None or Path(_yaml.__file__).resolve() != _READER:
+        raise ImportError("Workflow reader belongs to a different source tree")
+    if (_yaml.__spec__ is None or _yaml.__spec__.loader is None
+            or _yaml.__spec__.origin is None
+            or Path(_yaml.__spec__.origin).resolve() != _READER):
+        raise ImportError("Workflow reader has a foreign import origin")
+    load_mapping = _yaml.load_mapping
 
 NODE = "core/sandbox/tests/test_sandbox.py::TestSandboxRun::test_disabled"
 STDIN_NODE = 'core/sandbox/tests/test_context_decision_pins.py::test_stdin_pipe_sentinels_are_exempt_from_fd_audit'
@@ -207,20 +218,6 @@ def test_unrelated_selection_has_no_fresh_entry(tmp_path: Path) -> None:
     assert not (tmp_path / "pytest-sandbox-disabled.pid").exists()
 
 
-def test_provider_precedes_python_and_reports_are_retained() -> None:
-    steps = _steps()
-    provider = [index for index, step in enumerate(steps) if step.get("uses") == "./.github/actions/ci-safe-temp"]
-    assert provider == [1]
-    assert steps[1]["if"] == "runner.os == 'Linux'"
-    assert "env" not in steps[1]
-    upload = next(step for step in steps if step.get("name") == "Upload specialty test results")
-    paths = upload["with"]["path"].splitlines()
-    for name in ("pytest-sandbox-disabled.xml", "pytest-sandbox-disabled.pid", "guards-sandbox-disabled.json",
-                 "pytest-sandbox-fd.xml", "pytest-sandbox-fd.pid", "guards-sandbox-fd.json"):
-        assert paths.count("${{ runner.temp }}/" + name) == 1
-    assert upload["if"] == "always()"
-
-
 @pytest.mark.parametrize("selection,expected,bulk", [
     (FD_CLASS, FD_NODES, False),
     (FD_CLASS.split("::")[0], FD_NODES, True),
@@ -284,23 +281,6 @@ def test_only_original_socketpair_skip_follows_actual_constant(tmp_path: Path) -
     result, rows, _ = _run(tmp_path, FD_CLASS, fd_mode="original-skip")
     assert (result.returncode == 0) == (not hasattr(socket, "SO_PEERCRED"))
     assert [row["kind"] for row in rows] == ["fd"]
-
-
-def test_fd_source_roster_and_original_skip_remain_literal() -> None:
-    module = FD_CLASS.split("::")[0]
-    tree = ast.parse((ROOT / module).read_bytes())
-    owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TestFdIsolation")
-    methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")]
-    assert [FD_CLASS + "::" + node.name for node in methods] == FD_NODES
-    assert len(FD_NODES) == len(set(FD_NODES)) == 9
-    assert not any(isinstance(marker, ast.Call) and ast.unparse(marker.func) == "pytest.mark.parametrize"
-                   for method in methods for marker in method.decorator_list)
-    socketpair = next(node for node in methods if node.name == "test_pass_fds_own_socketpair_half_accepted")
-    conditions = [node for node in ast.walk(socketpair) if isinstance(node, ast.If)
-                  and ast.unparse(node.test) == "not hasattr(_socket, 'SO_PEERCRED')"]
-    assert len(conditions) == 1
-    assert ast.unparse(conditions[0].body[0]) == "self.skipTest('SO_PEERCRED unavailable on this platform')"
-
 
 
 @pytest.mark.parametrize("selection,kinds", [

@@ -1312,7 +1312,7 @@
     ".github/tests/test_original_route_process_isolation.py": "467d3093d48373cc149aff2d626c33f4d931c79974db509efd1649e4600a3ab9",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
-    ".github/tests/test_sandbox_disabled_process_isolation.py": "9012948c560fe2c0a7d2451d660045ae02c17000e405247054fdda8bc4ff59bd",
+    ".github/tests/test_sandbox_disabled_process_isolation.py": "38308aff0d026081253fb04e62d514ad265daf0d0cab3e5f7ad212a532b10484",
     ".github/tests/test_metadata_capacity_process_isolation.py": "2b7908c54c02224d054014e40d082b3011ddfd0c757461a3bef3e1c3466b44fe",
     ".github/tests/test_frame_preparation_process_isolation.py": "5597b7c404b31e6a2f131c7199af5f458758c02b2a06f78b2f903d6d4bf5ca0c",
     ".github/tests/test_key_metadata_process_isolation.py": "14c1ee214d9bd6219d1930cb8b9692502ab0a76234d482d2fd9e1997349c696d",

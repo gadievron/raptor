@@ -1,4 +1,4 @@
-"""Check selector rosters, bulk exclusions and reports from the Fast and Nightly workflows."""
+"""Check selector rosters, bulk exclusions and reports from the Fast, Nightly and sandbox workflows."""
 
 import ast
 import os
@@ -17,18 +17,21 @@ with (
     fresh_module_tree('test_key_metadata_process_isolation'),
     fresh_module_tree('test_orchestration_tier_process_isolation'),
     fresh_module_tree('test_witness_process_isolation'),
+    fresh_module_tree('test_sandbox_disabled_process_isolation'),
     patch.object(sys, 'path', [str(_here), *sys.path]),
 ):
     import test_frame_preparation_process_isolation as _frame
     import test_key_metadata_process_isolation as _metadata
     import test_orchestration_tier_process_isolation as _orchestration
     import test_witness_process_isolation as _witness
+    import test_sandbox_disabled_process_isolation as _sandbox
 
 for _suite, _filename in (
     (_frame, 'test_frame_preparation_process_isolation.py'),
     (_metadata, 'test_key_metadata_process_isolation.py'),
     (_orchestration, 'test_orchestration_tier_process_isolation.py'),
     (_witness, 'test_witness_process_isolation.py'),
+    (_sandbox, 'test_sandbox_disabled_process_isolation.py'),
 ):
     _expected = _here / _filename
     if (_suite.__file__ is None or Path(_suite.__file__).resolve() != _expected
@@ -164,3 +167,33 @@ def test_shared_worker_routes_exclude_witness_module_and_retain_reports():
     census, = (step for step in nightly if step["name"].startswith("Check default-tier skip count"))
     assert 'for index in {0..9}' in census["run"]
     assert 'pytest-witness-fresh-${index}.xml' in census["run"]
+
+
+def test_provider_precedes_python_and_reports_are_retained() -> None:
+    steps = _sandbox._steps()
+    provider = [index for index, step in enumerate(steps) if step.get("uses") == "./.github/actions/ci-safe-temp"]
+    assert provider == [1]
+    assert steps[1]["if"] == "runner.os == 'Linux'"
+    assert "env" not in steps[1]
+    upload = next(step for step in steps if step.get("name") == "Upload specialty test results")
+    paths = upload["with"]["path"].splitlines()
+    for name in ("pytest-sandbox-disabled.xml", "pytest-sandbox-disabled.pid", "guards-sandbox-disabled.json",
+                 "pytest-sandbox-fd.xml", "pytest-sandbox-fd.pid", "guards-sandbox-fd.json"):
+        assert paths.count("${{ runner.temp }}/" + name) == 1
+    assert upload["if"] == "always()"
+
+
+def test_fd_source_roster_and_original_skip_remain_literal() -> None:
+    module = _sandbox.FD_CLASS.split("::")[0]
+    tree = ast.parse((_sandbox.ROOT / module).read_bytes())
+    owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TestFdIsolation")
+    methods = [node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")]
+    assert [_sandbox.FD_CLASS + "::" + node.name for node in methods] == _sandbox.FD_NODES
+    assert len(_sandbox.FD_NODES) == len(set(_sandbox.FD_NODES)) == 9
+    assert not any(isinstance(marker, ast.Call) and ast.unparse(marker.func) == "pytest.mark.parametrize"
+                   for method in methods for marker in method.decorator_list)
+    socketpair = next(node for node in methods if node.name == "test_pass_fds_own_socketpair_half_accepted")
+    conditions = [node for node in ast.walk(socketpair) if isinstance(node, ast.If)
+                  and ast.unparse(node.test) == "not hasattr(_socket, 'SO_PEERCRED')"]
+    assert len(conditions) == 1
+    assert ast.unparse(conditions[0].body[0]) == "self.skipTest('SO_PEERCRED unavailable on this platform')"
