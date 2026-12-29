@@ -879,7 +879,6 @@
     "core/testing/tests/test_remaining_module_fixture_scope.py": "ab025060a14052689ac81deff8e96863704d6ab512fca8a2fefb73e71c82dfc7",
     "core/testing/tests/test_reset_cache_ownership.py": "6c8236cdaba5c67dda377d6dc42292f0644b074796e8235303fea25f95c264f3",
     "core/testing/tests/test_resource_setup_cleanup.py": "1286e79de0eb40b065bdbacdd0cf5027a7f2227a431fdffc71028efe77fec31d",
-    "core/testing/tests/test_reused_writer_dup2_ownership.py": "0290bc68c3524f7d051ef736d448aabdbca37417550b0ac4a563206d8c4e2430",
     "core/testing/tests/test_review_delegate_fixture_scope.py": "59d4b09098bf0942ca81726ad59663ffac75106a1209ae781f1f62d3b9332e07",
     "core/testing/tests/test_runner_cleanup.py": "5b4e9b63792dab2af133b566a4585dd1e5b256ed314e37ac133767dcbfe26e23",
     "core/testing/tests/test_runtime_fault_fixture_scope.py": "de61b9b0749f3641da4d6ad0c3e8292240b81d0318ef98626fc9b71c57f7946f",
@@ -898,7 +897,7 @@
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
-    "core/testing/tests/test_tempfile_view_path_ownership.py": "2f3bdbc37c77ef2c2ee77d66448d2f2ecdd3b464c341d8f0da3e670147f39ef0",
+    "core/testing/tests/test_tempfile_view_path_ownership.py": "8f732f00b24ced058f4dce17cc29b31bea16c0fcc11dc89660d18108b67cee7c",
     "core/testing/tests/test_thread_worker_ownership.py": "9e1486888dfc04fc02a9a78ea50085e9c85b0c183e3c1b4d1adba88d4fc6254d",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
@@ -33648,22 +33647,6 @@
       "purpose": "Start an isolated Python child with unbuffered output to observe process and pipe cleanup after a setup failure."
     },
     {
-      "path": "core/testing/tests/test_reused_writer_dup2_ownership.py",
-      "scope": "test_reused_writer_callback_owns_duplication_setup",
-      "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Create a temporary home and scratch directory for the writer descriptor reuse check. Start from the test's fixed path, locale and time zone."
-    },
-    {
-      "path": "core/testing/tests/test_reused_writer_dup2_ownership.py",
-      "scope": "test_reused_writer_callback_owns_duplication_setup",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper with no input and a 20-second timeout. When the descriptor numbers differ, check that the source closes once. A successful duplication or reuse of the same number leaves a writable target. A failed duplication leaves it closed. Require exit status 0, empty output streams and a JSON report no larger than 65,536 bytes."
-    },
-    {
       "path": "core/testing/tests/test_review_delegate_fixture_scope.py",
       "scope": "test_actual_annotation_delegate_restores_scope",
       "signature": "5e4a33b28969c4d70c9d718c0910edd4533b8c0247604f496cf90f634602b323",
@@ -34265,24 +34248,24 @@
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
-      "scope": "_run_tempfile_factory",
+      "scope": "_read_file_setup_report",
       "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected file or directory check in isolated Python with no input. Give the child its own process group and a 20-second timeout. Require a successful exit, empty output streams and a report of at most 65,536 bytes for the selected mode."
+      "purpose": "Run the selected file, directory or descriptor setup in isolated Python. Allow 20 seconds, require success and empty output streams, and read a JSON report. Limit each stream and the report to 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
-      "scope": "_run_tempfile_factory",
+      "scope": "_read_file_setup_report",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a separate environment for the temporary file or directory check with a fixed search path, locale and time zone."
+      "purpose": "Prepare a temporary home and scratch directory for the file setup checks. Set the child search path, locale and time zone without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
       "scope": "test_tempfile_directory_path_setup_retires_allocation",
-      "signature": "b7f5e80f588f26cc7fc7f2ce067ba7d26df06fa4e612c8f18631f5dec2580438",
+      "signature": "96cb9e96541fb95c0004da0d236f6e9cb0c83efe30accbea71fa30cb9835d6b6",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the temporary directory is removed exactly once, both after normal setup and when constructing its path fails."
@@ -34290,7 +34273,7 @@
     {
       "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
       "scope": "test_tempfile_view_path_setup_retires_allocation",
-      "signature": "bb6944481ac793686ad8a3cfa463345ecbca0d26020b92cddc5a43c3f7d01597",
+      "signature": "f004aa4adb321d7f09a90f4e40114d04116f0b9c94fafcdf8b862d7413dbd82d",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the helper closes the file descriptor and removes the file exactly once, including when path construction fails."
@@ -34374,6 +34357,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check session stream ownership across setup failures and successful publication. Verify that the stream closes before fallback cleanup, that publication follows the selected stage and that the consumer never runs."
+    },
+    {
+      "path": "core/testing/tests/test_tempfile_view_path_ownership.py",
+      "scope": "test_reused_writer_callback_owns_duplication_setup",
+      "signature": "2ce9869c1312d14a88a1ad13d25a3a74bd7d2e672e217dbfd3e92c6f6b8d53ad",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check descriptor ownership when writer duplication fails, succeeds or reuses the same descriptor. Require the exact callback, exclude the pipe process body and check cleanup before rescue."
     },
     {
       "path": "core/testing/tests/test_thread_worker_ownership.py",

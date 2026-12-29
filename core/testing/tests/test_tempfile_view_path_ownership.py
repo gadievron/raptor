@@ -75,7 +75,7 @@ def test_setup_error_retires_project_directory(tmp_path, mode):
     assert payload["forbidden_attempts"] == []
 
 
-def _run_tempfile_factory(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
+def _read_file_setup_report(tmp_path: Path, mode: str, script_name: str) -> dict[str, object]:
     root = Path(__file__).resolve().parents[3]
     helper = Path(__file__).with_name(script_name)
     output, errors = tmp_path / "stdout.bin", tmp_path / "stderr.bin"
@@ -96,15 +96,19 @@ def _run_tempfile_factory(tmp_path: Path, mode: str, script_name: str) -> dict[s
     assert bounded(output) == bounded(errors) == b""
     report = json.loads(bounded(result_path))
     assert report["mode"] == mode
+    return report
+
+
+def _check_path_error(report: dict[str, object], mode: str) -> None:
     assert report["outward_assertion"] is (mode == "path_error")
     assert report["path_error_context_identity"] is (True if mode == "path_error" else None)
-    return report
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["path_error", "healthy"])
 def test_tempfile_view_path_setup_retires_allocation(tmp_path, mode):
-    payload = _run_tempfile_factory(tmp_path, mode, "_tempfile_view_path_ownership.py")
+    payload = _read_file_setup_report(tmp_path, mode, "_tempfile_view_path_ownership.py")
+    _check_path_error(payload, mode)
     assert payload["owned_fd_closed_before_rescue"] and payload["owned_path_absent_before_rescue"]
     assert payload["source_close_calls"] == payload["source_unlink_calls"] == 1
     assert payload["source_body_unchanged_except_cleanup_registration"]
@@ -114,7 +118,8 @@ def test_tempfile_view_path_setup_retires_allocation(tmp_path, mode):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["path_error", "healthy"])
 def test_tempfile_directory_path_setup_retires_allocation(tmp_path, mode):
-    payload = _run_tempfile_factory(tmp_path, mode, "_tempfile_directory_path_ownership.py")
+    payload = _read_file_setup_report(tmp_path, mode, "_tempfile_directory_path_ownership.py")
+    _check_path_error(payload, mode)
     assert payload["owned_directory_absent_before_rescue"]
     assert payload["source_removal_calls"] == 1
     assert payload["source_body_unchanged_except_cleanup_registration"]
@@ -195,3 +200,17 @@ def test_setup_stream_is_closed_before_rescue(tmp_path, stage):
     assert payload["primary_identity"] is (None if stage == "success" else True)
     assert payload["publication_names"] == {"before": [], "after": ["_spawn_r2"], "success": ["_spawn_r2", "scratch_dir"]}[stage]
     assert payload["consumer_body_attempts"] == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["dup_error", "duplicate", "same"])
+def test_reused_writer_callback_owns_duplication_setup(tmp_path, mode):
+    payload = _read_file_setup_report(tmp_path, mode, "_reused_writer_dup2_ownership.py")
+    assert payload["expected_exception"]
+    assert payload["distinct_source_closed_before_rescue"] is (mode != "same")
+    assert payload["source_close_calls"] == payload["duplicate_calls"] == int(mode != "same")
+    assert payload["target_live_before_rescue"] is (mode != "dup_error")
+    assert payload["borrowed_handoff_count"] == int(mode != "dup_error")
+    assert payload["target_write_verified"] is (mode != "dup_error")
+    assert payload["exact_callback_body"] and payload["pipe_process_body_excluded"]
+    assert payload["forbidden_attempts"] == [] and payload["independent_verified_rescue_complete"]
