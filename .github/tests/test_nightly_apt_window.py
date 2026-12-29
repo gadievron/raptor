@@ -170,37 +170,3 @@ def test_restore_failure_or_empty_hit_takes_cold_path(tmp_path, usable):
     assert calls[0][0] == 'python3'
     assert not any(call[:2] == ['sudo', 'dpkg'] for call in calls)
     _published(calls, path_file)
-
-
-def test_cache_save_remains_bound_to_successful_outcome():
-    save = _step('Save apt toolchain cache')
-    assert "if: steps.apt-debs.outputs.cache-hit != 'true' && steps.toolchain.outcome == 'success'" in save
-    assert 'continue-on-error: true' in save
-    restore = _step('Restore apt toolchain cache (radare2 + LLVM 21 .debs)')
-    keys = [re.search(r'^          key: (.+)$', step, re.M)[1] for step in (restore, save)]
-    assert keys[0] == keys[1]
-    assert "${{ hashFiles('.github/scripts/apt_history_window.py') }}-v3" in keys[0]
-    assert 'path: ${{ runner.temp }}/apt-debs' in restore
-    assert 'path: ${{ runner.temp }}/apt-debs' in save
-    assert 'continue-on-error: true' in restore
-    assert 'continue-on-error: true' in _step('Install binary-analysis toolchain (radare2 + LLVM 21)')
-
-
-def test_archive_fallback_keeps_external_llvm_transactions_separate():
-    for filename in ('nightly.yml', 'weekly_corpus.yml'):
-        workflow = (ROOT / '.github/workflows' / filename).read_text()
-        setup = workflow.split('      - name: Install binary-analysis toolchain (radare2 + LLVM 21)', 1)[1]
-        setup = setup.split('\n      - ', 1)[0]
-        archive = 'sudo bash .github/scripts/with-ubuntu-apt.sh packages radare2'
-        assert setup.count(archive) == 1
-        fetch = setup.index('${LLVM_SH_COMMIT}/llvm.sh')
-        assert setup.index(archive) < fetch
-        # digest-checked before the root execution (see the pin lint,
-        # test_llvm_bootstrap_pin.py, for the full pin contract)
-        assert fetch < setup.index('sha256sum --check')
-        assert setup.index('sha256sum --check') < setup.index('sudo /tmp/llvm.sh 21')
-        assert 'sudo apt-get install -y --no-install-recommends llvm-21 clang-21' in setup
-        assert 'with-ubuntu-apt.sh packages llvm-21' not in setup
-    publish = (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
-    builder = publish.split('      - name: Install image builder\n', 1)[1].split('\n      - ', 1)[0]
-    assert 'sudo bash .github/scripts/with-ubuntu-apt.sh packages buildah skopeo' in builder

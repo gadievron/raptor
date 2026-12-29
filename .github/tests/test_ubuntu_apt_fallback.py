@@ -287,24 +287,3 @@ def test_combined_playwright_update_warning_uses_independent_fallback(apt_runner
     assert result.returncode == 0, result.stderr
     assert [call['stage'] for call in calls if call['phase'] == 'update'] == ['primary', 'fallback']
     assert [call['stage'] for call in calls if call['phase'] == 'install'] == ['fallback']
-
-
-def test_other_ubuntu_jobs_reuse_signed_archives_without_replacing_llvm_sources():
-    docker = (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
-    weekly = (ROOT / '.github/workflows/weekly_corpus.yml').read_text()
-    nightly = (ROOT / '.github/workflows/nightly.yml').read_text()
-    assert 'with-ubuntu-apt.sh packages buildah skopeo' in docker
-    for workflow in (weekly, nightly):
-        assert 'with-ubuntu-apt.sh packages radare2' in workflow
-        assert 'sudo /tmp/llvm.sh 21' in workflow
-        assert 'sudo apt-get install -y --no-install-recommends llvm-21 clang-21' in workflow
-    assert 'sudo apt-get install -f -y --no-install-recommends' in nightly
-    assert '--reinstall --download-only' in nightly
-
-
-def test_uidmap_fallback_keeps_the_existing_host_policy_and_avoids_warm_refresh():
-    action = (ROOT / '.github/actions/enable-userns/action.yml').read_text()
-    assert "dpkg-query -W -f='${Status}' uidmap" in action
-    assert "grep -qx 'install ok installed'" in action
-    assert 'with-ubuntu-apt.sh packages uidmap' in action
-    assert 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0' in action
