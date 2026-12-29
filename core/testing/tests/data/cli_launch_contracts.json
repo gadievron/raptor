@@ -733,8 +733,7 @@
     "core/testing/tests/test_filesystem_mock_scope.py": "5244709cc7ec56b04a7b44d1969617957c10c7cabe43fc097285cad6efd510df",
     "core/testing/tests/test_forecast_finalize_recorder_scope.py": "dd9b636d9c47b0113f11d8b4f7cde9f4e7c5d23c942cb4a40bd1437621cff45d",
     "core/testing/tests/test_forecast_run_fixture_scope.py": "235e5409970100133216f5b78e95939b4b762f49d8394db28b3c3b456e7eb9ea",
-    "core/testing/tests/test_foreign_import_worker_ownership.py": "9942f2b515079773cad93b1a0f419f614365b5054900339e517b9dfced90d062",
-    "core/testing/tests/test_foreign_registry_mock_worker_ownership.py": "3c1cc3b19fc0f75b0a0ea313733c68363e090a738e353f8e015b02cf7a7db92d",
+    "core/testing/tests/test_foreign_import_worker_ownership.py": "7d41d36bcea137e89944d4d7c045ba9691c4448d63be6a04334cdadf0e08d022",
     "core/testing/tests/test_frida_log_path_adoption_ownership.py": "2001cfd7755ee9498a551f45675f1f808319ea133371178c3f186eb8aa649469",
     "core/testing/tests/test_git_hermeticity.py": "5bc6019e66d4056c97096446f69a02092d88783c69ad393f0dc676d1c8e20bd6",
     "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
@@ -31917,10 +31916,10 @@
     {
       "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "87c687e7d13abee6a9161f8fa87687a47c17fcaa64d58ff2bc16954e337c94e8",
+      "signature": "49423e355b07281ad5bff6fec144c315f8b84bdb444f176bd1857caf0c187c2b",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the selected module entry is restored only after the other thread finishes updating it. Require a clean exit and the expected success message."
+      "purpose": "Run either registry worker in isolated Python with no input and a 40-second timeout for the child in its own process group, passing an initial state between the fault and stage arguments only for the import worker. Capture both streams separately and require exit status zero and the worker’s exact message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
@@ -31928,71 +31927,55 @@
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the import restoration check. Keep the parent's session settings out of the child environment."
+      "purpose": "Prepare a temporary home and scratch directory for each registry publisher. Keep the parent session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
       "scope": "test_actual_foreign_publication_retires_before_owner_undo",
-      "signature": "8c0ae3bf12f1d919526e4e79ba0d2e57acf68252786ee48ad876dc06f50d652a",
+      "signature": "762978b41f5de55930519583c098d6c9774fed718308c820c71d19444a8ea927",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt a thread changing the import table. Check that it finishes before the original entries are restored."
-    },
-    {
-      "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
-      "scope": "test_existing_selected_slot_caller_controls",
-      "signature": "6d1c8425dcea2ce485e5a8a3e134225fa582a02845eb40f5afc825d93870ff85",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Exercise the selected import table entries with the requested initial state and number of callers."
+      "purpose": "Simulate a runtime error or interrupt before or after the caller starts or joins the import thread. Check that the original exception survives, only a thread that starts adds a module and no worker remains alive when the fixture restores the previous entry."
     },
     {
       "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
       "scope": "test_original_publication_and_exact_owner_restoration",
-      "signature": "bdbd52e069a930bdda8c20818d396ab9b0d25ae39bbce87672e09371f11762a5",
+      "signature": "c7b8f5ea35b552db62370347a09184439bf34cf11376498cc043ce18d8d98c6d",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that restoring a temporary module alias leaves another thread’s import intact. After cleanup, verify that the module entry returns to its prior state, including absence, None or the identical module object."
     },
     {
-      "path": "core/testing/tests/test_foreign_registry_mock_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
+      "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
+      "scope": "test_existing_selected_slot_caller_controls",
+      "signature": "4e4826a2a5c7a2de7846e2540f1f8e72df30991de0880b34dc117ba9089d36ae",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that the thread installing a substitute module finishes before the fixture restores the previous entry. Require a clean exit and the expected success message."
+      "purpose": "Temporarily replace one or three module entries that start out absent, set to None or bound to existing modules. Check that success, error and interruption all restore the exact prior entries without removing another thread’s import, and that failures preserve the original exception."
     },
     {
-      "path": "core/testing/tests/test_foreign_registry_mock_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the temporary dependency substitute check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_foreign_registry_mock_worker_ownership.py",
-      "scope": "test_existing_dependency_mock_caller",
-      "signature": "a06be0b026ac1de758d3f28a5ef0ca5549b35da103388d4fb3b4c6f0e8d87f13",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the dependency substitute check with each expected caller outcome."
-    },
-    {
-      "path": "core/testing/tests/test_foreign_registry_mock_worker_ownership.py",
-      "scope": "test_foreign_mock_publication_and_owner_restoration",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Let a second thread install the temporary substitute and check that the original dependency is restored."
-    },
-    {
-      "path": "core/testing/tests/test_foreign_registry_mock_worker_ownership.py",
+      "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
       "scope": "test_foreign_mock_publisher_retires_after_caller_fault",
       "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt the caller and verify that the thread installing the substitute stops before cleanup."
+      "purpose": "Simulate a runtime error or interrupt before or after starting or joining the thread that changes the module registry. Check that the original exception survives, only a thread that starts changes the entries and the worker has stopped before cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
+      "scope": "test_foreign_mock_publication_and_owner_restoration",
+      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Have another thread add, replace and delete module entries. Check that restoring a temporary alias preserves all three changes until the fixture removes its temporary entries."
+    },
+    {
+      "path": "core/testing/tests/test_foreign_import_worker_ownership.py",
+      "scope": "test_existing_dependency_mock_caller",
+      "signature": "a06be0b026ac1de758d3f28a5ef0ca5549b35da103388d4fb3b4c6f0e8d87f13",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the dependency mock with existing modules on success, error and interruption. Verify that it restores the original module objects, preserves another thread’s additions, replacements and deletions, and passes on the original error or interrupt."
     },
     {
       "path": "core/testing/tests/test_frida_log_path_adoption_ownership.py",
