@@ -189,6 +189,87 @@ process inside the sandbox cannot replay them to pass this gate.
 | Filesystem writes outside output | Landlock / SBPL file-write deny | seccomp closes AF_NETLINK (and AF_UNIX on lanes where namespaces don't already neutralise it) |
 | Long-game findings poisoning | Per-run output isolation | Output schema validation |
 
+### What sandboxed programs may read
+
+The read limits for `libexec/raptor-run-sandboxed` and
+`libexec/raptor-sandbox-observe` apply when a model configuration is present
+or a signing key is in use. Without either, the program may be able to read
+any file the user can read.
+
+RAPTOR checks the configuration paths for the command, the account and the
+front end at startup. The configuration counts as absent only if none of
+those paths contains a file or a link. RAPTOR applies the limits if it cannot
+verify that, or if the command and front end use different paths. If a
+configuration appears before the program starts, RAPTOR stops the command.
+
+When these limits apply, even an explicit folder permission excludes the
+following locations.
+
+* The home folder itself and its parent folders. Individual folders inside
+  the home folder can still be permitted.
+* Credential locations, all of `~/.config`, the settings and data of RAPTOR
+  and model front ends, and any folder containing these locations.
+* RAPTOR's own code, for writes.
+* `/proc`, `/sys` and other locations that do not hold ordinary files.
+
+RAPTOR counts as running in an agent session when a front end's variable is
+set, when a front end or its sandbox is among the parent processes, or when that
+cannot be determined. Everything else is a plain terminal, where the current
+folder and RAPTOR's output folder are permitted.
+
+**The sandbox wrapper.** `libexec/raptor-run-sandboxed` runs programs that are
+not trusted, so it needs permission for every folder and input file. RAPTOR's
+checkout may be read and its `out/` written.
+
+The program can read the system folders, its working and output folder, its own
+folder, the input file, and the folders that the operator permitted for the
+session. Tools in an installation outside the system folders, such as
+`/opt/llvm/bin`, work when the folder is on `PATH` and only an administrator
+can change it. A tool below the home folder works when its folder was on `PATH`
+as RAPTOR was started, or lies in a permitted folder. Only its own folder is then
+readable; if it needs more, the message says so.
+A Python environment below the home folder works when it was active as RAPTOR
+was started, or lies in a permitted folder: its `bin/`, its packages and the
+Python installation it is based on are then readable. Otherwise activate it and
+start RAPTOR again.
+Nothing in the program's arguments adds a folder. The models config itself is
+never readable.
+
+**Observing a program.** `libexec/raptor-sandbox-observe` has the same limits. It
+is not pre-approved, so the operator is asked before each run, and the folders
+it names need no other permission. The places listed above stay refused.
+
+**Giving permission.** Start RAPTOR in the folder, or name it as target:
+`bin/raptor <folder>`. The folder and what is in it are then permitted for that
+session, and `RAPTOR_OUT_DIR` with it, but never the places listed above. A
+launcher started inside an agent session permits nothing.
+
+The launcher puts the folders into the environment of the front end
+(`_RAPTOR_START_FOLDER`, `_RAPTOR_START_OUTPUT`), whose process it becomes. A
+command reads them from that process, the outermost front end above it, as the
+kernel keeps them. They count only for the process they were made for. No file, no variable of the command itself and no other program
+of that name can add a folder, so a changed session record, project entry or
+run record permits nothing.
+
+A permission is for the folder, not for whatever is at its path later. The
+device and file number of each folder are recorded at the start
+(`RAPTOR_OUT_DIR` is created if it is missing), and every command compares them.
+If the folder was replaced, or put behind a link, the permission ends and the
+message says to start RAPTOR again. That also happens when you clone a target
+again during a session. No folder that leads to RAPTOR's `out/`, when `out/` is
+a link, may be written to.
+
+Only RAPTOR's `out/` and its checkout are available in a session
+
+* whose front end was not started by `bin/raptor`;
+* where the front end's own sandbox hides its process from commands, as Codex's
+  does;
+* on macOS, where the start environment of another process cannot be read for
+  certain.
+
+There, run the command in a terminal outside the session, or copy what is
+needed into RAPTOR's `out/`.
+
 ### What Is Not Fully Defended
 
 Operators should know the honest residuals and compensate accordingly:
