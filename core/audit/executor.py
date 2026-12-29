@@ -1787,10 +1787,13 @@ def _process_glance_batch_inner(
 
     from .knowledge_calls import KnowledgeCallRefused
     from .listed_source import listed_source_current, note_reviewed_file
+    from .refutation_source import capture_source_identity
 
     # A function that is refused here stays out of the request. The individual
     # path below refuses it as well, and records why.
     contexts: list[Any] = []
+    files_before = {task.gap["file"]: capture_source_identity(config.target_path, task.gap["file"])
+                    for task in tasks}
     for task in tasks:
         try:
             contexts.append(_build_context(
@@ -1814,8 +1817,10 @@ def _process_glance_batch_inner(
     for i, task in enumerate(tasks):
         outcome = outcomes[i] if outcomes else None
         if (outcome is not None and outcome.status != "error"
-                and not listed_source_current(shared.checklist, config.target_path, task.gap)):
-            # Edited while the model had it. The answer is paid, but not a verdict.
+                and (not listed_source_current(shared.checklist, config.target_path, task.gap)
+                     or capture_source_identity(config.target_path, task.gap["file"])
+                     != files_before[task.gap["file"]])):
+            # Written while the model had it. The answer is paid, but not a verdict.
             with result._lock:
                 result.total_cost_usd += outcome.cost_usd or 0.0
             outcome = None

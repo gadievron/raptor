@@ -1,11 +1,13 @@
 """Initial source panels retain original live input bindings through publication."""
+from contextlib import nullcontext
 from functools import wraps
 import json
 from threading import Barrier, Lock
 
 import pytest
 
-from core.audit import collector as collector_mod, orchestrator as orch
+from core.audit import collector as collector_mod, listed_source, orchestrator as orch
+from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.knowledge_runtime import AuditKnowledgeRuntime
 from core.audit.llm_review import make_review_fn
 from core.audit.review_input_scope import ReviewInputScope
@@ -18,9 +20,13 @@ from core.testing.module_views import module_function_view
 
 
 @pytest.mark.parametrize("mode", ["self", "cross"])
-@pytest.mark.parametrize("change", ["none", "rewrite_restore"])
+@pytest.mark.parametrize("change", ["none", "rewrite_restore", "rewrite_restore_refused_early"])
 def test_fresh_initial_source_panel_keeps_original_scopes_through_actual_publication(tmp_path, monkeypatch, mode, change):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    rewritten, refused_early = change != "none", change == "rewrite_restore_refused_early"
+    if not refused_early:
+        # The publication has its own check, also when the review itself did not notice.
+        monkeypatch.setattr(listed_source, "require_unwritten", lambda *a: None)
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     out.mkdir()
@@ -48,7 +54,7 @@ def test_fresh_initial_source_panel_keeps_original_scopes_through_actual_publica
             # Both parallel samples must capture the original input before
             # either observer rewrites it. Otherwise this tests capture during
             # a write instead of retaining an already captured stale scope.
-            if change == "rewrite_restore":
+            if rewritten:
                 captured.wait(timeout=10)
             return StructuredResponse(result={"status": "clean", "body": "Owned fresh proposal",
                 "reading_list": [], "language_reference_requests": []}, raw="", cost=.125, model="scripted")
@@ -65,7 +71,7 @@ def test_fresh_initial_source_panel_keeps_original_scopes_through_actual_publica
                 with sample_lock:
                     if not any(outcome is prior for prior in samples):
                         samples.append(outcome)
-                        if len(samples) == 1 and change == "rewrite_restore":
+                        if len(samples) == 1 and rewritten:
                             (target / "unit.c").write_text(source + "/* owned between-sample change */\n")
                             (target / "unit.c").write_text(source)
                 return outcome
@@ -100,9 +106,11 @@ def test_fresh_initial_source_panel_keeps_original_scopes_through_actual_publica
     runtime = ObservedRuntime(target, orch.StudyQueue(), deadline=float("inf"), window=0)
     try:
         with isolated_audit_shutdown(private):
-            final = runtime.wrap_unit(private.review_one_function)(gap, SharedState(checklist=checklist),
-                config, make_review_fn(client, escalate_clean=False), result,
-                reviewed_outcomes=reviewed, collector=collector, knowledge_runtime=runtime)
+            with (pytest.raises(KnowledgeCallRefused, match=listed_source.SOURCE_WRITTEN)
+                  if refused_early else nullcontext()):
+                final = runtime.wrap_unit(private.review_one_function)(gap, SharedState(checklist=checklist),
+                    config, make_review_fn(client, escalate_clean=False), result,
+                    reviewed_outcomes=reviewed, collector=collector, knowledge_runtime=runtime)
         assert len(calls) == len(samples) == 2
         assert all("c.integer-promotion v1:" in prompt for prompt in calls)
         assert all(sample.review_result["language_reference_delivery"]
@@ -110,6 +118,10 @@ def test_fresh_initial_source_panel_keeps_original_scopes_through_actual_publica
                    and "source_inputs" in sample.review_result["review_claims"] for sample in samples)
         assert all(isinstance(sample.review_input_scope, ReviewInputScope) for sample in samples)
         assert samples[0].review_input_scope.origin.source_identity == original_identity
+        if refused_early:
+            assert not acknowledgements and not proposed and not reviewed and not result.outcomes
+            assert not result.publication_failures and result.clean == 0
+            return
         assert len(acknowledgements) == len(proposed) == 1 and acknowledgements[0] is not None
         if change == "none":
             assert all(sample.review_input_scope.origin.source_identity == original_identity

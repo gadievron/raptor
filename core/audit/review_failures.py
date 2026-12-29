@@ -26,6 +26,8 @@ REVIEWS_MISSING = "reviews_missing"
 #: What the failure classes mean, for the reader of the report.
 _REASON_TEXT = {
     "source_changed_since_listing": "its source code changed after the function list was made",
+    "source_lines_unreadable": "its lines could not be read from the source file",
+    "source_written_during_review": "its source file was written while the model had it",
 }
 #: A budget or time stop hides no failure: what was tried failed, the rest is not done.
 _RENAMED_STOPS = frozenset({

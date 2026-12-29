@@ -21,6 +21,10 @@ from .source_anchor import hash_source_spans
 
 logger = logging.getLogger(__name__)
 SOURCE_CHANGED = "source_changed_since_listing"
+#: The file was written during the review; it can hold the same text again.
+SOURCE_WRITTEN = "source_written_during_review"
+#: The lines of a function cannot be read for the hash that its review is recorded with.
+SOURCE_UNREADABLE = "source_lines_unreadable"
 #: ``terminated_by`` when source was edited after its review, while the audit ran.
 CHANGED_DURING_AUDIT = "source_changed"
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -70,6 +74,8 @@ def listed_source_current(checklist: Any, target_path: Path, gap: dict[str, Any]
         return True
     hashes, digest = hash_source_spans(
         target_path, gap["file"], [(start, fallback_span_end(start, gap.get("line_end")))])
+    if not hashes[0]:
+        return False
     if shown is None:
         return digest == listed or hashes[0] in spans
     # No listed hash for these lines, or a file with an unusual encoding: the
@@ -101,11 +107,15 @@ def verdict_is_for_listed_source(
     """
     digest, items = _LISTINGS.get(str(out_dir), {}).get(str(gap.get("file")), (None, []))
     start = gap.get("line_start")
-    if digest is None or not start:
+    if digest is None:
+        return True
+    if not recorded:  # A later edit could not be noticed.
+        return False
+    if not start:
         return True
     listed = [item for item in items
               if item.get("name") == gap.get("name") and item.get("line_start") == start]
-    if not listed or recorded and recorded in {item.get("span_hash") for item in listed}:
+    if not listed or recorded in {item.get("span_hash") for item in listed}:
         return True
     ends = [fallback_span_end(start, item.get("line_end")) for item in listed]
     hashes, now = hash_source_spans(target_path, gap["file"], [(start, end) for end in ends])
@@ -127,9 +137,22 @@ def name_changed_source(result: Any, checklist: Any, target_path: Path) -> None:
     for row in files or ():
         for item in row.get("items") or ():
             key = (row.get("path"), item.get("name"), item.get("line_start") or 0)
-            if key in failed and not listed_source_current(checklist, target_path, {**item, "file": key[0]}):
+            if key not in failed:
+                continue
+            reason = None
+            if not listed_source_current(checklist, target_path, {**item, "file": key[0]}):
+                reason = _why_refused(row, target_path)
+            elif result.files_before.get(key) not in (None, capture_source_identity(target_path, key[0])):
+                reason = SOURCE_WRITTEN
+            if reason is not None:
                 with result._lock:
-                    result.failed_reviews[key] = SOURCE_CHANGED
+                    result.failed_reviews[key] = reason
+
+
+def _why_refused(record: dict[str, Any], target_path: Path) -> str:
+    identity = capture_source_identity(target_path, record["path"])
+    unchanged = identity is not None and identity.sha256 == record.get("sha256")
+    return SOURCE_UNREADABLE if unchanged else SOURCE_CHANGED
 
 
 def note_reviewed_file(result: Any, target_path: Path, file: str) -> None:
@@ -137,17 +160,33 @@ def note_reviewed_file(result: Any, target_path: Path, file: str) -> None:
     identity = capture_source_identity(target_path, file)
     if identity is not None:
         with result._lock:
-            result.reviewed_files.setdefault(file, set()).add(identity.sha256)
+            result.reviewed_files.setdefault(file, set()).add(identity)
+
+
+def require_unwritten(target_path: Path, file: str, before: Any) -> None:
+    """Refuse a verdict if *file* was written after its state *before* was taken.
+
+    The text that the model was given may have differed for a moment, and the
+    records of a review are bound to one state of the file.
+    """
+    if capture_source_identity(target_path, file) != before:
+        from .knowledge_calls import KnowledgeCallRefused
+        raise KnowledgeCallRefused(SOURCE_WRITTEN)
 
 
 def files_changed_since_review(result: Any, target_path: Path) -> list[str]:
-    """Files with finished reviews in this run whose content is another one now."""
+    """Files with finished reviews in this run that were written again since then.
+
+    Also with the same content: the later passes take up the reviews of this run
+    only for the very state of the file that they were made with. A resume starts
+    from the content.
+    """
     with result._lock:
         reviewed = {file: set(contents) for file, contents in result.reviewed_files.items()}
     changed = []
     for file, contents in sorted(reviewed.items()):
         identity = capture_source_identity(target_path, file)
-        if identity is None or contents != {identity.sha256}:
+        if identity is None or contents != {identity}:
             changed.append(file)
     return changed
 
@@ -208,7 +247,9 @@ def require_listed_source(checklist: Any, target_path: Path, gap: dict[str, Any]
     """Refuse a review of lines that no longer hold the function in the list."""
     if not listed_source_current(checklist, target_path, gap, shown):
         from .knowledge_calls import KnowledgeCallRefused
-        raise KnowledgeCallRefused(SOURCE_CHANGED)
+        record = next(row for row in checklist["files"] if isinstance(row, dict)
+                      and row.get("path") == gap["file"])
+        raise KnowledgeCallRefused(SOURCE_CHANGED if shown is not None else _why_refused(record, target_path))
 
 
 def conclude_after_an_edit(result: Any, config: Any) -> bool:

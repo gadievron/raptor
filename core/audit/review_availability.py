@@ -28,6 +28,10 @@ _REVIEW_DEFERRAL_REASONS = {
         "Binary implementation input could not be bound; review deferred",
     "source_changed_since_listing":
         "Source code changed after the function list was made; review deferred",
+    "source_lines_unreadable":
+        "Lines of the function could not be read from its file; review deferred",
+    "source_written_during_review":
+        "Source file was written during the review; review deferred",
 }
 _ALLOWANCE_DEFERRED = "Knowledge review allowance exhausted"
 CALLEE_FOLLOW_UP_OMITTED = (

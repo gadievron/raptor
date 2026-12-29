@@ -243,7 +243,7 @@ def test_an_edit_is_the_reason_of_every_failure_that_it_causes(tmp_path):
     items = {item["name"]: item for item in listed["files"][0]["items"]}
     one, two = (("unit.py", name, items[name]["line_start"]) for name in ("one", "two"))
     result = SimpleNamespace(
-        failed_reviews={one: "native_completion"}, _lock=threading.Lock(), outcomes=[
+        failed_reviews={one: "native_completion"}, files_before={}, _lock=threading.Lock(), outcomes=[
             SimpleNamespace(file=two[0], function=two[1], line=two[2], status="error")])
     name_changed_source(result, listed, target)
     assert result.failed_reviews == {one: "native_completion"}
@@ -297,6 +297,36 @@ def test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished(tmp_path,
         done = audit_command(tmp_path, model, *shlex.split(again[1]))
     assert done.returncode == 0 and "Terminated: complete" in done.stdout, done.stderr[-3000:]
     assert set(model.reviews) == open_ones
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("written_at", [1, 2])
+def test_an_audit_goes_on_after_a_file_was_edited_and_put_back(tmp_path, written_at):
+    tmp_path.chmod(0o700)
+    target, out = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    unit = target / "unit.py"
+    unit.write_text(UNITS)
+    names = [f"handle_{number}" for number in range(3)]
+    with StandInModel(clean=names) as model:
+        def write():
+            if model.requests == written_at:
+                unit.write_text("import os\n\n\n" + UNITS)
+                unit.write_text(UNITS)
+
+        model.on_request = write
+        done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model",
+                             "gpt-4.1-mini", "--max-workers", "1", "--max-cost", "5")
+        text = done.stdout + done.stderr
+        assert load_json(out / ".raptor-run.json")["status"] == "interrupted", text[-3000:]
+        assert done.returncode == 0 and "content that is in the function list" in text
+        missing, = load_review_failures(out)["failed"]
+        assert missing["reason"] == "source_written_during_review"
+        again = re.search(r"Resume with: libexec/raptor-audit (.+)", text)
+        model.reviews.clear()
+        done = audit_command(tmp_path, model, *shlex.split(again[1]))
+    assert done.returncode == 0 and "Terminated: complete" in done.stdout, done.stderr[-3000:]
+    assert model.reviews == [missing["function"]] and load_review_failures(out) is None
 
 
 @pytest.mark.slow
@@ -821,6 +851,22 @@ def test_a_verdict_about_generated_assembly_without_a_hash_does_not_count(genera
     assert "demo_kernel" in open_functions and "one" not in open_functions
 
 
+def test_no_verdict_is_recorded_without_a_hash(tmp_path):
+    from core.audit.listed_source import forget_listing, remember_listing, verdict_is_for_listed_source
+    unit = tmp_path / "unit.py"
+    unit.write_text(CODE)
+    row = {"path": "unit.py", "language": "python", "sha256": hashlib.sha256(unit.read_bytes()).hexdigest(),
+           "items": [{"name": "two", "line_start": 50, "line_end": 60}]}
+    gap = {**row["items"][0], "file": "unit.py"}
+    with pytest.raises(KnowledgeCallRefused, match="source_lines_unreadable"):
+        require_listed_source({"files": [row]}, tmp_path, gap)
+    remember_listing("run", {"files": [row]})
+    try:
+        assert not verdict_is_for_listed_source("run", tmp_path, gap, "")
+    finally:
+        forget_listing("run")
+
+
 @pytest.mark.slow
 def test_audits_of_a_project_review_generated_assembly_again_after_an_edit(tmp_path):
     """Short functions share a request. The script and a file that it loads are edited."""
@@ -844,7 +890,7 @@ def test_audits_of_a_project_review_generated_assembly_again_after_an_edit(tmp_p
             out = tmp_path / "project" / name
             done = audit_command(tmp_path, model, "run", str(target), "--project", "demo", "--out", str(out),
                                  "--model", "gpt-4.1-mini", "--max-cost", "5", "--no-binary-oracle")
-            assert done.returncode == 0 and "Terminated: complete" in done.stdout, (done.stdout + done.stderr)[-3000:]
+            assert done.returncode == 0 and "Terminated: complete" in done.stdout, (done.stderr + done.stdout)[-3000:]
             wanted = f"{instruction} x0, x0, x1, lsl #{shift}"
             for function in names:
                 shown = [part for text_ in model.texts for part in _assembly_shown(text_, function)]
@@ -870,7 +916,7 @@ def test_a_real_audit_reviews_generated_assembly(tmp_path):
         with StandInModel(clean=("", "demo_kernel")) as model:
             done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model", "gpt-4.1-mini",
                                  "--max-cost", "5", "--no-supervisor-bound", "--no-binary-oracle")
-        assert done.returncode == 0 and "Terminated: complete" in done.stdout, (done.stdout + done.stderr)[-3000:]
+        assert done.returncode == 0 and "Terminated: complete" in done.stdout, (done.stderr + done.stdout)[-3000:]
         texts = [text for text in model.texts if f"## {GENERATED}:demo_kernel" in text]
         assert texts and all(instruction in text for text in texts)
         assert "demo_kernel" in _listed_and_recorded(out, GENERATED)[1]

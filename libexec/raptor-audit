@@ -2998,15 +2998,21 @@ def _finalize_run(
             )
         _edited = ""
         if result.terminated_by == "source_changed" or review_failures and any(
-                row["reason"] == "source_changed_since_listing" for row in review_failures["failed"]):
-            _int_line += (" The function list does not fit the present source. First make it "
-                          f"again: {_checklist_command(out_dir)} .")
-            if review_failures:
-                from core.audit.listed_source import advise_on_refusals
-                from core.inventory import read_checklist
-                _advice = advise_on_refusals(read_checklist(out_dir), review_failures)
+                row["reason"] in ("source_changed_since_listing", "source_written_during_review")
+                for row in review_failures["failed"]):
+            from core.audit.listed_source import advise_on_refusals, edited_files
+            from core.audit.resume import load_run_config
+            from core.inventory import read_checklist
+            _listed = read_checklist(out_dir)
+            if edited_files(_listed, Path((load_run_config(out_dir) or {}).get("target_path") or out_dir)):
+                _int_line += (" The function list does not fit the present source. First make it "
+                              f"again: {_checklist_command(out_dir)} .")
+                _advice = advise_on_refusals(_listed, review_failures) if review_failures else ""
                 _int_line += f" {_advice}" if _advice else ""
-            _edited = " --allow-drift"
+                _edited = " --allow-drift"
+            else:
+                _int_line += (" Source files were written while the audit ran. They still have, or "
+                              "have again, the content that is in the function list.")
         print(
             f"{_int_line} "
             f"Resume with: libexec/raptor-audit resume {shlex.quote(str(out_dir))}{_edited}"

@@ -1751,7 +1751,9 @@ class OrchestratorResult:
     # Functions whose model review failed, with the error class. See
     # core.audit.review_failures.
     failed_reviews: dict[tuple[str, str, int], str] = field(default_factory=dict)
-    reviewed_files: dict[str, set[str]] = field(default_factory=dict)
+    #: The file of each function as it was when its review began.
+    files_before: dict[tuple[str, str, int], Any] = field(default_factory=dict)
+    reviewed_files: dict[str, set[Any]] = field(default_factory=dict)
     prefilter_skipped: int = 0
     prefilter_hits: int = 0
     # Vendored/generated triage decisions (run-summary counters;
@@ -3289,7 +3291,11 @@ def _review_one_function_impl(
     # ── Read-only aliases ──────────────────────────────────────────────
     checklist = shared.checklist
     # A verdict without a model call is recorded under this name as well.
-    from .listed_source import note_reviewed_file, require_listed_source
+    from .listed_source import note_reviewed_file, require_listed_source, require_unwritten
+    from .refutation_source import capture_source_identity
+    file_before = capture_source_identity(config.target_path, gap["file"])
+    with result._lock:
+        result.files_before[gap["file"], gap["name"], gap.get("line_start") or 0] = file_before
     require_listed_source(checklist, config.target_path, gap)
     context_map = shared.context_map
     with shared._evidence_lock:
@@ -4499,6 +4505,7 @@ def _review_one_function_impl(
     )
     # Or while the model had it: then the answer is about other source. It is paid.
     require_listed_source(checklist, config.target_path, gap)
+    require_unwritten(config.target_path, gap["file"], file_before)
     note_reviewed_file(result, config.target_path, gap["file"])
 
     # ── Folded spec inference: merge the response's contract ─────────

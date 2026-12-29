@@ -443,6 +443,9 @@ A function whose source changed after that is not reviewed, because its lines ca
 hold other code now. If a file is edited while the audit runs, the audit keeps its
 finished reviews and stops after the present round of reviews. The console prints
 the command that makes the list again and the one that resumes the audit.
+If the file has the listed content again, for example after a save without changes,
+only the function that the model had at that time stays open, and the resume
+reviews it without a new list.
 
 | Outcome over the whole run | Exit code | Run status |
 |---|---|---|
