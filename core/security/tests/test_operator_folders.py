@@ -269,6 +269,7 @@ def test_an_uncheckable_location_refuses(home, monkeypatch):
         rules._existing_identity("/anything")
 
 
+@pytest.mark.linux_native
 def test_mount_table_names_are_decoded(monkeypatch, tmp_path):
     table = tmp_path / "table"
     table.write_bytes(b"1 2 0:1 / /work/a\\040b rw shared:1 - ext4 x x\n"
@@ -349,6 +350,7 @@ def test_outside_a_session_the_started_folder_is_permitted(
     _accepted(home / "other", "output folder")
 
 
+@pytest.mark.linux_native
 def test_another_file_system_needs_its_own_permission(home, session, monkeypatch):
     project = home / "project"
     _started(session, project, FOLDER)

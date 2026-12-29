@@ -97,14 +97,18 @@ def test_program_outside_the_view_cannot_read_a_login(place):
     tmp, home, login = place
     out = tmp / "out"
     own = home / "project" / "bin" / "own-cat"
-    shutil.copy("/bin/cat", own)
+    if sys.platform == "linux":
+        shutil.copy("/bin/cat", own)
+    else:  # macOS may not run a copy of a system program.
+        own.write_text('#!/bin/sh\nexec /bin/cat "$@"\n')
+        own.chmod(0o755)
     script = out / "script"
     script.write_text(f"#!{own}\n")
     script.chmod(0o755)
     allowed = out / "allowed"
     allowed.write_text("allowed-content")
     control = _run(place, "--output-dir", out, own, allowed)
-    assert control.stdout == "allowed-content", control.stderr
+    assert control.stdout == "allowed-content", (control.returncode, control.stderr)
     for program in (own, script):
         result = _run(place, "--output-dir", out, program, login)
         assert result.returncode != 0
