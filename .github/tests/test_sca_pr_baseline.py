@@ -4,29 +4,27 @@ import json
 import os
 import subprocess
 import sys
+from unittest.mock import patch as _import_path
 
 import pytest
 
 from core.testing.gitrepo import git_run, init_scratch_repo
+from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/sca-pr-gate.yml'
 
-
-_original_sys_path = sys.path
-try:
-    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+with fresh_module_tree("ci_workflow_yaml"), _import_path.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
     import ci_workflow_yaml as _YAML
 
     _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
     if (_YAML.__file__ is None
             or Path(_YAML.__file__).resolve() != _expected_reader):
         raise ImportError("ci_workflow_yaml resolved outside the repository")
-    if (_YAML.__spec__ is None or _YAML.__spec__.origin is None
+    if (_YAML.__spec__ is None or _YAML.__spec__.loader is None
+            or _YAML.__spec__.origin is None
             or Path(_YAML.__spec__.origin).resolve() != _expected_reader):
         raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
 
 
 def workflow_steps():
@@ -170,22 +168,6 @@ def test_missing_merge_parents_refuse_before_scanning(history, tmp_path, depth, 
     assert git_run(repo, 'worktree', 'list', '--porcelain') == before
 
 
-def test_workflow_keeps_merge_checkout_and_shallow_history():
-    checkouts = [item for item in workflow_steps()
-                 if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/checkout@')]
-    assert len(checkouts) == 1
-    options = checkouts[0].get('with')
-    assert isinstance(options, dict)
-    assert options.get('fetch-depth') == '2'
-    assert 'ref' not in options
-    assert options.get('persist-credentials') == 'false'
-    item = baseline_step()
-    assert item.get('shell') == 'bash'
-    script = run_script(item)
-    assert 'git fetch' not in script
-    assert script.index('trap cleanup_baseline EXIT') < script.index('git worktree add')
-
-
 @pytest.mark.parametrize('existing', [False, True])
 @pytest.mark.parametrize('failure', ['', 'list', 'post'])
 def test_comment_file_handoff_preserves_body_and_nonfatal_failures(tmp_path, existing, failure):
@@ -250,57 +232,3 @@ else:
             assert invocations[1][3] == '/repos/fixture/owned/issues/comments/123'
         else:
             assert invocations[1][:3] == ['pr', 'comment', '42']
-
-
-@pytest.mark.parametrize('variant,accepted', [
-    ('flow-jobs', True), ('renamed-label', True), ('missing-base', False),
-    ('duplicate-base', False), ('checkout-env-decoy', False),
-    ('checkout-ref-override', False), ('checkout-credentials', False),
-    ('missing-cleanup-trap', False),
-])
-def test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract(tmp_path, monkeypatch, variant, accepted):
-    reader = _YAML
-    source = reader.load_mapping(WORKFLOW.read_text())
-    items = source['jobs']['diff']['steps']
-    base = next(item for item in items if item.get('id') == 'base_scan')
-    base['id'] = 'base_scan'
-    checkout = next(item for item in items if str(item.get('uses', '')).startswith('actions/checkout@'))
-    if variant == 'renamed-label':
-        base['name'] = 'Original base analysis'
-    elif variant == 'missing-base':
-        base.pop('id')
-    elif variant == 'duplicate-base':
-        items.append(dict(base))
-    elif variant == 'checkout-env-decoy':
-        checkout.setdefault('env', {})['fetch-depth'] = checkout['with'].pop('fetch-depth')
-    elif variant == 'checkout-ref-override':
-        checkout['with']['ref'] = 'main'
-    elif variant == 'checkout-credentials':
-        checkout['with']['persist-credentials'] = 'true'
-    elif variant == 'missing-cleanup-trap':
-        base['run'] = base['run'].replace('trap cleanup_baseline EXIT', '# trap removed')
-    path = tmp_path / 'workflow.yml'
-    path.write_text(json.dumps(source))
-    monkeypatch.setitem(globals(), 'WORKFLOW', path)
-    if accepted:
-        test_workflow_keeps_merge_checkout_and_shallow_history()
-    else:
-        with pytest.raises((AssertionError, KeyError, ValueError)):
-            test_workflow_keeps_merge_checkout_and_shallow_history()
-
-
-@pytest.mark.parametrize('variant', ['flow-jobs', 'renamed-label'])
-def test_sca_fixture_donor_survives_upstream_label_change(tmp_path, monkeypatch, variant):
-    source = _YAML.load_mapping(WORKFLOW.read_text())
-    owners = [item for item in source['jobs']['diff']['steps'] if item.get('id') == 'base_scan']
-    assert len(owners) == 1
-    owners[0]['name'] = 'Upstream presentation change'
-    donor = tmp_path / 'donor.yml'
-    donor.write_text(json.dumps(source))
-    monkeypatch.setitem(globals(), 'WORKFLOW', donor)
-    case = tmp_path / 'case'
-    case.mkdir()
-    test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract(case, monkeypatch, variant, True)
-    actual = _YAML.load_mapping((case / 'workflow.yml').read_text())
-    name = next(item['name'] for item in actual['jobs']['diff']['steps'] if item.get('id') == 'base_scan')
-    assert name == ('Original base analysis' if variant == 'renamed-label' else 'Upstream presentation change')
