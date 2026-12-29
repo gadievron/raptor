@@ -242,6 +242,33 @@ def test_iter_trajectory_json_includes_salvage_files(tmp_path):
         assert parsed["run_id"] == "dup"
 
 
+def test_iter_trajectory_json_skips_non_object_values(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    from core.trajectories.store import iter_trajectory_json
+
+    run = tmp_path / "trajectories" / "mixed"
+    run.mkdir(parents=True)
+    invalid = {
+        TRAJECTORY_FILENAME: "null",
+        "trajectory-01.json": "[]",
+        "trajectory-02.json": "false",
+        "trajectory-04.json": "42",
+        "trajectory-05.json": "1.5",
+        "trajectory-06.json": '"text"',
+    }
+    for filename, payload in invalid.items():
+        (run / filename).write_text(payload, encoding="utf-8")
+
+    empty = run / "trajectory-03.json"
+    empty.write_text("{}", encoding="utf-8")
+    last = run / "trajectory-07.json"
+    record = {"old_field": [None, False, 42]}
+    last.write_text(json.dumps(record), encoding="utf-8")
+
+    assert list(iter_trajectory_json(tmp_path)) == [(empty, {}), (last, record)]
+    for filename in invalid:
+        assert f"skipping trajectory {run / filename}: expected a JSON object" in caplog.messages
+
+
 def test_write_refuses_to_follow_symlink(tmp_path):
     """A symlink planted at the trajectory path must not get its
     target overwritten."""

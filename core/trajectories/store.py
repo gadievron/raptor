@@ -249,16 +249,12 @@ def iter_trajectory_json(
     """Yield ``(path, parsed_json_dict)`` for each trajectory under
     ``<base>/trajectories/``.
 
-    The distiller (``packages/llm_analysis/exploit_engine/distill/
-    trajectory_distill.py``) is the primary consumer — it wants the
-    raw dict shape rather than a typed ``TrajectoryRecord`` so its
-    reward-scoring path can extract fields that changed across
-    schema versions without forcing a schema-migration step at
-    read time.
+    Read the canonical file before the sorted salvage files in each
+    run directory. Return raw dictionaries so callers can read fields
+    across schema versions without constructing a ``TrajectoryRecord``.
 
-    Malformed / unreadable files are logged and skipped rather than
-    aborting the iteration — trajectory persistence is best-effort
-    and a corrupt file shouldn't fail an entire distillation run.
+    Log and skip unreadable, oversized or malformed files and JSON
+    values that are not objects. An empty object is a valid record.
     """
     root = Path(base) / "trajectories"
     if not root.is_dir():
@@ -301,5 +297,8 @@ def iter_trajectory_json(
                     f"skipping unreadable trajectory {candidate}: "
                     f"{type(e).__name__}: {e}",
                 )
+                continue
+            if not isinstance(parsed, dict):
+                _log.warning("skipping trajectory %s: expected a JSON object", candidate)
                 continue
             yield candidate, parsed
