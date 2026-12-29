@@ -37,6 +37,34 @@ def test_actual_acknowledged_review_remains_canonical(sdk_clients, tmp_path, mar
         assert after == before
 
 
+@pytest.mark.slow
+def test_incremental_tick_preserves_original_publication(sdk_clients, tmp_path, monkeypatch):
+    with original_native_case(sdk_clients, tmp_path, token_cap=100000) as (runtime, config, ctx, bundle):
+        outcome, result, gap, receipts = invoke_acknowledged_processor(
+            runtime, config, bundle, status="suspicious")
+        assert outcome is not None and outcome.status == "suspicious" and receipts
+        committed = publication.require_original_completion_or_publication(outcome)
+        material = publication._material(outcome)
+        original_fields = vars(outcome).copy()
+        request_count = len(bundle.state["requests"])
+        result.outcomes = [outcome]
+        attempts = []
+
+        def no_promotion(*args, **kwargs):
+            attempts.append(args)
+            return None
+
+        monkeypatch.setattr(orch, "_promote_suspicious_one", no_promotion)
+        for expected_attempts in (1, 1):
+            assert orch._incremental_promotion_tick(result, config) == 0
+            assert len(attempts) == expected_attempts
+            assert vars(outcome) == original_fields
+            assert publication._material(outcome) == material
+            assert publication.require_original_completion_or_publication(outcome) is committed
+            assert result._incremental_ticked.get(id(outcome)) is outcome
+            assert len(bundle.state["requests"]) == request_count
+
+
 def test_reporting_rejects_unbounded_or_unknown_annotations():
     outcome = orch.ReviewOutcome(file="unit.py", function="f", status="clean", body="original")
     from core.audit.deepen_reporting import mark_reporting_annotation
