@@ -1750,6 +1750,16 @@ class _KeyLockHandle:
         self._client._release_key_lock(self._key)
 
 
+def _loaded_audit_reviews():
+    """The part of the audit that owns stored answers of reviews, if it is loaded.
+
+    A function review can only run after that part was loaded completely. Other
+    commands need not load it, which takes long and could hold up their threads.
+    """
+    module = sys.modules.get("core.audit.ordinary_warm_cache")
+    return module if getattr(module, "LOADED", False) else None
+
+
 class LLMClient:
     """Unified LLM client with multi-provider support and fallback."""
     _attempt_accounting_protocol = 1
@@ -4953,9 +4963,10 @@ class LLMClient:
             prompt, system_prompt, model_config.model_name, schema, kwargs, model_config=model_config,
             fallback_exclusions=exclude_fallback_to,
         )
-        from core.audit.ordinary_warm_cache import (
-            original_answer_stored, original_question_key, original_question_must_be_asked, say_answer_not_kept)
-        cache_key = original_question_key(self, cache_key)
+        # A client that records or replays the questions keeps no reviews.
+        reviews = _loaded_audit_reviews() if type(self) is LLMClient else None
+        if reviews is not None:
+            cache_key = reviews.original_question_key(self, cache_key)
         # Per-key lock dedupes concurrent identical calls (see generate()
         # for full rationale).
         with self._key_lock(cache_key):
@@ -4982,7 +4993,8 @@ class LLMClient:
                         "fields %s) — regenerating", stale_unknown,
                     )
                     cached = None
-            if cached is not None and original_question_must_be_asked(self, cache_key):
+            if (cached is not None and reviews is not None
+                    and reviews.original_question_must_be_asked(self, cache_key)):
                 # An audit can only use a stored answer that leads to a
                 # finished review; without one the model is asked again.
                 cached = None
@@ -5028,8 +5040,8 @@ class LLMClient:
                 # This hook can authenticate a prior original G commit, but
                 # cannot infer a provider attempt from a cache hit. Unlinked
                 # historical cache DATA remains ineligible; no forced replay.
-                from core.audit.ordinary_warm_cache import original_cached_structured_return
-                original_cached_structured_return(self,cache_key,cached_response)
+                if reviews is not None:
+                    reviews.original_cached_structured_return(self, cache_key, cached_response)
                 return cached_response
 
             # Try models in order with fallback (see egress.may_take_over)
@@ -5354,19 +5366,21 @@ class LLMClient:
                         # a fallback's output is filed under the original
                         # request's identity — matches generate()'s behaviour.
                         try:
-                            stored = original_answer_stored(self, cache_key, structured_response)
+                            stored = reviews is not None and reviews.original_answer_stored(
+                                self, cache_key, structured_response)
                         except (LLMBudgetExceededError, LLMCallAdmissionRefused):
                             raise
                         except Exception as error:
                             # The answer is paid for: no fault here may repeat the call.
                             logger.debug("answer of a review not stored", exc_info=True)
-                            say_answer_not_kept(self, error)
+                            if reviews is not None:
+                                reviews.say_answer_not_kept(self, error)
                             stored = True
                         if not stored:
                             self._save_structured_to_cache(cache_key, structured_response)
                         try:
-                            from core.audit.ordinary_warm_cache import original_uncached_cache_written
-                            original_uncached_cache_written(self,cache_key,structured_response)
+                            if reviews is not None:
+                                reviews.original_uncached_cache_written(self, cache_key, structured_response)
                         except (LLMBudgetExceededError, LLMCallAdmissionRefused):
                             raise
                         except Exception:

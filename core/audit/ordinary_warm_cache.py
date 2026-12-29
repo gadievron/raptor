@@ -1091,3 +1091,6 @@ def original_ticket_material_witness(ticket):
     parent=descriptor(_read(past,'link')['origin_row'])
     if parent is None:raise ValueError('warm original material witness unavailable')
     return parent['native_material']
+
+#: The last line of this file: the model client asks for it before any use.
+LOADED=True
