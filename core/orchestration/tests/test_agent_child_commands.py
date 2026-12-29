@@ -459,6 +459,11 @@ class _Session:
         home, programs = folder / "home", folder / "bin"
         for path in (home, home / ".config", home / ".config/raptor", folder / "tmp", programs):
             path.mkdir(mode=0o700, parents=True)
+        # As on the machine of a user who is logged in to Claude.
+        (home / ".claude").mkdir(mode=0o700)
+        for name in (".claude/.credentials.json", ".claude.json"):
+            (home / name).write_text("{}")
+            (home / name).chmod(0o600)
         for name, text in _SOURCES.items():
             (target / name).parent.mkdir(parents=True, exist_ok=True)
             (target / name).write_text(text)

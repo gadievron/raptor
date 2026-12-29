@@ -417,7 +417,7 @@
     "core/oci/tests/conftest.py": "1da3bc816602e3c1cfef4a934208973dd2ee13e56d12294b8abda37969b9c607",
     "core/oci/tests/test_evidence.py": "29aa02dfb6f27a248201e63847f6c4428d750fb7368eb376c0bc4b52276b7cad",
     "core/orchestration/tests/conftest.py": "14e0e797beaa6e53e6d36f05d9527b8f2ba60827097666b4bad93694f5548643",
-    "core/orchestration/tests/test_agent_child_commands.py": "b6e843de8f7106709278a18bb85acafbd8c0be6f9b0c3a2c745c15ae88786cd9",
+    "core/orchestration/tests/test_agent_child_commands.py": "065e1f7eb2ffa41d1eaaa41aa8306e98d4fec13dfb54b52b109a6a9349116190",
     "core/orchestration/tests/test_context_map_crypto.py": "48768dbf58eeaaff1a8ce9727a05b91597492edfc9a0dde24cf2c2cb3c833084",
     "core/orchestration/tests/test_context_map_sinks.py": "0b7e460857c11e1ac6e106977b522ee7dd7e6485e3f243087e09fa6a809a6324",
     "core/orchestration/tests/test_context_map_taint.py": "9a5e9eaa5bd47dad32bdb85ee03e020e1e058b7b05abfc3461383c0abef706f1",
@@ -18292,7 +18292,7 @@
       "signature": "752bdbb6f66571343a536e73cafaf89a2356ec0f2fb661ed8bc9a6664d34c586",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Starts RAPTOR's launcher the way a user does, with a small program in place of Claude, to run RAPTOR's own commands inside a real agent child. The home folder and the temporary folder are temporary, and the keys are dummies. One session writes its runs to the checkout's own output folder, and the test removes them again. The session is stopped after fifteen minutes at most, together with every program in its process group."
+      "purpose": "Start the launcher with a stand-in, a temporary home and scratch directory, empty account records and dummy keys. Each initial wait uses the time left in a shared 15-minute budget, with a one-second minimum. Cleanup signals the group only if its leader is still running and looks for matching test runs to remove."
     },
     {
       "path": "core/orchestration/tests/test_context_map_crypto.py",
