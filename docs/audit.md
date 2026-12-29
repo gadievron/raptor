@@ -448,6 +448,10 @@ most once because of this rule; each of several review passes has its own. If an
 audit was stopped after an answer arrived and before the review was finished, the
 resume asks that question once more, and the first call keeps its cost.
 
+If an answer cannot be kept for later audits, for example because the machine is
+so slow that a time limit passes first, a warning says so. The finished reviews of
+the audit are not affected. Each later audit asks such a question again once.
+
 RAPTOR does not use a stored answer if it, its link or the earlier review was
 altered or damaged. It does not ask again by itself either. The report names the
 function and the reason. To continue, resume with `RAPTOR_LLM_CACHE=off`:

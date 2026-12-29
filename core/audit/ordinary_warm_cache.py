@@ -13,6 +13,7 @@ from pathlib import Path
 from threading import RLock
 from weakref import WeakKeyDictionary, ref
 import hashlib
+import logging
 import os
 import stat
 import sys
@@ -282,6 +283,30 @@ def _actual_native_link_contributors(ticket):
     return tuple(candidates)
 
 
+_NOT_KEPT=WeakKeyDictionary()  # type: WeakKeyDictionary[object, bool]
+
+
+def say_answer_not_kept(client,error):
+    """Tell the user once in an audit that a later one may have to pay again."""
+    if client is None:return
+    with _LOCK:
+        if client in _NOT_KEPT:return
+        _NOT_KEPT[client]=True
+    if isinstance(error,str):reason=error
+    elif isinstance(error,TimeoutError) or 'deadline' in str(error):reason='a time limit passed first'
+    else:reason=f'internal check failed: {type(error).__name__}'
+    logging.getLogger(__name__).warning(
+        "The model answer to at least one review could not be kept for later audits (%s). "
+        "The reviews of this audit are not affected. A later audit asks the model again, at "
+        "normal cost and at most once for each question, if it has to review the function.",
+        reason)
+
+
+def _same_function(row,origin):
+    return (row.get('file'),row.get('function'),row.get('line_start'))==(
+        origin.file,origin.function,origin.line_start)
+
+
 def original_cache_commit_link(ticket,committed):
     """Actual acknowledged G append joins real native writes to final commit."""
     g=_publication()
@@ -320,6 +345,8 @@ def original_cache_commit_link(ticket,committed):
         root,data=payload
         if (root!=fields['slot_root']or _g_builtin_pin(data)!=fields['payload_pin']
                 or hashlib.sha256(_canonical(data)).hexdigest()!=fields['payload_sha256']):continue
+        if not _same_function(admitted,receipt.origin):
+            raise ValueError('the review names another function')
         source=receipt.source.source_identity
         link={'version':1,'role':_LINK_ROLE,'cache_key':fields['key'],
             'cache_payload_sha256':fields['payload_sha256'],'model':fields['model'],'provider':fields['provider'],
@@ -335,6 +362,7 @@ def original_cache_commit_link(ticket,committed):
             raise ValueError('warm original cache contributor changed before link')
         stamped=cache_integrity.stamp('ordinary-g-link-'+fields['key'],link)
         with _link_turn(root) as turn:
+            if not turn:say_answer_not_kept(fields['client'],'another audit was writing')
             present=_cache_payload(fields['client'],fields['key']) if turn else None
             if (present is None or hashlib.sha256(_canonical(present[1])).hexdigest()
                     !=fields['payload_sha256']):continue  # Another audit stored its answer.
@@ -452,7 +480,9 @@ def _link_state(client,key,receipt):
     body={name:value for name,value in stamped.items() if name!='integrity'}
     if (frozenset(body)!=_LINK_KEYS or body.get('version')!=1 or type(body.get('version'))is not int
             or body.get('role')!=_LINK_ROLE or body.get('cache_key')!=key
-            or body.get('target_root')!=str(receipt.source.root) or body.get('file')!=receipt.source.file):
+            or body.get('target_root')!=str(receipt.source.root) or body.get('file')!=receipt.source.file
+            or type(body.get('origin_row'))is not dict
+            or not _same_function(body['origin_row'],receipt.origin)):
         return _ANSWER_ALTERED,None
     payload=_cache_payload(client,key)
     if (payload is None
@@ -579,7 +609,9 @@ def original_answer_stored(client,key,response):
         # This takes locks of the audit, so it stays outside of the turn.
         if seen is not None and _link_state(client,key,receipt)[0]==_LINK_VALID:return True
         with _link_turn(root) as turn:
-            if not turn:return True
+            if not turn:
+                say_answer_not_kept(client,'another audit was writing')
+                return True
             if _link_bytes(root,key)!=seen:continue
             if seen is not None:(root/'ordinary-g-links'/(key+'.json')).unlink()
             client._save_structured_to_cache(key,response)

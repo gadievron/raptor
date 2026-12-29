@@ -4954,7 +4954,7 @@ class LLMClient:
             fallback_exclusions=exclude_fallback_to,
         )
         from core.audit.ordinary_warm_cache import (
-            original_answer_stored, original_question_key, original_question_must_be_asked)
+            original_answer_stored, original_question_key, original_question_must_be_asked, say_answer_not_kept)
         cache_key = original_question_key(self, cache_key)
         # Per-key lock dedupes concurrent identical calls (see generate()
         # for full rationale).
@@ -5357,9 +5357,10 @@ class LLMClient:
                             stored = original_answer_stored(self, cache_key, structured_response)
                         except (LLMBudgetExceededError, LLMCallAdmissionRefused):
                             raise
-                        except Exception:
+                        except Exception as error:
                             # The answer is paid for: no fault here may repeat the call.
                             logger.debug("answer of a review not stored", exc_info=True)
+                            say_answer_not_kept(self, error)
                             stored = True
                         if not stored:
                             self._save_structured_to_cache(cache_key, structured_response)

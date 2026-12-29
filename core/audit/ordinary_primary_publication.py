@@ -1896,14 +1896,14 @@ def append_original_ordinary_publication(out_dir, entry, outcome, gap, target_pa
         owner.registry.primary_publications[owner.occurrence] = committed
     from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
     try:
-        from .ordinary_warm_cache import original_cache_commit_link
+        from .ordinary_warm_cache import original_cache_commit_link,say_answer_not_kept
         original_cache_commit_link(ticket,committed)
     except (LLMBudgetExceededError,LLMCallAdmissionRefused):
         raise
-    except Exception:
+    except Exception as error:
         # Link retention is optional DATA after genuine durable G ACK. A
         # failed link cannot trigger another paid review or invalidate ACK.
-        pass
+        say_answer_not_kept(_g_read(ticket,"receipt").client,error)
     return True
 
 

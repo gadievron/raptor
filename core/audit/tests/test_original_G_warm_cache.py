@@ -1,5 +1,6 @@
 """UNRUN real cross-run cache replay; no journal-induced prompt changes hidden."""
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -46,6 +47,12 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None,**settings
                   'spend':bundle.client.reported_spend_usd,'link':links[0]}
     assert runtime._closed  # Old owners are not revived by the replay.
     if damage=='link-removed':links[0].unlink()
+    elif damage=='link-to-another-function':
+        from core.llm import cache_integrity
+        link=json.loads(links[0].read_bytes())
+        link.pop('integrity')
+        link['origin_row']['function']='other'
+        links[0].write_text(json.dumps(cache_integrity.stamp('ordinary-g-link-'+links[0].stem,link)))
     elif damage=='link-byte-change':links[0].write_bytes(links[0].read_bytes()+b'foreign')
     review=retained['config'].out_dir/'ordinary-commits'/(row.review_claims[KEY]['commit_id']+'.json')
     if damage=='artifact-removed':review.unlink()
@@ -129,6 +136,7 @@ def test_answer_is_still_accepted_after_the_source_was_saved_without_changes(sdk
     ('artifact-byte-change','stored_answer_altered'),
     ('artifact-unreadable','stored_answer_altered'),
     ('artifact-folder-replaced','stored_answer_altered'),
+    ('link-to-another-function','stored_answer_altered'),
     ('link-byte-change','stored_answer_altered')])
 def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(sdk_clients,tmp_path,damage,reason):
     with cross_run_case(sdk_clients,tmp_path,damage=damage) as (prior,current):
@@ -289,7 +297,38 @@ def test_answer_and_link_of_an_audit_that_finished_first_are_kept(sdk_clients,tm
         assert len(bundle.state['requests'])==1 and moments
         assert answer.read_bytes()==stored
         # Both audits got the same words here, so the link may lead to either review.
-        assert json.loads(link.read_bytes())['cache_payload_sha256']==json.loads(written)['cache_payload_sha256']
+        kept=json.loads(link.read_bytes())
+        assert kept['cache_payload_sha256']==json.loads(written)['cache_payload_sha256']
+        # It names the function, its line, the file with its content, and the settings.
+        assert (kept['file'],kept['source_sha256'])==(
+            'unit.py',hashlib.sha256((config.target_path/'unit.py').read_bytes()).hexdigest())
+        assert [kept['origin_row'][name] for name in ('file','function','line_start')]==['unit.py','caller',3]
+        assert kept['configuration']==json.loads(written)['configuration']
+
+
+@pytest.mark.slow
+def test_each_audit_asks_once_and_says_so_while_no_link_can_be_written(sdk_clients,tmp_path,monkeypatch,caplog):
+    """A machine too slow for the link pays one question in each new audit, not more."""
+    from core.audit import ordinary_warm_cache as warm
+
+    def too_slow(_receipt):raise ValueError('resume_fingerprint_deadline')
+
+    target=None
+    for name in ('one','two'):
+        folder=tmp_path/name
+        folder.mkdir(mode=0o700)
+        caplog.clear()
+        with original_native_case(sdk_clients,folder,token_cap=30000,enable_caching=True,
+                existing_target=target) as (runtime,config,ctx,bundle), monkeypatch.context() as patch:
+            patch.setattr(warm,'_configuration',too_slow)
+            outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+            primary._require_completion_or_publication(outcome)
+            assert len(bundle.state['requests'])==1 and _link(bundle.client) is None
+            told=[row.getMessage() for row in caplog.records if 'could not be kept' in row.getMessage()]
+            assert len(told)==1 and 'a time limit passed first' in told[0]
+            warm.say_answer_not_kept(bundle.client,'again')
+            assert sum('could not be kept' in row.getMessage() for row in caplog.records)==1
+            target=config.target_path
 
 
 @pytest.mark.slow
