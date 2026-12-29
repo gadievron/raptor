@@ -63,7 +63,7 @@
     ".github/tests/test_review_partition_closure.py": "2571cfb8482e77899915164479931e9f055890dda6e0a000723d9fb4117ed0ed",
     ".github/tests/test_sca_pr_baseline.py": "e25475580cf3832ba2a41dd7307e54e53684218354a870c6f384dae3674b600f",
     ".github/tests/test_sca_self_bump_report.py": "e0003bd3d9126997c92efd1d81bed780c675f59a864b11d44c9ac1301e8bc99f",
-    ".github/tests/test_scheduled_ci_provisioning.py": "f57cedf88a1a94431b35770eddd43107b07314071fb660c509f3534018696377",
+    ".github/tests/test_scheduled_ci_provisioning.py": "3094a81e466f3b4e482fed4f823aa1d93a53999df91a92f1bb1e2104e6aebae9",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "06a91fb496bc81695c929bcfb663b4c7c918cd921a5ddc56203f24fbf036c834",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
@@ -55640,27 +55640,83 @@
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
-      "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
+      "scope": "_commit_preflight_change",
+      "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit the initial repository state before adding the preflight tests used in the multi-commit comparison."
+      "purpose": "Stage all current changes in the temporary preflight repository."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
-      "signature": "41dccdbaf5189828cc2847cbb7a3044c4872f4d6bf24c354670b24764bd1d39c",
+      "scope": "_commit_preflight_change",
+      "signature": "54ed2c0bd60b278230fe86a94bbebfb5572a3087e4a03349feaf22e9fe6a9f9e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit an unrelated final change so the selector must look beyond the most recent commit to find the test files."
+      "purpose": "Commit the staged changes with the message supplied by the preflight setup or the individual test."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
+      "scope": "_prepare_preflight_history",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Create a temporary repository for comparing preflight selection across the full range of changes."
+      "purpose": "Create a fresh Git repository in the test’s temporary directory."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "_prepare_preflight_history",
+      "signature": "f577ee264029d7a83f6f5329bae7f4f571f9cd22fcf1c2b58f8996187652f62c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the initial file before adding test files with whitespace in their names."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "_prepare_preflight_history",
+      "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Read the initial commit ID to use as the base for preflight selection."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
+      "signature": "16f86972778aec791870a528eb9509f6f323ef7442e9fc9d85f83e894da91adf",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the base commit with the test file that the next commit deletes. Save the base revision and the two new test paths, one with a space and one with a newline."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
+      "signature": "c0d54f05b3113335d4ee8741de8fc6034f2013c72459ab23ab67c4663c00592b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the two new test files and the deletion of the original test before the documentation change."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
+      "signature": "d3b5c28dd0d06f3ce25133f2084c0ff47a09c951eaa1d11fbe35561e69c4dfdb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit an unrelated documentation change so that the comparison must cover the earlier commit as well."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
+      "signature": "812b5a25c40561facb30e384c92ed58e30e5e5627ee7c5a8c2120b7a903c2761",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the base commit with only the README. Save the revision and the two test paths, one with a space and one with a newline."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
+      "signature": "9cbb96e64d2d4ca3ed3d0755dcc6c0a6ba865616218a8bf580eb9aa1c52748ca",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the sample tests and pytest configuration before running the preflight command."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
@@ -55669,30 +55725,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Point the sample remote-tracking branch at the current revision so the test can verify that the supplied base still governs selection."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
-      "signature": "a64aae35a3b8e7ebdd19bc5eca0c33e4c36cf2da4d0688dfe9257dc3b66575c2",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the sample test files, including unusual filenames, before adding an unrelated change."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
-      "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
-      "count": 3,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the initial test files, the later additions and deletion, then an unrelated documentation edit for a comparison across multiple commits."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
-      "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Read the base commit ID for the comparison spanning both the test addition and the later unrelated edit."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
@@ -55705,50 +55737,10 @@
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
-      "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Record the starting revision before adding sample tests with whitespace in their filenames."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
-      "signature": "159706a69303f8c0fdb473d36696e0903cb0100049232ce99fd1b3306e6f397e",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the new tests so the command can select and run them by comparing against the original revision."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
-      "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Create a temporary Git repository for the preflight command's test of filenames containing whitespace."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
-      "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
-      "count": 2,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the initial README and then the sample tests and pytest configuration for the preflight command's two revisions."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "c3342811a1ccc97fb964cd5217e90ed369018ba23004e2f86a756f76fe120c8b",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the preflight command 20 seconds to run both sample tests with whitespace in their paths. Check the selection flag and the exact pytest status for passing and failing cases."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
-      "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the revision before the sample tests were added so the preflight command can discover them."
     },
     {
       "path": ".github/scripts/tests/test_check_skip_budget.py",

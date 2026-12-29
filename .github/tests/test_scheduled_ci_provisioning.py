@@ -942,22 +942,31 @@ class TestMain:
 
 
 
+def _commit_preflight_change(git_run, repo, message):
+    git_run(repo, 'add', '.')
+    git_run(repo, 'commit', '-qm', message)
+
+
+def _prepare_preflight_history(tmp_path, initial_file, init_scratch_repo, git_run):
+    repo = init_scratch_repo(tmp_path)
+    _tree(repo, [initial_file])
+    _commit_preflight_change(git_run, repo, 'base')
+    base = git_run(repo, 'rev-parse', 'HEAD')
+    names = ['core/x/tests/test_with spaces.py', 'core/x/tests/test_with\nnewline.py']
+    return repo, base, names
+
+
 def test_git_scope_uses_complete_range_and_preserves_filenames(ps, tmp_path, monkeypatch):
     from core.testing.gitrepo import git_run, init_scratch_repo
 
-    repo = init_scratch_repo(tmp_path)
-    _tree(repo, ['core/x/tests/test_deleted.py'])
-    git_run(repo, 'add', '.')
-    git_run(repo, 'commit', '-qm', 'base')
-    base = git_run(repo, 'rev-parse', 'HEAD')
-    names = ['core/x/tests/test_with spaces.py', 'core/x/tests/test_with\nnewline.py']
+    repo, base, names = _prepare_preflight_history(
+        tmp_path, 'core/x/tests/test_deleted.py', init_scratch_repo, git_run,
+    )
     _tree(repo, names)
     (repo / 'core/x/tests/test_deleted.py').unlink()
-    git_run(repo, 'add', '.')
-    git_run(repo, 'commit', '-qm', 'tests in earlier commit')
+    _commit_preflight_change(git_run, repo, 'tests in earlier commit')
     _tree(repo, ['docs/tip.md'])
-    git_run(repo, 'add', '.')
-    git_run(repo, 'commit', '-qm', 'unrelated tip')
+    _commit_preflight_change(git_run, repo, 'unrelated tip')
     git_run(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     output = tmp_path / 'output'
     monkeypatch.setenv('GITHUB_OUTPUT', str(output))
@@ -1025,19 +1034,15 @@ def test_real_cli_runs_whitespace_paths_and_propagates_pytest_status(tmp_path, f
     import subprocess
     from core.testing.gitrepo import git_run, init_scratch_repo
 
-    repo = init_scratch_repo(tmp_path)
-    _tree(repo, ['README.md'])
-    git_run(repo, 'add', '.')
-    git_run(repo, 'commit', '-qm', 'base')
-    base = git_run(repo, 'rev-parse', 'HEAD')
-    names = ['core/x/tests/test_with spaces.py', 'core/x/tests/test_with\nnewline.py']
+    repo, base, names = _prepare_preflight_history(
+        tmp_path, 'README.md', init_scratch_repo, git_run,
+    )
     for name in names:
         p = repo / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(f'def test_selected():\n    assert {not failing!r}\n')
     (repo / 'pytest.ini').write_text('[pytest]\naddopts = -q --import-mode=importlib -p no:cacheprovider\n')
-    git_run(repo, 'add', '.')
-    git_run(repo, 'commit', '-qm', 'tests')
+    _commit_preflight_change(git_run, repo, 'tests')
     home = tmp_path / 'home'
     home.mkdir()
     env = dict(os.environ, HOME=str(home), TMPDIR=str(tmp_path),
