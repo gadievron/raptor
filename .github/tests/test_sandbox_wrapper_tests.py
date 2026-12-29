@@ -6,11 +6,14 @@ from unittest.mock import patch
 
 import pytest
 
-from core.testing.module_registry import fresh_module_tree
+from core.testing.module_registry import fresh_module_tree, module_registry_scope
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / '.github/scripts'
-with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+with (
+    patch.object(sys, 'path', [str(SCRIPTS), *sys.path]),
+    module_registry_scope('sandbox_wrapper_tests', 'runtime_universe', 'run_sandbox_wrapper_tests'),
+):
     import sandbox_wrapper_tests as inventory
     import run_sandbox_wrapper_tests as runner
 
@@ -158,7 +161,11 @@ def test_injected_sandbox_runner_needs_reviewed_binding(tmp_path):
 @pytest.mark.parametrize('field', ['contracts', 'families'])
 @pytest.mark.parametrize('value', [None, 'not-a-list', {'not': 'a-list'}, [1], ['owned::other', 'owned::other']])
 def test_malformed_selection_lists_refuse_without_fallback(field, value):
-    with fresh_module_tree('run_sandbox_wrapper_tests'), patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+    with (
+        fresh_module_tree('run_sandbox_wrapper_tests'),
+        patch.object(sys, 'path', [str(SCRIPTS), *sys.path]),
+        module_registry_scope('sandbox_wrapper_tests', 'runtime_universe'),
+    ):
         import run_sandbox_wrapper_tests as runner
     spec = runner.__spec__
     assert spec is not None and spec.loader is not None

@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 NODE = 'packages/zkpox/tests/test_reproduce.py::test_replay_uses_run_untrusted_with_hardened_defaults'
 OTHER = 'owned::other'
 FAKE = r'''import os,sys,json
@@ -33,7 +35,10 @@ raise SystemExit(code)
 
 def exercise(tmp_path, monkeypatch, selection, mode='success', status=0, listing=False):
     scripts = Path(__file__).resolve().parents[1] / 'scripts'
-    with patch.object(sys, 'path', [str(scripts), *sys.path]):
+    with (
+        patch.object(sys, 'path', [str(scripts), *sys.path]),
+        module_registry_scope('sandbox_wrapper_tests', 'runtime_universe'),
+    ):
         spec = importlib.util.spec_from_file_location('owned_wrapper_runner', scripts / 'run_sandbox_wrapper_tests.py')
         assert spec is not None and spec.loader is not None
         runner = importlib.util.module_from_spec(spec)
