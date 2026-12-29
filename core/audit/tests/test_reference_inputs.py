@@ -34,7 +34,7 @@ def test_actual_delivery_captures_exact_rendered_entries_not_request_or_topic():
                         "entries": [{"id": entry.entry_id, "version": entry.version,
                                      "pack_version": answer.pack_version,
                                      "sha256": hashlib.sha256(entry.render_core().encode()).hexdigest()}]}
-    assert inputs.reference_inputs_digest(manifest)
+    assert inputs._reference_inputs_digest(manifest)
     assert inputs.reference_inputs_current(manifest)
     assert _manifest(replace(answer, request_id="other-request")) == manifest
     assert "owned" not in json.dumps(manifest)
@@ -56,7 +56,7 @@ def test_explicit_omission_is_distinct_from_missing_or_unknown_delivery():
                  [{"request_id": [], "delivered": True}], [{"delivered": 1}]):
         manifest = inputs.reference_inputs_from_delivery(rows, (answer,))
         assert manifest["complete"] is False
-        assert inputs.reference_inputs_digest(manifest) is None
+        assert inputs._reference_inputs_digest(manifest) is None
     conflict = _delivery(answer) + _delivery(answer, delivered=False)
     assert not inputs.reference_inputs_from_delivery(conflict, (answer,))["complete"]
     second = _answer(request_id="second")
@@ -74,7 +74,7 @@ def test_delivered_metadata_must_match_the_owned_answer(change):
     else: rows[0]["entries"][0]["authority"] = "proof"
     manifest = inputs.reference_inputs_from_delivery(rows, (answer,))
     assert manifest["complete"] is False
-    assert inputs.reference_inputs_digest(manifest) is None
+    assert inputs._reference_inputs_digest(manifest) is None
 
 
 @pytest.mark.parametrize("change", ["rule", "conditions", "citations", "edition", "version"])
@@ -92,7 +92,7 @@ def test_current_pack_changes_invalidate_delivered_content_even_without_version_
     monkeypatch.setattr(c_integer, "ENTRIES", tuple(updated if item.entry_id == entry.entry_id else item
                                                   for item in c_integer.ENTRIES))
     assert not inputs.reference_inputs_current(old)
-    assert inputs.reference_inputs_digest(old), "record identity is separate from currentness"
+    assert inputs._reference_inputs_digest(old), "record identity is separate from currentness"
 
 
 def test_unrelated_pack_edit_does_not_invalidate_delivered_entries(monkeypatch):
@@ -117,7 +117,7 @@ def test_exact_deduplication_and_conflict_loss_remain_distinct():
     merged = inputs.merge_reference_inputs(first, conflicting)
     assert merged["complete"] is False
     assert len(merged["entries"]) == 2
-    assert inputs.reference_inputs_digest(merged) is None
+    assert inputs._reference_inputs_digest(merged) is None
     assert not inputs.reference_inputs_current(merged)
     assert inputs.merge_reference_inputs(merged, first)["complete"] is False
 
@@ -135,7 +135,7 @@ def test_entry_and_byte_caps_retain_an_explicit_incomplete_record(monkeypatch):
     assert len(json.dumps(capped).encode()) < inputs.MAX_SNAPSHOT_BYTES
     monkeypatch.setattr(inputs, "MAX_SNAPSHOT_BYTES", 100)
     assert inputs.merge_reference_inputs(manifest)["complete"] is False
-    assert inputs.reference_inputs_digest(manifest) is None
+    assert inputs._reference_inputs_digest(manifest) is None
 
 
 @pytest.mark.parametrize("mutation", ["unknown-field", "wrong-role", "wrong-version", "bool-version",
@@ -151,7 +151,7 @@ def test_malformed_portable_records_never_become_reusable(mutation):
     elif mutation == "missing-id": value["entries"][0].pop("id")
     elif mutation == "row-extra": value["entries"][0]["path"] = "/not/read"
     else: value["entries"] *= inputs.MAX_ENTRIES + 1
-    assert inputs.reference_inputs_digest(value) is None
+    assert inputs._reference_inputs_digest(value) is None
     assert not inputs.reference_inputs_current(value)
     assert inputs.merge_reference_inputs(value, _manifest())["complete"] is False
 

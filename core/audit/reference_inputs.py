@@ -194,7 +194,7 @@ def merge_reference_inputs(*snapshots: object) -> dict | None:
     return _snapshot(entries, complete) if present or not complete else None
 
 
-def reference_inputs_digest(snapshot: object) -> str | None:
+def _reference_inputs_digest(snapshot: object) -> str | None:
     """Name a complete nonempty reference set without certifying its rules."""
     entries, complete = _decode(snapshot)
     if not complete or not entries:
@@ -249,7 +249,7 @@ def review_context_digest(source_inputs: object, reference_inputs: object = None
     source_digest = context_inputs_digest(source_inputs)
     if reference_inputs is None:
         return source_digest
-    reference_digest = reference_inputs_digest(reference_inputs)
+    reference_digest = _reference_inputs_digest(reference_inputs)
     if source_digest is None or reference_digest is None:
         return None
     return hashlib.sha256(_canonical({"version": 1, "role": "review-input-digests",

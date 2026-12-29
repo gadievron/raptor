@@ -8,7 +8,7 @@ from core.audit.context import format_context_for_prompt
 from core.audit.knowledge_context import reference_delivery, reference_sections
 from core.audit.reference_inputs import (
     reference_answer_already_delivered,
-    reference_inputs_digest,
+    _reference_inputs_digest,
     reference_inputs_from_delivery,
 )
 from core.language_reference import ReferenceContext, lookup
@@ -46,7 +46,7 @@ def test_retained_whole_bundle_delivers_its_complete_subset(superset_first):
     single_delivery = reference_delivery((division,), reference_sections((division,)))
     single = reference_inputs_from_delivery(single_delivery, (division,))
     assert combined == single
-    assert reference_inputs_digest(combined) == reference_inputs_digest(single)
+    assert _reference_inputs_digest(combined) == _reference_inputs_digest(single)
     assert reference_answer_already_delivered(conversion, combined)
 
 

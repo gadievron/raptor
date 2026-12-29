@@ -105,7 +105,7 @@ def test_unavailable_exact_id_does_not_outrank_useful_topic_or_initial():
 
 def test_lookup_kind_cannot_change_content_identity_or_renew_delivery_credit():
     from core.audit.reference_inputs import (
-        reference_answer_already_delivered, reference_inputs_digest,
+        reference_answer_already_delivered, _reference_inputs_digest,
         reference_inputs_from_delivery,
     )
     exact = lookup("owned", "", ReferenceContext("c"), entry_id="c.integer-conversion")
@@ -116,7 +116,7 @@ def test_lookup_kind_cannot_change_content_identity_or_renew_delivery_credit():
     exact_inputs = reference_inputs_from_delivery(exact_delivery, (exact,))
     topic_inputs = reference_inputs_from_delivery(topic_delivery, (topic,))
     assert exact_inputs == topic_inputs
-    assert reference_inputs_digest(exact_inputs) == reference_inputs_digest(topic_inputs)
+    assert _reference_inputs_digest(exact_inputs) == _reference_inputs_digest(topic_inputs)
     assert reference_answer_already_delivered(exact, topic_inputs)
     assert reference_answer_already_delivered(topic, exact_inputs)
     omitted_inputs = reference_inputs_from_delivery(reference_delivery((topic,), []), (topic,))
