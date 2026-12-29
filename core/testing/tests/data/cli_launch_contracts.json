@@ -795,7 +795,6 @@
     "core/testing/tests/async_loop_probe.py": "22cd73d345913f277c2551e2f92739351688829805cb1fb366729eb463f8372d",
     "core/testing/tests/conftest.py": "4448550dece53fa5ba7df0b334342adaf1963fb9e799230262422c265d90d7d4",
     "core/testing/tests/test_annotation_fifo_release_ownership.py": "960a38d11d7d0bc8e188ce804f545e8e760a98de5ccb57f4cf6fafedf07e5f79",
-    "core/testing/tests/test_annotation_holder_retirement_ownership.py": "ce91f9d47d3c840c2a652e1e66e0a18748ab4af2bff5b4992eeeafa76bda8856",
     "core/testing/tests/test_announcement_thread_ownership.py": "b7cf28177b4086917abe11f95861cbbbe68848dfa093ca32aab93a1329cd5e0c",
     "core/testing/tests/test_asan.py": "0a71b581c484d99088010dc70514a86f318f953f9633759d90dce62af6741f5d",
     "core/testing/tests/test_asan_transport_scope.py": "e65a9d1ef07509ab0b6c4accf32445e888796881e4c0ae11a18976b5b8106a9b",
@@ -816,7 +815,7 @@
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
-    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "6b177257f729da60934372439e1b08accc25495a2df232d7920814350534deb9",
+    "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "b62dae0c4866005da509867ea1ed4efc419556da92c7d2a2419ec8a94bd4a10b",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e0565ef9c2e730aa6c5a19a531eb275d17f6663c4fbd840befac9d05c7415293",
     "core/testing/tests/test_composite_registry_ownership.py": "b99dd15c7e1aa80d6c7cea2a45d35a37696a514f89a090ef74eb930bad9cd406",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
@@ -31055,62 +31054,6 @@
       "purpose": "Prepare a temporary home and scratch directory for the annotation pipe check. Keep the parent's session settings out of the child environment."
     },
     {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "_read_holder_report",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home, scratch directory and private runtime directory for each holder and FIFO cleanup check. Set the child’s environment variables for the search path, locale, time zone and Python fault reporting without changing the parent environment."
-    },
-    {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "_read_holder_report",
-      "signature": "7249fe89737273ffb977d78848b2b2be9f143009f0c478cc061a5fe4563ad146",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the helper in isolated Python with no input or bytecode writes. Give the child a 20-second timeout in its own process group. Cleanup has a separate five-second wait. Require exit status zero, empty output streams and a UTF-8 JSON report. Reject any stream or report over 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "test_holder_close_error_still_joins_worker",
-      "signature": "105174c27894117b3d0f780caca6af401282378998f3ab452e15e55e4a3d1a75",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the caller joins the annotation worker once even when closing the holder raises an error or interrupt. Verify that the close exception retains the earlier start error as its context and that the worker has stopped and the descriptor is closed before fallback cleanup."
-    },
-    {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "test_coverage_holder_close_error_still_joins_worker",
-      "signature": "0cd92109699bc809f11aff502aab9e48129c3e8478456fa1aeb2bc0099249873",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the caller joins the coverage worker once after an error or interrupt on close, with the original start error preserved as context. Before fallback cleanup the worker must have stopped and the descriptor must be closed. Only the journal case expects two entry creations and two calls to the local append callback."
-    },
-    {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "test_metadata_holder_close_error_still_joins_worker",
-      "signature": "d6c00b03a65d06400ade2d69b8316910495fcb70583f68f3a4ce5d421c9c8211",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the caller joins the run metadata worker once even when closing the holder raises an error or interrupt. Verify that the close exception retains the earlier start error as its context and that the worker has stopped and the descriptor is closed before fallback cleanup."
-    },
-    {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "test_fifo_fixture_closes_victim_after_holder_close_error",
-      "signature": "816aeea73f873c8fcbca886bcdc7a58bed00fc3f61136995311818cb7834ee93",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. After event setup fails, check that both lock file descriptors close once, even if the first close reports an error. Require exit status 0, empty output streams and a UTF-8 JSON report of at most 65,536 bytes."
-    },
-    {
-      "path": "core/testing/tests/test_annotation_holder_retirement_ownership.py",
-      "scope": "test_fifo_fixture_owns_first_descriptor_during_setup",
-      "signature": "3ab7455e56017ff66522621ba86ae26b4c23a3b9183e6ea7194094fa58570dec",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. Check that the setup error survives and cleanup closes one descriptor if the second open fails or both if event setup fails. Require exit status 0, empty output streams and a UTF-8 JSON report of at most 65,536 bytes."
-    },
-    {
       "path": "core/testing/tests/test_announcement_thread_ownership.py",
       "scope": "_exercise",
       "signature": "87646cf6859aa9dd2cf5cd7cb7938c1ab0ca44e2490361dba696acd221600fa3",
@@ -31560,24 +31503,24 @@
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
-      "scope": "_read_writer_report",
+      "scope": "_read_holder_report",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give each writer check a temporary home, scratch directory and private runtime directory. Set the child’s search path, locale, time zone and Python fault reporting without changing the parent environment."
+      "purpose": "Give each writer and lock holder a temporary home, scratch directory and private runtime directory. Set the child search path, locale, time zone and Python fault reporting without changing the parent environment."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
-      "scope": "_read_writer_report",
-      "signature": "d90d34ce168c3bfa5395f6e6070b8963d902ff418c07f4fa99719a3add3e1cc8",
+      "scope": "_read_holder_report",
+      "signature": "7249fe89737273ffb977d78848b2b2be9f143009f0c478cc061a5fe4563ad146",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run in isolated Python with no bytecode writes or standard input. Pass the candidate argument only for the audit file and observation log setup checks. Keep the 20-second process group timeout. Require status zero and empty streams before reading the UTF-8 JSON report. Reject each stream or report above 65,536 bytes."
+      "purpose": "Run the helper in isolated Python with no input or bytecode writes. Give the child a 20-second timeout in its own process group. Cleanup has a separate five-second wait. Require exit status zero, empty output streams and a UTF-8 JSON report. Reject any stream or report over 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_compact_writer_fixture_owns_guard_before_setup",
-      "signature": "5a80b4a470a71fe09ae4a4e37f5e69517e3a330982b0718807f8cdaca5fbafaa",
+      "signature": "9a7cbd32c27272888b8eaaf03d8f1f75d8de224e280415e22b4f913dd1f6bc76",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the writer fixture closes its guard once if setup fails while replacing the temporary file functions. On success, check that the guard stays open while the fixture is in use and that cleanup closes the temporary file descriptor before the guard."
@@ -31585,7 +31528,7 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_compaction_temp_callback_owns_descriptor_until_return",
-      "signature": "8669ab8dd814398aaaa4832f253b41e2b059a545acd00a75961cc114fc6753d7",
+      "signature": "cb72712468f2bcc0f71233b60df5815e2f7f5cdd8ff376c32cf8b64969c29bbb",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the callback asks to wait five seconds. If the simulated wait fails, the callback must close the descriptor before removing the temporary file. On success, the caller must receive the original open descriptor and path together and clean up both."
@@ -31593,7 +31536,7 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_telemetry_append_opener_owns_descriptor",
-      "signature": "b5884fd1f7e3e85796c36dc4dc65239b6d855aa380d7960bfef948a110eb2443",
+      "signature": "91c36bfe949a315c06b45d07aed44a8c5df23342f78ada69dcb3463d3c7a2c4d",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the telemetry append check. Verify that an early refusal preserves the original error and allocates no descriptor. On success, check that the stream closes once before fallback cleanup. Both cases must call the constructor once and restore the fixture bindings."
@@ -31601,7 +31544,7 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_stale_audit_loop_owns_files_before_write",
-      "signature": "deda68d18f31e7a71995e6d5a771bc15d610bc2d70abd30eddb5c0c92e1ed50d",
+      "signature": "ff5bb2494dcb5736d7cbe0fa4bb2a8b3c7ce4f4b6aa588c005d230b2b270d617",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that a failed first write leaves no open descriptor or temporary audit file and skips the cleanup sweep. After three successful writes, verify that the sweep removes all three files and the caller finds them missing. All descriptors must be closed before fallback cleanup."
@@ -31609,7 +31552,7 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_observation_log_owns_allocation_before_path_conversion",
-      "signature": "f1461498bf1c856ef3fc0c632bef2054134c83c3fe638122cc9fe20266804c3b",
+      "signature": "3d0f70f202f3152948dbb99a3653e4e6c3f9a36eb952b973d1b9b271ea81896d",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that converting a new observation log path either hands the log to its caller or closes the descriptor and removes the file before fallback cleanup. Verify the written text on success and the original error on failure."
@@ -31617,7 +31560,7 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_audit_fresh_file_is_owned_before_write",
-      "signature": "8cb2ebb176ad250a52509d53c7de6f48ecc9635cc0eb391a8905bd278c7fe7a0",
+      "signature": "70d03f2cd12d706b5243ea420d0b36fbfc7eabee13ea5051e953a049c2c8dced",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the audit helper writes two bytes, closes the descriptor once and removes the file before fallback cleanup on success, error or interruption. Only success reaches the setup observer. The other cases must preserve the original exception."
@@ -31625,10 +31568,50 @@
     {
       "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
       "scope": "test_observation_log_is_owned_before_return",
-      "signature": "e69caf39371f6482a9ea46375a5ffcf18f9584f40618aaabc4f4a53a5022103e",
+      "signature": "f86e82907a8267ba272a27fe695d4c0032ad20022f8ff6211c83d7c9f580cae3",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the observation log contains both expected lines and that the descriptor closes once. On success the caller receives the path and removes the log. On error or interruption the original exception must survive and the log must already be gone before fallback cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_holder_close_error_still_joins_worker",
+      "signature": "105174c27894117b3d0f780caca6af401282378998f3ab452e15e55e4a3d1a75",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the caller joins the annotation worker once even when closing the holder raises an error or interrupt. Verify that the close exception retains the earlier start error as its context and that the worker has stopped and the descriptor is closed before fallback cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_coverage_holder_close_error_still_joins_worker",
+      "signature": "0cd92109699bc809f11aff502aab9e48129c3e8478456fa1aeb2bc0099249873",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the caller joins the coverage worker once after an error or interrupt on close, with the original start error preserved as context. Before fallback cleanup the worker must have stopped and the descriptor must be closed. Only the journal case expects two entry creations and two calls to the local append callback."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_metadata_holder_close_error_still_joins_worker",
+      "signature": "d6c00b03a65d06400ade2d69b8316910495fcb70583f68f3a4ce5d421c9c8211",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the caller joins the run metadata worker once even when closing the holder raises an error or interrupt. Verify that the close exception retains the earlier start error as its context and that the worker has stopped and the descriptor is closed before fallback cleanup."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_fifo_fixture_closes_victim_after_holder_close_error",
+      "signature": "816aeea73f873c8fcbca886bcdc7a58bed00fc3f61136995311818cb7834ee93",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. After event setup fails, check that both lock file descriptors close once, even if the first close reports an error. Require exit status 0, empty output streams and a UTF-8 JSON report of at most 65,536 bytes."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_guard_setup_ownership.py",
+      "scope": "test_fifo_fixture_owns_first_descriptor_during_setup",
+      "signature": "3ab7455e56017ff66522621ba86ae26b4c23a3b9183e6ea7194094fa58570dec",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the isolated Python helper with no input and a 20-second timeout for the child in its own process group. Check that the setup error survives and cleanup closes one descriptor if the second open fails or both if event setup fails. Require exit status 0, empty output streams and a UTF-8 JSON report of at most 65,536 bytes."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
