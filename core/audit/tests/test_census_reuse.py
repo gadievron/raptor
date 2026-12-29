@@ -208,6 +208,7 @@ class TestPrepOrderPin:
 # default-tier budget on loaded runners. The stubbed-battery tests
 # below stay in the default tier.
 @pytest.mark.slow
+@pytest.mark.fresh_process
 class TestBatteryKwargsCapture:
     def test_stashed_census_reaches_the_detector(
         self, checklist_builds, tmp_path, monkeypatch,
