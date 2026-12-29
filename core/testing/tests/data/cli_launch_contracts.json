@@ -35,7 +35,7 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "b2cb5dce7e916cdc7c1250a45c37a31185e70ee276f6ade49cc69453033020a6",
     ".github/scripts/tests/test_check_skip_budget.py": "58692aa3b0f6a6779beeb0b420571bcac385e3c34fc693598c3b3a1d6182ce58",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
-    ".github/scripts/tests/test_ci_publish_scope.py": "b35c1759a2316f8c7902df4e1926b9da4d3cca79bf9e7226d54bfa0f306b57d6",
+    ".github/scripts/tests/test_ci_publish_scope.py": "7c50bfef2749b8f8a3edc561977ac5b13588c203aa8dafce5e5b26fa6993189b",
     ".github/scripts/tests/test_update_published_image_docs.py": "143d5da1620f996873b3da55f958a03f6c3c0b6fa98b01d083c185dadca3c588",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
@@ -3082,31 +3082,15 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "_registry_step",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "2ef7a2f3784fbe0425750c6817101c6c39d555d5b52c6c31414c69523bb161cf",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the updated wrapper registry and any accompanying source edits in the local test repository."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "_registry_step",
-      "signature": "4ebc35e511f24c7673a08712b69feb2dccd42c2cac6fec3c0338fb5c434b03f6",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the current wrapper selection so the test can compare it against the chosen merge base."
+      "purpose": "Commit the current registry and any pending file changes before the selector compares the merge group with its starting revision."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "registry_git",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the initial wrapper registry, its sample tests and their dependencies."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "registry_git",
-      "signature": "22ed482f619f559c7d7b0e60c56a711e0470e7dddbfc6112f33ce361589b8d14",
+      "signature": "a81ae85179c261e8669c454ef3db42a02a531cbbfffebcdb0acfee43f22a7aa5",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Commit the starting wrapper registry and test files as the reference for later registry changes."
@@ -3130,26 +3114,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_current_snapshot_types_must_match_census",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "1364eb26b8d6370d72bcb1e5ed0b1058e4cd4c9e8d3f316899a888b714e642a5",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the earlier registry with two Linux tests for the check that compares field types."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_current_snapshot_types_must_match_census",
-      "signature": "4c244c5036f044038cf155c339b5434e2f9d776490488855fa6fed836cb0717e",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the two-test Linux configuration before changing the registry's current values."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_current_snapshot_types_must_match_census",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Record the revision with two Linux tests as the base for checking the current registry snapshot."
+      "purpose": "Save a starting commit that lists two Linux tests for the first wrapper. The test later checks how changes to value types or key order affect test selection."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3157,15 +3125,7 @@
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that changing registry value types restores full coverage on both platforms while reordering keys keeps the selection limited to Linux."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_duplicate_registry_keys_require_full",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Stage the sample registry containing duplicate JSON keys."
+      "purpose": "Check that changing a registry value's type selects all test families on both platforms. Reordering keys alone should select only the first family on Linux."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3173,47 +3133,23 @@
       "signature": "550bfd69438a795e77ce387bc3aa9bb69b8826f6f9f5ddc9405eca228c3ded7b",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that ambiguous registry keys require the full test selection on Linux and macOS."
+      "purpose": "Check that a duplicate key in either the old or the current registry selects all test families on Linux and macOS."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_duplicate_registry_keys_require_full",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
+      "signature": "c675f8302c88b4483f53e539e047bc7cb18907f1d836472fb613fd0bc6c00bf7",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Use the revision containing duplicate keys as the base for the registry comparison."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_duplicate_registry_keys_require_full",
-      "signature": "911a4ba7286adc424c2da16321a29c07e63e63e6bca618249e680f81be0a45c4",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit a registry with duplicate JSON keys to test how the selector handles ambiguous history."
+      "purpose": "When the duplicate key is in the old registry, commit that version and save its ID as the comparison base."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_historical_registry_uses_current_utf8_text_contract",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "c392f98dc1d17c8211d50eefd6ba57bad8d60b5bb8b98b45be1c19803ac77e1e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage a historical registry written with an encoding that the current registry reader rejects."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_historical_registry_uses_current_utf8_text_contract",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the revision containing the differently encoded registry as the comparison base."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_historical_registry_uses_current_utf8_text_contract",
-      "signature": "973745be43cb4a258a02d6250da5bcd27c3df26dece6dea6d6d8063c533e3ddf",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the registry with its original encoded bytes so the test exercises the historical text reader."
+      "purpose": "Save a comparison commit with the registry encoded as UTF-16 or UTF-8 with a byte order mark. The test expects full selection on both platforms."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3226,26 +3162,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_malformed_historical_selector_requires_full",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "4c7f71ed80b0cc3aaddd8543a7612ef2d2839a85a5f7f6f3d534b38d0020dc7f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the earlier registry containing a malformed test selector."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_malformed_historical_selector_requires_full",
-      "signature": "22b8d24d331884d0c25ef09c4b3d80237246544346d2cac1ca25c178fda088e8",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the invalid selector so the test reads it from history when comparing registry versions."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_malformed_historical_selector_requires_full",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the revision containing the malformed selector before restoring the valid registry."
+      "purpose": "Save a starting commit with an invalid Linux test selector. The test expects all families to be selected on both platforms."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3253,23 +3173,47 @@
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that an invalid historical test selector triggers a full run on Linux and macOS."
+      "purpose": "Check that an invalid test selector in the old registry selects all test families on Linux and macOS."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_merge_queue_scopes_complete_git_group",
+      "scope": "_commit_scope_tree",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
-      "count": 4,
-      "contract": "non-cli-probe",
-      "purpose": "Stage each change to the temporary merge queue, including additions, edits and removals, before committing it."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_merge_queue_scopes_complete_git_group",
-      "signature": "502bb3bdd362a45d6ba3397c2962618209745808318e1541c96587478f6aed91",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit the starting state of the sample merge group."
+      "purpose": "Stage all changes in the temporary repository, including additions and removals."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "_commit_scope_tree",
+      "signature": "78ef15f4c330eac2040641deefd1cef5e7d31623e864136b09928e423133b157",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the staged changes with the message supplied by the test or fixture."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "_commit_scope_base",
+      "signature": "5bbd26873b68fe32811b5062d0a17bf7e080f74dd091dce256f1c8c6cc2f956e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage and commit the files that form the starting point for a merge queue or registry comparison."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "_commit_scope_base",
+      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Return the new commit ID so the test can compare later changes with this starting point."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_merge_queue_scopes_complete_git_group",
+      "signature": "af0bb44e812a6275b7d97126c6d926cefed63c625a910315c99d534d6c62da67",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the starting files and save the commit ID. The missing-base case leaves the comparison revision blank when the selector runs."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3282,34 +3226,26 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
+      "signature": "67a77d01606abfdbfa0b714e1d8ad7830e58eb07b18722d77ca88b2b2766b077",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Record the merge group's starting commit so the workflow can consider all queued changes together."
+      "purpose": "Commit the deletion of the shared helper. The test expects all test families to be selected on Linux and macOS."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
-      "signature": "89d658056e52dd178899a2add04864cf730e8249697950d9f87629c80c9353de",
+      "signature": "1bcb9fe8a87fc6ed51f66361baef20d7a7fce89fd1f2f26a3540bbbc1c37da4e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Record the removal of a shared helper to check when the merge queue needs full coverage."
+      "purpose": "Commit the documentation change first. Some cases then add more commits to the same merge group."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
-      "signature": "cb5132a1bd80b9bf7dc5fb9e5cf1029cbcd2c45f84b8a34cc002add313c5f670",
+      "signature": "8b1b1da263d201beab751173691f83068cfff880efa224cd3f284b8c1c3f85f6",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Commit an initial documentation change before adding other files to the sample merge queue."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_merge_queue_scopes_complete_git_group",
-      "signature": "eac72d3e170489376ac2c5065736273bcb53562e81ead1a98eeff845e54b2d57",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the next queued edit so the test can check that selection covers more than one commit."
+      "purpose": "Commit each edit to a wrapper or to pytest.ini separately so the selector must account for the whole merge group."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3330,18 +3266,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_delta_uses_comparison_base_not_previous_commit",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "7f37b20f76b4df09e43641f416b410a373ce95c885f195db756ad2d657150c6f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the first registry change in a sequence of queued edits."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_registry_delta_uses_comparison_base_not_previous_commit",
-      "signature": "bdaf206ab9202fe6ee39b923a9c14f7efb142bf14eed92fa5fba1949c3db6533",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the first registry edit separately so comparing only the latest commit would miss part of the change."
+      "purpose": "Commit the change to the expected Linux test count before a second commit changes only the registry formatting."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3357,7 +3285,7 @@
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that reformatting the registry alone starts no platform jobs."
+      "purpose": "Check that reformatting the registry alone leaves the list of selected platforms empty."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3402,26 +3330,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "60d660480ae030253e62089a9f6aa05169e109341b4c7555b2651c4690916031",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage a registry that refers to a native test outside its usual test directory."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the revision that still contains the external test before deleting it."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
-      "signature": "6d6a3f6ea2db76d0d7009f43d59bee37f9a2ee2c47602d388abd2f3a3ee00ffe",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the external test and its registration as the historical version."
+      "purpose": "Save a starting commit that registers a Linux test outside the wrapper directory. The test then deletes that file and replaces its registry entry."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3434,26 +3346,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "b45e4c616faf29fefa1bfaef620cf372543e2c69ca3531c314f34824575ef6d3",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage the earlier registry that selects an additional Linux test."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Record the revision where the extra test still exists so the selector can compare it with the updated checkout."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
-      "signature": "84d9ccf3fd3b3b3faf0b2a95acae2118fa7f818d06f524baf62f3ef912a10432",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the selected test before removing it and its registry entry together."
+      "purpose": "Save a starting commit that lists the extra Linux test. The next change removes the test and its registry entry together."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3466,26 +3362,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
-      "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
+      "signature": "cab496c0968f9784790d67887f0eb53908c56f800de3be3bfea5cd441f90891c",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Stage a missing or invalid historical registry for the fallback selection test."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
-      "signature": "3a36d43deb81dbf019a385047a958464c575f083991f307185d104db7406939b",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Commit the unusable registry state before restoring a valid current configuration."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
-      "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Save the commit with unavailable or invalid registry data as the comparison base."
+      "purpose": "Save a starting commit with a missing or invalid registry. The test restores a valid registry and checks that all test families remain selected."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -53173,7 +53053,7 @@
       "signature": "ef728326130d13b93fe1c79451f4dd58e05a7d098877c5885d3d0694ebf2bb8a",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that a deletion, rename or permission change to a copied file triggers an image build."
+      "purpose": "Check that deleting or renaming a copied file or making it executable marks the image for rebuilding."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -53181,7 +53061,7 @@
       "signature": "1aa7a1ede9371c088eaf583e63b46495fb9b0f3bc5d121b346e241d72c2b94a5",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that a manual workflow run rebuilds the image even when all inputs match the published version."
+      "purpose": "Check that a manual workflow run requests an image build even when the input fingerprint matches."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -53189,7 +53069,7 @@
       "signature": "9fd53ad0a6f9a41aa45e443f87d870c54a358dd3e44936ede12e992b38ba9ef0",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that a scheduled refresh rebuilds the image even when its inputs are unchanged."
+      "purpose": "Check that a scheduled run requests an image build even when the input fingerprint matches."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -53205,7 +53085,7 @@
       "signature": "ef728326130d13b93fe1c79451f4dd58e05a7d098877c5885d3d0694ebf2bb8a",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Check that an ordinary push skips rebuilding when the published image already has the same inputs."
+      "purpose": "Check that an ordinary push skips the image build when the input fingerprint matches."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",

@@ -476,6 +476,16 @@ def test_selection_summary_escapes_changed_paths(tree, monkeypatch):
 
 
 
+def _commit_scope_tree(git_run, root, message):
+    git_run(root, 'add', '-A')
+    git_run(root, 'commit', '-qm', message)
+
+
+def _commit_scope_base(git_run, root, message):
+    _commit_scope_tree(git_run, root, message)
+    return git_run(root, 'rev-parse', 'HEAD')
+
+
 @pytest.mark.parametrize('case, expected, full', [
     ('docs-only', set(), False),
     ('one-wrapper', {'one'}, False),
@@ -489,14 +499,11 @@ def test_merge_queue_scopes_complete_git_group(tree, monkeypatch, case, expected
 
     root, _ = tree
     git_run(root, 'init', '-b', 'main')
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'group base')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'group base')
     docs = root / 'docs/guide.md'
     docs.parent.mkdir()
     docs.write_text('queued documentation change\n')
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'first queued change')
+    _commit_scope_tree(git_run, root, 'first queued change')
     paths = []
     if case in {'one-wrapper', 'two-wrappers'}:
         paths.append('core/one/wrapper.py')
@@ -507,12 +514,10 @@ def test_merge_queue_scopes_complete_git_group(tree, monkeypatch, case, expected
     for rel in paths:
         path = root / rel
         path.write_text((path.read_text() if path.exists() else '') + '# queued change\n')
-        git_run(root, 'add', '-A')
-        git_run(root, 'commit', '-qm', 'additional queued change')
+        _commit_scope_tree(git_run, root, 'additional queued change')
     if case == 'deleted-module':
         (root / 'core/shared/helper.py').unlink()
-        git_run(root, 'add', '-A')
-        git_run(root, 'commit', '-qm', 'queued removal')
+        _commit_scope_tree(git_run, root, 'queued removal')
     monkeypatch.chdir(root)
     monkeypatch.setenv('EVENT', 'merge_group')
     monkeypatch.setenv('BASE_SHA', '' if case == 'missing-base' else base)
@@ -555,8 +560,7 @@ def registry_git(tree):
     path = root / 'core/one/tests/test_wrapper.py'
     path.write_text(path.read_text() + '\ndef test_extra():\n    pass\n')
     git_run(root, 'init', '-b', 'main')
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'registry comparison base')
+    _commit_scope_tree(git_run, root, 'registry comparison base')
     return root, registry, git_run(root, 'rev-parse', 'HEAD')
 
 
@@ -566,8 +570,7 @@ def _registry_step(root, registry, base, monkeypatch, *, payload=None):
 
     (root / '.github/sandbox-wrapper-tests.json').write_text(
         json.dumps(registry, indent=2) if payload is None else payload)
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'current registry selection')
+    _commit_scope_tree(git_run, root, 'current registry selection')
     monkeypatch.chdir(root)
     monkeypatch.setenv('EVENT', 'merge_group')
     monkeypatch.setenv('BASE_SHA', base)
@@ -649,8 +652,7 @@ def test_registry_delta_uses_comparison_base_not_previous_commit(registry_git, m
     root, registry, base = registry_git
     registry['native'][0]['platforms']['linux']['expected'] = 2
     (root / '.github/sandbox-wrapper-tests.json').write_text(json.dumps(registry))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'first queued registry edit')
+    _commit_scope_tree(git_run, root, 'first queued registry edit')
     # The next commit only changes formatting. HEAD^ already has the new cell.
     matrix = _registry_step(root, registry, base, monkeypatch)
     assert set(matrix) == {'linux'} and matrix['linux']['families'] == ['one']
@@ -666,9 +668,7 @@ def test_retired_old_selector_need_not_exist_in_current_tree(registry_git, monke
     old_cell['tests'].append('core/one/tests/test_wrapper.py::test_extra')
     old_cell['expected'] = 2
     (root / '.github/sandbox-wrapper-tests.json').write_text(json.dumps(registry))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'old selector exists at base')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'old selector exists at base')
     old_cell['tests'].pop()
     old_cell['expected'] = 1
     path = root / 'core/one/tests/test_wrapper.py'
@@ -709,9 +709,7 @@ def test_unavailable_or_invalid_old_registry_keeps_full_selection(registry_git, 
         else:
             previous['wrappers'][0]['unknown'] = 'future policy'
         path.write_text(json.dumps(previous))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'unavailable historical schema')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'unavailable historical schema')
     registry['native'][0]['platforms']['linux']['expected'] = 2
     matrix = _registry_step(root, registry, base, monkeypatch)
     assert all(cell['full'] and cell['families'] == ['one', 'two'] for cell in matrix.values())
@@ -803,9 +801,7 @@ def test_registry_retirement_with_deleted_external_test_keeps_full(registry_git,
     cell = registry['native'][0]['platforms']['linux']
     cell['tests'] = ['.github/acceptance/old.py::test_old']
     (root / '.github/sandbox-wrapper-tests.json').write_text(json.dumps(registry))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'old external native selector')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'old external native selector')
     retired.unlink()
     cell['tests'] = ['core/one/tests/test_wrapper.py::test_native']
     matrix = _registry_step(root, registry, base, monkeypatch)
@@ -832,9 +828,7 @@ def test_malformed_historical_selector_requires_full(registry_git, monkeypatch, 
     previous = deepcopy(registry)
     previous['native'][0]['platforms']['linux']['tests'] = [selector]
     (root / '.github/sandbox-wrapper-tests.json').write_text(json.dumps(previous))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'historical selector shape')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'historical selector shape')
     registry['native'][0]['platforms']['linux']['expected'] = 2
     matrix = _registry_step(root, registry, base, monkeypatch)
     assert set(matrix) == {'linux', 'darwin'}
@@ -856,9 +850,7 @@ def test_duplicate_registry_keys_require_full(registry_git, monkeypatch, where, 
     raw = raw.replace('"' + key + '":', '"' + key + '": ' + duplicate + ', "' + key + '":', 1)
     if where == 'old':
         (root / '.github/sandbox-wrapper-tests.json').write_text(raw)
-        git_run(root, 'add', '-A')
-        git_run(root, 'commit', '-qm', 'ambiguous historical registry')
-        base = git_run(root, 'rev-parse', 'HEAD')
+        base = _commit_scope_base(git_run, root, 'ambiguous historical registry')
     matrix = _registry_step(root, current, base, monkeypatch, payload=raw if where == 'current' else None)
     assert set(matrix) == {'linux', 'darwin'}
     assert all(cell['full'] and cell['families'] == ['one', 'two'] for cell in matrix.values())
@@ -871,9 +863,7 @@ def test_historical_registry_uses_current_utf8_text_contract(registry_git, monke
 
     root, registry, _ = registry_git
     (root / '.github/sandbox-wrapper-tests.json').write_bytes(json.dumps(registry).encode(encoding))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'historical encoding differs from census')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'historical encoding differs from census')
     registry['native'][0]['platforms']['linux']['expected'] = 2
     matrix = _registry_step(root, registry, base, monkeypatch)
     assert set(matrix) == {'linux', 'darwin'}
@@ -981,9 +971,7 @@ def test_current_snapshot_types_must_match_census(registry_git, monkeypatch, fie
     previous['native'][0]['platforms']['linux']['tests'].append('core/one/tests/test_wrapper.py::test_extra')
     previous['native'][0]['platforms']['linux']['expected'] = 2
     (root / '.github/sandbox-wrapper-tests.json').write_text(json.dumps(previous))
-    git_run(root, 'add', '-A')
-    git_run(root, 'commit', '-qm', 'prior native cell with two selectors')
-    base = git_run(root, 'rev-parse', 'HEAD')
+    base = _commit_scope_base(git_run, root, 'prior native cell with two selectors')
     real_read = scope.current_registry
     reads = []
     def changed_snapshot(repo):
