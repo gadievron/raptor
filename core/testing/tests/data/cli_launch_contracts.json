@@ -77,7 +77,7 @@
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "b01418a86abf13262de97d7978308d491642d89dd1d684f8c2f4c7a6b1045154",
-    ".github/tests/test_metadata_capacity_process_isolation.py": "9f8ada04c9ea55965d438eac9e350e6c1192a4bd4ef73975333b3c13c54a4229",
+    ".github/tests/test_metadata_capacity_process_isolation.py": "54ee423ccace699a3e7e8d9ae2bf2f4510c6235e3f853b9d4ed8f7d3f910ebf2",
     ".github/tests/test_orchestration_owner_process_isolation.py": "6084b29594c1873f9f18c0469b7e60cad418172adbeca5c7e3887ab9e1a282f7",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
     ".github/tests/test_original_route_process_isolation.py": "467d3093d48373cc149aff2d626c33f4d931c79974db509efd1649e4600a3ab9",
@@ -52739,7 +52739,7 @@
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the workflow step for process metadata capacity in Bash with a 10-second timeout. A stand-in records pytest requests and supplies simulated reports."
+      "purpose": "Run the selected process metadata capacity or direct loader permission step in Bash with a 10-second timeout. The stand-in records pytest calls and supplies JUnit reports for the selected cases."
     },
     {
       "path": ".github/tests/test_metadata_capacity_process_isolation.py",
@@ -52783,16 +52783,8 @@
     },
     {
       "path": ".github/tests/test_metadata_capacity_process_isolation.py",
-      "scope": "_run_loader",
-      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the configuration loader permission step in Bash with a 10-second timeout. A stand-in records pytest calls and supplies sample JUnit reports."
-    },
-    {
-      "path": ".github/tests/test_metadata_capacity_process_isolation.py",
       "scope": "test_fresh_children_attempt_all_and_validate_reports_for_loader",
-      "signature": "01c7e9453129bba4c06e9a7998e83186a64f9055b97d39690274a3fe290ba3e0",
+      "signature": "0a73c321e488e4774316e0a9e22094369613733fbf204fb6799420315b7f67c4",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that each workflow tries all seven loader permission cases in separate processes and records their IDs. Reject missing or invalid results and preserve exit codes 5 and 7."
@@ -52800,7 +52792,7 @@
     {
       "path": ".github/tests/test_metadata_capacity_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_loader",
-      "signature": "8b3df3cb560e741c12e789ca04b364bd4dfa8a71fd4d0e8d6e74662e3c1675bb",
+      "signature": "036338bcf7f4aeb0589e8fcc63efd3065a88eb80537fe908bbc6eec0a6cbc652",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that an unrelated fast test batch leaves the loader permission step unselected, with no calls or reports."

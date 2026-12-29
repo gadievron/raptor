@@ -105,12 +105,25 @@ def _save_evidence(evidence, ledger, reports, filename, mode, selected, result, 
     }, indent=2))
 
 
-def _run(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'metadata_capacity_fresh_tests')
+def _run(tmp_path, filename, job, mode='success', selected=True, *, direct_loader=False):
+    if direct_loader:
+        step_id = 'direct_loader_fresh_tests'
+        module, nodes = LOADER_MODULE, LOADER_NODES
+        nodes_key = 'OWNED_LOADER_NODES'
+        evidence_key = 'OWNED_LOADER_EVIDENCE'
+        ledger = 'pytest-direct-loader-fresh-pids.txt'
+    else:
+        step_id = 'metadata_capacity_fresh_tests'
+        module, nodes = CAPACITY_MODULE, CAPACITY_NODES
+        nodes_key = 'OWNED_CAPACITY_NODES'
+        evidence_key = 'OWNED_CAPACITY_EVIDENCE'
+        ledger = 'pytest-metadata-capacity-fresh-pids.txt'
+
+    body = _step_body(filename, job, step_id)
     script = tmp_path / 'actual.sh'
     script.write_text(body)
     venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, 'OWNED_CAPACITY_NODES')
+    binary = _write_interpreter(venv, nodes_key)
     reports = tmp_path / 'reports'
     reports.mkdir()
     log = tmp_path / 'calls.jsonl'
@@ -120,9 +133,9 @@ def _run(tmp_path, filename, job, mode='success', selected=True):
         'PATH': str(binary.parent) + os.pathsep + env['PATH'],
         'VENV_PATH': str(venv),
         'RUNNER_TEMP': str(reports),
-        'TEST_FILES': CAPACITY_MODULE if selected else 'core/owned_unrelated.py',
+        'TEST_FILES': module if selected else 'core/owned_unrelated.py',
         'GITHUB_OUTPUT': str(output),
-        'OWNED_CAPACITY_NODES': json.dumps(CAPACITY_NODES),
+        nodes_key: json.dumps(nodes),
         'OWNED_MODE': mode,
         'OWNED_LOG': str(log),
     })
@@ -131,40 +144,8 @@ def _run(tmp_path, filename, job, mode='success', selected=True):
         cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
     )
     calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_CAPACITY_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    _save_evidence(evidence, reports / 'pytest-metadata-capacity-fresh-pids.txt', reports,
-                   filename, mode, selected, result, calls)
-    return result, calls, reports, output
-
-
-def _run_loader(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'direct_loader_fresh_tests')
-    script = tmp_path / 'actual.sh'
-    script.write_text(body)
-    venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, 'OWNED_LOADER_NODES')
-    reports = tmp_path / 'reports'
-    reports.mkdir()
-    log = tmp_path / 'calls.jsonl'
-    output = tmp_path / 'output'
-    env = dict(os.environ)
-    env.update({
-        'PATH': str(binary.parent) + os.pathsep + env['PATH'],
-        'VENV_PATH': str(venv),
-        'RUNNER_TEMP': str(reports),
-        'TEST_FILES': LOADER_MODULE if selected else 'core/owned_unrelated.py',
-        'GITHUB_OUTPUT': str(output),
-        'OWNED_LOADER_NODES': json.dumps(LOADER_NODES),
-        'OWNED_MODE': mode,
-        'OWNED_LOG': str(log),
-    })
-    result = subprocess.run(
-        ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', str(script)],
-        cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
-    )
-    calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_LOADER_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    _save_evidence(evidence, reports / 'pytest-direct-loader-fresh-pids.txt', reports,
+    evidence = Path(os.environ.get(evidence_key, str(tmp_path / 'evidence'))) / tmp_path.name
+    _save_evidence(evidence, reports / ledger, reports,
                    filename, mode, selected, result, calls)
     return result, calls, reports, output
 
@@ -211,12 +192,12 @@ def test_unaffected_fast_batch_does_not_launch_capacity(tmp_path):
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
 @pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
 def test_fresh_children_attempt_all_and_validate_reports_for_loader(tmp_path, filename, job, mode):
-    result, calls, reports, _ = _run_loader(tmp_path, filename, job, mode)
+    result, calls, reports, _ = _run(tmp_path, filename, job, mode, direct_loader=True)
     _assert_reports(result, calls, reports, filename, mode, LOADER_NODES, 'direct-loader')
 
 
 def test_unaffected_fast_batch_does_not_launch_loader(tmp_path):
-    result, calls, reports, output = _run_loader(tmp_path, *WORKFLOWS[0], selected=False)
+    result, calls, reports, output = _run(tmp_path, *WORKFLOWS[0], selected=False, direct_loader=True)
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []
