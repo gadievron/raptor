@@ -513,6 +513,26 @@ def _confined_default_runner(
 # (selftest-05 scanner precedent: exec tools via their real path).
 _resolved_spatch: str | None = None
 _spatch_resolved: bool = False  # True once we've cached (None or path).
+
+
+# Very-quiet can suppress C parse failures even on a zero exit.
+#
+# Without --no-show-diff a match of a "*" line makes spatch cut the marked code
+# out of a copy, parse that copy again and report "parse error" when the rest is
+# no valid C, although the target has no fault. RAPTOR never reads the diff.
+#
+# spatch starts diff, and for several files at once also egrep, through a shell
+# with the file names as they are. --no-show-diff and
+# --disable-worth-trying-opt keep file names away from that shell, so that every
+# file is searched whatever its name. egrep only sorts out files without the
+# rule's words beforehand, so the matches stay the same.
+#
+# The options stand after --quiet, which sets several options at once. Every
+# spatch that knows the first two also knows the others.
+_REPORTING_OPTIONS = ("--quiet", "--parse-error-msg", "--no-show-diff")
+_FILE_LIST_OPTIONS = ("--disable-worth-trying-opt",)
+
+
 def _spatch_path() -> str | None:
     global _resolved_spatch, _spatch_resolved
     if not _spatch_resolved:
@@ -910,8 +930,9 @@ def run_rule(
             for d in include_dirs:
                 cmd.extend(["-I", str(d)])
 
-        # Very-quiet can suppress C parse failures even on a zero exit.
-        cmd.extend(["--quiet", "--parse-error-msg"])
+        cmd.extend(_REPORTING_OPTIONS)
+        if file_set and len(file_set) > 1:
+            cmd.extend(_FILE_LIST_OPTIONS)
 
         if defines:
             for k, v in defines.items():
@@ -1472,7 +1493,7 @@ def run_rules_batched(
         if include_dirs:
             for d in include_dirs:
                 cmd.extend(["-I", str(d)])
-        cmd.extend(["--quiet", "--parse-error-msg"])
+        cmd.extend(_REPORTING_OPTIONS)
         if defines:
             for k, v in defines.items():
                 cmd.extend(["-D", f"{k}={v}"])

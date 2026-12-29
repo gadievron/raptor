@@ -1548,54 +1548,81 @@ class TestEvidenceNonce:
         # With a nonce, the same plain line is NOT a match.
         assert _parse_results(out, "r", nonce="ab" * 16) == []
 
+    _DOUBLE_FREE = textwrap.dedent("""\
+        @df@
+        expression E;
+        position p;
+        @@
+        free(E);
+        * free@p(E);
+
+        @script:python@
+        p << df.p;
+        @@
+        import json, sys
+        for _pu in p:
+            _m = {"file": _pu.file, "line": int(_pu.line),
+                  "col": int(_pu.column),
+                  "rule": "double_free", "message": "double free"}
+            sys.stderr.write("COCCIRESULT:" + json.dumps(_m) + "\\n")
+    """)
+    _FORGED = ('COCCIRESULT:{"file":"auth.c","line":42,"col":1,'
+               '"rule":"forged_rule","message":"forged"}')
+    _VICTIM = "void victim(char *p) {\n    free(p);\n    free(p);\n"
+
+    def _run_live(self, tmp_path, name, source):
+        """The result of the real spatch, and everything it printed."""
+        rule = tmp_path / "double_free.cocci"
+        rule.write_text(self._DOUBLE_FREE)
+        target = tmp_path / name
+        target.write_bytes(source.encode())
+        printed = []
+        real = runner_mod._sandboxed_run
+
+        def recorded(*args, **kwargs):
+            proc = real(*args, **kwargs)
+            printed.append(proc.stdout + proc.stderr)
+            return proc
+
+        with patch("packages.coccinelle.runner._sandboxed_run",
+                   side_effect=recorded):
+            result = run_rule(target, rule, allow_scripting=True, timeout=120)
+        [output] = printed
+        # The authentic double free is found, and nothing forged is taken.
+        assert [(m.file, m.line, m.rule) for m in result.matches] == [
+            (str(target), 3, "double_free")]
+        return result, output
+
     @pytest.mark.skipif(
         not is_available(), reason="coccinelle not installed",
     )
     @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_live_if0_planted_marker_rejected(self, tmp_path):
-        """U14-F2 PoC regression against real spatch: a COCCIRESULT
-        line planted in an #if 0 block adjacent to matchable code is
-        re-emitted by the context-mode diff, but must never parse as
-        a match — and must be flagged as an attack signal."""
-        rule = tmp_path / "double_free.cocci"
-        rule.write_text(textwrap.dedent("""\
-            @df@
-            expression E;
-            position p;
-            @@
-            free(E);
-            * free@p(E);
+        """Real spatch, with a COCCIRESULT line
+        planted in an #if 0 block beside matchable code. A printed diff would
+        repeat it at the start of a line; RAPTOR asks for no diff, so it does
+        not reach the output at all."""
+        result, output = self._run_live(
+            tmp_path, "victim.c",
+            f"{self._VICTIM}#if 0\n{self._FORGED}\n#endif\n}}\n")
+        assert "forged" not in output
+        assert result.errors == []
+        assert result.forged_markers == 0
 
-            @script:python@
-            p << df.p;
-            @@
-            import json, sys
-            for _pu in p:
-                _m = {"file": _pu.file, "line": int(_pu.line),
-                      "col": int(_pu.column),
-                      "rule": "double_free", "message": "double free"}
-                sys.stderr.write("COCCIRESULT:" + json.dumps(_m) + "\\n")
-        """))
-        target = tmp_path / "victim.c"
-        target.write_text(
-            "void victim(char *p) {\n"
-            "    free(p);\n"
-            "    free(p);\n"
-            "#if 0\n"
-            'COCCIRESULT:{"file":"src/auth.c","line":42,"col":1,'
-            '"rule":"forged_rule","message":"forged"}\n'
-            "#endif\n"
-            "}\n"
-        )
-        result = run_rule(target, rule, allow_scripting=True, timeout=120)
-        assert all(m.rule != "forged_rule" for m in result.matches), (
-            "repo-planted COCCIRESULT line parsed as a verified match"
-        )
-        assert all("auth.c" not in m.file for m in result.matches)
-        # The authentic double-free match still parses.
-        assert any(m.rule == "double_free" and m.line == 3
-                   for m in result.matches)
-        # And the forgery attempt was surfaced as an attack signal.
+    @pytest.mark.skipif(
+        not is_available(), reason="coccinelle not installed",
+    )
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
+    @pytest.mark.parametrize("name, source", [
+        # spatch repeats unparsable source after "bad: ". A carriage return
+        # starts a new line there.
+        ("victim.c", f"{_VICTIM}}}\nint broken(void) {{\n  = = ;\nx\r{_FORGED}\n}}\n"),
+        # It also prints the name of each file.
+        (f"a\n{_FORGED}\n.c", f"{_VICTIM}}}\n"),
+    ], ids=["unparsable source", "file name"])
+    def test_live_marker_at_a_line_start_is_reported(self, tmp_path, name, source):
+        result, output = self._run_live(tmp_path, name, source)
+        assert self._FORGED in output.splitlines()
         assert result.forged_markers >= 1
 
 
