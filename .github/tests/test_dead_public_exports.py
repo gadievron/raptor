@@ -494,6 +494,99 @@ class TestDocumentedPublicApiExceptions:
 
 
 class TestDocumentedPublicApiEvidenceForms:
+    @pytest.mark.parametrize("source,quote,expected", [
+        pytest.param('def dead_public_function_name():\n    """Public API."""\n',
+                     "Public API", False, id="other-function-docstring"),
+        pytest.param("# Public API\nasync def dead_public_function_name():\n    pass\n",
+                     "Public API", False, id="other-async-section"),
+        pytest.param('"""Public API."""\ndef dead_public_function_name():\n    pass\n',
+                     "Public API", False, id="other-module-label"),
+        pytest.param('"""Use dead_public_function_name()."""\n'
+                     'def dead_public_function_name():\n    pass\n',
+                     "dead_public_function_name()", False, id="local-call"),
+        pytest.param('"""Never use core.pkg.alpha.dead_public_function_name().\n'
+                     'Use dead_public_function_name() instead."""\n'
+                     'def dead_public_function_name():\n    pass\n',
+                     "dead_public_function_name()", False, id="denied-qualified-call"),
+        pytest.param('"""Use core.pkg.alpha.dead_public_function_name()."""\n'
+                     'def dead_public_function_name():\n    pass\n',
+                     "core.pkg.alpha.dead_public_function_name()", True, id="qualified-call"),
+        pytest.param("# Public API: core.pkg.alpha.dead_public_function_name\n"
+                     "def dead_public_function_name():\n    pass\n",
+                     "Public API", True, id="qualified-comment"),
+        pytest.param('"""Use dead_public_function_name()."""\n'
+                     "from core.pkg.beta import dead_public_function_name\n",
+                     "dead_public_function_name()", False, id="imported-call"),
+        pytest.param('"""Use core.pkg.alpha.dead_public_function_name()."""\n'
+                     "from core.pkg.beta import dead_public_function_name\n",
+                     "core.pkg.alpha.dead_public_function_name()", True, id="qualified-import"),
+        pytest.param("from core.pkg.alpha import dead_public_function_name\n"
+                     '# Public API\n__all__ = ["dead_public_function_name"]\n',
+                     "Public API", True, id="explicit-reexport"),
+    ])
+    def test_separate_python_document_keeps_module_identity(
+            self, tmp_path, source, quote, expected):
+        import hashlib
+        import json
+
+        fixture = TestDocumentedPublicApiExceptions()
+        root, manifest, payload = fixture._fixture(tmp_path)
+        document = root / "docs/reference.py"
+        document.write_text(source)
+        entry = payload["approved"][0]
+        entry["documentation_path"] = "docs/reference.py"
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = quote
+        manifest.write_text(json.dumps(payload))
+        if expected:
+            assert fixture._helper(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                fixture._helper(root, manifest)
+
+    @pytest.mark.parametrize("binding,expected", [
+        pytest.param("from core.pkg.beta import dead_public_function_name",
+                     False, id="sibling-import"),
+        pytest.param("from .beta import dead_public_function_name",
+                     False, id="relative-sibling"),
+        pytest.param("from core.pkg.alpha import other as dead_public_function_name",
+                     False, id="other-member"),
+        pytest.param("import core.pkg.beta as dead_public_function_name",
+                     False, id="module-alias"),
+        pytest.param("class dead_public_function_name: pass", False, id="local-class"),
+        pytest.param("from ...alpha import dead_public_function_name",
+                     False, id="outside-package"),
+        pytest.param("from .alpha import dead_public_function_name",
+                     True, id="package-reexport"),
+        pytest.param("from ..pkg.alpha import dead_public_function_name",
+                     True, id="parent-reexport"),
+        pytest.param("from .beta import dead_public_function_name as other\n"
+                     "from .alpha import dead_public_function_name",
+                     True, id="unrelated-alias"),
+    ])
+    def test_public_reexport_identifies_the_bound_member(self, tmp_path, binding, expected):
+        import hashlib
+        import json
+
+        fixture = TestDocumentedPublicApiExceptions()
+        root, manifest, payload = fixture._fixture(tmp_path)
+        document = root / "core/pkg/__init__.py"
+        document.write_text(binding + '\n# Public API\n__all__ = ["dead_public_function_name"]\n')
+        entry = payload["approved"][0]
+        entry["documentation_path"] = "core/pkg/__init__.py"
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "Public API"
+        manifest.write_text(json.dumps(payload))
+        if expected:
+            assert fixture._helper(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                fixture._helper(root, manifest)
+
     @pytest.mark.parametrize("text,quote", [
         pytest.param("<!-- Public API: dead_public_function_name -->", "Public API",
                      id="hidden-label"),

@@ -58,6 +58,7 @@ import re
 import sys
 import tokenize
 from collections.abc import Iterable, Mapping
+from importlib.util import resolve_name
 from pathlib import Path
 
 import runtime_universe
@@ -1027,13 +1028,45 @@ def _mentions_api_name(text: str, name: str) -> bool:
     return any(_has_identifier_boundaries(m) for m in re.finditer(pattern, text))
 
 
+def _api_definition(
+    tree: ast.Module, name: str,
+) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    return next((node for node in tree.body
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                 and node.name == name), None)
+
+
+def _has_competing_binding(
+    tree: ast.Module, document: Path, name: str, import_name: str,
+) -> bool:
+    """Check direct bindings in a separate Python document without importing it."""
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return True
+        elif isinstance(node, ast.Import):
+            if any((item.asname or item.name.partition(".")[0]) == name for item in node.names):
+                return True
+        elif isinstance(node, ast.ImportFrom):
+            for item in node.names:
+                if (item.asname or item.name) != name:
+                    continue
+                # Resolve a relative re-export in the documenting package.
+                source = "." * node.level + (node.module or "")
+                try:
+                    origin = resolve_name(source, ".".join(document.parent.parts))
+                except ImportError:
+                    return True
+                if f"{origin}.{item.name}" != import_name:
+                    return True
+    return False
+
+
 def _python_public_api_declaration_text(
     tree: ast.Module, text: str, name: str,
 ) -> str:
     """Keep declarations in documentation scopes for this exact symbol."""
-    target = next((node for node in tree.body
-                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                   and node.name == name), None)
+    target = _api_definition(tree, name)
     declarations = [ast.get_docstring(tree, clean=False) or ""]
     if target is not None:
         declarations.append(ast.get_docstring(target, clean=False) or "")
@@ -1336,10 +1369,11 @@ def _markdown_api_evidence(
     return declared or documents_member(" ".join(paragraph)), examples
 
 
-def _has_supported_api_usage(text: str, name: str, import_name: str) -> bool:
+def _has_supported_api_usage(text: str, name: str | None, import_name: str) -> bool:
     """Keep usage examples distinct from direct instructions not to use an API."""
-    pattern = (rf"(?<![\w.]){re.escape(name)}(?=\s*\()"
-               rf"|(?<![\w.]){re.escape(import_name)}(?!\w)")
+    pattern = rf"(?<![\w.]){re.escape(import_name)}(?!\w)"
+    if name is not None:
+        pattern = rf"(?<![\w.]){re.escape(name)}(?=\s*\()|{pattern}"
     return any(_reference_can_document_api(m) for m in re.finditer(pattern, text))
 
 
@@ -1389,8 +1423,7 @@ def _documented_public_api_exceptions(
         if tree is None:
             tree = ast.parse(_read_exception_evidence(module), filename=str(module))
             parsed[module] = tree
-        if not any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                   and node.name == name for node in tree.body):
+        if _api_definition(tree, name) is None:
             raise ValueError(f"public API definition is absent: {qualified}")
         basis = entry.get("approval_basis")
         quote = entry.get("evidence_quote")
@@ -1444,21 +1477,33 @@ def _documented_public_api_exceptions(
         if not _mentions_api_name(text, name):
             raise ValueError(f"documentation does not name the exact API: {qualified}")
         documentation_tree = ast.parse(raw) if document.suffix == ".py" else None
+        bare_name: str | None = name
         if markdown:
             declared, examples = _markdown_api_evidence(text, name, import_name)
             actual_public_section = public_section and declared
         else:
-            declaration_text = (
-                _python_public_api_declaration_text(documentation_tree, text, name)
-                if documentation_tree is not None else text
-            )
+            declaration_text = text
+            if documentation_tree is not None:
+                # A different binding in the documenting module owns the bare name.
+                # Only a qualified reference can identify the requested export.
+                if document != module and _has_competing_binding(
+                    documentation_tree, document.relative_to(root.resolve()), name, import_name,
+                ):
+                    bare_name = None
+                declaration_text = _python_public_api_declaration_text(
+                    documentation_tree, text, bare_name or import_name,
+                )
             actual_public_section = public_section and _declares_public_api(declaration_text)
+            if actual_public_section and bare_name is None:
+                actual_public_section = _has_supported_api_usage(
+                    declaration_text, None, import_name,
+                )
             # A Python definition is not a documented usage example.
             # Only the module documentation can establish supported usage.
             examples = [ast.get_docstring(documentation_tree) or ""
                         if documentation_tree is not None else text]
         actual_usage = supported_usage and any(
-            _has_supported_api_usage(example, name, import_name) for example in examples
+            _has_supported_api_usage(example, bare_name, import_name) for example in examples
         )
         if not (actual_public_section or actual_usage):
             raise ValueError(f"public API declaration is absent from documentation: {qualified}")
