@@ -116,6 +116,22 @@ class PerlasmResult:
     flavours: dict[str, str] = field(default_factory=dict)  # rel_path -> flavour
 
 
+GAP_NOTE = "perlasm coverage gap: "
+NOT_GENERATED = "scripts whose assembly could not be generated"
+
+
+def describe_gaps(inventory: object) -> str:
+    """What the list lacks because assembly could not be generated, or ``""``."""
+    record = inventory.get("perlasm") if isinstance(inventory, dict) else None
+    gaps = [gap for gap in (record.get("gaps") if isinstance(record, dict) else None) or ()
+            if isinstance(gap, str)]
+    if not gaps:
+        return ""
+    more = f"; and {len(gaps) - 3} more" if len(gaps) > 3 else ""
+    return (f"{NOT_GENERATED}, so their functions are neither listed nor reviewed: "
+            + "; ".join(gap[:300] for gap in gaps[:3]) + more)
+
+
 def detect_perlasm_generators(target: Path) -> list[PerlasmGenerator]:
     """Walk *target* for ``.pl`` files matching the perlasm preamble.
 
@@ -773,7 +789,7 @@ def enrich_inventory_with_perlasm(inventory: dict, target_path: str | Path,
     if result.gaps:
         limitations = inventory.setdefault("limitations", [])
         for gap in result.gaps:
-            note = f"perlasm coverage gap: {gap}"
+            note = f"{GAP_NOTE}{gap}"
             limitations.append(note)
             logger.warning("%s", note)
     logger.info(

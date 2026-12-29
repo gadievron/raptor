@@ -447,6 +447,10 @@ If the file has the listed content again, for example after a save without chang
 only the function that the model had at that time stays open, and the resume
 reviews it without a new list.
 
+Some scripts in a target generate assembly. The list holds the generated functions as
+well. If such a script cannot run, or fails, its functions are not in the list and are not
+reviewed; the end of the audit and the report name the script and the reason.
+
 | Outcome over the whole run | Exit code | Run status |
 |---|---|---|
 | At least one model review succeeded, others failed or were refused | 0 | Interrupted |

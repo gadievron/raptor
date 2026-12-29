@@ -2683,6 +2683,7 @@ def _finalize_run(
     # And a run in which a function that was due got no model review at all.
     from core.audit.review_failures import (
         describe_failures, load_review_failures, name_failures)
+    from core.inventory.perlasm import NOT_GENERATED
     review_failures = load_review_failures(out_dir)
     interrupted = (held_budget_stop or limit_stop or review_failures is not None
                    or result.terminated_by in _INTERRUPTED_STOP_REASONS)
@@ -2825,6 +2826,8 @@ def _finalize_run(
     # Display only limitations accepted by the report's fixed-label contract.
     # A completed lifecycle does not imply every processing result was retained.
     for limitation in report.get("completeness", {}).get("missing", []):
+        if limitation.startswith(NOT_GENERATED):
+            print(sanitise_for_terminal(f"Missing: {limitation}", max_len=1200), flush=True)
         if (limitation in (processing_limitations or ())
                 or (unacknowledged_assessments
                     and limitation == UNACKNOWLEDGED_ASSESSMENTS_LIMITATION)):

@@ -261,6 +261,12 @@ def generate_report(
             *completeness.get("missing", []), *retained_limitations,
         ]))
         completeness["partial"] = True
+    from core.inventory import read_checklist_meta
+    from core.inventory.perlasm import describe_gaps
+    not_generated = describe_gaps(read_checklist_meta(out_dir))
+    if not_generated:
+        completeness["missing"] = [*completeness.get("missing", []), not_generated]
+        completeness["partial"] = True
     from .review_failures import describe_failures, load_review_failures, name_failures
     review_failures = load_review_failures(out_dir)
     if review_failures is not None:

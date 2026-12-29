@@ -15,6 +15,7 @@ from core.audit import discovery
 from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.listed_source import (
     SOURCE_CHANGED, listed_source_current, name_changed_source, require_listed_source)
+from core.audit.report import generate_report
 from core.audit.review_availability import review_deferral_reason
 from core.audit.review_failures import (
     MAX_NAMED, conclude_reviews, load_review_failures, name_failures, note_refused_review)
@@ -23,6 +24,7 @@ from core.audit.triage import TriageBucket, classify_all
 from core.coverage.journal import ReviewJournalEntry, append_entry
 from core.inventory import save_checklist
 from core.inventory.builder import build_inventory
+from core.inventory.perlasm import NOT_GENERATED
 from core.json import load_json
 from core.testing.stand_in_model import REPO, StandInModel, audit_command
 
@@ -149,6 +151,16 @@ def test_a_function_is_not_skipped_for_what_other_lines_hold(tmp_path):
     assert decision() == TriageBucket.SKIP
     unit.write_text("char buf[8];\nvoid f(void) {}\n\n" + source)
     assert decision() != TriageBucket.SKIP
+
+
+@pytest.mark.parametrize("gaps, named", [
+    ([], None), (["a.pl: generation failed"], "a.pl: generation failed"),
+    ([f"{number}.pl: failed" for number in range(5)], "2.pl: failed; and 2 more")])
+def test_the_report_names_scripts_without_generated_assembly(tmp_path, gaps, named):
+    save_checklist(tmp_path, {"files": [], "perlasm": {"gaps": gaps}})
+    told = [line for line in generate_report(tmp_path, final_status="completed")["completeness"]["missing"]
+            if line.startswith(NOT_GENERATED)]
+    assert (len(told) == 1 and told[0].endswith(named)) if named else not told
 
 
 @pytest.mark.parametrize("count", [1, MAX_NAMED + 3])
