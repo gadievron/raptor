@@ -607,3 +607,22 @@ def test_service_base_is_not_nested_on_supervisor_reentry(tmp_path, no_hardening
     private = Path(_stub_value(result.stdout, 'TMPDIR_SEEN'))
     assert observed in {original, private}
     assert private.parent.parent == original / f'raptor-{os.geteuid()}'
+
+
+@pytest.mark.parametrize("hardened", [True, False])
+def test_a_failing_helper_program_can_be_handled(hardened):
+    """The bash 3.2 of macOS ends a script when ``command`` fails in a condition."""
+    text = LAUNCHER.read_text()
+    start = text.index('if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ]; then\n    _rp()')
+    helper = text[start:text.index("\nfi\n", start) + 4]
+    script = "set -euo pipefail\n" + helper + """
+if _rp false; then exit 3; fi
+_rp false || true
+if ! _rp false; then echo refused; fi
+_rp sh -c 'exit 7' || echo "code $?"
+"""
+    env = {"PATH": "/usr/bin:/bin"} | ({} if hardened else {"RAPTOR_NO_LAUNCHER_HARDENING": "1"})
+    # On macOS this is the old version, whatever else is installed.
+    result = subprocess.run(["/bin/bash", "-c", script], env=env, capture_output=True,
+                            text=True, timeout=20)
+    assert (result.returncode, result.stdout) == (0, "refused\ncode 7\n"), result.stderr

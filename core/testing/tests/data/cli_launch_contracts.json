@@ -725,7 +725,7 @@
     "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
-    "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
+    "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_project_path.py": "b3d98fc914b1adab7654bf4d64f4ad7abb5b0c7f0434497c977cc82db6866823",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
@@ -29491,6 +29491,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the Bash launcher with the fixture's search path and temporary directories and allow 120 seconds to collect its output and warnings."
+    },
+    {
+      "path": "core/startup/tests/test_launcher_hardening.py",
+      "scope": "test_a_failing_helper_program_can_be_handled",
+      "signature": "3aaad753ea13f02e1e961dca1977c668735d03865573cb6484ac21a5e229095c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give Bash 20 seconds to show that the launcher can continue after one of its helper programs fails."
     },
     {
       "path": "core/startup/tests/test_launcher_hardening.py",
@@ -59088,7 +59096,7 @@
   "shell_routers": {
     "bin/cve-diff": "23c76af40c08b3b69e8dcb2a00fe041f4c33e129361a591025d4ea1a823bbe2a",
     "bin/cve-env": "7450f609ff9bdd296bf85a825cbc694742d802911aeca7aa493729baf72e38cd",
-    "bin/raptor": "3ced7555eb4a18973a9360697977ffb7cc2ac4f8df2cd8029b5c7eeff769de92",
+    "bin/raptor": "f2cc4d378ea82435391daea5bd989b2144fb199fe91d27031617701b66033019",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
     "libexec/raptor-cc-trust-check": "61e4620b92ff05d116ea4443fbbeb76bf5ec0b5710bfeed7eccfd46914e0e1cd",

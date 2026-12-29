@@ -100,10 +100,12 @@ fi
 # has not vetted — or one the operator kept via
 # RAPTOR_ALLOW_UNSAFE_PATH. Under the opt-out, plain resolution (the
 # opt-out means exact legacy behaviour).
+# The body is a subshell: in the bash 3.2 of macOS, a failing `command`
+# ends the whole script under `set -e`, even in a condition.
 if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ]; then
-    _rp() { PATH="/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}" command "$@"; }
+    _rp() ( PATH="/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}" command "$@" )
 else
-    _rp() { command "$@"; }
+    _rp() ( command "$@" )
 fi
 
 # Select the operator's requested base once, before any session overrides.
