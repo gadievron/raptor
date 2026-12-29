@@ -15,6 +15,7 @@ they rely on the injected harness instead. The default subprocess runner
 routes spatch through core.sandbox with network blocked.
 """
 
+import dataclasses
 import functools
 import json
 import fnmatch
@@ -22,6 +23,7 @@ import logging
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -617,6 +619,27 @@ _REPORTING_OPTIONS = ("--quiet", "--parse-error-msg", "--no-show-diff")
 _FILE_LIST_OPTIONS = ("--disable-worth-trying-opt",)
 
 
+def _folder_operand(folder: Path) -> str:
+    """How to name a folder to spatch, so that it finds the files in it.
+
+    spatch does not find a folder with a space or another special character
+    in its path, and does not enter a link. It then examines nothing and
+    reports no error. spatch runs in the folder, so ``.`` names it too.
+    """
+    text = str(folder)
+    if folder.is_dir() and (folder.is_symlink() or shlex.quote(text) != text):
+        return "."
+    return text
+
+
+def _in_folder(matches: list[SpatchMatch], folder: Path) -> list[SpatchMatch]:
+    """Name the files as for any other folder when spatch was given ``.``."""
+    if _folder_operand(folder) != ".":
+        return matches
+    return [dataclasses.replace(match, file=str(folder / match.file[2:]))
+            if match.file.startswith("./") else match for match in matches]
+
+
 def _spatch_path() -> str | None:
     global _resolved_spatch, _spatch_resolved
     if not _spatch_resolved:
@@ -988,7 +1011,7 @@ def run_rule(
             # relative-#include resolution matches --dir mode.
             cmd.extend(str(f) for f in file_set)
         elif target.is_dir():
-            cmd.extend(["--dir", str(target)])
+            cmd.extend(["--dir", _folder_operand(target)])
         else:
             cmd.append(str(target))
 
@@ -1077,6 +1100,8 @@ def run_rule(
                 _parse_results(partial_stdout, rule_name, nonce=nonce, diagnostics=errors)
                 + _parse_results(partial_stderr, rule_name, nonce=nonce, diagnostics=errors)
             )
+            if not file_set:
+                partial_matches = _in_folder(partial_matches, target)
             _sort_parallel_matches(partial_matches, jobs)
             return SpatchResult(
                 rule=rule_name, rule_path=str(rule),
@@ -1105,6 +1130,8 @@ def run_rule(
             _parse_results(proc.stdout, rule_name, nonce=nonce, diagnostics=errors)
             + _parse_results(proc.stderr, rule_name, nonce=nonce, diagnostics=errors)
         )
+        if not file_set:
+            matches = _in_folder(matches, target)
         _sort_parallel_matches(matches, jobs)
 
         # Engine failure must never read as verified silence: a
@@ -1577,7 +1604,7 @@ def run_rules_batched(
 
         cmd = [_spatch_path() or _SPATCH_BIN, "--sp-file", str(tmp_path)]
         if target.is_dir():
-            cmd.extend(["--dir", str(target)])
+            cmd.extend(["--dir", _folder_operand(target)])
         else:
             cmd.append(str(target))
         if no_includes:
@@ -1649,6 +1676,7 @@ def run_rules_batched(
             _parse_results(proc.stdout, "batch", nonce=nonce, diagnostics=errors)
             + _parse_results(proc.stderr, "batch", nonce=nonce, diagnostics=errors),
         )
+        all_matches = _in_folder(all_matches, target)
         forged = _warn_forged_markers(
             proc.stdout, proc.stderr,
             nonce=nonce, rule_name="batch", target=target,
