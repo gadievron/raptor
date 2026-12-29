@@ -706,7 +706,7 @@
     "core/testing/tests/test_checklist_timeout_runtime_scope.py": "7ffe06714944808bf80a61852e94653962d0402f849de42367838d9ef03ef19a",
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
-    "core/testing/tests/test_cli_launch_inventory.py": "4e3c7cdd879038e9d969f3aa58084a1ed988a33e7496dd7de40ef021f0e89256",
+    "core/testing/tests/test_cli_launch_inventory.py": "b8a11b4601707210fc0429535511b9a55f603435d8d35d5f924b9483ec26d8ac",
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "e7af950773cd7285681a1dae7b7789cf02cebe7050e6f5d40d14ef31f783cc12",
