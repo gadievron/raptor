@@ -1,11 +1,14 @@
 """Tests for the audit-trail file handler — noise controls (file level +
 separator filter) and owner-only on-disk permissions."""
 
+import io
 import logging
 import os
 import re
 import stat
 from contextlib import contextmanager
+
+import pytest
 
 import core.logging as core_logging
 from core.logging import _drop_separator_records, _file_log_level
@@ -125,6 +128,41 @@ class TestOwnerOnlyFileHandler:
         assert "second" in content
         assert _group_other_bits(log_path) == 0
 
+    def test_unopenable_file_is_reported_once_and_ends_nothing(self, tmp_path, monkeypatch):
+        (tmp_path / "logs").write_text("not a folder")
+        console = io.StringIO()
+        logger = logging.Logger("unopenable")
+        handler = core_logging._OwnerOnlyFileHandler(
+            str(tmp_path / "logs" / "audit.jsonl"), delay=True)
+        logger.addHandler(handler)
+        logger.addHandler(logging.StreamHandler(console))
+        monkeypatch.setattr(core_logging, "_raptor_logger", lambda: logger)
+        logger.warning("first")
+        logger.warning("second")
+        assert [text.split(" (")[0] for text in console.getvalue().splitlines()] == [
+            f"log file {tmp_path}/logs/audit.jsonl not available", "first", "second"]
+        # The file is used as soon as it can be opened.
+        (tmp_path / "logs").unlink()
+        logger.warning("third")
+        handler.close()
+        assert "third" in (tmp_path / "logs" / "audit.jsonl").read_text()
+
+    @pytest.mark.parametrize("level", [logging.ERROR, logging.CRITICAL])
+    def test_unopenable_file_is_reported_on_a_quiet_console(
+            self, tmp_path, monkeypatch, level):
+        (tmp_path / "logs").write_text("not a folder")
+        console = io.StringIO()
+        logger = logging.Logger("unopenable")
+        logger.addHandler(core_logging._OwnerOnlyFileHandler(
+            str(tmp_path / "logs" / "audit.jsonl"), delay=True))
+        logger.addHandler(logging.StreamHandler(console))
+        logger.handlers[-1].setLevel(level)
+        monkeypatch.setattr(core_logging, "_raptor_logger", lambda: logger)
+        logger.warning("first")
+        logger.warning("second")
+        line, = console.getvalue().splitlines()
+        assert line.startswith(f"log file {tmp_path}/logs/audit.jsonl not available (")
+
     def test_not_mistaken_for_console_handler(self, tmp_path):
         # ``_set_console_log_level`` mutates console handlers only; the
         # audit handler must stay out of that set.
@@ -154,7 +192,6 @@ class TestRaptorLoggerWiring:
 
     @contextmanager
     def _owned_logger(self, tmp_path):
-        import pytest
         from core.testing.logging_state import isolated_cli_logging
 
         log_dir = tmp_path / "logs"
@@ -191,7 +228,6 @@ class TestRaptorLoggerWiring:
                 assert pattern.search(handler.baseFilename)
 
     def test_emitted_audit_file_is_owner_only_on_disk(self, tmp_path):
-        import pytest
         from core.testing.logging_state import isolated_cli_logging
 
         # Test the actual constructor with owned output and an explicit file

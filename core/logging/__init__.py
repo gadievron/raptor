@@ -200,6 +200,8 @@ class _OwnerOnlyFileHandler(logging.FileHandler):
     world-readable window; a stricter umask still tightens further.
     """
 
+    _open_failure_reported = False
+
     def _open(self):
         # Resolve the consumer before allocating a descriptor.
         from core.source.streams import adopt_fd
@@ -213,6 +215,37 @@ class _OwnerOnlyFileHandler(logging.FileHandler):
             0o600,
         )
         return adopt_fd(fd, self.mode, os.close, encoding=self.encoding, errors=self.errors)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Write *record*; without a file the command continues.
+
+        ``FileHandler.emit`` opens a delayed file outside its error
+        handling, so an unwritable log folder would end the caller at its
+        first log record. The console handlers still show the messages.
+        """
+        if self.stream is None:
+            try:
+                self.stream = self._open()
+            except OSError as exc:
+                if not self._open_failure_reported:
+                    self._open_failure_reported = True
+                    self._report_open_failure(exc)
+                return
+        super().emit(record)
+
+    def _report_open_failure(self, exc: OSError) -> None:
+        """Tell the console handlers: a logger drops what its handlers log.
+
+        Their level does not matter: it chooses among the messages of a
+        command, and this one says that no file keeps the others.
+        """
+        logger = _raptor_logger()
+        report = logger.makeRecord(
+            logger.name, logging.WARNING, __file__, 0,
+            "log file %s not available (%s); messages go to stderr only",
+            (self.baseFilename, exc.strerror or type(exc).__name__), None)
+        for handler in _raptor_console_handlers():
+            handler.handle(report)
 
 
 def _file_log_level() -> int:

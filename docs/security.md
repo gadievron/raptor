@@ -391,7 +391,9 @@ already decided.
 output directory).  Each event is a WARNING record whose message is
 `SECURITY: <event_type> - <message>`, with `event_type` and the
 emitter's structured fields as JSON keys.  Payloads carry identifiers
-only -- never environment values or key material.
+only -- never environment values or key material.  A process that cannot
+open this file, such as a sandboxed agent child, says so once and logs
+to stderr only.
 
 There is no dedicated viewer; inspect with standard JSONL tooling:
 
