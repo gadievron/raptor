@@ -344,7 +344,7 @@ def test_native_tool_install_failure_stops_before_tests(tmp_path, tier, failure)
     ("", 0), ("packages", 19), ("clone", 19), ("commit", 1),
     ("autogen", 19), ("configure", 19), ("build", 19), ("install", 19),
     ("silent-canary", 1), ("failed-canary", 19), ("ambiguous-pin", 1),
-    ("cached", 0), ("cached-broken", 0),
+    ("cached", 0), ("cached-broken", 0), ("cached-gone", 0),
 ])
 def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
     tier_workflow = (ROOT / ".github/workflows/_tier.yml").read_text()
@@ -447,7 +447,8 @@ def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
         arguments = [str(runner_temp / "cached")]
         cached = runner_temp / "cached/bin/spatch"
         cached.parent.mkdir(parents=True)
-        cached.symlink_to(stub if failure == "cached" else "/bin/false")
+        cached.symlink_to({"cached": stub, "cached-broken": shutil.which("false", path="/bin:/usr/bin"),
+                           "cached-gone": tmp_path / "missing"}[failure])
     tool_result = subprocess.run(
         ["/bin/bash", "-euo", "pipefail", "-c", setup_script, "build-spatch.sh", *arguments],
         cwd=tmp_path, env=setup_env, text=True, capture_output=True, timeout=10,

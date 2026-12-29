@@ -44,7 +44,7 @@ check() (
     "$prefix/bin/spatch" --sp-file "$build_root/canary.cocci" "$build_root/canary.c" --no-show-diff \
       | grep -qx 'COCCIRESULT:canary'
 )
-if [[ -e "$prefix/bin/spatch" ]]; then
+if [[ -e "$prefix/bin/spatch" || -L "$prefix/bin/spatch" ]]; then
   if check; then
     printf '%s\n' "$prefix/bin" >> "$GITHUB_PATH"
     exit
