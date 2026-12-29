@@ -206,6 +206,7 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
     from dataclasses import asdict
     from core.language_reference.resolver import reference_packs
     from core.language_reference.resolver import ReferenceEntry
+    from .refutation_source import source_place
     from core.source import open_regular_beneath
     from .knowledge_runtime import AuditKnowledgeRuntime
 
@@ -387,7 +388,7 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
         "policy": data._digest(policy_material)}
     source_inputs = (["binary-occurrences-v1",binary_material,sorted(files)]
         if binary_material is not None else
-        [(file, data.hashlib.sha256(read_current(target, file, 8 * 1024 * 1024)).hexdigest())
+        [(file, data.hashlib.sha256(read_current(*source_place(target, file), 8 * 1024 * 1024)).hexdigest())
          for file in sorted(files)])
     return {"target_fingerprint": target_fingerprint,
         "configuration_fingerprint": configuration_fingerprint,

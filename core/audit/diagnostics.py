@@ -11,6 +11,7 @@ import threading
 from typing import Any, TYPE_CHECKING
 from pathlib import Path
 
+from core.inventory.perlasm import source_path
 from core.json import load_json, save_json
 from core.source.lines import slice_text, split_lines as _FUNCTION_LINES_IMPL
 
@@ -44,8 +45,8 @@ def read_function_source(
     target refuse with the function's normal empty-string degradation.
     """
     try:
-        full = (target_path / file_path).resolve()
-        if not full.is_relative_to(Path(target_path).resolve()):
+        full = source_path(target_path, file_path)
+        if full is None:
             logger.warning(
                 "read_function_source: refusing path outside target "
                 "root: %r", file_path,

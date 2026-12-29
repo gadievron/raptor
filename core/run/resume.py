@@ -400,11 +400,11 @@ def safe_target_join(target_path: Path, rel: str) -> Path | None:
     Public substrate API: cross-package resume consumers (the
     understand checkpoint store, the audit resume surface) import
     this by name — renames need a deprecation path."""
-    from core.paths import confine
+    from core.inventory.perlasm import source_path
 
     if ".." in rel.split("/"):
         return None
-    return confine(target_path, rel)
+    return source_path(target_path, rel)
 
 
 # ── Spend evidence ───────────────────────────────────────────────────

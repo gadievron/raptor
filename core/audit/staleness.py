@@ -10,7 +10,6 @@ skill-driven /audit and the Python orchestrator can find stale items.
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -44,6 +43,7 @@ def find_stale_annotations(
     Annotations without hash metadata are skipped (they can't be
     checked for staleness).
     """
+    from core.inventory.perlasm import source_path
     try:
         from core.annotations.storage import (
             compute_function_hash,
@@ -59,10 +59,9 @@ def find_stale_annotations(
         if not old_hash:
             continue
 
-        full_path = (target_path / ann.file).resolve()
         # Guard against path traversal in annotation file field
-        target_resolved = str(target_path.resolve()) + os.sep
-        if not str(full_path).startswith(target_resolved):
+        full_path = source_path(target_path, ann.file)
+        if full_path is None:
             logger.warning(
                 "skipping annotation with path traversal: %s", ann.file,
             )

@@ -67,12 +67,12 @@ def hash_source_spans(root, file, spans) -> tuple[list[str], str | None]:
     is unavailable. Bound callers must refuse that missing digest. This is a
     mutable before/after check, not an immutable target snapshot.
     """
-    from core.paths import confine
+    from core.inventory.perlasm import source_path
     from core.staleness import hash_spans
     from .refutation_source import capture_source_identity
 
     before = capture_source_identity(root, file)
-    resolved = confine(root, file)
+    resolved = source_path(root, file)
     hashes = hash_spans(resolved, spans) if resolved is not None else [""] * len(spans)
     after = capture_source_identity(root, file) if before is not None else None
     digest = before.sha256 if before is not None and after == before else None

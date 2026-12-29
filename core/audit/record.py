@@ -594,7 +594,8 @@ def _compute_hash(
     Its complete bounded text is hashed only after reader retirement.
     Neither branch proves complete history or current epoch at append.
     """
-    full_path = target_path / file_path
+    from core.inventory.perlasm import source_path
+    full_path = source_path(target_path, file_path)
     if expected_data_home is not None:
         # Strict custody/input faults must never enter the legacy best-effort
         # catch below. Hash only text from the same admitted opened object.
@@ -605,6 +606,8 @@ def _compute_hash(
         from .context import fallback_span_end
         if out_dir is None:
             raise ExistingKeyRefused("strict source hash requires original run binding")
+        if full_path is None:
+            raise ExistingKeyRefused("strict source hash requires a file of the target")
         if journal_mac._verification_context_if_present() is not None:
             raise ExistingKeyRefused("strict source hash requires its own reader scope")
         with journal_mac.existing_key_verification(
@@ -614,7 +617,7 @@ def _compute_hash(
             text = read_original_record_text(full_path, out_dir=out_dir)
         end = fallback_span_end(line_start, line_end)
         return hash_spans_text(text, [(line_start, end)])[0]
-    if not full_path.exists():
+    if full_path is None or not full_path.exists():
         return None
 
     try:

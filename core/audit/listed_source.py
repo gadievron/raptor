@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from core.inventory.binary_builder import BINARY_PATH_PREFIX
+from core.security.log_sanitisation import sanitise_for_terminal
 from core.staleness import hash_spans_text
 
 from .context import _read_source, fallback_span_end
@@ -32,6 +33,11 @@ def _digest(value: Any) -> str | None:
     return value if isinstance(value, str) and _DIGEST.match(value) else None
 
 
+def _is_program(record: dict[str, Any]) -> bool:
+    """A compiled program. A folder of the target can have the same prefix as its path."""
+    return record.get("language") == "binary" and str(record.get("path")).startswith(BINARY_PATH_PREFIX)
+
+
 def _hash_shown(shown: str) -> str:
     """The span hash of numbered lines as they stand in a review request."""
     lines = [_NUMBERED.sub("", line, count=1) for line in shown.split("\n")]
@@ -48,13 +54,11 @@ def listed_source_current(checklist: Any, target_path: Path, gap: dict[str, Any]
     describe by hash cannot be checked and passes. Functions of a compiled
     program have their own check (:mod:`core.audit.review_availability`).
     """
-    if str(gap.get("file")).startswith(BINARY_PATH_PREFIX):
-        return True
     files = checklist.get("files") if isinstance(checklist, dict) else None
     record = next((row for row in files or () if isinstance(row, dict)
                    and row.get("path") == gap.get("file")), None)
     listed = _digest(record.get("sha256")) if record is not None else None
-    if record is None or listed is None:
+    if record is None or listed is None or _is_program(record):
         return True
     start = gap.get("line_start")
     if type(start) is not int or start < 1:
@@ -78,7 +82,7 @@ def remember_listing(out_dir: Any, checklist: Any) -> None:
     """Keep the list that this audit works with, for :func:`verdict_is_for_listed_source`."""
     if out_dir is not None:
         _LISTINGS[str(out_dir)] = {
-            row["path"]: (_digest(row.get("sha256")), [
+            row["path"]: (None if _is_program(row) else _digest(row.get("sha256")), [
                 item for item in row.get("items") or () if isinstance(item, dict)])
             for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ()
             if isinstance(row, dict) and isinstance(row.get("path"), str)}
@@ -97,7 +101,7 @@ def verdict_is_for_listed_source(
     """
     digest, items = _LISTINGS.get(str(out_dir), {}).get(str(gap.get("file")), (None, []))
     start = gap.get("line_start")
-    if digest is None or not start or str(gap["file"]).startswith(BINARY_PATH_PREFIX):
+    if digest is None or not start:
         return True
     listed = [item for item in items
               if item.get("name") == gap.get("name") and item.get("line_start") == start]
@@ -153,7 +157,7 @@ def edited_files(checklist: Any, target_path: Path) -> dict[str, str | None]:
     edited = {}
     for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ():
         if (not isinstance(row, dict) or not isinstance(row.get("path"), str)
-                or row["path"].startswith(BINARY_PATH_PREFIX)
+                or _is_program(row)
                 or not isinstance(row.get("sha256"), str) or not _DIGEST.match(row["sha256"])):
             continue
         identity = capture_source_identity(target_path, row["path"])
@@ -162,7 +166,26 @@ def edited_files(checklist: Any, target_path: Path) -> dict[str, str | None]:
     return edited
 
 
-def advise_on_unknown_ends(checklist: Any, failures: dict[str, Any]) -> str:
+def advise_on_refusals(checklist: Any, failures: dict[str, Any]) -> str:
+    """What the names of the refused functions do not tell the user."""
+    from core.inventory.perlasm import generator_of
+
+    scripts = sorted({script for row in failures["failed"] if row["reason"] == SOURCE_CHANGED
+                      and (script := generator_of(str(row["file"])))})
+    text = ""
+    if scripts:
+        text = ("Assembly under .perlasm-generated/ is the output of scripts in the target. These, the "
+                f"scripts they call or the stored output changed: {name_files(scripts)} .")
+    return " ".join(filter(None, (text, _advise_on_unknown_ends(checklist, failures))))
+
+
+def name_files(files: list[str], shown: int = 5) -> str:
+    rest = len(files) - shown
+    named = ", ".join(sanitise_for_terminal(file, max_len=200) for file in files[:shown])
+    return named + (f" and {rest} more" if rest > 0 else "")
+
+
+def _advise_on_unknown_ends(checklist: Any, failures: dict[str, Any]) -> str:
     """What avoids needless refusals of functions whose end is not in the list."""
     from core.inventory.extractors import (
         _TS_PROBE_LANGUAGES, GRAMMARS_INSTALL_COMMAND, _get_ts_languages)

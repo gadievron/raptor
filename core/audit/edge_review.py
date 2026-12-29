@@ -140,10 +140,14 @@ def _edge_source_hash(
     either span is uncomputable (entry then journals without drift
     evidence, the fold's historical-suppression rule).
     """
+    from core.inventory.perlasm import source_path
     from core.staleness import hash_span
+    caller, callee = source_path(target_path, caller_file), source_path(target_path, callee_file)
+    if caller is None or callee is None:
+        return ""
     try:
-        a = hash_span(Path(target_path) / caller_file, *caller_span)
-        b = hash_span(Path(target_path) / callee_file, *callee_span)
+        a = hash_span(caller, *caller_span)
+        b = hash_span(callee, *callee_span)
     except OSError:
         return ""
     if not a or not b:
@@ -258,9 +262,9 @@ def _read_span(
     # data. Confine the join: an absolute path would discard
     # target_path and ``..`` would escape it — either way arbitrary
     # host file lines would be quoted into the contract-audit prompt.
-    from ._util import _safe_join
+    from core.inventory.perlasm import source_path
     from core.source import read_text_capped
-    p = _safe_join(Path(target_path), file)
+    p = source_path(target_path, file)
     if p is None:
         return "(source not available)"
     # Capped like every migrated core/audit sibling: the whole file

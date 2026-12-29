@@ -71,9 +71,9 @@ def test_invalid_cache_hit_is_regenerated(generation, monkeypatch, shape):
     target, gen, cache, state = generation
     monkeypatch.setattr(perlasm, "_MAX_ASM_BYTES", 32)
     cache.mkdir()
-    slot = cache / (perlasm._cache_key(gen, "elf", target) + ".S")
     outside = target / "outside"
     outside.write_bytes(b"outside")
+    slot = cache / (perlasm._cache_key(gen, "elf", target) + ".S")
     if shape == "symlink":
         slot.symlink_to(outside)
     elif shape == "fifo":
@@ -86,7 +86,7 @@ def test_invalid_cache_hit_is_regenerated(generation, monkeypatch, shape):
     assert not slot.is_symlink()
     assert slot.read_bytes() == state["output"]
     assert outside.read_bytes() == b"outside"
-    assert list(cache.iterdir()) == [slot]
+    assert set(cache.iterdir()) == {slot, slot.with_suffix(".tree")}
 
 
 @pytest.mark.parametrize("shape", ["empty", "symlink", "fifo"])

@@ -5,6 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 
+from core.inventory.perlasm import generated_source as source_place
 from core.paths import confine
 from core.source import open_regular_beneath
 from core.source.lines import join_lf_slice
@@ -45,6 +46,7 @@ def _checked_source_read(root, file, *, excerpt=None, line_start=0,
     checks. This is a before/after guard, not an immutable build snapshot
     or a digest of included headers and other dependencies.
     """
+    root, file = source_place(root, file)
     path = confine(root, file)
     if path is None:
         return None

@@ -28,6 +28,7 @@ from core.security.log_sanitisation import escape_nonprintable
 from core.security.prompt_envelope import neutralize_tag_forgery, wrap_untrusted
 
 from .run_memo import BoundedMemo
+from .refutation_source import source_place
 from .source_view import sanitized_view_with_status
 
 logger = logging.getLogger(__name__)
@@ -3814,6 +3815,7 @@ def _read_source(
     line_end: int | None,
 ) -> str:
     """Read source lines for a function."""
+    target_path, file_path = source_place(target_path, file_path)
     full_path = _safe_path(target_path, file_path)
     if full_path is None or not full_path.exists():
         return "(file not found)"

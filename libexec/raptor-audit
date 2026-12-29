@@ -1431,8 +1431,9 @@ def cmd_sweep(args: argparse.Namespace) -> int:
                 return 1
             source = decomp
         else:
-            src_path = target_path / args.file
-            if src_path.is_file():
+            from core.inventory.perlasm import source_path
+            src_path = source_path(target_path, args.file)
+            if src_path is not None and src_path.is_file():
                 try:
                     source = src_path.read_text(errors="replace")
                 except OSError:
@@ -1482,8 +1483,9 @@ def cmd_sweep(args: argparse.Namespace) -> int:
                 return 1
             source = decomp
         else:
-            src_path = target_path / args.file
-            if src_path.is_file():
+            from core.inventory.perlasm import source_path
+            src_path = source_path(target_path, args.file)
+            if src_path is not None and src_path.is_file():
                 try:
                     source = src_path.read_text(errors="replace")
                 except OSError:
@@ -1650,6 +1652,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 def cmd_stale(args: argparse.Namespace) -> int:
     from core.annotations.storage import compute_function_hash, iter_all_annotations
+    from core.inventory.perlasm import source_path
 
     annotations_dir = Path(args.annotations_dir)
     target_path = Path(args.target)
@@ -1664,8 +1667,8 @@ def cmd_stale(args: argparse.Namespace) -> int:
         if not old_hash:
             continue
 
-        full_path = target_path / ann.file
-        if not full_path.exists():
+        full_path = source_path(target_path, ann.file)
+        if full_path is None or not full_path.exists():
             print(f"  deleted: {sanitise_for_terminal(f'{ann.file}:{ann.function}')}")
             stale_count += 1
             continue
@@ -2999,9 +3002,9 @@ def _finalize_run(
             _int_line += (" The function list does not fit the present source. First make it "
                           f"again: {_checklist_command(out_dir)} .")
             if review_failures:
-                from core.audit.listed_source import advise_on_unknown_ends
+                from core.audit.listed_source import advise_on_refusals
                 from core.inventory import read_checklist
-                _advice = advise_on_unknown_ends(read_checklist(out_dir), review_failures)
+                _advice = advise_on_refusals(read_checklist(out_dir), review_failures)
                 _int_line += f" {_advice}" if _advice else ""
             _edited = " --allow-drift"
         print(

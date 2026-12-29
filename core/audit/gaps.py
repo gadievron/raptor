@@ -36,6 +36,8 @@ from core.inventory.script_handler import (
 from core.json import load_json, save_json
 
 from ._util import _extract_context_map_set, _safe_join
+from core.inventory.perlasm import is_generated
+from .refutation_source import source_place
 from .strategy import strategies_from_item
 
 logger = logging.getLogger(__name__)
@@ -710,7 +712,8 @@ def compute_gaps(
             # derive from the scanned tree, so an absolute path or a
             # symlink escaping the target is rejected (treated as
             # unreadable) rather than read from outside the target.
-            resolved = _safe_join(_target_root, file_path)
+            folder, name = source_place(_target_root, file_path)
+            resolved = _safe_join(Path(folder), name)
             if resolved is not None:
                 # Same oversized-file refusal as _read_spans: a
                 # planted multi-hundred-MB file must degrade to
@@ -1831,7 +1834,8 @@ def _read_spans(
     satisfy a line-count bound while still being huge, and NUL-laden
     text only feeds noise to the pattern detectors downstream.
     """
-    resolved = _safe_join(Path(target_path), file_path)
+    folder, name = source_place(target_path, file_path)
+    resolved = _safe_join(Path(folder), name)
     if resolved is None or not resolved.is_file():
         return None
 
@@ -4082,6 +4086,12 @@ def _verify_entries_fold(
                     key, "mismatch" if expected else "anchor missing",
                 )
             continue
+        if not entry.source_hash and is_generated(entry.file):
+            # Older versions reviewed generated assembly without its text.
+            reuse_blocked["source_binding"] = reuse_blocked.get("source_binding", 0) + 1
+            if reuse_stats is not None:
+                reuse_stats.setdefault(key, "source_binding")
+            continue
         if not entry.source_hash or target_path is None or not spans:
             # No hash evidence to check. The row is VERIFIED (the
             # provenance gate above resurfaced everything else), so
@@ -4146,7 +4156,8 @@ def _verify_entries_fold(
     stale = 0
     assert target_path is not None
     for file_path, items in to_verify.items():
-        resolved = _safe_join(Path(target_path), file_path)
+        folder, name = source_place(target_path, file_path)
+        resolved = _safe_join(Path(folder), name)
         if resolved is None or not resolved.is_file():
             # The reviewed file is GONE (deleted/renamed) or the path
             # doesn't resolve inside the target — that is drift, not

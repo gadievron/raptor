@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from core.inventory.perlasm import is_generated
 from core.json import load_json, save_json
 from core.schema_constants import READY_STATUSES
 
@@ -173,6 +174,8 @@ class _Listing:
 
         key = _key(entry.file, entry.function, entry.line_start)
         item, recorded = self.at(key), entry.source_hash or ""
+        if not recorded and is_generated(entry.file):
+            return False
         if item is None or not recorded or recorded.startswith("bin:"):
             return True  # Nothing to compare, or a compiled program.
         bound = parse_source_anchor(recorded)

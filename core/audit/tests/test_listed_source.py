@@ -1,5 +1,6 @@
 """A review is sent only while the lines still hold the listed function."""
 import ast
+import hashlib
 import json
 import re
 import shlex
@@ -16,7 +17,7 @@ from core.audit.listed_source import (
 from core.audit.review_availability import review_deferral_reason
 from core.audit.review_failures import (
     MAX_NAMED, conclude_reviews, load_review_failures, name_failures, note_refused_review)
-from core.audit.source_anchor import parse_source_anchor
+from core.audit.source_anchor import hash_source_spans, parse_source_anchor
 from core.coverage.journal import ReviewJournalEntry, append_entry
 from core.inventory import save_checklist
 from core.inventory.builder import build_inventory
@@ -93,7 +94,7 @@ def test_a_file_that_is_not_in_the_list_cannot_be_checked(listed):
 def test_a_function_of_a_compiled_program_is_checked_elsewhere(tmp_path):
     gap = {"file": "binary:/tool", "name": "main", "line_start": 0}
     assert listed_source_current(
-        {"files": [{"path": "binary:/tool", "sha256": "0" * 64, "items": []}]}, tmp_path, gap)
+        {"files": [{"path": "binary:/tool", "language": "binary", "sha256": "0" * 64, "items": []}]}, tmp_path, gap)
 
 
 @pytest.mark.parametrize("count", [1, MAX_NAMED + 3])
@@ -298,6 +299,77 @@ def test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished(tmp_path,
     assert set(model.reviews) == open_ones
 
 
+@pytest.mark.slow
+def test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one(tmp_path):
+    """Also for functions of one name."""
+    tmp_path.chmod(0o700)
+    target, project = tmp_path / "target", tmp_path / "project"
+    target.mkdir()
+    unit = target / "unit.py"
+    code = UNITS + "\n\n" + A + B
+    unit.write_text(code)
+    _make_project(tmp_path, target, project)
+    with StandInModel(clean=("run", "", *(f"handle_{number}" for number in range(3)))) as model:
+        def audit(name, *command):
+            done = audit_command(tmp_path, model, *(command or (
+                "run", str(target), "--project", "demo", "--out", str(project / name), "--model", "gpt-4.1-mini",
+                "--max-workers", "1", "--max-cost", "5")))
+            return done, done.stdout + done.stderr
+
+        def edit():
+            if len(model.reviews) == 2:
+                unit.write_text("#\n" + code)
+
+        model.on_request = edit
+        _, text = audit("one")
+        assert load_review_failures(project / "one")["failed"], text[-3000:]
+        listing = re.search(r"First make it again: libexec/raptor-build-checklist (.+?) \.", text)
+        again = re.search(r"Resume with: libexec/raptor-audit (.+)", text)
+        model.on_request = lambda: None
+        done, text = audit("two")
+        assert done.returncode == 0 and "Terminated: complete" in done.stdout, text[-3000:]
+        subprocess.run([sys.executable, str(REPO / "libexec" / "raptor-build-checklist"),
+                        *shlex.split(listing[1])], check=True, capture_output=True, timeout=300,
+                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path / "home"),
+                            "XDG_DATA_HOME": str(tmp_path / "data"), "_RAPTOR_TRUSTED": "1"})
+        done, text = audit("one", *shlex.split(again[1]))
+    assert load_review_failures(project / "one") is None, text[-3000:]
+    assert done.returncode == 0 and "Terminated: complete" in done.stdout, text[-3000:]
+
+
+@pytest.mark.slow
+def test_a_real_audit_with_functions_of_one_name_can_be_finished_after_an_edit(tmp_path):
+    tmp_path.chmod(0o700)
+    target, out = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    units = {"unit.py": A + B, "Unit.java": (
+        "class Unit {\n  int run(int a) {\n    return a;\n  }\n"
+        "  int run(String a) throws Exception {\n    Runtime.getRuntime().exec(a);\n    return 1;\n  }\n}\n")}
+    comments = {"unit.py": "#\n", "Unit.java": "//\n"}
+    for name, text in units.items():
+        (target / name).write_text(text)
+    with StandInModel(clean=("run", "")) as model:
+        def edit():
+            if model.requests == 1:
+                for name, text in units.items():
+                    (target / name).write_text(comments[name] + text)
+
+        model.on_request = edit
+        done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model",
+                             "gpt-4.1-mini", "--max-workers", "1", "--max-cost", "5")
+        text = done.stdout + done.stderr
+        assert load_review_failures(out), text[-3000:]
+        listing = re.search(r"First make it again: libexec/raptor-build-checklist (.+?) \.", text)
+        again = re.search(r"Resume with: libexec/raptor-audit (.+)", text)
+        subprocess.run([sys.executable, str(REPO / "libexec" / "raptor-build-checklist"),
+                        *shlex.split(listing[1])], check=True, capture_output=True, timeout=300,
+                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path / "home"),
+                            "XDG_DATA_HOME": str(tmp_path / "data"), "_RAPTOR_TRUSTED": "1"})
+        done = audit_command(tmp_path, model, *shlex.split(again[1]))
+    assert load_review_failures(out) is None, done.stderr[-3000:]
+    assert done.returncode == 0 and "Terminated: complete" in done.stdout, done.stderr[-3000:]
+
+
 def _listed_and_recorded(out, file="unit.py"):
     """The hash in the function list and those of the recorded reviews, per function."""
     listed = {item["name"]: item["span_hash"] for row in load_json(out / "checklist.json")["files"]
@@ -405,44 +477,6 @@ def _make_project(tmp_path, target, project):
 
 
 @pytest.mark.slow
-def test_reviews_of_another_audit_of_the_project_finish_an_interrupted_one(tmp_path):
-    """Also for functions of one name."""
-    tmp_path.chmod(0o700)
-    target, project = tmp_path / "target", tmp_path / "project"
-    target.mkdir()
-    unit = target / "unit.py"
-    code = UNITS + "\n\n" + A + B
-    unit.write_text(code)
-    _make_project(tmp_path, target, project)
-    with StandInModel(clean=("run", "", *(f"handle_{number}" for number in range(3)))) as model:
-        def audit(name, *command):
-            done = audit_command(tmp_path, model, *(command or (
-                "run", str(target), "--project", "demo", "--out", str(project / name), "--model", "gpt-4.1-mini",
-                "--max-workers", "1", "--max-cost", "5")))
-            return done, done.stdout + done.stderr
-
-        def edit():
-            if len(model.reviews) == 2:
-                unit.write_text("#\n" + code)
-
-        model.on_request = edit
-        _, text = audit("one")
-        assert load_review_failures(project / "one")["failed"], text[-3000:]
-        listing = re.search(r"First make it again: libexec/raptor-build-checklist (.+?) \.", text)
-        again = re.search(r"Resume with: libexec/raptor-audit (.+)", text)
-        model.on_request = lambda: None
-        done, text = audit("two")
-        assert done.returncode == 0 and "Terminated: complete" in done.stdout, text[-3000:]
-        subprocess.run([sys.executable, str(REPO / "libexec" / "raptor-build-checklist"),
-                        *shlex.split(listing[1])], check=True, capture_output=True, timeout=300,
-                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path / "home"),
-                            "XDG_DATA_HOME": str(tmp_path / "data"), "_RAPTOR_TRUSTED": "1"})
-        done, text = audit("one", *shlex.split(again[1]))
-    assert load_review_failures(project / "one") is None, text[-3000:]
-    assert done.returncode == 0 and "Terminated: complete" in done.stdout, text[-3000:]
-
-
-@pytest.mark.slow
 def test_a_new_audit_in_a_project_reviews_the_present_source(tmp_path):
     """The project keeps one function list; it is older than the edit."""
     tmp_path.chmod(0o700)
@@ -522,14 +556,321 @@ def test_the_one_place_that_builds_a_request_refuses_changed_lines(tmp_path, end
 
 
 def test_the_user_is_told_that_parsers_avoid_needless_refusals(monkeypatch):
-    from core.audit.listed_source import advise_on_unknown_ends
+    from core.audit.listed_source import advise_on_refusals
     monkeypatch.setattr("core.inventory.extractors._get_ts_languages", lambda: ["go"])
     checklist = {"files": [{"path": f"a.{language}", "language": language, "items": [
         {"name": "f", "line_start": 1, "line_end": end}]}
         for language, end in (("ruby", None), ("go", None), ("perl", None), ("python", 2))]}
     failures = {"failed": [{"file": f"a.{language}", "function": "f", "reason": SOURCE_CHANGED}
                            for language in ("go", "perl", "python")]}
-    assert advise_on_unknown_ends(checklist, failures) == ""
+    assert advise_on_refusals(checklist, failures) == ""
     failures["failed"].append({"file": "a.ruby", "function": "f", "reason": SOURCE_CHANGED})
-    advice = advise_on_unknown_ends(checklist, failures)
+    advice = advise_on_refusals(checklist, failures)
     assert "(ruby)" in advice and "uv sync --locked --inexact --extra grammars" in advice
+
+
+WORKFLOW = b"on: push\njobs:\n  build:\n    runs-on: x\n    steps:\n      - run: echo one\n      - run: echo two\n"
+KINDS = {
+    "plain.py": CODE.encode(),
+    "crlf.py": CODE.replace("\n", "\r\n").encode(),
+    "cr.py": CODE.replace("\n", "\r").encode(),
+    "bom.py": b"\xef\xbb\xbf" + CODE.encode(),
+    "latin.py": b"# \xe9\n" + CODE.encode(),
+    "noend.py": CODE.rstrip().encode(),
+    "feed.py": CODE.replace("\n\n", "\n\x0c\n").encode(),
+    "broken.py": CODE.encode() + b"def (:\n",
+    "unit.c": b"#define ONE 1\n#ifdef X\nint a(int x)\n{\n    return x;\n}\n#else\nint a(int x)\n{\n    return ONE;\n}\n#endif\n",
+    "unit.h": b"static inline int h(int x)\n{\n    return x;\n}\n",
+    "unit.js": b"function f(a) {\n  return a;\n}\neval(f(1));\n",
+    "unit.S": b".globl k\nk:\n\tret\n",
+    "page.php": b"<html>\n<?php\nfunction p($a) {\n  return $a;\n}\necho p(1);\n",
+    "extra.module": b"<?php\nfunction m($a) {\n  return $a;\n}\n",
+    "tool": b"#!/bin/sh\nrun() {\n  eval \"$1\"\n}\nrun \"$@\"\n",
+    ".github/workflows/ci.yml": WORKFLOW,
+    "odd name \u00e9.py": CODE.encode(),
+}
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_each_kind_of_listed_file_passes_until_it_is_edited(tmp_path, name):
+    from core.audit.context import _read_source
+    from core.audit.listed_source import edited_files
+    from core.inventory import read_checklist
+    target = tmp_path / "target"
+    unit = target / name
+    unit.parent.mkdir(parents=True)
+    unit.write_bytes(KINDS[name])
+    build_inventory(str(target), str(tmp_path / "list"))
+    checklist = read_checklist(tmp_path / "list")
+    gaps = [{"file": name, **item} for row in checklist["files"] if row["path"] == name for item in row["items"]]
+    assert gaps and edited_files(checklist, target) == {}
+
+    def request(gap):
+        shown = _read_source(target, name, gap.get("line_start") or 0, gap.get("line_end"))
+        assert shown.strip()
+        require_listed_source(checklist, target, gap, shown)
+
+    for gap in gaps:
+        assert listed_source_current(checklist, target, gap)
+        request(gap)
+    unit.write_bytes(KINDS[name].replace(b"\r", b" ").replace(b"\n", b" # edited \n") + b"\n# edited\n")
+    assert set(edited_files(checklist, target)) == {name}
+    for gap in gaps:
+        with pytest.raises(KnowledgeCallRefused):
+            request(gap)
+
+
+def test_a_link_in_place_of_a_listed_file_is_refused(listed, tmp_path):
+    target, unit, checklist, gaps = listed
+    other = tmp_path / "other.py"
+    unit.rename(other)
+    unit.symlink_to(other)
+    assert not listed_source_current(checklist, target, gaps["two"])
+
+
+def test_a_list_for_a_part_of_the_target_is_checked_in_this_part(tmp_path):
+    from core.audit.listed_source import edited_files
+    from packages.exploitability_validation import build_checklist
+    target = tmp_path / "target"
+    for part in ("in", "out"):
+        (target / part).mkdir(parents=True)
+        (target / part / "unit.py").write_text(CODE)
+    checklist = build_checklist(str(target), str(tmp_path / "list"), scope=["in/"])
+    assert [row["path"] for row in checklist["files"]] == ["in/unit.py"]
+    for part in ("out", "in"):
+        assert edited_files(checklist, target) == {}
+        (target / part / "unit.py").write_text(CODE + "\n")
+    assert set(edited_files(checklist, target)) == {"in/unit.py"}
+
+
+GENERATOR = """#! /usr/bin/env perl
+$output = pop;
+$flavour = shift;
+$0 =~ m/(.*[\\/])[^\\/]+$/; $dir=$1;
+$xlate="${dir}arm-xlate.pl";
+open OUT,"| \\"$^X\\" $xlate $flavour \\"$output\\"";
+*STDOUT=*OUT;
+print <<___;
+.globl	demo_kernel
+demo_kernel:
+	add x0, x0, x1
+	ret
+.size	demo_kernel,.-demo_kernel
+.p2align	4
+___
+close STDOUT or die;
+"""
+GENERATED = ".perlasm-generated/asm/demo.pl.linux64.S"
+
+
+def _with_generator(target):
+    (target / "asm").mkdir(parents=True)
+    (target / "asm" / "demo.pl").write_text(GENERATOR)
+    (target / "asm" / "arm-xlate.pl").write_text(
+        "my ($f, $o) = @ARGV; open(O, '>', $o) or die; print O while <STDIN>; close O;\n")
+
+
+@pytest.fixture
+def generated(tmp_path, monkeypatch):
+    """A target with a script that writes assembly, and its function list."""
+    import core.sandbox.context
+    monkeypatch.setenv("RAPTOR_PERLASM_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr("core.inventory.perlasm._repo_cache_dir", lambda: tmp_path / "other")
+
+    def run(command, **_options):
+        text = (target / "asm" / "demo.pl").read_text()
+        with open(command[3], "w") as out:
+            out.write(text[text.index(".globl"):text.index("___\nclose")])
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(core.sandbox.context, "run_untrusted", run)
+    monkeypatch.setattr("core.inventory.perlasm.shutil.which", lambda name: "/usr/bin/perl")
+    target = tmp_path / "target"
+    _with_generator(target)
+
+    def make_list():
+        checklist = build_inventory(str(target), str(tmp_path / "list"))
+        record = next(row for row in checklist["files"] if row["path"] == GENERATED)
+        return checklist, {**record["items"][0], "file": GENERATED}
+
+    return target, make_list
+
+
+@pytest.mark.parametrize("edited", ["demo.pl", "arm-xlate.pl"])
+def test_generated_assembly_is_shown_and_follows_its_script(generated, edited):
+    from core.audit.context import _read_source
+    from core.audit.gaps import read_gap_source
+    from core.audit.listed_source import advise_on_refusals, edited_files
+    target, make_list = generated
+    checklist, gap = make_list()
+    shown = _read_source(target, GENERATED, gap["line_start"], gap["line_end"])
+    assert "add x0, x0, x1" in shown and "add x0, x0, x1" in read_gap_source(
+        {**gap, "line_end": 5}, target)
+    require_listed_source(checklist, target, gap, shown)
+    assert edited_files(checklist, target) == {}
+    script = target / "asm" / edited
+    script.write_text(script.read_text().replace("add x0", "sub x0") + "# edited\n")
+    with pytest.raises(KnowledgeCallRefused, match=SOURCE_CHANGED):
+        require_listed_source(checklist, target, gap, shown + "x")
+    assert set(edited_files(checklist, target)) == {GENERATED, f"asm/{edited}"}
+    assert "asm/demo.pl ." in advise_on_refusals(checklist, {"failed": [
+        {"file": GENERATED, "function": gap["name"], "reason": SOURCE_CHANGED}]})
+    checklist, gap = make_list()
+    shown = _read_source(target, GENERATED, gap["line_start"], gap["line_end"])
+    assert ("sub x0" in shown) == (edited == "demo.pl")
+    require_listed_source(checklist, target, gap, shown)
+
+
+def test_stored_assembly_that_is_lost_or_altered_is_refused(generated, tmp_path):
+    from core.audit.listed_source import edited_files
+    target, make_list = generated
+    checklist, gap = make_list()
+    stored, = (tmp_path / "cache").glob("*.S")
+    text = stored.read_text()
+    for change in (lambda: stored.write_text(text.replace("add", "sub")), stored.unlink):
+        change()
+        assert not listed_source_current(checklist, target, gap)
+        assert set(edited_files(checklist, target)) == {GENERATED}
+    checklist, gap = make_list()
+    assert listed_source_current(checklist, target, gap) and stored.read_text() == text
+
+
+def test_a_folder_of_the_target_does_not_escape_the_check(generated):
+    """The names that RAPTOR uses itself can also stand in a scanned project."""
+    from core.audit.context import _read_source
+    target, make_list = generated
+    checklist, gap = make_list()
+    own = target / GENERATED
+    own.parent.mkdir(parents=True)
+    own.write_text("planted:\n\tret\n")
+    assert "planted" not in _read_source(target, GENERATED, 1, 9)
+    assert listed_source_current(checklist, target, gap)
+    (target / "asm" / "demo.pl").write_text(GENERATOR + "# edited\n")
+    assert "planted" not in _read_source(target, GENERATED, 1, 9)
+    assert not listed_source_current(checklist, target, gap)
+    for folder in ("binary:", ".perlasm-generated"):
+        unit = target / folder / "unit.py"
+        unit.parent.mkdir(exist_ok=True)
+        unit.write_text(CODE)
+        digest = hashlib.sha256(unit.read_bytes()).hexdigest()
+        listing = {"files": [{"path": f"{folder}/unit.py", "language": "python", "sha256": digest, "items": []}]}
+        function = {"file": f"{folder}/unit.py", "name": "two", "line_start": 5, "line_end": 6}
+        assert listed_source_current(listing, target, function)
+        unit.write_text("import os\n\n" + CODE)
+        assert not listed_source_current(listing, target, function)
+
+
+def _assembly_shown(text, function):
+    """The numbered assembly of *function* in a request, not the script that prints it."""
+    return [part for part in text.split("```") if f"  {function}:" in part and "$" not in part]
+
+
+def test_every_check_of_a_review_uses_the_generated_text(generated, tmp_path):
+    from core.audit.record import _compute_hash
+    from core.audit.resume import compute_drift
+    target, make_list = generated
+    _, function = make_list()
+    lines = function["line_start"], function["line_end"]
+    recorded = _compute_hash(target, GENERATED, *lines)
+    assert recorded and recorded == hash_source_spans(target, GENERATED, [lines])[0][0]
+    out = tmp_path / "out"
+    out.mkdir()
+    append_entry(out, ReviewJournalEntry(
+        ts="2026-01-01T00:00:00+00:00", run_id="r", file=GENERATED, function="demo_kernel",
+        line_start=lines[0], line_end=lines[1], verdict="clean", source_hash=recorded))
+    assert compute_drift(out, target) == ([], 1)
+    script = target / "asm" / "demo.pl"
+    script.write_text(script.read_text().replace("add x0", "sub x0"))
+    assert len(compute_drift(out, target)[0]) == 1
+    make_list()
+    assert len(compute_drift(out, target)[0]) == 1
+
+
+def test_a_file_beside_the_script_belongs_to_the_generated_text(generated):
+    """However the script finds it: the audit notices the edit at once."""
+    target, make_list = generated
+    helper = target / "asm" / "helper.any"
+    helper.write_text("1;\n")
+    checklist, function = make_list()
+    assert listed_source_current(checklist, target, function)
+    helper.write_text("2;\n")
+    assert not listed_source_current(checklist, target, function)
+    checklist, function = make_list()
+    assert listed_source_current(checklist, target, function)
+
+
+def test_a_verdict_about_generated_assembly_without_a_hash_does_not_count(generated, tmp_path):
+    """Older versions asked about such functions without their code."""
+    from core.audit.gaps import compute_gaps
+    target, make_list = generated
+    checklist, function = make_list()
+    out = tmp_path / "out"
+    out.mkdir()
+    save_checklist(out, checklist)
+    (target / "unit.py").write_text(CODE)
+    for file, name, lines in ((GENERATED, "demo_kernel", (function["line_start"], function["line_end"])),
+                              ("unit.py", "one", (1, 2))):
+        append_entry(out, ReviewJournalEntry(
+            ts="2026-01-01T00:00:00+00:00", run_id="r", file=file, function=name,
+            line_start=lines[0], line_end=lines[1], verdict="clean", source_hash=""))
+    unit = {"path": "unit.py", "language": "python", "sha256": "0" * 64, "items": [
+        {"name": "one", "kind": "function", "line_start": 1, "line_end": 2}]}
+    checklist = {**checklist, "files": [*checklist["files"], unit]}
+    gaps = compute_gaps(checklist, [], out_dir=out, require_c_foundation=False)
+    open_functions = {gap["name"] for gap in gaps}
+    assert "demo_kernel" in open_functions and "one" not in open_functions
+
+
+@pytest.mark.slow
+def test_audits_of_a_project_review_generated_assembly_again_after_an_edit(tmp_path):
+    """Short functions share a request. The script and a file that it loads are edited."""
+    tmp_path.chmod(0o700)
+    target = tmp_path / "target"
+    _with_generator(target)
+    script, helper = target / "asm" / "demo.pl", target / "asm" / "helper.pl"
+    second = GENERATOR[GENERATOR.index(".globl"):GENERATOR.index("___\nclose")].replace("demo_kernel", "demo_other")
+    text = GENERATOR.replace("___\nclose", second + "___\nclose").replace(
+        "print <<___;", 'require "${dir}helper.pl"; $x = helper();\nprint <<___;').replace(
+        "add x0, x0, x1", "add x0, x0, x1$x")
+    (target / "unit.py").write_text("def one(value):\n    return value\n")
+    names = ("demo_kernel", "demo_other")
+    _make_project(tmp_path, target, tmp_path / "project")
+    with StandInModel(clean=("", "one", *names)) as model:
+        for name, instruction, shift in (
+                ("one", "add", 1), ("two", "add", 1), ("three", "sub", 1), ("four", "sub", 7)):
+            script.write_text(text.replace("add x0", f"{instruction} x0"))
+            helper.write_text(f'sub helper {{ return ", lsl #{shift}"; }} 1;\n')
+            model.texts.clear()
+            out = tmp_path / "project" / name
+            done = audit_command(tmp_path, model, "run", str(target), "--project", "demo", "--out", str(out),
+                                 "--model", "gpt-4.1-mini", "--max-cost", "5", "--no-binary-oracle")
+            assert done.returncode == 0 and "Terminated: complete" in done.stdout, (done.stdout + done.stderr)[-3000:]
+            wanted = f"{instruction} x0, x0, x1, lsl #{shift}"
+            for function in names:
+                shown = [part for text_ in model.texts for part in _assembly_shown(text_, function)]
+                assert bool(shown) == (name != "two") and all(wanted in part for part in shown), (name, function)
+            present = {item["name"]: hash_source_spans(
+                target, GENERATED, [(item["line_start"], item["line_end"])])[0][0]
+                for row in load_json(out / "checklist.json")["files"] if row["path"] == GENERATED
+                for item in row["items"]}
+            recorded = _listed_and_recorded(out, GENERATED)[1]
+            assert all(present[function] and recorded[function] == {present[function]} for function in names)
+    assert any(set(names) & set(group) for group in model.groups)
+
+
+@pytest.mark.slow
+def test_a_real_audit_reviews_generated_assembly(tmp_path):
+    """The script runs in the sandbox, before and after an edit."""
+    target = tmp_path / "target"
+    _with_generator(target)
+    for name, instruction in (("first", "add x0, x0, x1"), ("second", "sub x0, x0, x1")):
+        script = target / "asm" / "demo.pl"
+        script.write_text(GENERATOR.replace("add x0, x0, x1", instruction))
+        out = tmp_path / name
+        with StandInModel(clean=("", "demo_kernel")) as model:
+            done = audit_command(tmp_path, model, "run", str(target), "--out", str(out), "--model", "gpt-4.1-mini",
+                                 "--max-cost", "5", "--no-supervisor-bound", "--no-binary-oracle")
+        assert done.returncode == 0 and "Terminated: complete" in done.stdout, (done.stdout + done.stderr)[-3000:]
+        texts = [text for text in model.texts if f"## {GENERATED}:demo_kernel" in text]
+        assert texts and all(instruction in text for text in texts)
+        assert "demo_kernel" in _listed_and_recorded(out, GENERATED)[1]

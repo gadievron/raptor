@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.inventory.perlasm import source_path
 from core.json.utils import load_json
 
 logger = logging.getLogger(__name__)
@@ -323,7 +324,8 @@ def _stale_history_files(
             stale.add(rel)
             continue
         try:
-            actual = sha256_file(Path(target_path) / rel)
+            path = source_path(target_path, rel)
+            actual = sha256_file(path) if path is not None else None
         except (OSError, ValueError):
             actual = None
         if actual != expected:

@@ -68,6 +68,7 @@ class StandInModel:
         self.mode, self.requests = mode, 0
         self.clean, self.callee, self.reviews = frozenset(clean), callee, []
         self.groups: list[list[str]] = []
+        self.texts: list[str] = []
         self.on_request = lambda: None
         owner = self
 
@@ -101,6 +102,7 @@ class StandInModel:
                 request = json.loads(raw)
                 # A review prompt names its function in its last such heading.
                 text = "\n".join(str(item["content"]) for item in request["messages"])
+                owner.texts.append(text)
                 function = (re.findall(r"^## \S+:(\w+)$", text, re.M) or [""])[-1]
                 if function:
                     owner.reviews.append(function)

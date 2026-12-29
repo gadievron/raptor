@@ -409,9 +409,9 @@ def _read_source(
     ``../`` values escape the root (CWE-22) — the whole file would
     then flow into LLM summary prompts.
     """
-    from core.paths import confine
+    from core.inventory.perlasm import source_path
 
-    full_path = confine(target_path, file_path)
+    full_path = source_path(target_path, file_path)
     if full_path is None:
         logger.warning(
             "_read_source: refusing path outside target root: %r",

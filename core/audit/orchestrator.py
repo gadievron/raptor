@@ -3091,12 +3091,12 @@ def _match_fp_verdict_to_source(
         from core.sage.hooks import finding_source_hashes
     except ImportError:
         return []
-    from core.paths import confine
+    from core.inventory.perlasm import source_path
 
     # Confined join: the gap's file field is LLM-writable, and an
     # escaping path would hash arbitrary host files into the
     # staleness match.
-    hash_path = confine(target_path, gap.get("file", ""))
+    hash_path = source_path(target_path, gap.get("file", ""))
     if hash_path is None:
         return []
     try:
@@ -3537,12 +3537,12 @@ def _review_one_function_impl(
     with contextlib.suppress(OSError):
         from core.sage.hooks import compute_finding_source_hash
 
-        from core.paths import confine as _confine
+        from core.inventory.perlasm import source_path
 
         line_start = gap.get("line_start", 0)
         # Confined join: the gap's file field is LLM-writable; an
         # escaping path would hash host files into the recall key.
-        _hash_path = _confine(config.target_path, gap["file"])
+        _hash_path = source_path(config.target_path, gap["file"])
         if line_start and _hash_path is not None:
             # Whole-function span: the gap carries the function bounds,
             # so hash line_start..line_end rather than a ±10 window —
@@ -21578,7 +21578,7 @@ def _flatten_checklist_with_source(
     """
     from pathlib import Path as _Path
 
-    from core.paths import confine
+    from core.inventory.perlasm import source_path
 
     base = _Path(target_path) if target_path else None
     result: list[dict] = []
@@ -21598,7 +21598,7 @@ def _flatten_checklist_with_source(
                 le = item.get("line_end")
                 if ls and le:
                     if rel_path not in src_cache:
-                        src_file = confine(base, rel_path)
+                        src_file = source_path(base, rel_path)
                         if src_file is None:
                             logger.warning(
                                 "checklist path escapes target root, "
@@ -22574,9 +22574,9 @@ def _read_raw_source(
     walk out of the root (CWE-22).  Escaping paths degrade to the
     function's normal empty-string result.
     """
-    from core.paths import confine
+    from core.inventory.perlasm import source_path
 
-    full_path = confine(target_path, file_path)
+    full_path = source_path(target_path, file_path)
     if full_path is None:
         logger.warning(
             "_read_raw_source: refusing path outside target root: %r",

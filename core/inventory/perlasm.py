@@ -25,9 +25,9 @@ Pipeline (all best-effort, every miss recorded loudly):
    deny or no execution at all), reads confined to the target tree,
    writes confined to the cache dir. Emitted assembly is untrusted
    data to every consumer.
-4. **Cache** — keyed on generator content hash + resolved xlate driver
-   hash + flavour (the build-id/source-hash cache precedent); repeat
-   inventory runs skip execution entirely.
+4. **Cache** — the name covers the target, the generator, all files of
+   the folders with its scripts, and the flavour. A repeat inventory run
+   skips execution only while no file of the target changed.
 5. **Inventory** — the emitted ``.S`` goes through the existing
    ``AsmExtractor`` so the kernels become enumerable, reviewable units:
    synthetic file records under ``.perlasm-generated/`` with
@@ -47,9 +47,11 @@ import os
 import re
 import shutil
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from core.atomic_fs import write_bytes_atomically
+from core.paths import confine
 from core.source import open_regular_gated, read_bytes_gated
 from core.source.streams import preserving_stream_error
 from core.run.scratch import scratch_dir
@@ -186,6 +188,10 @@ def default_cache_dir() -> Path:
     env = os.environ.get("RAPTOR_PERLASM_CACHE_DIR")
     if env:
         return Path(env)
+    return _repo_cache_dir()
+
+
+def _repo_cache_dir() -> Path:
     from core.config import RaptorConfig
     return Path(RaptorConfig.REPO_ROOT) / ".cache" / "perlasm"
 
@@ -245,20 +251,122 @@ def _resolve_driver_sha(gen: PerlasmGenerator,
     return "driver-unresolved"
 
 
+def _script_folders_sha(gen: PerlasmGenerator, target: Path | None) -> str:
+    """Hash of all files in the folders from which such scripts load others.
+
+    What a script loads cannot be told from its text. A large file, which is no
+    script, counts by its size and times.
+    """
+    root = Path(target) if target is not None else gen.path.parent
+    digest = hashlib.sha256()
+    for folder in (gen.path.parent, gen.path.parent / ".." / ".." / "perlasm"):
+        inside = confine(root, os.path.relpath(folder, root))
+        if inside is None or not inside.is_dir():
+            continue
+        for path in sorted(inside.iterdir()):
+            real = confine(root, os.path.relpath(path, root))
+            if real is None or not real.is_file():
+                continue
+            st = real.stat()
+            version = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+            content = repr(version[2:]) if st.st_size > _MAX_PL_BYTES else _content_sha(real, version)
+            digest.update(f"{len(path.name)}:{path.name}\0{content}\0".encode("utf-8", "surrogateescape"))
+    return digest.hexdigest()
+
+
+@lru_cache(maxsize=4096)
+def _content_sha(path: Path, _version: tuple[int, ...]) -> str:
+    return hashlib.sha256(read_bytes_gated(path, _MAX_PL_BYTES, follow_symlinks=False)).hexdigest()
+
+
+def _tree_state(target: Path, without: Path) -> str:
+    """Hash of names, sizes and times of all that a script can read in the sandbox."""
+    digest = hashlib.sha256()
+    left_out = os.path.realpath(without)
+    for folder, folders, files in os.walk(target):
+        folders[:] = sorted(name for name in folders
+                            if os.path.realpath(os.path.join(folder, name)) != left_out)
+        for name in sorted([*files, *folders]):
+            path = os.path.join(folder, name)
+            try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            times = (st.st_size, st.st_mtime_ns, st.st_ctime_ns) if name in files else ()
+            digest.update(repr((path, st.st_mode, st.st_ino, times)).encode("utf-8", "surrogateescape"))
+    return digest.hexdigest()
+
+
 def _cache_key(gen: PerlasmGenerator, flavour: str,
                target: Path | None = None) -> str:
-    driver_sha = _resolve_driver_sha(gen, target)
-    return hashlib.sha256(
-        f"{gen.sha256}\0{driver_sha}\0{flavour}".encode()
-    ).hexdigest()[:24]
+    """The name of the stored output: no other target and no other scripts share it."""
+    return hashlib.sha256("\0".join((
+        os.path.realpath(target) if target is not None else "", gen.rel_path, gen.sha256,
+        _resolve_driver_sha(gen, target), _script_folders_sha(gen, target), flavour,
+    )).encode("utf-8", "surrogateescape")).hexdigest()[:32]
+
+
+_GENERATED_NAME_RE = re.compile(re.escape(GENERATED_PREFIX) + r"/(.+\.pl)\.(\w+)\.S\Z", re.DOTALL)
+
+
+def generated_source(target: str | Path, path: str) -> tuple[Path, str]:
+    """Folder and name of the file that holds the assembly listed as *path*.
+
+    The name follows from the present generator and driver, as in the builder.
+    When one of them changed, it names a file that does not exist until the
+    list is made again. A file of the target with such a path is never used:
+    the builder does not list any. Other names are files of the target.
+    """
+    match = _GENERATED_NAME_RE.fullmatch(path)
+    if match is None:
+        return Path(target), path
+    name = "unavailable.S"
+    if confine(target, match[1]) is not None:
+        try:
+            raw = read_bytes_gated(Path(target) / match[1], _MAX_PL_BYTES, follow_symlinks=False)
+            driver = _XLATE_REF_RE.search(raw.decode("utf-8", "replace"))
+            if driver:
+                gen = PerlasmGenerator(Path(target) / match[1], match[1], driver[1],
+                                       hashlib.sha256(raw).hexdigest())
+                name = f"{_cache_key(gen, match[2], Path(target))}.S"
+        except (OSError, ValueError):
+            pass
+    # The list may come from a command that did not get the cache setting.
+    folders = [default_cache_dir(), _repo_cache_dir()]
+    stored = [folder for folder in folders if (folder / name).is_file()]
+    return max(stored, key=lambda folder: (folder / name).stat().st_mtime_ns, default=folders[0]), name
+
+
+def is_generated(path: object) -> bool:
+    """Whether the function list means generated assembly by this path."""
+    return isinstance(path, str) and _GENERATED_NAME_RE.fullmatch(path) is not None
+
+
+def source_path(target: str | Path, path: str) -> Path | None:
+    """The file with the source that is listed as *path*, for every reader of it.
+
+    Requests, hashes and later comparisons have to use the same bytes. None for
+    a path that leads out of the target, or has ".." in it.
+    """
+    if ".." in path.split("/"):
+        return None
+    return confine(*generated_source(target, path))
+
+
+def generator_of(path: str) -> str | None:
+    """The script in the target that makes the assembly listed as *path*."""
+    match = _GENERATED_NAME_RE.fullmatch(path)
+    return match[1] if match else None
 
 
 def generate_asm(gen: PerlasmGenerator, flavour: str, target: Path,
-                 cache_dir: Path) -> tuple[Path | None, str | None]:
+                 cache_dir: Path, *, tree: str | None = None) -> tuple[Path | None, str | None]:
     """Run *gen* sandboxed for *flavour*; return ``(cached .S, None)``
     or ``(None, gap reason)``.
 
-    Cache hit skips execution. Execution is fail-closed: strict
+    The stored output is used again only while no file of the target changed:
+    a script can read any of them. *tree* is their :func:`_tree_state` if the
+    caller has it. Execution is fail-closed: strict
     sandbox profile (namespace + Landlock + network deny) or nothing.
     """
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -267,11 +375,14 @@ def generate_asm(gen: PerlasmGenerator, flavour: str, target: Path,
     except (OSError, ValueError) as exc:
         return None, f"{gen.rel_path!r}: driver identity unavailable: {exc!r}"
     cached = cache_dir / f"{key}.S"
+    made_from = cache_dir / f"{key}.tree"
+    tree = tree or _tree_state(target, cache_dir)
     try:
         with preserving_stream_error(open_regular_gated(
             cached, follow_symlinks=False,
         )) as hit:
-            if 0 < os.fstat(hit.fileno()).st_size <= _MAX_ASM_BYTES:
+            if (0 < os.fstat(hit.fileno()).st_size <= _MAX_ASM_BYTES
+                    and read_bytes_gated(made_from, 64, follow_symlinks=False) == tree.encode()):
                 return cached, None
     except (OSError, ValueError):
         pass  # Invalid or unavailable entries are cache misses, never evidence.
@@ -368,7 +479,9 @@ def generate_asm(gen: PerlasmGenerator, flavour: str, target: Path,
                     raise ValueError("generated asm changed while being cached")
 
             try:
+                made_from.unlink(missing_ok=True)
                 write_bytes_atomically(cached, chunks(), tmp_prefix=".perlasm-tmp-")
+                write_bytes_atomically(made_from, tree.encode(), tmp_prefix=".perlasm-tmp-")
             except (OSError, ValueError) as exc:
                 return None, f"{gen.rel_path}: caching generated asm failed: {exc}"
         finally:
@@ -472,7 +585,7 @@ def pl_kernel_items(pl_text: str, kernel_names: set[str]) -> list:
             assigns[name] = match.group(3)
     for name in ambiguous_assigns:
         del assigns[name]
-    lines = pl_text.split("\n")  # line-model: universal-newline read_text upstream
+    lines = pl_text.split("\n")  # line-model: carriage returns are removed by the caller
     defs: list[tuple[int, str, str]] = []
     for i, line in enumerate(lines, 1):
         m = _PL_LABEL_DEF_RE.match(line)
@@ -546,6 +659,7 @@ def run_perlasm_pass(target: Path, *, cache_dir: Path | None = None,
         )
 
     cache = cache_dir or default_cache_dir()
+    tree = _tree_state(target, cache)
     for gen in todo:
         flavour, flavour_source = derive_flavour(gen, target)
         if flavour is None:
@@ -554,7 +668,7 @@ def run_perlasm_pass(target: Path, *, cache_dir: Path | None = None,
                 f"analysed"
             )
             continue
-        cached, gap = generate_asm(gen, flavour, target, cache)
+        cached, gap = generate_asm(gen, flavour, target, cache, tree=tree)
         if cached is None:
             result.gaps.append(gap or f"{gen.rel_path}: generation failed")
             continue
@@ -620,8 +734,8 @@ def enrich_inventory_with_perlasm(inventory: dict, target_path: str | Path,
             expected = (record.get("perlasm") or {}).get("generator_sha256")
             if expected and hashlib.sha256(pl_raw).hexdigest() != expected:
                 raise ValueError("generator changed before source-span mapping")
-            # Preserve read_text's prior universal-newline span model.
-            pl_text = pl_raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+            # Only a line feed ends a line for the readers of the inventory.
+            pl_text = pl_raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", " ")
         except (OSError, ValueError) as exc:
             result.gaps.append(f"{gen_rel!r}: source-span mapping unavailable: {exc!r}")
             continue

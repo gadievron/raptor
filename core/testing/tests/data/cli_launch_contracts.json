@@ -797,7 +797,7 @@
     "core/testing/sockets.py": "3c2866121070de8d5a7d469401ca8b4961faf1da7164613bbae3e47d56164c77",
     "core/testing/spawn_kwargs.py": "016f9282bb9a81cde38e7b5eb1d57bf832ad2ec6f00627d746d36a1b330fe451",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
-    "core/testing/stand_in_model.py": "c655241468342c44a39bba631eaa8c82f92cf979e61b3be51fb81fbe9088b561",
+    "core/testing/stand_in_model.py": "6d995b14ea2b972705de5b3d5843c691f0f6c1f840566ebc3b0610d69fd4a7be",
     "core/testing/standalone_cli.py": "a00ff0c938adac88d0d0f2402abc7a121963ab69006b0a032efdcc503448c6c3",
     "core/testing/state_isolation.py": "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493",
     "core/testing/streams.py": "19b6db0179c7f81141e53626e5f0a825277f032aad8827498bcf9615281de03e",
@@ -1375,7 +1375,7 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/audit/tests/test_listed_source.py": "af2b92b8a88508ade01e3658ed4a4acc4235a2ce500069d07ad670bbee6ebbe5"
+    "core/audit/tests/test_listed_source.py": "b8d9ef712f1ec758fa44cabbe05c8a118221fa1ad71796ebfcdc2a947570fb76"
   },
   "sites": [
     {
@@ -57764,6 +57764,14 @@
     },
     {
       "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_reviews_generated_assembly",
+      "signature": "c3a7358f1be394c639ea4e571e8d6b1008ecc83935c45b45836c7ee7f4b2fbd8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs two real audits of a program with a script that writes assembly code, and edits the script between them. It checks that the model is shown the assembly that the present script writes. RAPTOR runs the script in its sandbox. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
       "scope": "test_a_real_audit_whose_source_is_edited_meanwhile_can_be_finished",
       "signature": "cb32f65464587f505a07f4f06bbacb9d9e7e1f3f5f03058e65022b065172dc70",
       "count": 1,
@@ -57788,11 +57796,51 @@
     },
     {
       "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_with_functions_of_one_name_can_be_finished_after_an_edit",
+      "signature": "cb32f65464587f505a07f4f06bbacb9d9e7e1f3f5f03058e65022b065172dc70",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of functions that share a name, in a Python file and a Java file, and adds a line to both files while the model has the first request. It then makes the list of functions again and resumes the audit, and checks that the audit finishes. The command that makes the list is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_with_functions_of_one_name_can_be_finished_after_an_edit",
+      "signature": "0bc1254f9f74f95826b041d9438bf00970f025fc698bbde4bad83a1dad65e4fb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of functions that share a name, in a Python file and a Java file, and adds a line to both files while the model has the first request. It then makes the list of functions again and resumes the audit, and checks that the audit finishes. The command that makes the list is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_a_real_audit_with_functions_of_one_name_can_be_finished_after_an_edit",
+      "signature": "d0d6a457e6bce096b883f47996a19542e5a9c56eabc1037e9e2b2ebe27a05211",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs a real audit of functions that share a name, in a Python file and a Java file, and adds a line to both files while the model has the first request. It then makes the list of functions again and resumes the audit, and checks that the audit finishes. The command that makes the list is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
       "scope": "test_a_second_review_during_an_edit_records_nothing_about_other_code",
       "signature": "0bc1254f9f74f95826b041d9438bf00970f025fc698bbde4bad83a1dad65e4fb",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "The test runs a real audit of three small functions and edits the source file while the model reviews one of them for the second time. It checks that no result is recorded for lines that now hold other code. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_audits_of_a_project_review_generated_assembly_again_after_an_edit",
+      "signature": "2e5ef517d61248f28c37177568a9d674c7468925b11593589049ea302d5f1601",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project, whose program has a script that writes two assembly functions, and edits the script or a file that it loads between them. It checks that these functions are reviewed again after each edit and only then. RAPTOR runs the script in its sandbox. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_listed_source.py",
+      "scope": "test_audits_of_a_project_review_generated_assembly_again_after_an_edit",
+      "signature": "b72a736b19924f77e9b28aff9c95581b133a51da6150ff54e957e54b6e7d4735",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project, whose program has a script that writes two assembly functions, and edits the script or a file that it loads between them. It checks that these functions are reviewed again after each edit and only then. RAPTOR runs the script in its sandbox. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
     },
     {
       "path": "core/audit/tests/test_listed_source.py",

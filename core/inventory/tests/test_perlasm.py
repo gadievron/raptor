@@ -196,8 +196,9 @@ class TestGenerationAndCache:
                                                        monkeypatch):
         # A generator that scatters extra files over its writable scope
         # (stand-in for planting foreign cache keys) must leave the
-        # cache holding exactly the one keyed entry — the trusted move
-        # publishes only the validated output file.
+        # cache holding exactly the one keyed entry and the state of the
+        # target it was made from — the trusted move publishes only the
+        # validated output file.
         gen = detect_perlasm_generators(self._with_gen(target))[0]
         cache = tmp_path / "cache"
 
@@ -215,7 +216,46 @@ class TestGenerationAndCache:
         monkeypatch.setattr(ctx, "run_untrusted", _hostile)
         cached, gap = generate_asm(gen, "linux64", target, cache)
         assert gap is None and cached is not None
-        assert sorted(p.name for p in cache.iterdir()) == [cached.name]
+        assert sorted(p.name for p in cache.iterdir()) == [
+            cached.name, cached.with_suffix(".tree").name]
+
+    @pytest.mark.parametrize("place", ["beside", "elsewhere"])
+    def test_a_file_that_the_script_can_read_is_never_ignored(
+            self, target, tmp_path, monkeypatch, place):
+        """Whatever way the script loads it, also after an edit that keeps size and date."""
+        import os
+        import shutil
+
+        import core.sandbox.context as ctx
+        gen = detect_perlasm_generators(self._with_gen(target))[0]
+        extra = (gen.path.parent if place == "beside" else target / "any") / "extra.data"
+        extra.parent.mkdir(exist_ok=True)
+        extra.write_text("one")
+
+        def run(cmd, **kwargs):
+            Path(cmd[3]).write_text(EMITTED_ASM + (Path(kwargs["target"]) / extra.relative_to(target)).read_text())
+
+            class _Proc:
+                returncode = 0
+                stderr = ""
+            return _Proc()
+
+        monkeypatch.setattr(ctx, "run_untrusted", run)
+        cache = tmp_path / "cache"
+        first, _ = generate_asm(gen, "linux64", target, cache)
+        assert first is not None and first.read_text().endswith("one")
+        before = extra.stat()
+        extra.write_text("two")
+        os.utime(extra, ns=(before.st_atime_ns, before.st_mtime_ns))
+        second, _ = generate_asm(gen, "linux64", target, cache)
+        assert second is not None and second.read_text().endswith("two")
+        # Another target with the same script and driver has its own output.
+        other = tmp_path / "other"
+        shutil.copytree(target, other)
+        (other / extra.relative_to(target)).write_text("three")
+        third, _ = generate_asm(detect_perlasm_generators(other)[0], "linux64", other, cache)
+        assert third is not None and third.read_text().endswith("three")
+        assert second.read_text().endswith("two")
 
     def test_symlink_output_is_refused_not_cached(self, target,
                                                    tmp_path,
