@@ -402,9 +402,9 @@ _raptor_from_project() {
     return 1
 }
 
-# Prints what is left out in one line, then the rest of PATH and a dot.
+# If something is left out: prints it in one line, then the rest of PATH and a dot.
 _raptor_split_path() {
-    local rest="${PATH-/usr/bin:/bin}:" kept= left= entry place real home="${HOME-}"
+    local rest="${PATH-/usr/bin:/bin}:" kept= left= entry place real shown home="${HOME-}"
     unset CDPATH
     _raptor_start="${PWD-}"
     _raptor_roots=() _raptor_targets=() _raptor_own=()
@@ -443,9 +443,11 @@ _raptor_split_path() {
                     continue
                 fi ;;
         esac
-        left="$left${left:+, }${entry:-.}"
+        shown="${entry:-.}"
+        shown="${shown//[![:print:]]/}"
+        left="$left${left:+, }${shown:-a name that cannot be shown}"
     done
-    printf '%s\n%s.' "${left//[![:print:]]/}" "${kept:-/bin:/usr/bin}"
+    [ -z "$left" ] || printf '%s\n%s.' "$left" "${kept:-/bin:/usr/bin}"
 }
 
 # The arguments name the project, like those of a program of RAPTOR.
@@ -453,8 +455,8 @@ _raptor_leave_out() {
     local found left line_break='
 '
     found="$(_raptor_split_path "$@")" || exit 1
+    [ -n "$found" ] || return 0
     left="${found%%"$line_break"*}"
-    [ -n "$left" ] || return 0
     found="${found#*"$line_break"}"
     PATH="${found%.}"
     _RAPTOR_LEFT_OUT="$left"  # For the message about missing dependencies.

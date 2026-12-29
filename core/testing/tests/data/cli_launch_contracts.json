@@ -726,7 +726,7 @@
     "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
-    "core/startup/tests/test_project_path.py": "c86e586c6fd001edbe9ff61d93cf34409a350257267e52048c73a96ec179530b",
+    "core/startup/tests/test_project_path.py": "cfc3469deea39daa0e05a345193f2570dc2f23c29ff0cf336acbca830de7d826",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
@@ -29832,6 +29832,22 @@
       "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_a_line_break_at_the_end_of_a_name",
       "signature": "a7069faedfa1cfb70b7552cc2305e31555f1737438b3409a99f56fb0993c72c2"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_name_that_cannot_be_shown_is_left_out_too",
+      "signature": "1c4ee1b2f2edfaaf49c819ad72b641eddd01d521ba903347f7e38043da24c4ea"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_name_that_cannot_be_shown_is_left_out_too",
+      "signature": "80ee0de76de3e87b590b1ab7674c8ce1e288187d0cb305738cd1d9b2f3582f55"
     },
     {
       "contract": "owned-custom-launch",

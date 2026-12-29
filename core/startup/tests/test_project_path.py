@@ -992,3 +992,9 @@ def test_a_run_file_of_the_project_does_not_hide_the_users_claude(project, tmp_p
                     RAPTOR_REGISTRY_HOME=str(tmp_path / "registry"),
                     PATH=f"{_tools(project)}:{own}:{Path(sys.executable).parent}:/usr/bin:/bin")
         assert "the user's claude" in done.stdout and _ran(project) == "", done.stderr[-2000:]
+
+
+def test_a_name_that_cannot_be_shown_is_left_out_too(both):
+    for name in ("\x01", "\x01\n\x7f", "\t"):
+        assert both(path=[name, "/usr/bin"]) == ["/usr/bin"], repr(name)
+        assert both(path=["/usr/bin", name, "x"]) == ["/usr/bin"], repr(name)
