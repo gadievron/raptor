@@ -129,6 +129,7 @@ class TestFreshSysfsHidesHostNics:
             f"host NICs visible inside the netns-isolated sandbox: "
             f"{leaked}")
 
+    @pytest.mark.fresh_process
     def test_sysfs_still_usable_inside(self, tmp_path):
         # No-overblocking direction: the fresh instance is a full
         # sysfs — hardware/kernel views tools read must still be

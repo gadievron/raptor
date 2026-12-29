@@ -93,6 +93,7 @@ def test_genuinely_absent_unowned_config_needs_no_metadata_allocator(
     assert not path.exists()
 
 
+@pytest.mark.fresh_process
 @pytest.mark.parametrize("kind", ["permission", "non-enoent-file-not-found"])
 def test_nonabsence_stat_fault_is_not_optional_absence(tmp_path, monkeypatch, kind):
     from core.llm import detection
@@ -127,6 +128,7 @@ def test_nonabsence_stat_fault_is_not_optional_absence(tmp_path, monkeypatch, ki
     assert mac_key._NORMAL_DENIAL_FAILURE and allocations == []
 
 
+@pytest.mark.fresh_process
 @pytest.mark.parametrize("mode", [0o644, 0o660])
 def test_existing_unsafe_unread_config_refuses_first_epoch(
     tmp_path, metadata_owner, monkeypatch, mode,

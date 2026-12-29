@@ -250,6 +250,7 @@ def test_retained_actual_fd_checked_before_pread(tmp_path, metadata_owner, monke
         assert lexical.retire() == []
 
 
+@pytest.mark.fresh_process
 @pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_sealed_unknown_retained_fd_never_read(tmp_path, metadata_owner, monkeypatch):
     path = tmp_path / "synthetic.key"
@@ -341,6 +342,7 @@ def test_original_epoch_distinguishes_unrelated_borrowed_data(
         os.close(fd)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_original_strict_reader_reuses_known_object_after_sealing(
     tmp_path, metadata_owner, monkeypatch,
@@ -395,6 +397,7 @@ def test_original_strict_malformed_key_does_not_attempt_creation(
         assert lexical.retire() == []
 
 
+@pytest.mark.fresh_process
 @pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 @pytest.mark.parametrize("error_type", [RuntimeError, KeyboardInterrupt])
 def test_installer_initialization_fault_remains_sticky(

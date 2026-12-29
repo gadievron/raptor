@@ -140,6 +140,7 @@ def test_registration_terminal_precedes_payload_and_preserves_identity(
     assert reads == [] and opened[0].closed
 
 
+@pytest.mark.fresh_process
 def test_keyless_loose_config_keeps_read_result_but_cannot_claim_registration(
     tmp_path, metadata_owner, monkeypatch,
 ):
