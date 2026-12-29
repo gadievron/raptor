@@ -699,7 +699,7 @@
     "core/testing/tests/test_bounded_reader_fixture_transfer_ownership.py": "3f0b817172be9be9f9ddf934204bcc31dda5d5f134ef102cb0bdd77bf05a3791",
     "core/testing/tests/test_bridge_allocator_observer_setup_ownership.py": "ea09e625ea1866639704071719f0742c2aa2b1c6780754a47ac47cfd9a28ad96",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
-    "core/testing/tests/test_build_script_fifo_worker_ownership.py": "e9ec5d4c1f6051c8be752be2e897f5832ee7e0ff201e00c28e13c1d54a121378",
+    "core/testing/tests/test_build_script_fifo_worker_ownership.py": "bf7704c3a92d4fd068167c5bb3312273af48ba4c4c5a0d864c509ba0332d4c5c",
     "core/testing/tests/test_calibration_fixture_setup_ownership.py": "2a002b09223481ee0d0444b02861279752642985c87d2ba7e09253e793548987",
     "core/testing/tests/test_capture_allocator_observer_setup_ownership.py": "5fa9c6f2801aef91054169ed5f09dfb3a66d78be23db8efff10526dcedcd2a7f",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "2125840adcedb2e8fa0574ed8f5ef8ed99a307126f9638ae0951b70d9638711a",
@@ -769,7 +769,6 @@
     "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
     "core/testing/tests/test_logging_fixture_teardown_ownership.py": "64c5d73a56ba163ec9f906942bb16e33dc3764fcfff5826eb678a1baeefefc39",
     "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
-    "core/testing/tests/test_macro_fifo_worker_ownership.py": "5ae1be3bdf6dde7372679907d5798fe0fcb8c2e12e8e3a5e4bc29443a7b6487c",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_metadata_holder_retirement_ownership.py": "12fb45e8a25d0899b732e0b8e6ff5181617605dba91745fda6779f0a92d57688",
     "core/testing/tests/test_model_holder_observer_setup_ownership.py": "bc8846c0b49449a7c9489f33dd002cf5488bde2a60cdbb6721c9343aa09e4240",
@@ -781,7 +780,6 @@
     "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
     "core/testing/tests/test_paired_directory_setup_ownership.py": "f0ca900e9f6bb0172533a52e9b58415c74894ae74778bc9a3ecb84db72094603",
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
-    "core/testing/tests/test_perlasm_fifo_worker_ownership.py": "402cae0e595f043a7f34315a7ae519bfd8880661373fc1c9da7da796bd7cce5c",
     "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "b916cd30175555221b9bf534b516793d9aadd3d8c07a1cbce6203ec14a378b02",
     "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
     "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "61ce11fb16c96be47a5003ae31471aa62ab42a1da2ab6ca51be87afa78383eb4",
@@ -31054,34 +31052,66 @@
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check the build script reader with a regular file, a named pipe or a simulated worker failure. Require a clean exit and the expected success message."
+      "purpose": "Give each named-pipe reader check a temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the build script reader check. Keep the parent's session settings out of the child environment."
+      "purpose": "Run the selected named pipe check in isolated Python with no standard input. Give the child its own process group and a 40-second timeout. Capture both streams and require exit status 0 and the expected message on standard output."
     },
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "test_actual_build_script_fifo_worker_fault_retires_before_peer_close",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
+      "signature": "0bdb4f487c6143600404b44e84f05ed7e43f6e9fe50c52942eb1425d3605ff0f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Interrupt the build script reader and check that the worker stops before the other end of the pipe closes."
+      "purpose": "Simulate an error or interruption before or after starting or joining the manifest reader. If the reader starts, check that it closes its descriptor and stops before any temporary writer closes its end of the pipe."
     },
     {
       "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
       "scope": "test_original_manifest_refusal_and_regular_build_script_control",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
+      "signature": "673a3b7c273f34ba13f92e72f5fcd5671ca7d52acf6fed250448fc1fa2607a02",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that the detector rejects a named pipe at the manifest path without blocking and recognizes a build script declared in a regular manifest file."
+    },
+    {
+      "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
+      "scope": "test_actual_macro_fifo_worker_fault_retires_before_peer_close",
+      "signature": "2da457a977284323326ba8428df4153a09bd7c9a579139f7b14a0595f2c415c2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interruption before or after starting or joining the macro configuration reader. If the reader starts, check that it closes its descriptor and stops before any temporary writer closes its end of the pipe."
+    },
+    {
+      "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
+      "scope": "test_original_fifo_refusal_and_regular_file_control",
+      "signature": "5a61d0bd3224c15a063449bc2f4d21fc1566c5fcbddb14abf163652b392b83c4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the macro reader rejects a named pipe and still accepts a regular file."
+    },
+    {
+      "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
+      "scope": "test_actual_perlasm_fifo_worker_fault_retires_before_peer_closes",
+      "signature": "ef18aba3bc920dbca3b9bf92063fb108f2592a83f71ee0b9c0304575c1452cb9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate an error or interruption before or after starting or joining the worker that reads the generator’s output. If it starts, check that it closes its descriptor and stops before any temporary writer closes its end of the pipe."
+    },
+    {
+      "path": "core/testing/tests/test_build_script_fifo_worker_ownership.py",
+      "scope": "test_original_generator_fifo_refusal",
+      "signature": "0dd59d54abc0d7af85db01babefa35b58a5907089f21c9eddab0e382fa518af6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate a generator that creates a named pipe for its output. Check that the worker finishes without blocking, reports that a regular file is required and returns no cached result."
     },
     {
       "path": "core/testing/tests/test_calibration_fixture_setup_ownership.py",
@@ -32876,38 +32906,6 @@
       "purpose": "Check that log capture cleans up its own handler whether setup fails before or after the handler becomes available."
     },
     {
-      "path": "core/testing/tests/test_macro_fifo_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check how the macro reader handles regular input, a named pipe or a worker failure. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_macro_fifo_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the macro input pipe check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_macro_fifo_worker_ownership.py",
-      "scope": "test_actual_macro_fifo_worker_fault_retires_before_peer_close",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt the macro reader and check that the worker stops before the peer closes its end of the pipe."
-    },
-    {
-      "path": "core/testing/tests/test_macro_fifo_worker_ownership.py",
-      "scope": "test_original_fifo_refusal_and_regular_file_control",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the macro reader rejects a named pipe and still accepts a regular file."
-    },
-    {
       "path": "core/testing/tests/test_memory_flush_worker_ownership.py",
       "scope": "_exercise",
       "signature": "5f72ba31eba3e3a961ee410624b1cadaf8325f528ce214d13acc21563ec6459c",
@@ -33210,38 +33208,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the parser test module and check that the caller keeps the same Python search path and list object."
-    },
-    {
-      "path": "core/testing/tests/test_perlasm_fifo_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Exercise the generator with a named pipe and check refusal or worker cleanup after a simulated error. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_perlasm_fifo_worker_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the generator input pipe check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_perlasm_fifo_worker_ownership.py",
-      "scope": "test_actual_perlasm_fifo_worker_fault_retires_before_peer_closes",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Interrupt the generator's pipe reader and check that the worker stops before the other end closes."
-    },
-    {
-      "path": "core/testing/tests/test_perlasm_fifo_worker_ownership.py",
-      "scope": "test_original_generator_fifo_refusal",
-      "signature": "5ae94e385f4d55f385235abd2b31a2e2c985ac22e20c1c6fa6efefcddad7876a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate a generator that creates a named pipe for its output. Check that the worker finishes without blocking, reports that a regular file is required and returns no cached result."
     },
     {
       "path": "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py",
