@@ -36,7 +36,7 @@ def project(tmp_path, home):
     (folder / "sub").mkdir()
     (folder / "sub/a.c").write_text("int main(void) { return 0; }\n")
     (folder / "package.json").write_text('{"name": "x", "version": "1.0.0"}')
-    shutil.copy("/bin/true", folder / "program")
+    shutil.copy(shutil.which("true", path="/bin:/usr/bin"), folder / "program")
     for name in _SHIMS:
         shim = tools / name
         shim.write_text(f"#!/bin/sh\necho {name} \"$@\" >> '{tmp_path}/ran'\necho {name} 1.2.3\n")

@@ -404,11 +404,11 @@ def test_only_an_ordinary_file_is_opened_to_see_whether_it_is_blank(tmp_path, mo
     assert rules._is_blank(str(empty))
 
 
+@pytest.mark.linux_native
 def test_a_front_end_that_cannot_be_examined_is_explained(home, session, monkeypatch):
     def unreadable():
         raise PermissionError("a parent process is hidden")
     monkeypatch.setattr(rules, "_start_values", _START_VALUES)
-    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(rules, "_front_ends", unreadable)
     _refused(home / "project", "output folder",
              "cannot be examined.*only RAPTOR's own output folder .*/out' can be used"
