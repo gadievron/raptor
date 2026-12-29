@@ -776,7 +776,7 @@
     "core/testing/tests/test_raw_fixture_transfer_ownership.py": "1b61df7ac50e63cc4b70a7727dfed4ebba0d5f2a7665c0e00ba1f82da863915f",
     "core/testing/tests/test_registry_fixture_lifetime.py": "69c18873550620d71f216559950577c50f06ab33c4ac097d058583a6cbec08ce",
     "core/testing/tests/test_registry_resource_owners.py": "0bdc8fd5790318de7570173208934105fd47a8c5ce47da3831e6649c99dfd2aa",
-    "core/testing/tests/test_relay_descriptor_ownership.py": "4e09ee8371e804f92e1925f7c7acc426c38f78486c3d6cf714e2c8f252bf976a",
+    "core/testing/tests/test_relay_descriptor_ownership.py": "69f78a77657eacf436e9dacb884f597fc141ed7ae2a564a58e78a9176ff0374d",
     "core/testing/tests/test_remaining_import_path_ownership.py": "27e60a059d1bb9f1bc579c8dd6a3fb58a759c07725a91765f223d89a8db00894",
     "core/testing/tests/test_remaining_module_fixture_scope.py": "ab025060a14052689ac81deff8e96863704d6ab512fca8a2fefb73e71c82dfc7",
     "core/testing/tests/test_reset_cache_ownership.py": "6c8236cdaba5c67dda377d6dc42292f0644b074796e8235303fea25f95c264f3",
