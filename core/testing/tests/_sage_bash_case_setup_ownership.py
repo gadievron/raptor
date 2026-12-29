@@ -8,26 +8,45 @@ parser.add_argument('root',type=Path)
 parser.add_argument('mode',choices=('error','healthy'))
 parser.add_argument('output',type=Path)
 a=parser.parse_args()
-attempts=[]
+attempts: list[str] = []
 def audit(event,args):
     if event.startswith(('subprocess.','socket.','ctypes.dlopen','ctypes.dlsym')) or event in {'os.system','os.fork','os.forkpty','os.posix_spawn','os.exec'} or (event=='import' and args and str(args[0]).split('.')[0] in {'core','packages'}):
         attempts.append(event)
         raise PermissionError('outside private unittest setup boundary: '+event)
 sys.addaudithook(audit)
-source=a.root/'core/sage/tests/test_sage_setup_teardown_resilience.py'
-raw=source.read_bytes()
-assert hashlib.sha256(raw).hexdigest()=='8d86d8e8ba97f5ed96caf8143db7be83d2fec1a7252b692519a7a31d81b4d73e'
+# Read the reviewed digest beside this helper, independently of the
+# supplied source root. The two executable method pins below are separate.
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate launch catalogue field")
+    return fields
+
+
+source_name = 'core/sage/tests/test_sage_setup_teardown_resilience.py'
+source = a.root / source_name
+raw = source.read_bytes()
+catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
+reviewed = json.loads(
+    catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
+)["sources"][source_name]
+assert hashlib.sha256(raw).hexdigest() == reviewed
 text=raw.decode()
 cl=next(n for n in ast.parse(text).body if isinstance(n,ast.ClassDef) and n.name=='_BashHarness')
 assert [ast.unparse(b) for b in cl.bases]==['unittest.TestCase'] and not cl.decorator_list
 methods=[n for n in cl.body if isinstance(n,ast.FunctionDef) and n.name in {'setUp','tearDown'}]
 assert len(methods)==2
 for method in methods:
-    assert hashlib.sha256(ast.get_source_segment(text,method).encode()).hexdigest()=={'setUp': '6e89fe8a7d80766dcb44a888b53671067fbc41a1fadffda9080866d1481087c8', 'tearDown': 'ec4cd728e623a13c48dcc4618492fc45fb1d67c9b745c1d35aa0220a329ba42f'}[method.name]
+    segment = ast.get_source_segment(text, method)
+    assert segment is not None
+    assert hashlib.sha256(segment.encode()).hexdigest()=={'setUp': '6e89fe8a7d80766dcb44a888b53671067fbc41a1fadffda9080866d1481087c8', 'tearDown': 'ec4cd728e623a13c48dcc4618492fc45fb1d67c9b745c1d35aa0220a329ba42f'}[method.name]
     assert not method.decorator_list and not method.args.defaults
 work=a.output.parent/'owned-work'
 work.mkdir(mode=0o700)
-owned=[];path_calls=[];body_calls=[];teardown_calls=[]
+owned: list[tempfile.TemporaryDirectory[str]] = []
+path_calls: list[str] = []
+body_calls: list[bool] = []
+teardown_calls: list[bool] = []
 primary=OSError('controlled ordinary setup failure after real Path construction')
 def allocate():
     assert not owned
@@ -42,7 +61,7 @@ def path_after_effect(value):
     if a.mode=='error':raise primary
     return actual
 namespace={'Path':path_after_effect,'tempfile':SimpleNamespace(TemporaryDirectory=allocate)}
-exec(compile(ast.Module(body=methods,type_ignores=[]),str(source),'exec'),namespace)
+exec(compile(ast.Module(body=[*methods],type_ignores=[]),str(source),'exec'),namespace)
 def teardown(self):
     teardown_calls.append(True)
     namespace['tearDown'](self)

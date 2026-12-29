@@ -826,11 +826,9 @@
     "core/testing/tests/test_review_delegate_fixture_scope.py": "59d4b09098bf0942ca81726ad59663ffac75106a1209ae781f1f62d3b9332e07",
     "core/testing/tests/test_runner_cleanup.py": "5b4e9b63792dab2af133b566a4585dd1e5b256ed314e37ac133767dcbfe26e23",
     "core/testing/tests/test_runtime_fault_fixture_scope.py": "de61b9b0749f3641da4d6ad0c3e8292240b81d0318ef98626fc9b71c57f7946f",
-    "core/testing/tests/test_sage_bash_case_setup_ownership.py": "75b1ff680eb0f185fd9e436f89dd720049ad3f245e8f624a6edc2e02adefa2cf",
+    "core/testing/tests/test_unittest_case_setup_ownership.py": "9e9bd2df3daa6264fe64b6ab77d37760fe5be97d0c540f92f163956efe854067",
     "core/testing/tests/test_sage_memory_setup_ownership.py": "8931159179fc693a3a168d3676ab504d2a28f7c000304d7378581d7c7bfd3873",
-    "core/testing/tests/test_sage_reviewer_case_setup_ownership.py": "c23a957216b2a40637548e2a960aa80898beab32cc1e66087570cd3bee44db48",
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
-    "core/testing/tests/test_sca_wrapper_case_setup_ownership.py": "f2be7df99930f79471e1a5ffb5d69cee7909ff8dea71949a88b19f57cd706cbb",
     "core/testing/tests/test_scan_result_setup_ownership.py": "756f887cdf4b88a9ba17491f7bfb22334cb1fc081b4742176fe6efef22f91d5d",
     "core/testing/tests/test_scorecard_guard_owner.py": "5ae2d804bc49e1017cbdb27e2ae1693ac15cac308855f09f13c99ad5f5d52206",
     "core/testing/tests/test_scratch_cleanup_worker_ownership.py": "0b1e0e397eb13ebd5330ec6cbb0631c31459c075230f11d319c384e4391488cf",
@@ -34104,20 +34102,44 @@
       "purpose": "core/testing/tests/test_runtime_fault_fixture_scope.py:test_unmodified_host_control: delegates through reviewed helper(s) _exercise; producer source and this exact caller are pinned."
     },
     {
-      "path": "core/testing/tests/test_sage_bash_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sage_bash_directory",
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "_check_setup_projection",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
+      "purpose": "Create a separate standalone CLI environment per setup case with a newly owned home, runtime and temporary directory."
     },
     {
-      "path": "core/testing/tests/test_sage_bash_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sage_bash_directory",
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "_check_setup_projection",
       "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
+      "purpose": "Run one fixed setup projection in isolated Python with -I -B. Keep a 20-second process-group timeout, closed input and bounded stdout, stderr and result files."
+    },
+    {
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "test_setup_error_retires_sage_bash_directory",
+      "signature": "eaf2cbcca6e76c0b611815bf2b550dd2e243abf5a47a2431a6fab3fcb98337cb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _sage_bash_case_setup_ownership.py for the controlled error and healthy cases. Require clean exit, the original directory cleanup assertions and no forbidden calls."
+    },
+    {
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "test_setup_error_retires_sage_reviewer_directory",
+      "signature": "3a4124fe656af30e9a1a3b15a4c0aa325f6d39ae0ebc8b79a6d257f89b3ccf29",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _sage_reviewer_case_setup_ownership.py for the controlled error and healthy cases. Require clean exit, the original directory cleanup assertions and no forbidden calls."
+    },
+    {
+      "path": "core/testing/tests/test_unittest_case_setup_ownership.py",
+      "scope": "test_setup_error_retires_sca_wrapper_directory",
+      "signature": "ba3e280b08cd6cd13fe230e456f09e984a280de5495cb6a1cd9efc7ee96eb562",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run _sca_wrapper_case_setup_ownership.py for the controlled error and healthy cases. Require clean exit, the original directory cleanup assertions and no forbidden calls."
     },
     {
       "path": "core/testing/tests/test_sage_memory_setup_ownership.py",
@@ -34136,44 +34158,12 @@
       "purpose": "sage setup owns directory after import refusal: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_sage_memory_setup_ownership.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
     },
     {
-      "path": "core/testing/tests/test_sage_reviewer_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sage_reviewer_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_sage_reviewer_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sage_reviewer_directory",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
       "path": "core/testing/tests/test_sanwit_pid_fixture_ownership.py",
       "scope": "_fixture.spawn",
       "signature": "ed5f16d592d8f1024ea4f75d1e66495fc1fb428a38bc4cb056ab240bf1f0ef7f",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Private Popen view records the native positive live-PID fixture child; reap_on_exit and explicit rescue cover kill/wait/import interruptions and owned streams. Native OS liveness probe, not a RAPTOR CLI/session claim."
-    },
-    {
-      "path": "core/testing/tests/test_sca_wrapper_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sca_wrapper_directory",
-      "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
-    },
-    {
-      "path": "core/testing/tests/test_sca_wrapper_case_setup_ownership.py",
-      "scope": "test_setup_error_retires_sca_wrapper_directory",
-      "signature": "d48df963d8d9a1ca362cc9c3c560c628d70c5840543a2679b6fd4fc5169f1d9f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Fixed sys.executable -I -B child,20s process-group owner,explicit scrubbed environment,owned output files,zero return and forbidden-attempt assertions."
     },
     {
       "path": "core/testing/tests/test_scan_result_setup_ownership.py",
