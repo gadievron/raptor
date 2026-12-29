@@ -1,4 +1,4 @@
-"""Bounded failure metadata survives genuine serial and xdist reporting."""
+"""Check pytest progress reports, process exit status and empty workflow selections."""
 
 import importlib
 import json
@@ -358,3 +358,135 @@ class TestShadowing:
         assert proc.returncode != 0
         assert "ModuleNotFoundError" in proc.stderr
 
+
+# After pytest exits with status 5, SCA retries collection across all groups
+# and Darwin retries without emulation. Both probes clear the marker filter
+# and reject an empty collection. Record the platform for each invocation.
+_SELECTION_STUB = """#!{python}
+import json, os, pathlib, sys
+if sys.argv[1:] and sys.argv[1].endswith('pytest_workers.py'):
+    print(2)
+    raise SystemExit(0)
+record = pathlib.Path(os.environ['ARGV_RECORD'])
+calls = json.loads(record.read_text()) if record.exists() else []
+calls.append([sys.argv[1:],
+              os.environ.get('RAPTOR_TEST_EMULATE_PLATFORM')])
+record.write_text(json.dumps(calls))
+if '--collect-only' in sys.argv:
+    raise SystemExit(int(os.environ['COLLECT_STATUS']))
+raise SystemExit(int(os.environ['PYTEST_STATUS']))
+"""
+
+
+def _step_script(step_name: str) -> str:
+    workflow = (ROOT / ".github/workflows/tests.yml").read_text()
+    arm_step = re.search(
+        r"^      - name: " + re.escape(step_name)
+        + r"\n(.*?)(?=^      - name:|^  \S|\Z)",
+        workflow, re.M | re.S,
+    )
+    assert arm_step is not None, f"tests.yml lost step {step_name!r}"
+    arm_script = textwrap.dedent(arm_step[1].split("        run: |\n", 1)[1])
+    # Matrix template expressions are expanded by GitHub before the
+    # shell sees them; substitute concrete values for the real-shell run.
+    return (arm_script
+            .replace("${{ matrix.groups }}", "3")
+            .replace("${{ matrix.group }}", "2"))
+
+
+def _run_arm(tmp_path, arm_script: str, files_env: dict,
+             status: int, collect_status: int):
+    arm_tools = tmp_path / "tools"
+    arm_tools.mkdir()
+    record = tmp_path / "argv.json"
+    python = arm_tools / "python"
+    python.write_text(_SELECTION_STUB.format(python=sys.executable))
+    python.chmod(0o755)
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin/activate").write_text("# owned activation fixture\n")
+    arm_env = dict(os.environ, PATH=str(arm_tools) + os.pathsep + os.environ["PATH"],
+                   VENV_PATH=str(venv), RUNNER_TEMP=str(tmp_path),
+                   ARGV_RECORD=str(record),
+                   PYTEST_STATUS=str(status), COLLECT_STATUS=str(collect_status),
+                   **files_env)
+    arm_result = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", arm_script],
+        env=arm_env, capture_output=True, text=True, timeout=10)
+    calls = json.loads(record.read_text()) if record.exists() else []
+    return arm_result, calls
+
+
+class TestScaSplitArm:
+    SCA_FILES = "packages/sca/tests/test_a.py packages/sca/tests/test_b.py"
+
+    def _run(self, tmp_path, status, collect_status):
+        arm_script = _step_script(
+            "Run SCA tests "
+            "(group ${{ matrix.group }} of ${{ matrix.groups }})")
+        return _run_arm(tmp_path, arm_script, {"SCA_FILES": self.SCA_FILES},
+                        status, collect_status)
+
+    @pytest.mark.parametrize("status", [0, 1, 2])
+    def test_non_empty_statuses_pass_through(self, tmp_path, status):
+        result, calls = self._run(tmp_path, status, collect_status=0)
+        assert result.returncode == status, result.stderr
+        assert len(calls) == 1  # no probe when the group ran cases
+        args = calls[0][0]
+        assert args[:2] == ["-m", "pytest"]
+        assert "--splits" in args and "--group" in args
+
+    def test_empty_group_green_requires_collectable_selection(self, tmp_path):
+        result, calls = self._run(tmp_path, status=5, collect_status=0)
+        assert result.returncode == 0, result.stderr
+        assert "No cases in this split group" in result.stdout
+        assert len(calls) == 2
+        probe = calls[1][0]
+        assert probe[:6] == ["-m", "pytest", "--collect-only", "-q",
+                             "-m", ""]
+        # The probe must cover the WHOLE selection, not the split group.
+        assert probe[6:] == self.SCA_FILES.split()
+
+    def test_empty_group_with_empty_selection_fails(self, tmp_path):
+        result, calls = self._run(tmp_path, status=5, collect_status=5)
+        assert result.returncode == 1, result.stdout
+        assert "collected zero cases" in result.stderr
+        assert len(calls) == 2
+
+
+class TestDarwinEmulationArm:
+    SANDBOX_FILES = "core/sandbox/tests/test_native_only.py"
+
+    def _run(self, tmp_path, status, collect_status):
+        arm_script = _step_script("Run sandbox tests (emulated darwin platform)")
+        return _run_arm(
+            tmp_path, arm_script,
+            {"SANDBOX_FILES": self.SANDBOX_FILES,
+             "RAPTOR_TEST_EMULATE_PLATFORM": "darwin"},
+            status, collect_status)
+
+    def test_failures_pass_through_without_probe(self, tmp_path):
+        result, calls = self._run(tmp_path, status=1, collect_status=0)
+        assert result.returncode == 1, result.stderr
+        assert len(calls) == 1
+        assert calls[0][1] == "darwin"  # the run itself is emulated
+
+    def test_all_deselected_green_requires_cases_outside_emulation(
+            self, tmp_path):
+        result, calls = self._run(tmp_path, status=5, collect_status=0)
+        assert result.returncode == 0, result.stderr
+        assert "native-marked" in result.stdout
+        assert len(calls) == 2
+        probe_args, probe_emulate = calls[1]
+        assert probe_args == ["-m", "pytest", "--collect-only", "-q",
+                              "-m", "", self.SANDBOX_FILES]
+        # The probe must escape the emulation filter, or native-marked
+        # files would count as empty and every selection would fail.
+        assert probe_emulate is None
+
+    def test_dead_selection_fails_even_when_emulation_explains_rc5(
+            self, tmp_path):
+        result, calls = self._run(tmp_path, status=5, collect_status=5)
+        assert result.returncode == 1, result.stdout
+        assert "zero cases even outside emulation" in result.stderr
+        assert len(calls) == 2

@@ -49,7 +49,6 @@
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
-    ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_image_retention.py": "1ad8515eb3360154a39236ad230c5e18639475a21bdba5492c0d867c0627f1e6",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
     ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
@@ -1293,7 +1292,7 @@
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
-    ".github/tests/test_pytest_progress_diagnostics.py": "5e2d6e8673ef704fdfff2e1d069fd75454499c6afd2b734535f01e27878f2a85",
+    ".github/tests/test_pytest_progress_diagnostics.py": "8f9204191ddc7aaeec31174ce8a3d90ff82a209740372aee23ff3cee623d6ce9",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
     "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
@@ -5387,76 +5386,76 @@
       "purpose": ".github/tests/test_ci_test_timings.py:test_real_duration_step_fetches_only_for_multiple_batches: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestDarwinEmulationArm._run",
-      "signature": "25e12413c21d335cef7080b3be2c36bf99d5a6e1466fc189c6292d0f3f3f8858",
+      "signature": "e59400dcb5e41f300b8c72dcb6d3585ed4257f7c032ba7adde1b0d814c7bd03f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm._run: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestDarwinEmulationArm._run: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestDarwinEmulationArm.test_all_deselected_green_requires_cases_outside_emulation",
       "signature": "5702f2caa61405058a7d0ee38db379d03fb33c77d7a07c637054da36c3697b47",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm.test_all_deselected_green_requires_cases_outside_emulation: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestDarwinEmulationArm.test_all_deselected_green_requires_cases_outside_emulation: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestDarwinEmulationArm.test_dead_selection_fails_even_when_emulation_explains_rc5",
       "signature": "16182287344ed4d8a4c6c3e883af3a775df3c55b90b473cb01ac23a33763fe7f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm.test_dead_selection_fails_even_when_emulation_explains_rc5: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestDarwinEmulationArm.test_dead_selection_fails_even_when_emulation_explains_rc5: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestDarwinEmulationArm.test_failures_pass_through_without_probe",
       "signature": "3cf1e5d27426146cecc3abbaecb7286ebaa6b86ba310b873e5affa8a45458960",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm.test_failures_pass_through_without_probe: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestDarwinEmulationArm.test_failures_pass_through_without_probe: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestScaSplitArm._run",
-      "signature": "4db1965a3daa3b46aa1d2a95d647e0b36b6bf68d61efe998fe8e71f107949c09",
+      "signature": "1d3879c18706fc97489621788b6809dd7341b6615fed114594f03ae8332e051b",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm._run: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestScaSplitArm._run: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestScaSplitArm.test_empty_group_green_requires_collectable_selection",
       "signature": "5702f2caa61405058a7d0ee38db379d03fb33c77d7a07c637054da36c3697b47",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm.test_empty_group_green_requires_collectable_selection: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestScaSplitArm.test_empty_group_green_requires_collectable_selection: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestScaSplitArm.test_empty_group_with_empty_selection_fails",
       "signature": "16182287344ed4d8a4c6c3e883af3a775df3c55b90b473cb01ac23a33763fe7f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm.test_empty_group_with_empty_selection_fails: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestScaSplitArm.test_empty_group_with_empty_selection_fails: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "TestScaSplitArm.test_non_empty_statuses_pass_through",
       "signature": "9654cc0fd70503128ac43fccf1237c3c3ad3bef2cbefeb6f8fe316abf039e97a",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm.test_non_empty_statuses_pass_through: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:TestScaSplitArm.test_non_empty_statuses_pass_through: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_empty_selection_floors.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "_run_arm",
-      "signature": "cc33c4655db53fe2b421b18a9b34c928f2ab1cb5c2f34a55fb49846771b10d44",
+      "signature": "23471e2383f400d82002ea07e13645eda7fa9b4d19852b273c85fec4a61946bf",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_empty_selection_floors.py:_run_arm: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:_run_arm: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_image_retention.py",
