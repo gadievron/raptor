@@ -145,10 +145,22 @@ sudo apt install uidmap
 
 ### Tool binary invisible inside sandbox (exit code 127)
 
-Tools installed outside the mount-namespace bind tree (`~/.local/bin/`,
-`/opt/homebrew/bin/`) may be invisible. Pass `--sandbox-tool-path <bin_dir>`
-to a mode supporting the sandbox CLI flags, or install the tool to a
-standard system path.
+A tool may be installed in your home folder: with pipx, `uv tool install`,
+`pip install --user`, in a Python environment, or unpacked into a folder of
+its own. RAPTOR finds the files that belong to it and makes only those
+readable in the sandbox. Your home folder itself, folders that many programs
+share, and places with login data such as `~/.ssh` stay closed. A program
+that lies directly in a shared folder, for example `~/tool` or
+`~/Downloads/tool`, is readable as a single file. A tool made of several
+files, such as CodeQL, therefore needs a folder of its own.
+
+Two kinds of tool still need help:
+
+- A small script that starts another program elsewhere, or a tool that reads
+  its data from a folder of its own choice. Name that folder with
+  `--sandbox-tool-path <dir>`, or a single file with
+  `--sandbox-readable-path <path>`, on a command that takes these options.
+- A tool inside a place with login data. Install it somewhere else.
 
 ### Landlock missing / untrusted-exec refuses under WSL2
 
