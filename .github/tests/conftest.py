@@ -11,9 +11,28 @@ def whole_repo_import_graph():
     Synthetic repositories and mutation tests still build their own graphs.
     Collect entry-script references in the same AST pass used by dispatch.
     """
-    from codeql_scope import build_graph, discover_py_files
+    import sys
+    from unittest.mock import patch
+
+    from core.testing.module_registry import module_registry_scope
 
     repo = Path(__file__).resolve().parents[2]
+    scripts = repo / ".github/scripts"
+    with (
+        patch.object(sys, "path", [str(scripts), *sys.path]),
+        module_registry_scope("codeql_scope") as modules,
+    ):
+        from codeql_scope import build_graph, discover_py_files
+
+        source = modules["codeql_scope"]
+        expected = (scripts / "codeql_scope.py").resolve()
+        if source.__file__ is None or Path(source.__file__).resolve() != expected:
+            raise ImportError("Import graph helper belongs to a different checkout")
+        spec = source.__spec__
+        if (spec is None or spec.loader is None or spec.origin is None
+                or Path(spec.origin).resolve() != expected):
+            raise ImportError("Import graph helper has a foreign import origin")
+
     references = {
         literal: set() for root in (repo / "bin", repo / "libexec")
         for script in root.rglob("*") if script.is_file()

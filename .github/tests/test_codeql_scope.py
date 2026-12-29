@@ -9,12 +9,16 @@ from pathlib import Path
 import pytest
 
 import sys
-from contextlib import nullcontext as _path_nullcontext
+from contextlib import ExitStack
 from unittest.mock import patch as _path_patch
 import pytest as _path_pytest
 
-with (_path_patch.object(sys, "path", sys.path.copy())
-      if __name__ != "__main__" else _path_nullcontext()):
+with ExitStack() as _imports:
+    if __name__ != "__main__":
+        from core.testing.module_registry import module_registry_scope
+
+        _imports.enter_context(_path_patch.object(sys, "path", sys.path.copy()))
+        _imports.enter_context(module_registry_scope("codeql_scope"))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
     from codeql_scope import (
