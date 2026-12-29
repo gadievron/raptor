@@ -1309,6 +1309,8 @@ def build_inventory(
         logger.warning("perlasm enrichment failed for %s: %s",
                        target_path, exc)
 
+    if old_inventory is not None:
+        _keep_what_others_added(old_inventory, inventory, target)
     # Cumulative coverage: carry forward checked_by from previous inventory
     if old_inventory is not None:
         try:
@@ -1368,6 +1370,68 @@ def build_inventory(
     logger.debug("Saved to: %s", checklist_file)
 
     return inventory
+
+
+#: Keys that the builder leaves out when they do not apply. Any other key that
+#: only the old list has was added by another command.
+_BUILDER_KEYS = frozenset({
+    'files', 'scope', 'limitations', 'header_api', 'perlasm',
+    'source_unchanged', 'changes_since_last', 'unread_files'})
+_UNREAD = frozenset({'unreadable', 'stat_failed', 'open_failed_or_symlink', 'processing_error'})
+_MAX_UNREAD_ITEMS = 100_000
+
+
+def _cannot_be_read(target: Path, path: str) -> bool:
+    """Whether *path* could still exist, although its folder cannot be searched."""
+    try:
+        (target / path).lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
+    return False
+
+
+def _keep_what_others_added(old: dict[str, Any], new: dict[str, Any], target: Path) -> None:
+    """Keep additions of other commands, and the marks of files that cannot be read now.
+
+    Such a file is not in the new list. Its marks wait under ``unread_files``
+    and return with the file, if its content is still the same.
+    """
+    if old.get('target_path') != new['target_path']:
+        return
+    for key, value in old.items():
+        if key not in new and key not in _BUILDER_KEYS:
+            new[key] = value
+    from .checklist_mac import TOKEN_MAP_KEY
+
+    listed = {row['path']: row for row in new['files']}
+    unread = {row.get('path') for row in new['excluded_files'] if row.get('reason') in _UNREAD}
+    returned, waiting, room = [], [], _MAX_UNREAD_ITEMS
+    known = {row.get('path') for row in old.get('files') or ()}
+    earlier = [row for row in old.get('unread_files') or ()
+               if isinstance(row, dict) and row.get('path') not in known]
+    for row in [*(old.get('files') or ()), *earlier]:
+        path = row.get('path')
+        if not isinstance(path, str):
+            continue
+        if path in listed:
+            if row in earlier and row.get('sha256') == listed[path].get('sha256'):
+                returned.append(row)
+            continue
+        items = row.get('items') or []
+        if (not any(item.get('checked_by') for item in items) or len(items) > room
+                or not (path in unread or _cannot_be_read(target, path))):
+            continue
+        room -= len(items)
+        # All names are kept, because a mark belongs to the n-th item of a name.
+        waiting.append({'path': path, 'sha256': row.get('sha256'), 'items': [
+            {key: item[key] for key in ('name', 'kind', 'checked_by', TOKEN_MAP_KEY) if key in item}
+            for item in items]})
+    if returned:
+        _carry_forward_coverage({'files': returned}, new)
+    if waiting:
+        new['unread_files'] = waiting
 
 
 def _write_inventory_diff(
