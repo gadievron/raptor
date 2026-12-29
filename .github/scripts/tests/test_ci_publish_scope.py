@@ -131,11 +131,15 @@ def test_selector_copied_into_image_is_still_an_image_input(repo):
     assert image.should_build(repo, 'push', published)
 
 
-def test_selector_comparison_errors_refuse_publication(repo, monkeypatch):
+def _prepare_local_image_main(repo, monkeypatch):
     git(repo, 'branch', '-M', 'main')
     git(repo, 'remote', 'add', 'origin', str(repo))
     monkeypatch.chdir(repo)
     monkeypatch.setenv('IMAGE_INPUTS', image.fingerprint(repo, 'HEAD'))
+
+
+def test_selector_comparison_errors_refuse_publication(repo, monkeypatch):
+    _prepare_local_image_main(repo, monkeypatch)
     real_run = image.subprocess.run
 
     def unavailable(command, *args, **kwargs):
@@ -152,10 +156,7 @@ def test_selector_comparison_errors_refuse_publication(repo, monkeypatch):
 def test_missing_selector_source_refuses_publication(repo, monkeypatch):
     (repo / image.SCOPE_SCRIPT).unlink()
     commit(repo)
-    git(repo, 'branch', '-M', 'main')
-    git(repo, 'remote', 'add', 'origin', str(repo))
-    monkeypatch.chdir(repo)
-    monkeypatch.setenv('IMAGE_INPUTS', image.fingerprint(repo, 'HEAD'))
+    _prepare_local_image_main(repo, monkeypatch)
     with pytest.raises(SystemExit) as error:
         image.main(['--check-main'])
     assert error.value.code == 2

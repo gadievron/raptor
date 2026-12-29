@@ -35,7 +35,7 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "b2cb5dce7e916cdc7c1250a45c37a31185e70ee276f6ade49cc69453033020a6",
     ".github/scripts/tests/test_check_skip_budget.py": "58692aa3b0f6a6779beeb0b420571bcac385e3c34fc693598c3b3a1d6182ce58",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
-    ".github/scripts/tests/test_ci_publish_scope.py": "7c50bfef2749b8f8a3edc561977ac5b13588c203aa8dafce5e5b26fa6993189b",
+    ".github/scripts/tests/test_ci_publish_scope.py": "68e28449c9128d10241a6b94ee17d280c8eaa7573b739adc1ac48e66e336fd50",
     ".github/scripts/tests/test_update_published_image_docs.py": "248921920d6e573d7ac2c2e9de8e61fbf3cc518db44e19673ab6a464059fea63",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
@@ -2979,11 +2979,27 @@
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_missing_selector_source_refuses_publication",
+      "scope": "_prepare_local_image_main",
+      "signature": "b290a4032ced6464d0cbe63579ff98eb5adcfb3eb27f4fa459f02571df9c14df",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Rename the current branch to main in each test’s temporary repository before the publication check."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "_prepare_local_image_main",
       "signature": "323056a9a58fdcfe9fce917dbcff3c54a1be2b8802750a23e21bd03f1886388d",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Point the temporary repository's remote at itself to test publication checks with a missing selection script."
+      "purpose": "Point origin at the temporary repository so the publication check can fetch its own main branch."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "_prepare_local_image_main",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Set IMAGE_INPUTS to the image fingerprint at HEAD. Allow 30 seconds for each Git command that computes it. Both refusal cases stop before the publication check compares fingerprints."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -2996,10 +3012,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_missing_selector_source_refuses_publication",
-      "signature": "b290a4032ced6464d0cbe63579ff98eb5adcfb3eb27f4fa459f02571df9c14df",
+      "signature": "e4cd943f9c7e547abd99acff258540aad6c978384b1da57429277e679632ede1",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Rename the branch that lacks the image selection script to main for the local publication check."
+      "purpose": "After committing removal of the selection script, prepare the local main branch and image fingerprint. Require the publication check to exit with status 2."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -3028,18 +3044,10 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_selector_comparison_errors_refuse_publication",
-      "signature": "323056a9a58fdcfe9fce917dbcff3c54a1be2b8802750a23e21bd03f1886388d",
+      "signature": "e4cd943f9c7e547abd99acff258540aad6c978384b1da57429277e679632ede1",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Set a local remote for the publication test that simulates a Git comparison failure."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_selector_comparison_errors_refuse_publication",
-      "signature": "b290a4032ced6464d0cbe63579ff98eb5adcfb3eb27f4fa459f02571df9c14df",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Create a local main branch for the test that distinguishes a Git error from an ordinary script change."
+      "purpose": "Prepare the local main branch and image fingerprint before simulating a Git comparison error with code 128. Require the publication check to exit with status 2."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
@@ -52908,14 +52916,6 @@
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_missing_selector_source_refuses_publication",
-      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Compute the image fingerprint for a revision missing the selection script, so the publication check must verify the script separately."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_missing_selector_source_refuses_publication",
       "signature": "fdcbb8986da477515dbec8c1d30a6e345a0fb5db4210a318cd150ce562cd2d8d",
       "count": 1,
       "contract": "non-cli-probe",
@@ -53000,14 +53000,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Check that an ordinary push skips the image build when the input fingerprint matches."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_publish_scope.py",
-      "scope": "test_selector_comparison_errors_refuse_publication",
-      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Provide a known matching fingerprint before simulating a Git failure while comparing the selection script."
     },
     {
       "path": ".github/scripts/tests/test_ci_publish_scope.py",
