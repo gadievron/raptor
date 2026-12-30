@@ -326,8 +326,8 @@ def _build_tool_catalog() -> str:
     except (ImportError, ModuleNotFoundError):
         pass
 
-    cocci_rules = (Path(__file__).resolve().parents[1]
-                   / "engine" / "coccinelle" / "rules")
+    from core.config import RaptorConfig
+    cocci_rules = RaptorConfig.ENGINE_DIR / "coccinelle" / "rules"
     if shutil.which("spatch") and cocci_rules.is_dir():
         tools.append(
             "- **Coccinelle** (structural matching, C/Linux): unchecked "

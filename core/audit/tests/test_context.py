@@ -1176,6 +1176,13 @@ class TestToolCatalog:
         assert "Semgrep" not in catalog
         ctx_mod._tool_catalog_cache = None
 
+    @pytest.mark.parametrize("installed", [True, False])
+    def test_coccinelle_only_when_installed(self, monkeypatch, installed):
+        patch_module_attribute(
+            monkeypatch, _discovery_imports, 'shutil', 'which',
+            lambda cmd: "/usr/bin/spatch" if cmd == "spatch" and installed else None)
+        assert ("**Coccinelle**" in _build_tool_catalog()) is installed
+
     def test_includes_hypothesis_guidance(self):
         catalog = _build_tool_catalog()
         assert "dangerous API" in catalog
