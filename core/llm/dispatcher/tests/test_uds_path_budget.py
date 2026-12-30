@@ -32,23 +32,42 @@ from core.llm.dispatcher.tests import conftest as dispatcher_conftest
 _SAFE = dispatcher_conftest._SAFE_TMP_LEN
 
 
-def _drive(monkeypatch: pytest.MonkeyPatch, root: str) -> Iterator[None]:
+@pytest.fixture(scope="module", autouse=True)
+def temporary_folder_restored() -> Iterator[None]:
+    """These tests replace the temporary folder and leave the earlier one."""
+    before = os.environ.get("TMPDIR"), tempfile.tempdir
+    yield
+    assert (os.environ.get("TMPDIR"), tempfile.tempdir) == before
+
+
+@pytest.fixture
+def own_patch(_af_unix_safe_tmp: None) -> Iterator[pytest.MonkeyPatch]:
+    """Changes that end before those of the autouse fixture.
+
+    The ordinary ``monkeypatch`` is undone after it, and would then put back
+    the short folder that the fixture has already removed.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        yield patch
+
+
+def _drive(own_patch: pytest.MonkeyPatch, root: str) -> Iterator[None]:
     """Point ``gettempdir()`` at ``root`` and start the fixture body.
 
     The fixture is autouse, so the real instance already ran for this
     test with the session TMPDIR; driving the unwrapped generator with
-    the test's own monkeypatch exercises the re-root decision against
+    ``own_patch`` exercises the re-root decision against
     a controlled root. Callers ``next()`` it and ``close()`` it.
     """
-    monkeypatch.setenv("TMPDIR", root)
-    monkeypatch.setattr(dispatcher_conftest.tempfile, "tempdir", root)
+    own_patch.setenv("TMPDIR", root)
+    own_patch.setattr(dispatcher_conftest.tempfile, "tempdir", root)
     fixture = dispatcher_conftest._af_unix_safe_tmp
     fn = getattr(fixture, "__wrapped__", fixture)
-    return fn(monkeypatch)
+    return fn(own_patch)
 
 
 def test_multibyte_root_counted_in_bytes(
-    monkeypatch: pytest.MonkeyPatch,
+    own_patch: pytest.MonkeyPatch,
 ) -> None:
     """A root that is chars-under but bytes-over the budget MUST be
     re-rooted — a char-counting check no-ops and leaves an over-budget
@@ -58,7 +77,7 @@ def test_multibyte_root_counted_in_bytes(
     root = "/" + "é" * k  # 2 UTF-8 bytes per char
     assert len(root) <= _SAFE                  # chars: looks in-budget
     assert len(os.fsencode(root)) > _SAFE      # bytes: over budget
-    gen = _drive(monkeypatch, root)
+    gen = _drive(own_patch, root)
     next(gen)
     try:
         got = len(os.fsencode(dispatcher_conftest.tempfile.gettempdir()))
@@ -73,14 +92,14 @@ def test_multibyte_root_counted_in_bytes(
 
 
 def test_surrogate_root_measured_not_crashed(
-    monkeypatch: pytest.MonkeyPatch,
+    own_patch: pytest.MonkeyPatch,
 ) -> None:
     """Undecodable TMPDIR bytes surface as surrogate escapes; the
     budget check must neither raise nor miscount them (one byte per
     escaped byte), on both sides of the cap."""
     under = "/" + "\udcff" * (_SAFE - 1)
     assert len(os.fsencode(under)) == _SAFE
-    gen = _drive(monkeypatch, under)
+    gen = _drive(own_patch, under)
     next(gen)
     try:
         # Within budget: used as-is, no re-root.
@@ -90,7 +109,7 @@ def test_surrogate_root_measured_not_crashed(
 
     over = "/" + "\udcff" * _SAFE
     assert len(os.fsencode(over)) == _SAFE + 1
-    gen = _drive(monkeypatch, over)
+    gen = _drive(own_patch, over)
     next(gen)
     try:
         got = dispatcher_conftest.tempfile.gettempdir()
@@ -101,7 +120,7 @@ def test_surrogate_root_measured_not_crashed(
 
 
 def test_boundary_both_directions(
-    monkeypatch: pytest.MonkeyPatch,
+    own_patch: pytest.MonkeyPatch,
 ) -> None:
     """Pin ``_SAFE_TMP_LEN`` in both directions with an ASCII root
     (chars == bytes): exactly at the budget stays, one byte over
@@ -109,7 +128,7 @@ def test_boundary_both_directions(
     sun_path; tighter forces needless /tmp re-roots that abandon the
     session TMPDIR containment."""
     at = "/" + "a" * (_SAFE - 1)
-    gen = _drive(monkeypatch, at)
+    gen = _drive(own_patch, at)
     next(gen)
     try:
         assert dispatcher_conftest.tempfile.gettempdir() == at
@@ -117,7 +136,7 @@ def test_boundary_both_directions(
         gen.close()
 
     over = "/" + "a" * _SAFE
-    gen = _drive(monkeypatch, over)
+    gen = _drive(own_patch, over)
     next(gen)
     try:
         assert dispatcher_conftest.tempfile.gettempdir() != over
@@ -165,7 +184,7 @@ _PINNED_SUN_PATH_BUDGET = 100
 
 
 def test_sun_path_budget_exact_value(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    own_patch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Boundary pin for the EXACT value of ``_SUN_PATH_BUDGET``: a
     worst-case socket path of exactly 100 fsencoded bytes stays in the
@@ -190,8 +209,8 @@ def test_sun_path_budget_exact_value(
             root = _padded_tmpdir(
                 host, "pin", _PINNED_SUN_PATH_BUDGET + overshoot
             )
-            monkeypatch.setenv("TMPDIR", root)
-            monkeypatch.setattr(dispatcher_conftest.tempfile, "tempdir", None)
+            own_patch.setenv("TMPDIR", root)
+            own_patch.setattr(dispatcher_conftest.tempfile, "tempdir", None)
             d = LLMDispatcher(
                 run_id="pin",
                 creds=creds,
@@ -219,5 +238,5 @@ def test_sun_path_budget_exact_value(
             finally:
                 d.shutdown()
     finally:
-        monkeypatch.setattr(dispatcher_conftest.tempfile, "tempdir", None)
+        own_patch.setattr(dispatcher_conftest.tempfile, "tempdir", None)
         shutil.rmtree(host, ignore_errors=True)
