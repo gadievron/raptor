@@ -41,3 +41,28 @@ def test_partial_google_install_preserves_real_parent_bindings(
             assert getattr(modules[parent], attr) is modules[name]
     assert modules["google.cloud"].bigquery is sys.modules["google.cloud.bigquery"]
     assert modules["google.cloud"].bigquery._raptor_test_stub is True
+
+
+def test_google_stubs_are_discoverable(monkeypatch, google_module_stubber):
+    import importlib.util
+
+    names = (
+        "google", "google.auth", "google.auth.exceptions", "google.oauth2",
+        "google.oauth2.service_account", "google.cloud", "google.cloud.bigquery",
+    )
+    real_import = importlib.import_module
+
+    def without_google(name, *args, **kwargs):
+        if name in names:
+            raise ModuleNotFoundError(name)
+        return real_import(name, *args, **kwargs)
+
+    for name in names:
+        monkeypatch.setitem(sys.modules, name, None)
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setattr(importlib, "import_module", without_google)
+    google_module_stubber()
+
+    for name in names:
+        assert importlib.util.find_spec(name).name == name
+    assert importlib.util.find_spec("google.not_installed") is None

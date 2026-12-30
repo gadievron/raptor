@@ -6,7 +6,7 @@
     ".claude/skills/crash-analysis/tests/test_line_checker.py": "1e6e31c3d2cde0a34b66cc55bdda870221cffe81e0b83d9cc23976dec89282a6",
     ".claude/skills/crash-analysis/tests/test_trace_instrument.py": "408872e0d85719261aff2bd0fabef116a8d37c922117bcb8ebe51ee845774f90",
     ".claude/skills/oss-forensics/github-evidence-kit/conftest.py": "0e7065122bd2e7a0f9fc8f4d7d35405b263daf0945cf6c1cff0ab1d619bbfba9",
-    ".claude/skills/oss-forensics/github-evidence-kit/tests/conftest.py": "b4b34ef558c3592b5a17c8c925c73e3ab67ddd459c55841a16c7039f689ffba0",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/conftest.py": "109dfe145f4226ed538b816bf2af0bcedb95427e39e57ee3b0fc1f5b59606dcc",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py": "9b1e2beb99e6e392e28974d3f7e28c77154ee55fc8b7b79c22602d62611c9c3a",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py": "114c57b48c96e67c12df5db9f2151ef56d28e9a902274fb41e247d7599ecde3d",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_integration.py": "e3e98a4128fb296ade327e627d5eb0e913521cdbd2db1f0ab43261d70ed958d9",

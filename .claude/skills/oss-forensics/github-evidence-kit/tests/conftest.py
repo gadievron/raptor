@@ -11,6 +11,7 @@ import importlib
 import json
 import sys
 import types
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 
 import pytest
@@ -45,8 +46,6 @@ def _stub_google_modules() -> None:
             modules_available = False
     if modules_available:
         return
-
-    sys.modules.setdefault("google", types.ModuleType("google"))
 
     auth = types.ModuleType("google.auth")
     auth_exceptions = types.ModuleType("google.auth.exceptions")
@@ -109,6 +108,7 @@ def _stub_google_modules() -> None:
     cloud.bigquery = bigquery
 
     for name, mod in {
+        "google": types.ModuleType("google"),
         "google.auth": auth,
         "google.auth.exceptions": auth_exceptions,
         "google.oauth2": oauth2,
@@ -116,11 +116,18 @@ def _stub_google_modules() -> None:
         "google.cloud": cloud,
         "google.cloud.bigquery": bigquery,
     }.items():
+        is_package = name in ("google", "google.auth", "google.oauth2", "google.cloud")
+        mod.__spec__ = ModuleSpec(name, loader=None, is_package=is_package)
+        if is_package:
+            # Without a path, a search for a package below this one is an error.
+            mod.__path__ = []
         # Keep the parent attribute consistent with the module cache. A
         # partial SDK install may already have real auth/oauth2 modules;
         # setdefault preserves those, so linking a fresh stub onto google
         # would split attribute-based imports from sys.modules lookups.
         actual = sys.modules.setdefault(name, mod)
+        if name == "google":
+            continue
         parent_name, attr = name.rsplit(".", 1)
         parent = sys.modules[parent_name]
         setattr(parent, attr, actual)
