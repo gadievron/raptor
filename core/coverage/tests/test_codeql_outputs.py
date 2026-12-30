@@ -121,3 +121,18 @@ def test_configuration_notification_locations_are_preserved_once_across_channels
     accumulator = coverage.CodeQLCoverageAccumulator(tmp_path)
     accumulator.add_report(data)
     assert accumulator.build_record()['files_failed'] == [{'path': 'a.c', 'reason': 'partial extraction'}]
+
+
+def test_a_file_that_codeql_only_expected_was_not_examined(tmp_path):
+    def note(kind, uri):
+        return {'level': 'none', 'descriptor': {'id': kind}, 'message': {'text': ''},
+                'locations': [{'physicalLocation': {'artifactLocation': {'uri': uri}}}]}
+    report = {'runs': [{'artifacts': [{'location': {'uri': uri}} for uri in ('app.py', 'late.py', 'a.c')],
+                        'invocations': [{'toolExecutionNotifications': [
+                            note('py/diagnostics/successfully-extracted-files', 'app.py'),
+                            note('py/baseline/expected-extracted-files', 'app.py'),
+                            note('py/baseline/expected-extracted-files', 'late.py'),
+                            note('cpp/baseline/expected-extracted-files', 'a.c')]}]}]}
+    accumulator = coverage.CodeQLCoverageAccumulator(tmp_path)
+    accumulator.add_report(report)
+    assert accumulator.build_record()['files_examined'] == ['app.py']

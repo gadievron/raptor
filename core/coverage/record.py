@@ -562,6 +562,7 @@ class CodeQLCoverageAccumulator:
     def __init__(self, repo_root: Path | None = None) -> None:
         self._root = Path(repo_root).resolve() if repo_root is not None else None
         self._files: set[str] = set()
+        self._read: set[str] = set()
         self._packs: set[str] = set()
         self._rules: set[str] = set()
         self._failures: dict[tuple[str, str], dict[str, str]] = {}
@@ -612,8 +613,16 @@ class CodeQLCoverageAccumulator:
                     return to_repo_relative(relative, root) if relative is not None else None
                 return path
 
+            # CodeQL notes each file that it has read. Its list of artifacts also
+            # has the files that it only expected, those of other languages included.
+            read = {file for invocation in _rows(run, "invocations")
+                    for note in _rows(invocation, "toolExecutionNotifications")
+                    if _str(_dict(note, "descriptor"), "id").endswith("/diagnostics/successfully-extracted-files")
+                    for location in _rows(note, "locations")
+                    if (file := local_path(_dict(_dict(location, "physicalLocation"), "artifactLocation")))}
+            self._read |= read
             artifacts = run.get("artifacts")
-            for index in range(len(artifacts) if isinstance(artifacts, list) else 0):
+            for index in range(len(artifacts) if isinstance(artifacts, list) and not read else 0):
                 file = local_path({"index": index})
                 if file:
                     files.add(file)
@@ -642,7 +651,8 @@ class CodeQLCoverageAccumulator:
 
 
     def build_record(self) -> dict[str, Any] | None:
-        files, packs, rules, failures = self._files, self._packs, self._rules, self._failures
+        # The artifacts count only if no report of this scan has such notes.
+        files, packs, rules, failures = self._read or self._files, self._packs, self._rules, self._failures
         if not files:
             return None
         record: dict[str, Any] = {
