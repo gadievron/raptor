@@ -468,6 +468,16 @@ def _review_is_gone(body):
 
 
 def _link_state(client,key,receipt):
+    """``_link_state_now``, again if another audit wrote the link in the meantime."""
+    root,_relative=_cache_slot(client,key)
+    for _ in range(3):
+        before=_link_bytes(root,key)
+        state=_link_state_now(client,key,receipt)
+        if state[0]!=_ANSWER_ALTERED or _link_bytes(root,key)==before:break
+    return state
+
+
+def _link_state_now(client,key,receipt):
     """Tell whether the stored answer of *key* belongs to a finished review.
 
     Returns ``(state, link)``; the link is given for a valid one only. "Missing"
@@ -621,8 +631,9 @@ def _link_turn(root):
 
 
 def _link_bytes(root,key):
+    """The present content of the link, only to notice a change."""
     try:return (root/'ordinary-g-links'/(key+'.json')).read_bytes()
-    except FileNotFoundError:return None
+    except OSError:return None
 
 
 def original_answer_stored(client,key,response):
@@ -1052,12 +1063,25 @@ def original_warm_identity_current(evidence,receipt,outcome):
         and g._same_material(outcome,values['material']))
 
 
+def _accepted_review_holds(link,receipt):
+    """Whether the finished review behind an accepted answer is still the same."""
+    if (link['source_sha256']!=receipt.source.source_identity.sha256
+            or _g_builtin_pin(link['configuration'])!=_g_builtin_pin(_configuration(receipt))):return False
+    row=committed_snapshot(link['origin_row'],out_dir=link['origin_run'])
+    return row is not None and _g_builtin_pin(row)==_g_builtin_pin(link['origin_row'])
+
+
 def original_warm_physical_current(evidence,receipt,outcome):
     if not original_warm_identity_current(evidence,receipt,outcome):return False
     replay=_read(_read(evidence,'capture'),'replay')
-    link=_link_state(receipt.client,_read(replay,'key'),receipt)[1]
-    return (link is not None and _g_builtin_pin(link)==_g_builtin_pin(_read(evidence,'link'))
-        and _capture_current(_read(evidence,'capture'),physical=True)
+    accepted=_read(evidence,'link')
+    state,link=_link_state(receipt.client,_read(replay,'key'),receipt)
+    current=link is not None and _g_builtin_pin(link)==_g_builtin_pin(accepted)
+    if not current and (state==_LINK_VALID or state in _ASK_AGAIN):
+        # Another audit of the same files stored its own answer or link. The
+        # accepted answer rests on its finished review, not on the place of the link.
+        current=_accepted_review_holds(accepted,receipt)
+    return (current and _capture_current(_read(evidence,'capture'),physical=True)
         and original_warm_identity_current(evidence,receipt,outcome))
 
 

@@ -268,6 +268,49 @@ def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize('change,recorded',[
+    ('link-renewed',True),('link-removed',True),('link-altered',False),('review-altered',False)])
+def test_an_accepted_answer_outlives_only_a_link_of_another_audit(sdk_clients,tmp_path,change,recorded):
+    from core.audit import ordinary_warm_cache as warm
+    from core.coverage.ordinary_commit import row_admitted
+    from core.llm import cache_integrity
+    with cross_run_case(sdk_clients,tmp_path) as (prior,current):
+        runtime,config,ctx,bundle=current
+        path,changed=_link(bundle.client),[]
+
+        def another_audit():
+            link=json.loads(path.read_bytes())
+            if change=='link-altered':path.write_bytes(path.read_bytes()+b'foreign')
+            elif change=='link-renewed':
+                link.pop('integrity')
+                link['source_version']=[number+1 for number in link['source_version']]
+                path.write_text(json.dumps(cache_integrity.stamp('ordinary-g-link-'+path.stem,link)))
+            else:path.unlink()
+            if change=='review-altered':
+                commit=link['origin_row']['review_claims'][KEY]['commit_id']
+                review=Path(link['origin_run'])/'ordinary-commits'/(commit+'.json')
+                review.write_bytes(review.read_bytes().replace(b'"version":1',b'"version":2',1))
+
+        previous=sys.getprofile()
+        def observe(frame,event,arg):
+            if previous is not None:previous(frame,event,arg)
+            if event=='return' and frame.f_code is warm.original_cached_structured_return.__code__ and not changed:
+                changed.append(True)
+                another_audit()
+        sys.setprofile(observe)
+        refusal=None
+        try:outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        except KnowledgeCallRefused as refused:refusal=refused.reason
+        finally:sys.setprofile(previous)
+        assert changed and bundle.state['requests']==[]
+        assert refusal==(None if recorded else 'ordinary_G_processed_source_or_native_lineage_changed')
+        rows=[row for row in journal.load_entries(config.out_dir,fresh=True)
+              if row_admitted(row,out_dir=config.out_dir)]
+        assert bool(rows) is recorded
+        if recorded:primary._require_completion_or_publication(outcome)
+
+
+@pytest.mark.slow
 def test_model_is_not_asked_twice_in_one_audit(sdk_clients,tmp_path,monkeypatch):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000,enable_caching=True) as (runtime,config,ctx,bundle):
         # A second review usually tells of the first one. Here both ask the same.
@@ -315,10 +358,10 @@ def test_answer_and_link_of_an_audit_that_finished_first_are_kept(sdk_clients,tm
 
         def other_audit_finishes(root,key):
             # Between the question of this audit and the storing of its answer.
-            if not moments:
+            if bundle.state['requests'] and not moments:
                 link.write_bytes(written)
                 link.chmod(0o600)
-            moments.append(key)
+                moments.append(key)
             return read(root,key)
 
         monkeypatch.setattr(warm,'_link_bytes',other_audit_finishes)
