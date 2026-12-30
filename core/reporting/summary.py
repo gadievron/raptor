@@ -42,6 +42,46 @@ class OperatorSummary:
         return asdict(self)
 
 
+def _by_fault(findings: list[tuple[int, dict]]) -> list[list[tuple[int, dict]]]:
+    """Put the rules that hit the same fault together; the order of the first ones stays.
+
+    Same fault means: same line, CWE and status, columns that overlap, and no
+    rule twice. Such hits usually are one fault, but nested calls can be two;
+    the row counts every rule, and the reports show each finding.
+    """
+    def place(row: dict) -> tuple | None:
+        span = (row.get("line"), row.get("start_column"), row.get("end_line") or row.get("line"), row.get("end_column"))
+        return span if row.get("file") and row.get("cwe_id") and all(type(number) is int for number in span) else None
+
+    lines: dict[tuple, list[tuple[tuple, int, dict]]] = {}
+    for number, row in findings:
+        if span := place(row):
+            key = (row["file"], row["line"], row["cwe_id"], row.get("status"), bool(row.get("suppressed")))
+            lines.setdefault(key, []).append((span, number, row))
+    group_of: dict[int, list[int]] = {}
+    for hits in lines.values():
+        groups: list[list[tuple[int, dict]]] = []
+        end = (0, 0)
+        for span, number, row in sorted(hits, key=lambda hit: hit[:2]):
+            if not groups or span[:2] >= end:
+                groups.append([])
+            groups[-1].append((number, row))
+            end = max(end, span[2:])
+        for group in groups:
+            if len({(row.get("tool"), row.get("rule_id")) for _number, row in group}) == len(group):
+                numbers = [number for number, _row in group]
+                group_of.update(dict.fromkeys(numbers, numbers))
+    rows = dict(findings)
+    shown: set[int] = set()
+    faults = []
+    for number, row in findings:
+        if number not in shown:
+            others = [other for other in group_of.get(number, []) if other != number]
+            shown.update(others)
+            faults.append([(number, row), *((other, rows[other]) for other in others)])
+    return faults
+
+
 def build_operator_summary(context: ReportContext, *, limit: int = 12, show_suppressed: bool = False) -> OperatorSummary:
     if not 1 <= limit <= 100:
         raise ValueError("Summary limit must be between 1 and 100")
@@ -57,11 +97,12 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
                                   pair[1].get("line") or 0, pair[0]))
     eligible = [(i, f) for i, f in indexed if show_suppressed or not f.get("suppressed")]
     rows = []
-    for i, f in eligible[:limit]:
+    for (i, f), *others in _by_fault(eligible)[:limit]:
         rows.append({"ref": f"F{i:05d}", "occurrence_ref": f.get("occurrence_ref", ""),
                      "tool": f.get("tool", ""), "rule": f.get("rule_id", ""),
                      "location": f"{f.get('file') or 'unknown'}" + (f":{f['line']}" if f.get("line") else ""),
-                     "status": status(f), "level": f.get("scanner_level") or f.get("severity") or "unknown"})
+                     "status": status(f), "level": f.get("scanner_level") or f.get("severity") or "unknown",
+                     "other_refs": [f"F{other:05d}" for other, _row in others]})
     counts = dict(Counter(status(f) for f in context.findings))
     diagnostics = list(context.diagnostics)
 
@@ -161,11 +202,17 @@ def render_operator_summary(summary: OperatorSummary, *, markdown: bool = False,
     if summary.stage_total > len(summary.stages):
         lines.append(f"{summary.stage_total - len(summary.stages)} additional stages retained in report context")
     if summary.rows:
-        lines.extend(["", f"Showing {len(summary.rows)} of {summary.total} captured findings (severity, tool, location order)."])
+        def others(row):
+            more = len(row.get("other_refs") or [])
+            return f" (and {more} other rule{'' if more == 1 else 's'})" if more else ""
+
+        covered = sum(1 + len(row.get("other_refs") or []) for row in summary.rows)
+        places = f" in {len(summary.rows)} place{'' if len(summary.rows) == 1 else 's'}" if covered > len(summary.rows) else ""
+        lines.extend(["", f"Showing {covered} of {summary.total} captured findings{places} (severity, tool, location order)."])
         if markdown:
             lines.extend(["", "| Ref | Tool / rule | Location | Status | Scanner level / severity |", "|---|---|---|---|---|"])
             for r in summary.rows:
-                lines.append("| " + " | ".join(safe(v) for v in (r["ref"], f"{r['tool']} / {r['rule']}", r["location"], r["status"], r["level"])) + " |")
+                lines.append("| " + " | ".join(safe(v) for v in (r["ref"], f"{r['tool']} / {r['rule']}{others(r)}", r["location"], r["status"], r["level"])) + " |")
         else:
             def card(value):
                 text = safe(value)
@@ -173,7 +220,7 @@ def render_operator_summary(summary: OperatorSummary, *, markdown: bool = False,
 
             for r in summary.rows:
                 # Cards keep status/location readable on narrow terminals.
-                lines.extend([f"{safe(r['ref'])}  {safe(r['status'])}  [{safe(r['level'])}]",
+                lines.extend([f"{safe(r['ref'])}  {safe(r['status'])}  [{safe(r['level'])}]{others(r)}",
                               card(f"{r['tool']} / {r['rule']}"),
                               card(r["location"])])
     for note in summary.diagnostics:

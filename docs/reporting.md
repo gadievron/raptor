@@ -14,6 +14,12 @@ and a validation suggestion when appropriate. Full report failure does not remov
 available results from the screen. Suppressed findings remain in captured data;
 the scan quick view honors `--show-suppressed`.
 
+The finding list has one row for one fault. If several rules hit it, the row
+names the first and counts the others. Findings count as one fault if they have
+the same line, CWE and status and their columns overlap. That is usually right,
+but nested calls on one line can be two faults. The full report and the result
+files keep every finding.
+
 `summary.json` and chat-ready `summary.md` are independent of full report files.
 Validation keeps `summary.txt` for existing consumers. Claude command instructions
 display the mechanical summary; they do not ask an LLM to reconstruct counts or
