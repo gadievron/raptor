@@ -71,7 +71,9 @@ import core.startup.process_init  # noqa: F401
 # still references _safe_cache_name.
 from core.archive import safe_cache_name as _safe_cache_name
 from core.run.metadata import (
+    _HEURISTIC_FINALIZE_MARKERS,
     STATUS_COMPLETED,
+    STATUS_FAILED,
     complete_run,
     fail_run,
     load_run_metadata,
@@ -665,6 +667,18 @@ def _scan_run_status(out_dir: Path) -> dict | None:
             "next_steps": list(dict.fromkeys(step for _what, step in gaps if step))}
 
 
+def _record_failure(out_dir: Path, rc: int) -> None:
+    """Stamp the run failed. A reason the command has recorded itself stays."""
+    recorded = load_run_metadata(out_dir)
+    extra = recorded.get("extra") if isinstance(recorded, dict) else None
+    if (isinstance(extra, dict) and recorded.get("status") == STATUS_FAILED and extra.get("error")
+            and not any(extra.get(mark) for mark in _HEURISTIC_FINALIZE_MARKERS)):
+        from core.security.log_sanitisation import sanitise_for_terminal
+        print(f"\n✗ The run failed: {sanitise_for_terminal(str(extra['error']), max_len=600)}", file=sys.stderr)
+        return
+    fail_run(out_dir, error=f"exit code {rc}")
+
+
 def _run_with_lifecycle(command: str, script_path: Path, args: list,
                         label: str) -> int:
     """Run a script with lifecycle start/complete/fail wrapping.
@@ -954,7 +968,7 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
                     "graph store enrichment skipped", exc_info=True,
                 )
     else:
-        fail_run(out_dir, error=f"exit code {rc}")
+        _record_failure(out_dir, rc)
     return rc
 
 

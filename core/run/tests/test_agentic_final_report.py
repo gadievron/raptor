@@ -196,3 +196,57 @@ def test_findings_nobody_analysed_stay_in_every_output(tmp_path, monkeypatch, ca
     assert summary.index("Set an API key.") < summary.index("Target:")
     assert (record["findings_count"], record["not_analysed_count"], record["execution_status"]) == (1, 1, "partial")
     assert "no usable model" in record["missing_coverage"]
+
+
+_SCANNERS = {
+    "crash": "import sys; print('MemoryError: no room', file=sys.stderr); sys.exit(1)",
+    "no pack": "raise SystemExit(4)",
+    "slow": "import time; time.sleep(60)",
+}
+
+
+@pytest.mark.parametrize(("fault", "said", "marker"), [
+    ("crash", "broke off with exit code 1 (MemoryError: no room)", "semgrep_failed"),
+    ("no pack", "no rule pack gave a usable result", "semgrep_failed"),
+    ("slow", "was stopped after 3 s (--phase-timeout)", "semgrep_timeout"),
+])
+def test_a_lost_semgrep_scan_is_named_when_codeql_goes_on(tmp_path, monkeypatch, capsys, fault, said, marker):
+    """Only the two scanner programs are replaced; /agentic starts and reads them itself."""
+    import subprocess
+
+    module = _import_agentic()
+    target, out = tmp_path / "target", tmp_path / "run"
+    (target / ".git").mkdir(parents=True)
+    (target / "app.py").write_text("print(1)\n")
+    codeql = ("import json, pathlib, sys; d = pathlib.Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True); "
+              "(d / 'c.sarif').write_text(json.dumps({'version': '2.1.0', 'runs': []})); "
+              "(d / 'codeql_report.json').write_text(json.dumps({'execution_status': 'ok', "
+              "'languages_detected': {'python': 1}, 'sarif_files': [str(d / 'c.sarif')], 'total_findings': 0}))")
+    real, record = subprocess.Popen, {}
+
+    def popen(command, *args, **options):
+        if isinstance(command, list) and any("static-analysis/scanner.py" in str(part) for part in command):
+            command = [sys.executable, "-c", _SCANNERS[fault]]
+        elif isinstance(command, list) and any("codeql/agent.py" in str(part) for part in command):
+            command = [sys.executable, "-c", codeql, str(out / "codeql")]
+        return real(command, *args, **options)
+
+    monkeypatch.setattr(module.subprocess, "Popen", popen)
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
+        external_llm=False, claude_code=False, llm_available=False))
+    monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
+    monkeypatch.setattr("core.run.complete_run", lambda _out, extra=None, **_: record.update(extra))
+    monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out),
+                                      "--codeql", "--no-joern-scan", "--phase-timeout", "3"])
+    module.main()
+
+    console = capsys.readouterr().out
+    assert "NOT COMPLETE" in console
+    assert said in console.split("RAPTOR has autonomously:")[1]
+    assert "Scanned with Semgrep" not in console
+    assert said in (out / "agentic-report.md").read_text().split("## Summary")[0]
+    assert said in json.loads((out / "raptor_agentic_report.json").read_text())["phases"]["scanning"]["error"]
+    assert record["execution_status"] == "partial"
+    assert said in record["missing_coverage"]
+    assert marker in record

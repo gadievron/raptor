@@ -435,6 +435,8 @@ reason with the next step. The same list stands at the top of
 `extra` part of `.raptor-run.json` has `execution_status`, `missing_coverage`,
 `next_steps` and the counts (`findings_count` counts all findings;
 `analysed_count`, `not_analysed_count` and `failed_count` divide them).
+If the Semgrep scan was lost while CodeQL went on, `extra` also has
+`semgrep_failed` (exit code and reason) or `semgrep_timeout`.
 `/project status` shows such a run as "completed (partial)".
 
 

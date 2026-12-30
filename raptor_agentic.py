@@ -353,17 +353,45 @@ _CONSOLE_FINDINGS = 25
 EXIT_CODE_INCOMPLETE = 0
 
 
+def _semgrep_failure(rc: int, stderr: str | None) -> str:
+    """One sentence about a Semgrep scan that gave no result.
+
+    The scanner uses exit code 4 when no rule pack gave a usable result. Any
+    other code means that the scanner itself broke off.
+    """
+    if rc == 4:
+        return "The Semgrep scan failed: no rule pack gave a usable result; its findings are missing."
+    how = f"was stopped by signal {-rc}" if rc < 0 else f"broke off with exit code {rc}"
+    last = next((line.strip() for line in reversed((stderr or "").splitlines()) if line.strip()), "")
+    detail = f" ({sanitise_for_terminal(last, max_len=200)})" if last else ""
+    return f"The Semgrep scan {how}{detail}; its findings are missing."
+
+
 def _codeql_missing(metrics: dict) -> str:
     return sanitise_for_terminal(str(metrics.get("missing_coverage") or "unknown"), max_len=300)
 
 
-def _codeql_problem(metrics: dict | None) -> str:
+def _codeql_failure(rc: int, folder: Path, limit: int) -> str:
+    """Why CodeQL left no results: its own report knows best."""
+    if rc == -1:
+        return f"it was stopped after {limit} s (--phase-timeout)"
+    try:
+        report = load_json(folder / "codeql_report.json")
+    except (OSError, ValueError):
+        report = None
+    if isinstance(report, dict) and report.get("missing_coverage"):
+        return _codeql_missing(report)
+    return f"exit code {rc}"
+
+
+def _codeql_problem(metrics: dict | None, reason: str = "") -> str:
     """Why a CodeQL run does not count as a full scan; empty only for ``ok``.
 
-    A run that exited non-zero, or left no readable report, has no metrics.
+    A run that exited non-zero, or left no readable report, has no metrics;
+    *reason* then says what is known.
     """
     if not metrics:
-        return "CodeQL failed. It has no results in this scan"
+        return "CodeQL failed. It has no results in this scan" + (f": {reason}" if reason else "")
     status = metrics.get("execution_status")
     if status == "ok":
         return ""
@@ -372,10 +400,10 @@ def _codeql_problem(metrics: dict | None) -> str:
     return f"CodeQL did not report success. {_codeql_missing(metrics)}"
 
 
-def _print_codeql_tick(ran: bool, metrics: dict | None) -> None:
+def _print_codeql_tick(ran: bool, metrics: dict | None, reason: str = "") -> None:
     """The CodeQL line of the closing "RAPTOR has autonomously" list."""
     if ran:
-        problem = _codeql_problem(metrics)
+        problem = _codeql_problem(metrics, reason)
         print(f"   ⚠ {problem}" if problem else "   ✓ Scanned with CodeQL")
 
 
@@ -462,11 +490,14 @@ def _orchestration_phase(orchestration: dict | None, gaps: list[Gap]) -> dict:
             or "The parallel analysis was not needed."}
 
 
-def _run_gaps(*, analysis: list[Gap], semgrep: dict | None, codeql_problem: str, joern: dict,
+def _run_gaps(*, analysis: list[Gap], semgrep_problem: str, semgrep: dict | None, codeql_problem: str, joern: dict,
               sca_problem: str, openant_error: str, taint_error: str, audit: dict) -> list[Gap]:
     """Everything this run left out, the analysis first."""
     gaps = [*analysis, *(Gap(what, step) for what, step in scan_gaps(semgrep or {}))]
     again = "See the messages above, then run the command again."
+    if semgrep_problem:
+        gaps.append(Gap(semgrep_problem, "Raise --phase-timeout (0 means no limit) and run the command again."
+                        if "--phase-timeout" in semgrep_problem else again))
     if codeql_problem:
         gaps.append(Gap(codeql_problem.rstrip(".") + ".", again))
     if joern.get("degraded"):
@@ -4645,6 +4676,7 @@ def main() -> int:
         _scan_lanes.append(_sca_deep_bg)
 
     # ---- Collect Semgrep results ----
+    semgrep_problem = ""  # one sentence if this run has no Semgrep results
     if semgrep_proc:
         try:
             # ``args.phase_timeout`` 0 → ``None`` = unbounded (operator
@@ -4653,6 +4685,8 @@ def main() -> int:
                 timeout=(args.phase_timeout or None)
             )
             rc = semgrep_proc.returncode
+            if rc == -1:  # stopped by SIGHUP; below, -1 means the time limit
+                rc = 128 + 1
         except subprocess.TimeoutExpired:
             # Group kill — see _kill_process_tree: the scanner's own
             # subprocesses must not survive the phase timeout.
@@ -4671,6 +4705,8 @@ def main() -> int:
                     "abandoning communicate (FDs may leak)"
                 )
             rc = -1
+            semgrep_problem = (f"The Semgrep scan was stopped after {args.phase_timeout} s (--phase-timeout); "
+                               "its findings are missing.")
             print(
                 f"✗ Semgrep scan timed out ({args.phase_timeout}s)",
                 file=sys.stderr,
@@ -4727,7 +4763,7 @@ def main() -> int:
                 "RAPTOR will not silently downgrade.",
             )
 
-        if rc in (0, 1):
+        if rc == 0:
             # The scanner now writes into the run dir's scan/ subdir (--out
             # above), so its outputs — combined.sarif, scan_metrics.json, and
             # the coverage records — are first-class run artifacts. No transient
@@ -4758,7 +4794,8 @@ def main() -> int:
                 semgrep_sarifs = list(actual_scan_dir.glob("semgrep_*.sarif"))
                 all_sarif_files.extend(semgrep_sarifs)
         elif rc != -1:  # -1 is timeout, already reported
-            print(f"✗ Semgrep scan failed (exit code {rc})", file=sys.stderr)
+            semgrep_problem = _semgrep_failure(rc, _semgrep_stderr)
+            print(f"✗ {semgrep_problem}", file=sys.stderr)
             # Durable marker, mirroring .semgrep_timeout above: with
             # CodeQL also running the pipeline continues and the run
             # completes, so this one stderr line is the only trace —
@@ -4773,15 +4810,17 @@ def main() -> int:
                     {
                         "exit_code": rc,
                         "stage": "semgrep",
+                        "reason": semgrep_problem,
                     },
                 )
             except Exception as e:  # noqa: BLE001
                 logger.warning("failed to write semgrep failure marker: %s", e)
             if not run_codeql:
                 _join_scan_lanes(_scan_lanes)
-                _fail_run_and_exit(out_dir, f"Semgrep scan failed (exit code {rc})")
+                _fail_run_and_exit(out_dir, semgrep_problem)
 
     # ---- Collect CodeQL results ----
+    codeql_reason = ""
     if codeql_proc:
         codeql_stderr = ""
         try:
@@ -4823,6 +4862,7 @@ def main() -> int:
             )
 
         if rc != 0:
+            codeql_reason = _codeql_failure(rc, out_dir / "codeql", args.phase_timeout)
             if all_sarif_files:
                 print("⚠️  CodeQL scan failed — continuing with existing findings", file=sys.stderr)
             else:
@@ -5414,6 +5454,10 @@ def main() -> int:
             _fail_run_and_exit(
                 out_dir, f"OpenAnt scan failed: {openant_hard_error}")
         print("\n✗ No SARIF files generated from scanning", file=sys.stderr)
+        why = " ".join(filter(None, [semgrep_problem, f"CodeQL failed: {codeql_reason}" if codeql_reason else ""]))
+        if why:
+            print(f"  {why}", file=sys.stderr)
+            _fail_run_and_exit(out_dir, f"No scanner gave results. {why}")
         _fail_run_and_exit(out_dir, "no SARIF files generated from scanning")
 
     # Combine metrics
@@ -6003,8 +6047,8 @@ def main() -> int:
         all_findings, refusal=analysis_refusal[0] if analysis_refusal else None,
         limit=args.max_findings, excluded=bool(args.exclude_dir or args.sequential))
     outcome = RunOutcome(count_states(all_findings), _run_gaps(
-        analysis=analysis_missing, semgrep=semgrep_metrics,
-        codeql_problem=_codeql_problem(codeql_metrics) if run_codeql else "",
+        analysis=analysis_missing, semgrep_problem=semgrep_problem, semgrep=semgrep_metrics,
+        codeql_problem=_codeql_problem(codeql_metrics, codeql_reason) if run_codeql else "",
         joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
         taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass))
 
@@ -6106,7 +6150,7 @@ def main() -> int:
         }
     }
 
-    scan_faults = [final_report["phases"]["scanning"].get("error", ""),
+    scan_faults = [final_report["phases"]["scanning"].get("error", ""), semgrep_problem,
                    *(what for what, _step in scan_gaps(semgrep_metrics or {}))]
     if any(scan_faults):
         final_report["phases"]["scanning"]["error"] = " ".join(filter(None, scan_faults))
@@ -6550,9 +6594,11 @@ def main() -> int:
     if (not args.codeql_only and semgrep_metrics
             and scan_execution_status(semgrep_metrics) == "ok"):
         print("   ✓ Scanned with Semgrep")
+    elif semgrep_problem:
+        print(f"   ⚠ {semgrep_problem}")
     elif not args.codeql_only and semgrep_metrics:
         print("   ⚠ Semgrep scan incomplete; inspect scan errors and coverage")
-    _print_codeql_tick(run_codeql, codeql_metrics)
+    _print_codeql_tick(run_codeql, codeql_metrics, codeql_reason)
     _print_joern_tick(joern_scan_metrics)
     if codeql_metrics.get('total_findings', 0) > 0:
         print("   ✓ Validated dataflow paths")
@@ -6831,6 +6877,10 @@ def main() -> int:
             "aggregate_models": orch_meta.get("aggregate_models", []),
             "aggregated": orch_meta.get("aggregated", False),
         }
+        semgrep_timeout_marker = out_dir / ".semgrep_timeout"
+        if semgrep_timeout_marker.exists():
+            marker = load_json(semgrep_timeout_marker)
+            completion_extra["semgrep_timeout"] = marker if isinstance(marker, dict) else True
         semgrep_failed_marker = out_dir / ".semgrep_failed"
         if semgrep_failed_marker.exists():
             # A Semgrep crash in a mixed run keeps the pipeline going

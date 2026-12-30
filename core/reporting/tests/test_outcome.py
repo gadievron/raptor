@@ -88,3 +88,18 @@ def test_the_run_record_of_a_partial_scan_names_the_reason(tmp_path):
     assert "p/x" in record["missing_coverage"]
     (tmp_path / "scan_metrics.json").write_text("{}")
     assert _scan_run_status(tmp_path) is None
+
+
+def test_the_wrapper_keeps_the_reason_a_command_recorded(tmp_path, capsys):
+    from core.run.metadata import fail_run, load_run_metadata, start_run
+    from raptor import _record_failure
+
+    for given, kept in (("The Semgrep scan broke off.", "The Semgrep scan broke off."), (None, "exit code 3")):
+        out = tmp_path / f"run{bool(given)}"
+        out.mkdir()
+        start_run(out, "agentic")
+        if given:
+            fail_run(out, given)
+        _record_failure(out, 3)
+        assert load_run_metadata(out)["extra"]["error"] == kept
+    assert "The run failed: The Semgrep scan broke off." in capsys.readouterr().err
