@@ -21,6 +21,7 @@ Runs a phased pipeline against a target web application:
 
 from __future__ import annotations
 
+from collections import Counter
 import contextlib
 import os
 import re
@@ -189,6 +190,40 @@ def _print_result_files(out_dir: Path, before: dict[str, tuple[int, int]], *, st
     print("=" * 70 + "\n", file=stream)
 
 
+def _refused_pages(
+    status: dict[str, int], parsed: set[str], guessed: set[str], api: bool = False,
+) -> tuple[str | None, bool]:
+    """What to say if the target refused so many pages that the scan did not cover it.
+
+    Also whether no page at all was read. *status* has the HTTP status of every
+    page that answered, *parsed* the pages with content for the scan. With an
+    *api* that describes itself, the scan needs no page. Addresses that RAPTOR
+    only guessed, or took from robots.txt, do not count: a refusal is ordinary
+    there. So are one or two refused pages, and pages that do not exist. It is a
+    gap if no page was read, if more than half were refused, or at least three
+    that are a tenth of all.
+    """
+    pages = {url: code for url, code in status.items() if url not in guessed}
+    unread = 200 not in pages.values() and not parsed and not api
+    if not pages:
+        return None, unread  # Not even the start page answered.
+    if unread:
+        shown = Counter(pages.values())
+        text = f"none of {len(pages)} page(s) could be read"
+    else:
+        shown = Counter(code for code in pages.values() if code in (401, 403, 429) or code >= 500)
+        refused = shown.total()
+        if not (refused * 2 > len(pages) or (refused >= 3 and refused * 10 >= len(pages))):
+            return None, False
+        text = f"{refused} of {len(pages)} page(s) were refused"
+    text += " (" + ", ".join(f"HTTP {code}: {count}" for code, count in sorted(shown.items())) + ")"
+    if 429 in shown:
+        text += "; the target limits the number of requests, so try a larger --rate-limit"
+    elif shown.keys() & {401, 403}:
+        text += "; if they need a login, give one with --auth-mode"
+    return text, unread
+
+
 def _coverage_gaps(results: dict[str, Any]) -> list[str]:
     """What the scan did not cover, one line each."""
     gaps = [f"Not covered: {gap['phase']} ({gap['tool']}): {gap['reason']}"
@@ -203,7 +238,9 @@ def _coverage_gaps(results: dict[str, Any]) -> list[str]:
 def _print_summary(results: dict[str, Any], out_dir: Path, before: dict[str, tuple[int, int]]) -> str:
     """Tell the user how the scan ended; returns the headline."""
     gaps = _coverage_gaps(results)
-    headline = "Scan Failed" if results.get("error") else "Scan Incomplete" if gaps else "Scan Complete"
+    unread = bool(results.get("no_page_read"))
+    headline = ("Scan Failed" if results.get("error") else "Target Not Scanned" if unread
+                else "Scan Incomplete" if gaps else "Scan Complete")
     print("\n" + "=" * 70)
     print(headline)
     print("=" * 70)
@@ -213,14 +250,19 @@ def _print_summary(results: dict[str, Any], out_dir: Path, before: dict[str, tup
             print(f"  {sanitise_for_terminal(results['what_to_do'], max_len=500)}")
         _print_result_files(out_dir, before)
         return headline
-    if gaps:
-        print("Part of the target was not covered, so the numbers below are not the whole picture.")
-    print(f"✓ Pages crawled: {results['discovery'].get('total_pages', 0)}")
-    print(f"✓ Parameters found: {results['discovery'].get('total_parameters', 0)}")
-    if gaps:
-        print(f"- Vulnerabilities found in the part that was covered: {results['total_vulnerabilities']}")
+    if unread:
+        print("✗ No page of the target could be read, so this says nothing about its security.")
+        if results["total_vulnerabilities"]:
+            print(f"- Findings of the checks that need no page: {results['total_vulnerabilities']}")
     else:
-        print(f"✓ Vulnerabilities found: {results['total_vulnerabilities']}")
+        if gaps:
+            print("Part of the target was not covered, so the numbers below are not the whole picture.")
+        print(f"✓ Pages crawled: {results['discovery'].get('total_pages', 0)}")
+        print(f"✓ Parameters found: {results['discovery'].get('total_parameters', 0)}")
+        if gaps:
+            print(f"- Vulnerabilities found in the part that was covered: {results['total_vulnerabilities']}")
+        else:
+            print(f"✓ Vulnerabilities found: {results['total_vulnerabilities']}")
     for gap in gaps:
         print(f"✗ {sanitise_for_terminal(gap, max_len=620)}")
     for note in results.get("scope_notes") or []:
@@ -446,6 +488,7 @@ class WebScanner:
         self._preflight_failure: str | None = None
         self._preflight_advice: str | None = None
         self._scope_notes: list[str] = []
+        self._no_page_read = False
         self._finding_counter = 0
         self._external_tool_results: list[dict] = []
         self._ffuf_wordlist_used: str | None = None
@@ -903,6 +946,16 @@ class WebScanner:
         failed, left, deep = (getattr(self.crawler, name, 0) for name in ("pages_failed", "pages_left", "links_too_deep"))
         if isinstance(failed, int) and failed:
             self._note_incomplete("crawl", "crawler", f"{failed} of {pages} page(s) could not be fetched")
+        status = getattr(self.crawler, "page_status", None)
+        if isinstance(status, dict):
+            guessed = {*(discovery.common_paths_found or ()),
+                       *(self.base_url.rstrip("/") + path for path in discovery.robots_disallow or ())}
+            guessed -= self.crawler.linked_urls
+            refused, self._no_page_read = _refused_pages(
+                status, self.crawler.pages_parsed, guessed - {self.base_url, self.base_url + "/"},
+                api=bool(discovery.openapi_spec or discovery.graphql_endpoint))
+            if refused:
+                self._note_incomplete("crawl", "crawler", refused)
         if isinstance(left, int) and left:
             self._note_incomplete(
                 "crawl", "crawler", f"{pages} of at least {pages + left} pages read, the limit of --max-pages; "
@@ -3346,6 +3399,7 @@ class WebScanner:
             "phases_completed": self._phases_completed,
             "phases_incomplete": self._phases_incomplete,
             "scope_notes": self._scope_notes,
+            "no_page_read": self._no_page_read,
             "phases_logged_out": self._phases_logged_out,
             "research_landscape": {
                 "source_archive": research_landscape["source_archive"],
@@ -4330,9 +4384,9 @@ def main():
         # it found — the findings live in web_scan_report.json. The raptor.py
         # lifecycle wrapper treats any non-zero exit as a failed run, so
         # exiting 1 on findings would record every successful vuln-finding
-        # scan as status=failed. A scan that never got past preflight is a
-        # failed run, though.
-        return 1 if results.get("error") else 0
+        # scan as status=failed. A scan that never got past preflight, or
+        # that could read no page, is a failed run, though.
+        return 1 if results.get("error") or results.get("no_page_read") else 0
 
     except KeyboardInterrupt:
         _print_early_stop("⚠️  Scan interrupted by user", out_dir, before)

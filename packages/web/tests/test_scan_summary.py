@@ -17,6 +17,7 @@ import packages.web.scanner as scanner_mod  # noqa: E402
 from core.security.session_variables import SetBy  # noqa: E402
 from packages.web.client import UnknownHostError  # noqa: E402
 from packages.web.internal_target import JOB_SETTING  # noqa: E402
+from packages.web.models import WebFinding  # noqa: E402
 from packages.web.tests.http_server import start_http_server  # noqa: E402
 
 _LINKS = "".join(f'<a href="/page-{number}">{number}</a>' for number in range(4)).encode()
@@ -29,9 +30,9 @@ def target(request):
             if self.path in server.silent:
                 self.close_connection = True
                 return
-            page = _LINKS if self.path == "/" or self.path.startswith("/page-") else b""
-            self.send_response(200 if page else 404)
-            self.send_header("Content-Type", "text/html")
+            page = server.links if self.path == "/" or self.path.startswith("/page-") else b""
+            self.send_response(server.status.get(self.path) or server.status.get("*") or (200 if page else 404))
+            self.send_header("Content-Type", "text/plain" if self.path.endswith(".txt") else "text/html")
             self.send_header("Content-Length", str(len(page)))
             self.end_headers()
             self.wfile.write(page)
@@ -41,6 +42,8 @@ def target(request):
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.silent = set()
+    server.status = {}
+    server.links = _LINKS
     server.address = f"127.0.0.1:{server.server_address[1]}"
     start_http_server(server, lambda done, *args: request.addfinalizer(partial(done, *args)))
     return server
@@ -54,12 +57,13 @@ def out(tmp_path):
 @pytest.fixture
 def scan(target, monkeypatch, out, capsys):
     """Run the scan of the command line, but without the checks; return its exit code and what it said."""
-    def run(*options, url=None):
+    def run(*options, url=None, found=()):
         monkeypatch.setattr("core.security.operator_folders.in_agent_session", lambda: False)
         monkeypatch.setattr("core.security.session_variables.set_by", lambda _name: SetBy.LATER)
         monkeypatch.setenv(JOB_SETTING, target.address)
-        for phase in ("_phase_passive_checks", "_phase_injection"):
-            monkeypatch.setattr(scanner_mod.WebScanner, phase, lambda *_args, **_options: [])
+        for phase, findings in (("_phase_passive_checks", found), ("_phase_injection", ())):
+            monkeypatch.setattr(
+                scanner_mod.WebScanner, phase, lambda *_args, findings=findings, **_options: list(findings))
         monkeypatch.setattr(sys, "argv", [
             "scanner.py", "--url", url or f"http://{target.address}", "--out", str(out), "--no-llm",
             "--rate-limit", "0", *options])
@@ -210,3 +214,87 @@ def test_links_beyond_the_depth_are_named_but_are_no_gap(scan, out):
     assert code == 0 and "\nScan Complete\n" in said and f"\n- {note}\n" in said
     assert json.loads((out / "web_scan_report.json").read_text())["scope_notes"] == [note]
     assert note in (out / "web-report.md").read_text().replace("\\", "")
+
+
+@pytest.mark.parametrize(("status", "advice"), [
+    (401, "--auth-mode"), (403, "--auth-mode"), (429, "--rate-limit"), (503, "HTTP 503"), (404, "HTTP 404")])
+def test_a_target_that_refuses_every_page_was_not_scanned(scan, target, status, advice):
+    target.status = {"*": status, "/robots.txt": 200}
+    code, said, _errors = scan()
+    assert code == 1
+    assert "\nTarget Not Scanned\n" in said and "Complete" not in said
+    assert f"page(s) could be read (HTTP {status}: " in said and advice in said
+    assert "✓" not in said and "Vulnerabilities" not in said
+
+
+def test_findings_of_a_target_that_was_not_scanned_are_kept(scan, target, out):
+    target.status = {"*": 403, "/robots.txt": 200}
+    code, said, _errors = scan(found=[WebFinding(
+        id="WEB-1", title="No HSTS", severity="low", confidence="high", status="confirmed", url="/", evidence="",
+        description="", recommendation="", vuln_type="headers", asvs_category="V3.4", check_id="V3.4.1")])
+    assert code == 1
+    assert "\nTarget Not Scanned\n" in said and "- Findings of the checks that need no page: 1\n" in said
+    assert "No HSTS" in (out / "web_scan_report.json").read_text()
+
+
+@pytest.mark.parametrize(("found", "status", "headline"), [
+    ({"openapi_spec": {"paths": {}}}, 404, "Scan Complete"), ({"graphql_endpoint": "/graphql"}, 404, "Scan Complete"),
+    ({"openapi_spec": {"paths": {}}}, 401, "Scan Incomplete")])
+def test_an_api_without_a_start_page_is_scanned(scan, target, monkeypatch, found, status, headline):
+    discover = scanner_mod.WebScanner._phase_discovery
+
+    def with_api(self):
+        result = discover(self)
+        for name, value in found.items():
+            setattr(result, name, value)
+        return result
+
+    monkeypatch.setattr(scanner_mod.WebScanner, "_phase_discovery", with_api)
+    target.status = {"*": status}
+    code, said, _errors = scan()
+    assert code == 0 and f"\n{headline}\n" in said
+
+
+def test_a_target_that_stops_answering_after_the_start_was_not_scanned(scan, target, monkeypatch):
+    crawl = scanner_mod.WebScanner._phase_crawl
+
+    def silent(self, discovery):
+        target.silent.update({"/", "/login"})
+        return crawl(self, discovery)
+
+    monkeypatch.setattr(scanner_mod.WebScanner, "_phase_crawl", silent)
+    code, said, _errors = scan()
+    assert code == 1 and "\nTarget Not Scanned\n" in said and "could not be fetched" in said
+
+
+def test_a_refused_part_is_named(scan, target):
+    target.status = {"/page-0": 403, "/page-1": 403, "/page-2": 500}
+    _code, said, _errors = scan()
+    assert "\nScan Incomplete\n" in said
+    assert "3 of 5 page(s) were refused (HTTP 403: 2, HTTP 500: 1); if they need a login" in said
+
+
+def test_a_few_error_pages_and_refused_guesses_are_ordinary(scan, target):
+    target.status = {"/page-0": 403, "/page-1": 403, "/page-2": 404,
+                     **dict.fromkeys(("/admin", "/login", "/backup", "/config", "/.env", "/.git/HEAD"), 403)}
+    _code, said, _errors = scan()
+    assert "\nScan Complete\n" in said and "Not covered" not in said
+
+
+def test_a_guessed_page_that_the_site_links_counts(scan, target):
+    target.links = b'<a href="/admin">a</a><a href="/api">b</a><a href="/login">c</a>'
+    target.status = dict.fromkeys(("/admin", "/api", "/login"), 403)
+    _code, said, _errors = scan()
+    assert "\nScan Incomplete\n" in said and "3 of 4 page(s) were refused (HTTP 403: 3)" in said
+
+
+def test_a_guessed_page_that_was_read_is_a_page():
+    text, unread = scanner_mod._refused_pages({"/": 403, "/login": 200}, {"/login"}, {"/login"})
+    assert text.startswith("1 of 1 page(s) were refused") and not unread
+
+
+@pytest.mark.parametrize(("refused", "pages", "is_gap"), [(2, 4, False), (2, 3, True), (3, 30, True), (3, 31, False)])
+def test_how_many_refused_pages_are_a_gap(refused, pages, is_gap):
+    status = {str(number): 403 if number < refused else 200 for number in range(pages)}
+    text, unread = scanner_mod._refused_pages(status, set(), set())
+    assert (text is not None) is is_gap and not unread

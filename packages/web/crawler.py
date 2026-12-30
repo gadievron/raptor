@@ -61,6 +61,9 @@ class WebCrawler:
         # Discovered resources
         self.visited_urls: set[str] = set()
         self.pages_failed = 0  # No usable answer of the target.
+        self.page_status: dict[str, int] = {}  # HTTP status of every page that answered.
+        self.pages_parsed: set[str] = set()  # Read as HTML or JSON.
+        self.linked_urls: set[str] = set()  # Named by a page, so not only guessed.
         self.links_too_deep = 0  # Known, but beyond max_depth.
         self.pages_left = 0  # Known, but beyond the limit of max_pages.
         self.discovered_urls: set[str] = set()
@@ -355,6 +358,7 @@ class WebCrawler:
             # the correct host is hit when the URL is in-scope.
             response = self.client.get(url)
 
+            self.page_status[url] = response.status_code
             if response.status_code != 200:
                 logger.debug(
                     "Non-200 response for %s: %s", self._crawl_log_label(url), response.status_code
@@ -364,6 +368,8 @@ class WebCrawler:
             # Parse content
             content_type = response.headers.get("Content-Type", "")
 
+            if "application/json" in content_type or "text/html" in content_type:
+                self.pages_parsed.add(url)
             if "application/json" in content_type:
                 self._process_json_response(url, response)
             elif "text/html" in content_type:
@@ -460,6 +466,7 @@ class WebCrawler:
                     page_links += 1
                     if not self._record_discovered_url(absolute_url):
                         continue
+                    self.linked_urls.add(absolute_url)
 
                     # Extract parameters from URL
                     parsed = urlparse(absolute_url)

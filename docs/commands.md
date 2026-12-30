@@ -378,6 +378,11 @@ Web application security scanner (alpha).
 | `--insecure` | Accept invalid TLS certificates |
 | `--reveal-secrets` | Include discovered secrets in output |
 
+A completed scan exits with 0, also if it found something. If the target could
+not be reached, or no page of it could be read ("Target Not Scanned"), the
+exit code is 1 and the run is recorded as failed. Findings of the checks that
+need no page stay in the report.
+
 **ffuf integration**
 
 | Flag | Description |
