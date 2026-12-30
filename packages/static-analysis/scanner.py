@@ -4825,7 +4825,8 @@ def main() -> None:
         # scans keep the existing exit policy but must not advertise success.
         exit_code = 4 if all_semgrep_failed or (RaptorConfig.SEMGREP_OFFLINE and semgrep_failed) else 0
         from core.reporting.scan_coverage import scan_execution_status
-        metrics["execution_status"] = "error" if exit_code else "ok"
+        from core.reporting.unscanned import nothing_to_scan
+        metrics["execution_status"] = "error" if exit_code else NOT_APPLICABLE if nothing_to_scan(metrics) else "ok"
         metrics["execution_status"] = scan_execution_status(metrics)
         save_json(out_dir / "scan_metrics.json", metrics)
 

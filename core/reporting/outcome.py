@@ -46,6 +46,7 @@ class RunOutcome:
     gaps: list[Gap] = field(default_factory=list)
     #: What the scan leaves out as a rule, such as folders for dependencies.
     left_out: list[str] = field(default_factory=list)
+    nothing_scanned: bool = False
 
     @property
     def state(self) -> str:
@@ -60,6 +61,8 @@ class RunOutcome:
     def run_record(self) -> dict[str, Any]:
         """The entries for .raptor-run.json; the names /codeql uses, too."""
         record: dict[str, Any] = {"left_out": list(self.left_out)} if self.left_out else {}
+        if self.nothing_scanned:
+            record["nothing_scanned"] = True
         if self.gaps:
             record.update(execution_status=self.state, missing_coverage=self.reasons(), next_steps=self.next_steps())
         return record
@@ -70,7 +73,7 @@ class RunOutcome:
     def to_dict(self) -> dict[str, Any]:
         return {"state": self.state, "counts": dict(self.counts),
                 "gaps": [{"what": gap.what, "next_step": gap.next_step} for gap in self.gaps],
-                "left_out": list(self.left_out)}
+                "left_out": list(self.left_out), "nothing_scanned": self.nothing_scanned}
 
 
 def finding_state(finding: dict[str, Any]) -> str:

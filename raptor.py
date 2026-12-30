@@ -671,7 +671,7 @@ def _scan_run_status(out_dir: Path) -> dict | None:
     from core.json import load_json
     from core.reporting.outcome import Gap, RunOutcome
     from core.reporting.scan_coverage import scan_gaps
-    from core.reporting.unscanned import sentences
+    from core.reporting.unscanned import nothing_scanned, sentences
     metrics = load_json(out_dir / "scan_metrics.json")
     if not isinstance(metrics, dict):
         outcome = RunOutcome(gaps=[Gap(
@@ -679,7 +679,7 @@ def _scan_run_status(out_dir: Path) -> dict | None:
             "Run the scan again.")])
     else:
         outcome = RunOutcome(gaps=[Gap(what, step) for what, step in scan_gaps(metrics)],
-                             left_out=sentences(metrics)[1])
+                             left_out=sentences(metrics)[1], nothing_scanned=nothing_scanned(metrics))
     return outcome.run_record() or None
 
 

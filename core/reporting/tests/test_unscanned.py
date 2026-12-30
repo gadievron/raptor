@@ -32,12 +32,28 @@ def test_every_source_file_is_scanned_or_has_a_reason(tmp_path):
         ("no_rule", "odd.pl"), ("too_large", "large.py"), ("unreadable", "locked.py")]
     assert entry["source_files"] == 9
     assert entry["groups"]["left_out_folder"]["folders"] == {"vendor/": 2, "web/node_modules/": 1}
+    assert not entry["nothing_scanned"]
 
 
 def test_a_file_that_no_scanner_mentions_is_still_noticed(tmp_path):
     entry, rows = survey(_project(tmp_path, "main.py", "other.py"), ["main.py"], {}, [], _LEFT_OUT)
     assert rows == [("no_rule", "other.py")]
     assert "other.py" in sentences({"not_scanned": entry})[1][0]
+
+
+def test_a_folder_that_cannot_be_read_is_no_empty_folder(tmp_path):
+    entry, _rows = survey(tmp_path / "gone", [], {}, [], _LEFT_OUT)
+    metrics = {"execution_status": "ok", "not_scanned": entry}
+    assert scan_execution_status(metrics) == "partial"
+    assert "in the folders that could be read" in scan_gaps(metrics)[0][0]
+
+
+@pytest.mark.parametrize(("names", "examined", "nothing"), [
+    ((), (), True), (("README.md",), ("README.md",), True), (("a.py",), (), True), (("a.py",), ("a.py",), False),
+    (("compose.yaml",), ("compose.yaml",), False)])
+def test_text_and_pictures_are_not_a_scan(tmp_path, names, examined, nothing):
+    entry, _rows = survey(_project(tmp_path, *names), examined, {}, [], _LEFT_OUT)
+    assert entry["nothing_scanned"] is nothing
 
 
 def test_a_folder_that_cannot_be_read_is_named(tmp_path, monkeypatch):
@@ -90,7 +106,7 @@ def test_a_large_project_is_counted_up_to_a_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(unscanned, "_MAX_ENTRIES", 4)
     _project(tmp_path, "a/a.py", "a/b.py", "b/c.py", "c/d.py")
     entry, _rows = survey(tmp_path, ["c/d.py"], dict.fromkeys(["a/a.py", "a/b.py"], "exceeded_size_limit"), [], _LEFT_OUT)
-    assert not entry["all_counted"]
+    assert (entry["all_counted"], entry["nothing_scanned"]) == (False, False)
     assert "At least 2 source files were not scanned" in sentences({"not_scanned": entry})[0][0][0]
 
 
@@ -106,9 +122,11 @@ def test_what_another_scanner_has_read_is_taken_off_the_list(tmp_path):
     project = _project(tmp_path / "project", "a.py", "b.py", "vendor/c.py")
     entry, rows = survey(project, [], {"a.py": "exceeded_size_limit", "b.py": "exceeded_size_limit"}, [], _LEFT_OUT)
     entry["list"] = write_list(out, rows)
+    assert entry["nothing_scanned"]
     after = with_other_scanner(entry, out, ["a.py"], _LEFT_OUT)
     assert after["groups"]["too_large"] == {"files": 1, "names": ["b.py"]}
     assert after["groups"]["left_out_folder"]["folders"] == {"vendor/": 1}
+    assert not after["nothing_scanned"]
     assert "\ta.py" not in (out / after["list"]).read_text()
 
 

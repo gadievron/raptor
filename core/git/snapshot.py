@@ -32,7 +32,7 @@ def commit_snapshot(repo: Path, env: dict[str, str]) -> subprocess.CompletedProc
     new = not os.path.lexists(repo / ".git")
     for timeout, arguments in (
             (30, ("init",)), (60, ("add", ".")),
-            (60, ("commit", "-m", "RAPTOR scan snapshot"))):
+            (60, ("commit", "--allow-empty", "-m", "RAPTOR scan snapshot"))):
         result = run(
             safe_git_command(*_SNAPSHOT_OVERRIDES, *arguments, hooks_checked=new),
             block_network=True, restrict_reads=True,

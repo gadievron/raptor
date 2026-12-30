@@ -481,7 +481,7 @@
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "146b9a013cd1943b1dfafed30440f50e4de14174437a679b8d3f84ad944afdd2",
-    "core/run/tests/test_scanner_failures_end_to_end.py": "65125547ec156fae130adb8df98cfd65ec2ecc529e7e485f32cde94ee7347157",
+    "core/run/tests/test_scanner_failures_end_to_end.py": "186b0bdeee11ce23ef8cace1fd28fd1fac787ed011f38703e1b6c5dd0a38b8cd",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
     "core/run/tests/test_supervisor.py": "74f57d421c550c7ec11021c2d2e59783a8c3eb3f44c9fc7c40a78da42cba809a",

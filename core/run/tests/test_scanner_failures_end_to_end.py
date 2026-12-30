@@ -576,6 +576,25 @@ def test_a_left_out_folder_alone_does_not_make_a_scan_incomplete(lab):
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("command", ["scan", "agentic"])
+@pytest.mark.parametrize("large", [True, False])
+def test_a_scan_of_nothing_says_so(lab, command, large):
+    lab.install()
+    for path in lab.target.iterdir():
+        path.unlink()
+    if large:
+        (lab.target / "big.py").write_text("x = 1\n" * 200_000)
+    code, out, err = lab.run(command, *(["--no-joern-scan"] if command == "agentic" else []))
+    assert code == 0, err[-3000:]
+    why = ("the folder has 1 source file, but no scanner looked at any." if large
+           else "there is no source code in this folder.")
+    assert f"Nothing was scanned: {why}" in out
+    assert "WORKFLOW COMPLETE" not in out
+    assert lab.record["extra"]["nothing_scanned"] is True
+    assert "Outcome: partial (nothing was scanned)" in (lab.out / "summary.md").read_text()
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize("codeql", ["clean", "read it"])
 def test_agentic_names_a_large_file_only_if_codeql_has_not_read_it(lab, codeql):
     lab.install(codeql=codeql)

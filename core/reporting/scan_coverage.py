@@ -19,8 +19,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.json import load_json
-from core.reporting.scanner_failures import INSTALL_SEMGREP, semgrep_failure_reason
-from core.reporting.unscanned import failed_names, sentences
+from core.reporting.scanner_failures import INSTALL_SEMGREP, NOT_APPLICABLE, semgrep_failure_reason
+from core.reporting.unscanned import failed_names, nothing_scanned, sentences
 from core.security.log_sanitisation import sanitise_excerpt
 
 if TYPE_CHECKING:
@@ -104,8 +104,8 @@ def scan_execution_status(metrics: dict) -> str:
     prevent a success indicator. Unknown coverage is not a safety verdict.
     """
     recorded = metrics.get("execution_status")
-    if recorded == "error":
-        return "error"
+    if recorded in ("error", NOT_APPLICABLE):
+        return recorded
     if "execution_status" in metrics and recorded not in ("ok", "partial"):
         return "partial"
     if (recorded == "partial" or any(metrics.get(key) for key in _EXECUTION_FAILURE_FIELDS)
@@ -130,6 +130,8 @@ def render_scan_execution(metrics: dict) -> str | None:
     input_errors = metrics.get("sarif_input_errors")
     if type(input_errors) is int and input_errors > 0:
         details.append(f"{input_errors} report issue(s)")
+    if nothing_scanned(metrics):
+        status = "nothing was scanned"
     suffix = f" ({'; '.join(details)})" if details else ""
     return f"Scan execution: {status}{suffix}"
 
@@ -160,6 +162,8 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
         gaps.append((what, next_step))
 
     gaps.extend(sentences(metrics)[0])
+    if scan_execution_status(metrics) == NOT_APPLICABLE:
+        return gaps  # What the scanners lacked does not matter then.
     stated = metrics.get("missing_coverage")
     if isinstance(stated, str) and stated.strip():
         add(sanitise_excerpt(" ".join(stated.split()), max_len=300))

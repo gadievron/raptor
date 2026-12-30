@@ -18,6 +18,8 @@ from core.security.log_sanitisation import sanitise_excerpt, sanitise_for_termin
 #: The full list, beside scan_metrics.json. It stays when the scan is finished.
 LIST_NAME = "files-not-scanned.txt"
 
+NOTHING_TO_SCAN = "Nothing was scanned: there is no source code in this folder."
+
 TOO_LARGE, UNREADABLE, FAILED, LEFT_OUT, GENERATED, NO_RULE, NOT_READ, IGNORED, LOCKED_FOLDER, OTHER = (
     "too_large", "unreadable", "failed", "left_out_folder", "generated", "no_rule", "not_read", "ignored",
     "locked_folder", "other")
@@ -57,6 +59,11 @@ def _is_source(name: str) -> bool:
     if os.path.splitext(name)[1].lower() in _CONFIGURATION:
         return False
     return detect_language(name) is not None or os.path.splitext(name)[1].lower() in RECORD_ONLY_EXTENSIONS
+
+
+def _is_configuration(name: str) -> bool:
+    base = os.path.basename(name).lower()
+    return os.path.splitext(base)[1] in _CONFIGURATION or base.startswith((".env", "dockerfile", "makefile"))
 
 
 def _source_files(target: Path) -> tuple[list[str], list[str], bool]:
@@ -154,6 +161,7 @@ def survey(target: Path, examined: Iterable[str], skipped: Mapping[str, str], fa
     return {
         "source_files": len(files),
         "all_counted": all_counted,
+        "nothing_scanned": not any(_is_source(path) or _is_configuration(path) for path in seen | partly),
         "groups": _grouped(rows, folders),
     }, rows
 
@@ -171,7 +179,7 @@ def with_other_scanner(entry: dict[str, Any], folder: Path, examined: Iterable[s
     left = [(why, path) for why, path in rows if why == FAILED or path not in seen]
     if len(left) == len(rows):
         return entry
-    return {**entry, "groups": _grouped(left, _folder_names(left_out_patterns)),
+    return {**entry, "nothing_scanned": False, "groups": _grouped(left, _folder_names(left_out_patterns)),
             "list": write_list(folder, left)}
 
 
@@ -200,6 +208,19 @@ def _was(number: int) -> str:
     return "was" if number == 1 else "were"
 
 
+def nothing_scanned(metrics: Mapping[str, Any]) -> bool:
+    entry = metrics.get("not_scanned")
+    return isinstance(entry, dict) and entry.get("nothing_scanned") is True
+
+
+def nothing_to_scan(metrics: Mapping[str, Any]) -> bool:
+    """The folder has no source code at all, and all of it could be read."""
+    if not nothing_scanned(metrics):
+        return False
+    entry = metrics["not_scanned"]
+    return entry.get("source_files") == 0 and LOCKED_FOLDER not in (entry.get("groups") or {})
+
+
 def failed_names(metrics: Mapping[str, Any]) -> str:
     """The first files whose analysis is not complete."""
     entry = metrics.get("not_scanned")
@@ -226,6 +247,14 @@ def sentences(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[s
     at_least = "" if entry.get("all_counted") is not False else "at least "
     groups = {why: group for why, group in entry["groups"].items()
               if isinstance(group, dict) and type(group.get("files")) is int and group["files"] > 0}
+    if entry.get("nothing_scanned"):
+        if nothing_to_scan(metrics):
+            return [(NOTHING_TO_SCAN, "Check the path given with --repo.")], []
+        if not entry.get("source_files"):
+            missed.append(("Nothing was scanned: there is no source code in the folders that could be read.", ""))
+        else:
+            missed.append((f"Nothing was scanned: the folder has {at_least}{_files(entry['source_files'])}, "
+                           "but no scanner looked at any.", "" if TOO_LARGE in groups else HOW_TO))
     for why, because in ((TOO_LARGE, "larger than Semgrep's limit of 1 MB"), (UNREADABLE, "not readable"),
                          (IGNORED, "named in an ignore file of the project"),
                          (OTHER, "left out by Semgrep for another reason")):
@@ -274,5 +303,5 @@ def sentences(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[s
     return [(text[0].upper() + text[1:], step) for text, step in missed], [text[0].upper() + text[1:] for text in left_out]
 
 
-__all__ = ["HOW_TO", "LIST_NAME", "NOT_READ", "failed_names", "sentences",
+__all__ = ["HOW_TO", "LIST_NAME", "NOTHING_TO_SCAN", "NOT_READ", "failed_names", "nothing_scanned", "nothing_to_scan", "sentences",
            "survey", "with_other_scanner", "write_list"]

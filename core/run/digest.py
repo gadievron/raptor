@@ -85,6 +85,7 @@ class RunDigest:
     missing: str = ""
     missing_steps: list[str] = field(default_factory=list)
     left_out: list[str] = field(default_factory=list)
+    nothing_scanned: bool = False
     # spend
     spend_usd: float | None = None
     spend_note: str = ""
@@ -202,6 +203,7 @@ def _read_lifecycle(digest: RunDigest) -> None:
         left_out = extra.get("left_out")
         if isinstance(left_out, list):
             digest.left_out = [text for text in left_out if isinstance(text, str)]
+        digest.nothing_scanned = extra.get("nothing_scanned") is True
         if extra.get("execution_status") in ("partial", "prepared"):
             digest.completeness = extra["execution_status"]
             digest.missing = str(extra.get("missing_coverage") or "")
@@ -703,6 +705,8 @@ def _title(status: str) -> str:
 def _status_text(digest: RunDigest) -> str:
     """The run status; "Completed" alone is only for a run without gaps."""
     text = _title(digest.status)
+    if digest.status == "completed" and digest.nothing_scanned:
+        return "Nothing was scanned"
     if digest.status == "completed" and digest.completeness == "partial":
         return f"{text} (partial)"
     if digest.status == "completed" and digest.completeness == "prepared":

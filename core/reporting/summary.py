@@ -33,6 +33,7 @@ class OperatorSummary:
     #: What the run left out: {"what", "next_step"} each, shown first.
     gaps: list[dict] = field(default_factory=list)
     left_out: list[str] = field(default_factory=list)
+    nothing_scanned: bool = False
     metrics: dict = field(default_factory=dict)
     run_id: str = ""
     pass_id: str = ""
@@ -161,6 +162,7 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
         gaps=[{"what": str(gap.get("what") or ""), "next_step": str(gap.get("next_step") or "")}
               for gap in gaps[:20] if isinstance(gap, dict)] if isinstance(gaps, list) else [],
         left_out=[str(text) for text in left_out[:20]] if isinstance(left_out, list) else [],
+        nothing_scanned=outcome.get("nothing_scanned") is True,
         metrics={k: v for k, v in metrics.items()
                  if v is None or isinstance(v, (str, int, float, bool))},
         run_id=context.run_id, pass_id=context.pass_id, attempt_id=context.attempt_id, captured_at=context.generated_at,
@@ -172,7 +174,7 @@ def render_operator_summary(summary: OperatorSummary, *, markdown: bool = False,
     width = max(40, min(width or shutil.get_terminal_size((100, 24)).columns, 180))
     safe = md_inline if markdown else lambda x: sanitise_for_terminal(str(x), max_len=500)
     lines = [("## " if markdown else "") + safe(summary.title), "",
-             f"Outcome: {safe(summary.state)}"]
+             f"Outcome: {safe(summary.state)}" + (" (nothing was scanned)" if summary.nothing_scanned else "")]
     for gap in summary.gaps:
         lines.append("Not done: " + safe(gap["what"]))
         if gap["next_step"]:
@@ -193,7 +195,8 @@ def render_operator_summary(summary: OperatorSummary, *, markdown: bool = False,
             if len(counts) > 20:
                 lines.append(f"{len(counts) - 20} additional categories retained in summary.json")
     if summary.findings_available and not summary.total:
-        lines.append("No findings in captured results; completeness and scope limits below still apply.")
+        lines.append("No findings, because nothing was scanned." if summary.nothing_scanned else
+                     "No findings in captured results; completeness and scope limits below still apply.")
     for key, value in list(summary.metrics.items())[:20]:
         lines.append(f"{safe(key)}: {safe(value)}")
     if len(summary.metrics) > 20:

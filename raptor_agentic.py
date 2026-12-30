@@ -51,7 +51,7 @@ from core.reporting.outcome import (
     merge_findings,
 )
 from core.reporting.scan_coverage import scan_gaps
-from core.reporting.unscanned import sentences, with_other_scanner
+from core.reporting.unscanned import nothing_scanned, sentences, with_other_scanner
 from core.reporting.scanner_failures import (
     INSTALL_SEMGREP,
     NO_CODEQL_LANGUAGE,
@@ -461,6 +461,8 @@ def _semgrep_results(folder: Path) -> tuple[dict, list[Path], str]:
 
 def _scanner_count(metrics: dict | None, *, complete: bool) -> int | str:
     """The number of findings to show for a scanner; never a bare number if it left something out."""
+    if metrics and nothing_scanned(metrics):
+        return "nothing was scanned"
     if metrics and metrics.get("execution_status") == NOT_APPLICABLE:
         return NO_CODEQL_LANGUAGE
     if not metrics or metrics.get("execution_status") == "error":
@@ -6240,10 +6242,13 @@ def main() -> int:
         semgrep_next=semgrep_next, codeql_next=codeql_next,
         joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
         taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass, steps=steps.gaps),
-        left_out=sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1])
+        left_out=sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1],
+        nothing_scanned=nothing_scanned(semgrep_metrics) and not total_findings)
 
     print("\n" + "=" * 70)
-    if outcome.state == "partial":
+    if outcome.nothing_scanned:
+        print("⚠️  RAPTOR AGENTIC WORKFLOW FINISHED, BUT NOTHING WAS SCANNED")
+    elif outcome.state == "partial":
         print("⚠️  RAPTOR AGENTIC WORKFLOW FINISHED, BUT NOT COMPLETE")
     elif outcome.state == "prepared":
         print("RAPTOR AGENTIC WORKFLOW COMPLETE — findings prepared for this session")
@@ -6801,6 +6806,8 @@ def main() -> int:
         print("   ✓ Scanned with Semgrep")
     elif semgrep_problem:
         print(f"   ✗ {semgrep_problem}")
+    elif not args.codeql_only and nothing_scanned(semgrep_metrics):
+        print("   ✗ Semgrep scanned no file")
     elif not args.codeql_only and semgrep_metrics:
         print("   ⚠ Semgrep scan incomplete; inspect scan errors and coverage")
     _print_codeql_tick(run_codeql, codeql_metrics, codeql_reason)

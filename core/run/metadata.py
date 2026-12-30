@@ -2198,6 +2198,8 @@ def run_status_label(metadata: dict[str, Any] | None) -> str:
     status = str(metadata.get("status", "?"))
     extra = metadata.get("extra")
     if status == STATUS_COMPLETED and isinstance(extra, dict):
+        if extra.get("nothing_scanned") is True:
+            return "nothing was scanned"
         if extra.get("execution_status") == "partial":
             return f"{status} (partial)"
         if extra.get("execution_status") == "prepared":
