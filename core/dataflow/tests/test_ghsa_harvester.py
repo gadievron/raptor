@@ -291,10 +291,13 @@ def test_resolve_parent_argv_is_hardened(monkeypatch):
 
     assert len(calls) == 4
     ro_prefix = safe_git_readonly_command()
-    net_prefix = safe_git_command()
+    # The harvester makes this repository itself, so init and fetch may write.
+    new_prefix = safe_git_readonly_command(hooks_checked=True)
+    net_prefix = safe_git_command(hooks_checked=True)
     init_cmd, remote_cmd, fetch_cmd, revlist_cmd = (c["cmd"] for c in calls)
-    for cmd in (init_cmd, remote_cmd, revlist_cmd):
-        assert cmd[:len(ro_prefix)] == ro_prefix
+    for cmd, prefix in (
+            (init_cmd, new_prefix), (remote_cmd, ro_prefix), (revlist_cmd, ro_prefix)):
+        assert cmd[:len(prefix)] == prefix
         assert "protocol.allow=never" in cmd
     assert fetch_cmd[:len(net_prefix)] == net_prefix
     assert "protocol.allow=never" not in fetch_cmd  # fetch needs a transport

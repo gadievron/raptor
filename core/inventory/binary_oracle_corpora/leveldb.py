@@ -108,19 +108,21 @@ def _build_and_run(sha_dir: Path, build_dir: Path, profdata: Path) -> None:
     # reproducibility is preserved (Adversarial review E P2-1).
     subprocess.run(
         safe_git_command("-C", str(src), "fetch", "--depth", "1",
-                         "origin", LEVELDB_SHA),
+                         "origin", LEVELDB_SHA, hooks_checked=True),
         # Dials origin outside the sandbox egress proxy — keep the
         # operator proxy vars (get_safe_git_env contract).
         env=get_safe_git_env(preserve_proxy=True), check=True, timeout=120,
     )
     subprocess.run(
-        safe_git_command("-C", str(src), "checkout", "FETCH_HEAD"),
+        safe_git_command("-C", str(src), "checkout", "FETCH_HEAD",
+                         hooks_checked=True),
         env=get_safe_git_env(), check=True, timeout=60,
     )
 
     subprocess.run(
         safe_git_command("-C", str(src), "submodule", "update",
-                         "--init", "--recursive", "--depth", "1"),
+                         "--init", "--recursive", "--depth", "1",
+                         hooks_checked=True),
         # Submodule init dials remotes too.
         env=get_safe_git_env(preserve_proxy=True), check=True, timeout=300,
     )

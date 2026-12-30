@@ -80,6 +80,7 @@ def run_git(
     capture_cap: int = DEFAULT_CAPTURE_BYTES,
     text: bool = True,
     env_overrides: Mapping[str, str] | None = None,
+    hooks_checked: bool = False,
 ) -> subprocess.CompletedProcess[Any]:
     """Run one hardened git command with byte-bounded capture.
 
@@ -101,6 +102,9 @@ def run_git(
     identity) over the sanitised env — additions ride on top, the
     allowlist base is never widened by removal.
 
+    ``hooks_checked=True`` is for commands that write to a repository of
+    RAPTOR's own; see :func:`core.git.clone.safe_git_command`.
+
     Returns a ``CompletedProcess`` whose transport-truncation facts
     ride OUT OF BAND (readable via
     :func:`core.sandbox.capture_truncated`); the in-band marker is
@@ -111,9 +115,9 @@ def run_git(
     """
     prefix: tuple[str, ...] = ("-C", str(repo)) if repo is not None else ()
     if network:
-        argv = safe_git_command(*prefix, *args)
+        argv = safe_git_command(*prefix, *args, hooks_checked=hooks_checked)
     else:
-        argv = safe_git_readonly_command(*prefix, *args)
+        argv = safe_git_readonly_command(*prefix, *args, hooks_checked=hooks_checked)
     env = get_safe_git_env(preserve_proxy=network)
     if env_overrides:
         env.update(env_overrides)

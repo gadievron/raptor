@@ -261,13 +261,14 @@ def _build_and_run(tag_dir: Path, target_dir: Path, profdata: Path) -> None:
         raise RuntimeError(msg)
     subprocess.run(
         safe_git_command("-C", str(src), "fetch", "--depth", "1",
-                         "origin", REGEX_TAG),
+                         "origin", REGEX_TAG, hooks_checked=True),
         # Dials origin outside the sandbox egress proxy — keep the
         # operator proxy vars (get_safe_git_env contract).
         env=get_safe_git_env(preserve_proxy=True), check=True, timeout=60,
     )
     subprocess.run(
-        safe_git_command("-C", str(src), "checkout", "FETCH_HEAD"),
+        safe_git_command("-C", str(src), "checkout", "FETCH_HEAD",
+                         hooks_checked=True),
         env=get_safe_git_env(), check=True, timeout=60,
     )
 

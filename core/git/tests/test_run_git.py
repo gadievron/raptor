@@ -32,12 +32,12 @@ def fixture_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     assert run_git(["init", "-q", str(repo)],
-                   env_overrides=_IDENT).returncode == 0
+                   env_overrides=_IDENT, hooks_checked=True).returncode == 0
     (repo / "a.txt").write_text("alpha\n", encoding="utf-8")
     assert run_git(["add", "-A"], repo=repo,
-                   env_overrides=_IDENT).returncode == 0
+                   env_overrides=_IDENT, hooks_checked=True).returncode == 0
     assert run_git(["commit", "-q", "-m", "one"], repo=repo,
-                   env_overrides=_IDENT).returncode == 0
+                   env_overrides=_IDENT, hooks_checked=True).returncode == 0
     return repo
 
 
@@ -79,9 +79,10 @@ def test_network_argv_keeps_transports() -> None:
 def test_capture_is_byte_bounded_with_out_of_band_facts(
         fixture_repo: Path) -> None:
     (fixture_repo / "big.txt").write_text("x" * 4096, encoding="utf-8")
-    run_git(["add", "-A"], repo=fixture_repo, env_overrides=_IDENT)
+    run_git(["add", "-A"], repo=fixture_repo, env_overrides=_IDENT,
+            hooks_checked=True)
     run_git(["commit", "-q", "-m", "two"], repo=fixture_repo,
-            env_overrides=_IDENT)
+            env_overrides=_IDENT, hooks_checked=True)
     proc = run_git(["show", "HEAD:big.txt"], repo=fixture_repo,
                    capture_cap=64)
     assert capture_truncated(proc) == (True, False)
@@ -98,10 +99,11 @@ def test_uncapped_read_records_no_truncation(fixture_repo: Path) -> None:
 def test_env_overrides_ride_on_top(tmp_path: Path) -> None:
     repo = tmp_path / "r2"
     repo.mkdir()
-    run_git(["init", "-q", str(repo)], env_overrides=_IDENT)
+    run_git(["init", "-q", str(repo)], env_overrides=_IDENT, hooks_checked=True)
     (repo / "f").write_text("1", encoding="utf-8")
-    run_git(["add", "-A"], repo=repo, env_overrides=_IDENT)
-    run_git(["commit", "-q", "-m", "m"], repo=repo, env_overrides=_IDENT)
+    run_git(["add", "-A"], repo=repo, env_overrides=_IDENT, hooks_checked=True)
+    run_git(["commit", "-q", "-m", "m"], repo=repo, env_overrides=_IDENT,
+            hooks_checked=True)
     proc = run_git(["log", "-1", "--format=%an"], repo=repo)
     assert proc.stdout.strip() == "t"
 

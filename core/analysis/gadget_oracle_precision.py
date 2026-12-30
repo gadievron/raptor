@@ -1926,6 +1926,7 @@ def _git(args: list[str], cwd: Path | None = None) -> str:
         args,
         repo=cwd,
         network=bool(args and args[0] == "clone"),
+        hooks_checked=bool(args and args[0] == "clone"),
         timeout=600,
     )
     result.check_returncode()

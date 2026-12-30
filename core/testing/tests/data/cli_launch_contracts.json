@@ -336,9 +336,9 @@
     "core/dataflow/tests/test_corpus_run_e2e.py": "07747debc0b4f0c5243a27504569c8e550b884d9ce0b5da9cef025eeeddb39f9",
     "core/dataflow/tests/test_cvefix_bridge.py": "4328f2e4a53f92d38c0a83939f53d33ca0dde6f1132556b66e6061dbb048159b",
     "core/dataflow/tests/test_cvefix_pipeline_codeql_e2e.py": "411a0de5e3726f0e1befffe7ac4f4fe61d4147508a50860a08bd88e4b52a74f5",
-    "core/dataflow/tests/test_cvefix_walk.py": "71f98afc81d5c41e0eff3a5b244b77ab4c7a9d0d2195cc922b8fb0adf90a3785",
+    "core/dataflow/tests/test_cvefix_walk.py": "477acdd52ec888077828ddfe66c7ba49b775fe934bc202978e34849186b7026b",
     "core/dataflow/tests/test_extension_pack_wiring.py": "3383e3f46fb4e9adf1789853c945d36073d89cfc0aa5297be8fbe585d4cefb23",
-    "core/dataflow/tests/test_ghsa_harvester.py": "a157b4dabe3d9a380102e203df2c38dae4241f65dc78f9458fd45094e4619080",
+    "core/dataflow/tests/test_ghsa_harvester.py": "bc96a2e01161cd15e19f28a317021d7cac2dc8105ee7ed8baa0618ce61ebd849",
     "core/dataflow/tests/test_parity_report_completion.py": "d54967d6694abe84c6f93575bd8b64da9f07ff4e0b3b565d773bfcca376fecfd",
     "core/dataflow/tests/test_parser_pack_harvest.py": "a425856fcabea392f841b2c759d686be2a492a16831730ae02d57d8ed30bf939",
     "core/dataflow/tests/test_run_corpus.py": "d20440c40d1bb84ed9c21304bf07df55e1d76f557841ac2e53b3b1a40f44dca8",
@@ -354,9 +354,10 @@
     "core/forensics/tests/test_bq_query.py": "da7f6c193536dcb73d17b2c2b3c2304e594227b8c45381c40bf4f70e9e6f3057",
     "core/forensics/tests/test_bq_query_cli.py": "e5b23a933dd12d06a3ca8cc0573038262aa2507974f030a90fdd92df0bebf2d7",
     "core/git/tests/conftest.py": "92a8b8d7d4702110c1524a8548f4cbfd9441eae14c2d411143e6fcc7068bac0a",
-    "core/git/tests/test_clone.py": "f5c928da98e169be8352adab07c54af4efdc678b2a3f288106425b8b636bf47c",
+    "core/git/tests/test_clone.py": "ed9f2b002ced10c201db0ed9d6ce8e8e041a5e8a75b3a4669a8bb8aa11502fa7",
     "core/git/tests/test_clone_repo_cli.py": "02abfd4777360310f19f2d400af462f0a60652e20514d8e59b537dd7b7b9ab88",
     "core/git/tests/test_dirty.py": "e24c71d65018e5c5a6e94fdb87dc96bbdf9b4213dc0bb53ea45db637b2baab02",
+    "core/git/tests/test_hooks_in_settings.py": "57a236512c992325d566a70645e18822c2782598b21876af20f6331296b453c3",
     "core/git/tests/test_snapshot_beside_config.py": "694b45f4e346784e5875bc708c1568bc46e764dcd260f7eda6807bd26721bab2",
     "core/hash/tests/test_startup.py": "fb3e7239c2a5ea9417132ecfd03138aebd36b96ab97779e980c2f2fba246abf1",
     "core/hash/tests/test_text.py": "9befd353910ce07ce2d49158d60bab30f5be2d54f1cef4cae8deed9c183279aa",
@@ -16869,14 +16870,6 @@
     },
     {
       "path": "core/git/tests/test_clone.py",
-      "scope": "test_readonly_command_refuses_local_path_fetch",
-      "signature": "a899e53043a81cca497eb661edea16e562e1a489d6ab37a5f86cd9bca0b9bf56",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Request a local fetch under the selected Git policy and compare the result with the expected permission."
-    },
-    {
-      "path": "core/git/tests/test_clone.py",
       "scope": "test_readonly_command_refuses_local_path_fetch.run",
       "signature": "a92fe48eaf242a7e6ab1f10532c883c517afb2bcb60bcc2558a081f9cd00f08b",
       "count": 1,
@@ -16954,6 +16947,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run a Git setup or comparison command inside the temporary repository with a 30-second timeout."
+    },
+    {
+      "path": "core/git/tests/test_clone.py",
+      "scope": "test_readonly_command_refuses_local_path_fetch",
+      "signature": "c3025bc3aacf33851ef3e8954311e2d6acf38fc367eb61c3979ed3ad575323c9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Request a local fetch under the selected Git policy and compare the result with the expected permission."
     },
     {
       "path": "core/git/tests/test_clone_repo_cli.py",
@@ -54370,6 +54371,70 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Compare Git snapshots taken with and without a private models configuration. Allow 120 seconds per worker and check the file list and status in both reports."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "_git",
+      "signature": "0d2c23ab21755c8aeeda79b1d9d592d40229e83389d5fc04f6f8082cf8f44c0a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run one Git command in a temporary repository with a fixed author and no personal settings, and require success."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "_knows_hooks_in_settings",
+      "signature": "30ce652f99fb563fcd5c6fe8f1bde9ce68c49be3415c95d37f7b4827ef177d2a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask the installed Git for its version, because only newer versions start hooks that are named in the settings."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "repository",
+      "signature": "1b8720c4a072a104f9ee15214c9353ec87274611e1196068334509c723d79e99",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Add a submodule entry to the index without needing the other repository."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "repository",
+      "signature": "5cc131c098f9de76aeb68984d85d2d1b7c195ca765fbd1e1624e0378aa7d7758",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the repository whose settings will name a hook for every event."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "repository",
+      "signature": "9b2051f490c6c2bc4ffa533cae35cc82b245ba3e6e83f32c7c858b583e7752c8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the source file and the submodule entry before the hooks are named."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "repository",
+      "signature": "e47e41dcdb8570d2de8b9d0bca28c28526b1b7ab48135f8b0590cec67b133517",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage a source file and the list of submodules."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "test_a_command_that_asks_for_hooks_fails_before_one_starts",
+      "signature": "eaac9a07e1873d3d2f03fbcfab70daf3a971b1a3fa922c16df3148d9ddfd6de5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run a Git command that would ask for hooks in a repository that names some, and check that none started."
+    },
+    {
+      "path": "core/git/tests/test_hooks_in_settings.py",
+      "scope": "test_without_the_pin_the_hook_starts",
+      "signature": "eaac9a07e1873d3d2f03fbcfab70daf3a971b1a3fa922c16df3148d9ddfd6de5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a tag without RAPTOR's protection and check that the named hook starts, so that the other checks mean something."
     },
     {
       "path": "core/run/tests/test_poc_build_beside_config.py",

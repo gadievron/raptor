@@ -276,7 +276,9 @@ def _run_git(args, timeout, *, network: bool = False) -> bool:
     only the bool contract the walk steps consume.
     """
     try:
-        return run_git(args, network=network, timeout=timeout).returncode == 0
+        # The walk made this clone itself; its settings name no hooks.
+        return run_git(args, network=network, timeout=timeout,
+                       hooks_checked=True).returncode == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
 

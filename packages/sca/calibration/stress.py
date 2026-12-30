@@ -950,7 +950,7 @@ def _scan_one_inner(
             safe_git_command(
                 "clone", "--depth", "1",
                 "--branch", sample.git_ref,
-                sample.repo_url, str(clone_root),
+                sample.repo_url, str(clone_root), hooks_checked=True,
             ),
             check=True, capture_output=True, text=True,
             timeout=git_clone_timeout,

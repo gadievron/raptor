@@ -141,7 +141,8 @@ def _run_git(args, *, timeout_s: int) -> subprocess.CompletedProcess:
     # dataflow walkers' targeted fetches (core.git.clone.
     # get_safe_git_env docstring). run_git also byte-bounds the
     # capture — the fetched repo controls the output size.
-    return run_git(args, network=True, timeout=timeout_s)
+    # hooks_checked: the checkouts are RAPTOR's own.
+    return run_git(args, network=True, timeout=timeout_s, hooks_checked=True)
 
 
 def _clone_at_ref(

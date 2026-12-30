@@ -82,7 +82,8 @@ def _build_fresh(tag_dir: Path, build_o0: Path, build_o2: Path) -> None:
         msg = f"zstd_holdout: clone failed for {ZSTD_URL}"
         raise RuntimeError(msg)
     subprocess.run(
-        safe_git_command("-C", str(src), "checkout", ZSTD_TAG),
+        safe_git_command("-C", str(src), "checkout", ZSTD_TAG,
+                         hooks_checked=True),
         env=get_safe_git_env(), check=True, timeout=60,
     )
     clear_build_paths([src / ".git"])

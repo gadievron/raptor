@@ -834,7 +834,7 @@ def _collect_one(
         try:
             if _is_sha:
                 subprocess.run(
-                    safe_git_command("init", str(clone_root)),
+                    safe_git_command("init", str(clone_root), hooks_checked=True),
                     check=True, capture_output=True, text=True,
                     timeout=git_clone_timeout,
                     env=_env, preexec_fn=_pre,
@@ -852,6 +852,7 @@ def _collect_one(
                     safe_git_command(
                         "-C", str(clone_root), "fetch",
                         "--depth", "1", "origin", sample.git_ref,
+                        hooks_checked=True,
                     ),
                     check=True, capture_output=True, text=True,
                     timeout=git_clone_timeout,
@@ -860,7 +861,7 @@ def _collect_one(
                 subprocess.run(
                     safe_git_command(
                         "-C", str(clone_root), "checkout",
-                        "FETCH_HEAD",
+                        "FETCH_HEAD", hooks_checked=True,
                     ),
                     check=True, capture_output=True, text=True,
                     timeout=git_clone_timeout,
@@ -872,6 +873,7 @@ def _collect_one(
                         "clone", "--depth", "1",
                         "--branch", sample.git_ref,
                         sample.repo_url, str(clone_root),
+                        hooks_checked=True,
                     ),
                     check=True, capture_output=True, text=True,
                     timeout=git_clone_timeout,

@@ -160,6 +160,7 @@ class TestGitClient:
         read-only pin set (hostile .git/config neutralisation)."""
         from src.clients.git import _SAFE_GIT_OVERRIDES
         required = {
+            "hook.raptor-starts-no-hooks.command",
             "core.fsmonitor=", "core.editor=true", "core.pager=cat",
             "core.askPass=true", "core.hooksPath=/dev/null",
             "credential.helper=", "core.gitProxy=",

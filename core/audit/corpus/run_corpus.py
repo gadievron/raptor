@@ -554,18 +554,19 @@ def _fetch_source(repo_key: str, sha: str) -> Path:
         if _is_hex_sha(sha):
             subprocess.run(
                 safe_git_command("-C", str(dest), "fetch", "--depth", "1",
-                                 "origin", sha),
+                                 "origin", sha, hooks_checked=True),
                 check=True, capture_output=True, timeout=120, env=fetch_env,
             )
         else:
             subprocess.run(
                 safe_git_command("-C", str(dest), "fetch", "origin",
-                                 "tag", sha, "--depth", "1"),
+                                 "tag", sha, "--depth", "1", hooks_checked=True),
                 check=True, capture_output=True, timeout=120, env=fetch_env,
             )
 
         subprocess.run(
-            safe_git_command("-C", str(dest), "checkout", sha),
+            safe_git_command("-C", str(dest), "checkout", sha,
+                             hooks_checked=True),
             check=True, capture_output=True, timeout=30, env=safe_env,
         )
         return dest

@@ -38,7 +38,9 @@ Public entry points:
     for commands operating on a target repository (cloned from an
     untrusted source). The readonly variant additionally refuses every
     transport (``protocol.allow=never``) — use it for local-only reads;
-    never for network operations.
+    never for network operations. Neither lets git start a hook named in
+    the repository's settings; commands that write to a repository of
+    RAPTOR's own pass ``hooks_checked=True``.
 
   - ``run_git(args, *, repo=None, network=False, ...)``: the one
     plain-subprocess git runner — the safety argv above, the

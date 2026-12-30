@@ -211,7 +211,8 @@ def _resolve_parent(repo_url: str, fix_hash: str, timeout: int = 60) -> str | No
         _env = get_safe_git_env(preserve_proxy=True)
         _pds = set_pdeathsig()
         try:
-            subprocess.run(safe_git_readonly_command("init", "-q", str(td_p)),
+            subprocess.run(safe_git_readonly_command("init", "-q", str(td_p),
+                                                     hooks_checked=True),
                            check=True, timeout=15, capture_output=True,
                            env=_env, preexec_fn=_pds)
             subprocess.run(safe_git_readonly_command(
@@ -223,7 +224,7 @@ def _resolve_parent(repo_url: str, fix_hash: str, timeout: int = 60) -> str | No
                 # belt-and-braces as cvefix_walk's documented fetch
                 # (the hex validation upstream is the primary gate).
                 safe_git_command("-C", str(td_p), "fetch", "-q", "--depth", "2",
-                                 "origin", "--", fix_hash),
+                                 "origin", "--", fix_hash, hooks_checked=True),
                 check=False, timeout=timeout, capture_output=True,
                 env=_env, preexec_fn=_pds,
             )

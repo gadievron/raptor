@@ -273,7 +273,7 @@ def _git(repo: Path, *args: str) -> str:
     # also keep fixture commits deterministic), sanitised env with the
     # pinned identity laid on top, byte-bounded capture.
     proc = run_git(list(args), repo=repo, timeout=120,
-                   env_overrides=_GIT_IDENT)
+                   env_overrides=_GIT_IDENT, hooks_checked=True)
     if proc.returncode != 0:
         msg = f"git {args[0]} failed in {repo}: {proc.stderr.strip()}"
         raise CrossfileFixtureError(msg)
@@ -282,7 +282,7 @@ def _git(repo: Path, *args: str) -> str:
 
 def _commit_fixture_repo(repo: Path, seed: int) -> str:
     proc = run_git(["init", "-q", "-b", "main", str(repo)],
-                   timeout=120, env_overrides=_GIT_IDENT)
+                   timeout=120, env_overrides=_GIT_IDENT, hooks_checked=True)
     if proc.returncode != 0:
         msg = f"git init failed in {repo}: {proc.stderr.strip()}"
         raise CrossfileFixtureError(msg)

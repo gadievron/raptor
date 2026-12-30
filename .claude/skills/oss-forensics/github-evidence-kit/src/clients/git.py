@@ -92,6 +92,8 @@ def _validate_revision(rev: str) -> str:
 #   - core.askPass: spawn askpass binary for credential prompts.
 #   - core.hooksPath=/dev/null: hostile per-repo hooks directory —
 #     fires arbitrary scripts on git ops without it.
+#   - hook.raptor-starts-no-hooks.command without a value: git 2.54 and
+#     newer refuse to start any hook named in the settings.
 #   - credential.helper= / core.gitProxy=: per-repo helper/proxy
 #     command RCE (CVE-2017-1000117 family).
 #   - gpg.program=true (+ x509/ssh variants): log/show with %G?
@@ -105,6 +107,7 @@ def _validate_revision(rev: str) -> str:
 #     operation — no transport is ever legitimate, so all of them
 #     are refused wholesale (strict read-only posture).
 _SAFE_GIT_OVERRIDES = (
+    "-c", "hook.raptor-starts-no-hooks.command",
     "-c", "core.fsmonitor=",
     "-c", "core.editor=true",
     "-c", "core.pager=cat",

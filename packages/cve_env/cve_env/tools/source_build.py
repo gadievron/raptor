@@ -421,6 +421,9 @@ class SourceBuilder:
         clone has no route without them (the core.dataflow
         walker-fetch precedent).
 
+        ``hooks_checked``: every repository here is a clone made by this
+        class, and its settings name no hooks.
+
         Returns RunOutcome; callers check ``outcome.timed_out`` and run
         site-specific cleanup (logger.warning, warnings.append,
         shutil.rmtree).
@@ -437,9 +440,9 @@ class SourceBuilder:
             msg = f"_run_git expects plain git argv, got {args!r}"
             raise ValueError(msg)
         argv = (
-            safe_git_command(*args[1:])
+            safe_git_command(*args[1:], hooks_checked=True)
             if network
-            else safe_git_readonly_command(*args[1:])
+            else safe_git_readonly_command(*args[1:], hooks_checked=True)
         )
         return run_with_timeout(
             argv,

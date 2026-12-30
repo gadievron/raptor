@@ -177,6 +177,16 @@ def get_safe_git_env(*, preserve_proxy: bool = False) -> dict[str, str]:
 #     program. Per-driver `diff.<name>.command` entries share the
 #     arbitrary-name problem filters have (next paragraph); the
 #     explicit `--no-ext-diff` covers both.
+#   - hook.raptor-starts-no-hooks.command (without a value): git 2.54
+#     and newer also start hooks named in the settings
+#     (``hook.<name>.command``), which core.hooksPath does not switch
+#     off, and git has no setting that switches off all of them. It
+#     does refuse a command key without a value, before it starts any
+#     hook, and no repository setting can take that back. A command
+#     that never asks for a hook (every read listed below) is not
+#     affected; one that would ask for a hook fails. Older versions do
+#     not know the key and ignore it. Callers that write to a
+#     repository of RAPTOR's own pass ``hooks_checked=True``.
 #
 # KNOWN LIMIT — clean/smudge filter drivers (`filter.<name>.clean` et
 # al.) cannot be blanket-neutralised here: the driver names are
@@ -209,7 +219,10 @@ def get_safe_git_env(*, preserve_proxy: bool = False) -> dict[str, str]:
 #
 # Use `safe_git_command(*args)` below instead of building bare
 # `["git", ...]` lists when operating on a target repo.
+_NO_CONFIGURED_HOOKS = ("-c", "hook.raptor-starts-no-hooks.command")
+
 _SAFE_GIT_OVERRIDES = (
+    *_NO_CONFIGURED_HOOKS,
     "-c", "core.fsmonitor=",
     "-c", "core.editor=true",
     "-c", "core.pager=cat",
@@ -289,7 +302,11 @@ _SAFE_GIT_READONLY_OVERRIDES = (
 )
 
 
-def safe_git_command(*args: str) -> list:
+def _overrides(pins: tuple[str, ...], hooks_checked: bool) -> tuple[str, ...]:
+    return pins[len(_NO_CONFIGURED_HOOKS):] if hooks_checked else pins
+
+
+def safe_git_command(*args: str, hooks_checked: bool = False) -> list:
     """Return a git argv list with per-invocation safety overrides
     layered between ``git`` and the caller's args.
 
@@ -306,13 +323,18 @@ def safe_git_command(*args: str) -> list:
         # Post-fix:
         subprocess.run(safe_git_command("-C", str(repo), "rev-parse", "HEAD"))
 
+    A command that would start a hook fails with git 2.54 and newer. Pass
+    ``hooks_checked=True`` for one that writes (clone, fetch, checkout, add,
+    commit, ...), and only when RAPTOR made the repository itself or has
+    looked through its settings for hooks.
+
     The result is a list (not a tuple) so callers can extend it
     in-place if needed.
     """
-    return ["git", *_SAFE_GIT_OVERRIDES, *args]
+    return ["git", *_overrides(_SAFE_GIT_OVERRIDES, hooks_checked), *args]
 
 
-def safe_git_readonly_command(*args: str) -> list:
+def safe_git_readonly_command(*args: str, hooks_checked: bool = False) -> list:
     """Return a git argv list with the STRICT read-only safety overrides.
 
     Use for git commands that READ a target repository (cloned from an
@@ -331,6 +353,8 @@ def safe_git_readonly_command(*args: str) -> list:
     :func:`safe_git_command`; their network control is the sandbox
     egress proxy, not this tuple.
 
+    ``hooks_checked`` is the same as for :func:`safe_git_command`.
+
     ``--no-pager`` is included as belt-and-braces with the
     ``core.pager=cat`` pin (it disables paging even for subcommands
     that consult a different pager config key).
@@ -348,7 +372,8 @@ def safe_git_readonly_command(*args: str) -> list:
             env=get_safe_git_env(), ...
         )
     """
-    return ["git", "--no-pager", *_SAFE_GIT_READONLY_OVERRIDES, *args]
+    return ["git", "--no-pager",
+            *_overrides(_SAFE_GIT_READONLY_OVERRIDES, hooks_checked), *args]
 
 
 def signature_probe_overrides() -> list:
@@ -749,7 +774,7 @@ def clone_repository(
     # Per-invocation config pins (see _SAFE_GIT_OVERRIDES): the clone
     # transport is https, which every pin is compatible with, and the
     # pins also govern the post-transfer checkout of the untrusted tree.
-    cmd = safe_git_command("clone")
+    cmd = safe_git_command("clone", hooks_checked=True)
     if mirror:
         cmd.append("--mirror")
     elif depth is not None:
@@ -995,7 +1020,8 @@ def fetch_commit(
             # Local step, no transport — strict read-only pins apply
             # (repo_dir may be a pre-existing clone whose .git/config
             # is untrusted).
-            safe_git_readonly_command("-C", str(repo_dir), "init", "--quiet"),
+            safe_git_readonly_command(
+                "-C", str(repo_dir), "init", "--quiet", hooks_checked=True),
             network=False,
         )
         if proc.returncode != 0:
@@ -1040,6 +1066,8 @@ def fetch_commit(
             "-C", str(repo_dir), "fetch",
             "--depth", str(depth), "--no-tags",
             "origin", sha,
+            # A new repository, or one whose settings were read above.
+            hooks_checked=True,
         ),
         network=True,
     )

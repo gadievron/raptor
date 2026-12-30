@@ -642,8 +642,8 @@ def test_run_git_builds_argv_from_shared_helpers(monkeypatch):
     patch_module_attribute(monkeypatch, git_run, "subprocess", "Popen", spy)
     assert cvefix_walk._run_git(["version"], 5)
     assert cvefix_walk._run_git(["version"], 5, network=True)
-    assert cmds[0] == safe_git_readonly_command("version")
-    assert cmds[1] == safe_git_command("version")
+    assert cmds[0] == safe_git_readonly_command("version", hooks_checked=True)
+    assert cmds[1] == safe_git_command("version", hooks_checked=True)
 
 
 @needs_git

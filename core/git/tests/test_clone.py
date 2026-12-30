@@ -933,7 +933,7 @@ def test_readonly_command_refuses_local_path_fetch(tmp_path: Path) -> None:
         dest.mkdir()
         assert run(["git", "init", "-q", str(dest)]).returncode == 0
         proc = run(argv_builder(
-            "-C", str(dest), "fetch", str(src), "HEAD",
+            "-C", str(dest), "fetch", str(src), "HEAD", hooks_checked=True,
         ))
         assert (proc.returncode == 0) is expect_ok, proc.stderr
     shutil.rmtree(tmp_path / "src", ignore_errors=True)

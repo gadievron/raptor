@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 
@@ -27,11 +28,13 @@ def commit_snapshot(repo: Path, env: dict[str, str]) -> subprocess.CompletedProc
     """
     from core.sandbox import run
 
+    # Only a repository that "init" makes here is sure to name no hooks.
+    new = not os.path.lexists(repo / ".git")
     for timeout, arguments in (
             (30, ("init",)), (60, ("add", ".")),
             (60, ("commit", "-m", "RAPTOR scan snapshot"))):
         result = run(
-            safe_git_command(*_SNAPSHOT_OVERRIDES, *arguments),
+            safe_git_command(*_SNAPSHOT_OVERRIDES, *arguments, hooks_checked=new),
             block_network=True, restrict_reads=True,
             target=str(repo), output=str(repo), cwd=str(repo),
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
