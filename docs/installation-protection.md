@@ -38,55 +38,56 @@ launch to edit or update RAPTOR normally.
 
 ## What stays writable
 
-RAPTOR's `out/`, the selected `RAPTOR_OUT_DIR`, and private session scratch stay
-writable. Generated programs can still execute where tool policies permit;
-output is not mounted `noexec`. Files under the installation outside designated
-writable output stay read-only, including project-local frontend settings.
+Save generated files in RAPTOR's `out/` or the directory you select with
+`RAPTOR_OUT_DIR`. Private session scratch also stays writable. RAPTOR does
+not mount output with `noexec`, so generated programs can run where tool
+policies permit.
 
-The installation's parent directories have their names pinned by private bind
-mounts, preventing a descendant from renaming an ancestor and substituting a
-new installation at the expected pathname. Their other contents remain writable
-according to normal permissions, including Claude's atomic configuration saves,
-locks, and Vim history. Known bind-mount aliases of installed files are sealed
-too. These mounts exist only inside the protected process tree.
+The rest of the installation stays read-only, including project-local
+frontend settings and known bind-mount aliases of installed files.
+Protected processes cannot rename the installation's parent directories.
+Other files in those directories keep their normal permissions. Where
+permissions allow, Claude Code can save its settings and applications can
+write lock files and editor history. These restrictions apply only to the
+protected process tree.
 
 ## Requirements and installation layout
 
-Protection requires Linux user, mount, and PID namespaces and recursive
-`mount_setattr` support (Linux 5.12 or newer). Host security policy may disable
-these facilities. Initially, installation, dependency mounts, and their ancestor directories must use local
-ext2/3/4, XFS, tmpfs, ramfs, or F2FS filesystems. Other filesystems, including
-OverlayFS, Btrfs, ZFS, remote mounts, and loop-backed images, are not yet
-supported: writable backing
-paths can invalidate a pathname-only read-only guarantee. If requested
-protection cannot be established, RAPTOR refuses
-to start rather than silently continuing unprotected. This mode is unavailable
-on macOS; ordinary launches and session scratch continue to work there.
+Use Linux 5.12 or newer with user, mount and PID namespaces and recursive
+`mount_setattr` support. Host security policy can disable these features.
+If you request protection and RAPTOR cannot apply it, RAPTOR refuses to
+start. Protection is unavailable on macOS. Ordinary launches and session
+scratch still work there.
 
-Installation files must be independent copies, without hardlinks. A writable
-hardlink elsewhere would otherwise provide a route around a read-only mount.
-Startup checks file metadata for such links and fails with the affected path.
-It does not hash the entire installation for this check. For uv-managed
-dependencies, install using copy mode, for example:
+Check the filesystems for the installation, dependency mounts and all their
+parent directories. Each must use a local ext2, ext3, ext4, XFS, tmpfs,
+ramfs or F2FS filesystem. Other filesystems, including OverlayFS, Btrfs and
+ZFS, are unsupported. Remote mounts and loop-backed images are also
+unsupported.
+
+Give the installation its own directory. Do not use your home directory
+itself as the installation root. Keep writable user data outside the
+installation and do not link to it from inside. Protection extends to
+external targets of symbolic links in the installation.
+
+Installation files must be independent copies. If RAPTOR finds a hard-linked
+file in the installation at startup, it reports the affected path and
+refuses to start. For uv-managed dependencies, reinstall in copy mode.
 
 ```bash
 uv sync --locked --link-mode copy --reinstall
 ```
 
-External targets of installation symlinks also become protected. Do not link
-writable user state into the installation as if it were installed content.
-Keep the installation in its own directory, rather than using the home directory
-itself as the installation root. Python bytecode is prepared before protection;
-source-matching caches are reused and protected descendants do not write caches.
+Keep Python dependencies in protected, read-only locations. User-site
+packages remain available if their paths are protected. At startup, RAPTOR
+helpers search only the declared installation and dependency paths. They
+exclude writable output, scratch and unrelated paths. Protected child
+processes ignore writable bytecode cache prefixes and do not write bytecode
+caches. Ordinary launches keep their usual import behaviour.
 
-Protected RAPTOR helper startup also narrows Python's search path to declared,
-read-only installation and dependency paths. Writable output, scratch and
-unrelated search paths are removed; writable bytecode-cache prefixes are
-cleared. Installed user-site dependencies remain available when their paths
-are protected. Ordinary launches retain their existing import behavior.
-This is startup import hygiene, not a Python sandbox: it cannot undo hooks
-that ran before RAPTOR's bootstrap or stop running code from changing import
-machinery, calling `exec()`, or loading code explicitly.
+**These restrictions do not sandbox Python.** They cannot undo hooks that
+ran before RAPTOR started or prevent running code from changing how imports
+work, calling `exec()` or loading code explicitly.
 
 ## Beside a models config
 
