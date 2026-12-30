@@ -29,7 +29,7 @@ def test_analysis_prompt_fields_are_refused_before_prompt_construction(tmp_path,
     def generated(**kwargs):
         assert "owned_source_marker" in kwargs["prompt"]
         prompt_calls.append(kwargs)
-        return "owned generated text"
+        return SimpleNamespace(content="owned generated text")
 
     analyzer = module.AutonomousCodeQLAnalyzer.__new__(module.AutonomousCodeQLAnalyzer)
     analyzer.llm = SimpleNamespace(scorecard=None, generate_structured=structured, generate=generated)
