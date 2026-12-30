@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from core.atomic_fs import rmtree_hardened
+from core.reporting.scanner_failures import semgrep_stopped
 from core.run.scratch import keepalive_register, keepalive_unregister, write_temp_text
 from core.sarif.rule_names import shorten_rule_names, shorten_rule_paths
 from core.run.toolprobe import (
@@ -768,8 +769,11 @@ def _default_sandbox_runner(target: Path, config: str, *, extra_targets=(), outp
             if sandbox_target is None:
                 tool_paths.append(str(target.absolute()))
             tool_paths.extend(str(Path(path).absolute()) for path in extra_targets)
-        from core.sandbox.preexec import standing_stack_mb
+        from core.sandbox.preexec import cpu_limits_for_wall_time, standing_stack_mb
         requested_limits = dict(options.get("limits") or {})
+        if options.get("timeout"):
+            # Several jobs may share one process, whose time then adds up.
+            requested_limits = {**cpu_limits_for_wall_time(options["timeout"]), **requested_limits}
         requested_limits.setdefault("stack_mb", standing_stack_mb(default=64))
         options["limits"] = requested_limits
         logger.debug("Semgrep requested native stack cap: %s MiB (0 inherits; inherited hard ceiling wins)",
@@ -1151,12 +1155,12 @@ def run_rule(
     # error-vs-refuted distinction instead of reading empty findings
     # as a refutation.
     errors: list[str] = budget_errors + list(parsed_json["errors"])
-    if proc.returncode not in (0, 1) and not errors:
+    stopped = semgrep_stopped(proc.returncode, proc.stderr)
+    if stopped or (proc.returncode not in (0, 1) and not errors):
         stderr_tail = shorten_rule_paths((proc.stderr or "").strip()[-4096:], config)[-500:]
-        errors.append(
-            f"semgrep exited with code {proc.returncode}"
-            + (f": {stderr_tail}" if stderr_tail else "")
-        )
+        # First, because callers may show only one error.
+        errors.insert(0, ": ".join(filter(None, (
+            f"semgrep exited with code {proc.returncode}", stopped, stderr_tail))))
 
     errors.extend(sarif_errors)
 

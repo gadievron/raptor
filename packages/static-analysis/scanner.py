@@ -352,7 +352,7 @@ from core.reporting.scanner_failures import (  # noqa: E402
     NOT_APPLICABLE,
     SEE_ABOVE,
     codeql_failure,
-    how_it_ended,
+    semgrep_stopped,
     telling_line,
 )
 from core.security.capped_read import read_capped  # noqa: E402
@@ -713,7 +713,8 @@ class _ScanMetricKwargs(TypedDict, total=False):
 
 def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
         target=None, output=None, proxy_hosts=None, caller_label=None,
-        fake_home: bool=False, readable_paths=None, semgrep_runtime=None):
+        fake_home: bool=False, readable_paths=None, semgrep_runtime=None,
+        limits: dict[str, int] | None = None):
     """Execute a command in a network-isolated sandbox and return results.
 
     When `target` and `output` are supplied, Landlock is engaged — the
@@ -803,6 +804,7 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
         # launches that can read more. No terminal stdin for the same reason.
         restrict_reads=True,
         stdin=DEVNULL,
+        limits=limits,
         **sandbox_kwargs,
         **net_kwargs,
     )
@@ -1043,6 +1045,7 @@ def run_single_semgrep(
     effective_timeout = min(timeout, RaptorConfig.SEMGREP_PACK_TIMEOUT) if is_registry_pack else timeout
 
     sarif_written = False
+    rc, se = None, ""
     try:
         # Engage Landlock via target + output. Writes pinned to out_dir
         # and /tmp. Reads Landlock-default-wide (semgrep is a
@@ -1092,6 +1095,8 @@ def run_single_semgrep(
         if (not is_registry_pack and Path(config).exists()
                 and str(config) not in _pack_readable):
             _pack_readable.append(str(config))
+        # Several jobs may share one process, whose processor time then adds up.
+        from core.sandbox.preexec import cpu_limits_for_wall_time
         rc, so, se = run(
             cmd, timeout=effective_timeout, env=clean_env,
             # The child's write grant is its work subdir, NOT out_dir
@@ -1101,6 +1106,7 @@ def run_single_semgrep(
                          (semgrep_runtime is not None and not is_registry_pack)
                          else _ph.proxy_hosts_for_semgrep()),
             caller_label="scanner-semgrep",
+            limits=cpu_limits_for_wall_time(effective_timeout),
             fake_home=True,
             readable_paths=_pack_readable or None,
             **({"semgrep_runtime": semgrep_runtime} if semgrep_runtime is not None else {}),
@@ -1212,7 +1218,10 @@ def run_single_semgrep(
         logger.error("Semgrep scan '%s' failed: %s", name, e)
         # Preserve output saved by this invocation if a later artifact write
         # fails. An older report is not evidence from this invocation.
-        recovery_writes = [(stderr_log, str(e)), (exit_file, "-1")]
+        # If Semgrep itself failed, its own ending says more than the unusable output.
+        semgrep_failed = rc not in (None, 0, 1)
+        recovery_writes = [(stderr_log, (semgrep_failed and se) or str(e)),
+                           (exit_file, str(rc) if semgrep_failed else "-1")]
         if not sarif_written:
             recovery_writes.insert(0, (sarif, '{"runs": []}'))
         for artifact, text in recovery_writes:
@@ -3601,12 +3610,13 @@ def _semgrep_failure_reason(failed: list[str], out_dir: Path, rules: Sequence[st
     for name in failed:
         stem = f"semgrep_{_sanitize_pack_name(name)}"
         log = out_dir / f"{stem}.stderr.log"
-        said = telling_line((read_capped(log, 1024 * 1024) or b"").decode("utf-8", errors="replace"))
+        messages = (read_capped(log, 1024 * 1024) or b"").decode("utf-8", errors="replace")
+        said = telling_line(messages)
         code = _pack_exit_code(out_dir / f"{stem}.exit")
         if code == -1:  # RAPTOR could not run it; the log has RAPTOR's own error
             reason, quoted = said or "Semgrep could not be started", False
-        elif code is not None and (code < 0 or code > 128):
-            reason, quoted = f"Semgrep was {how_it_ended(code if code < 0 else 128 - code)}", False
+        elif stopped := semgrep_stopped(code, messages):
+            reason, quoted = f"Semgrep was {stopped}", False
         elif code in (0, 1, None):
             reason, quoted = "Semgrep ended without a usable result file", False
         elif said:

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import ast
+import signal
 from pathlib import Path
 
 import pytest
 
 import core.sandbox
+from core.config import RaptorConfig
+from core.reporting.scanner_failures import how_it_ended
+from core.sandbox import preexec
 from core.sandbox.preexec import cpu_limits_for_wall_time
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -63,6 +67,45 @@ def test_adapter_budget_keeps_the_limits_of_the_call(codeql_launch):
     assert codeql_launch(True, timeout=9000, limits={"cpu_seconds": 5}) == {"cpu_seconds": 5}
     assert codeql_launch(True) is None              # No time limit: nothing to derive from.
     assert codeql_launch(False, timeout=9000) is None  # Semgrep and Coccinelle: unchanged.
+
+
+def test_a_semgrep_run_gets_the_budget_of_its_time_limit(monkeypatch, tmp_path):
+    from core.sandbox import context
+    from packages.semgrep import runner
+
+    seen = {}
+    monkeypatch.setattr(context, "run", lambda _cmd, **kw: seen.update(kw))
+    launch = runner._default_sandbox_runner(tmp_path, "")
+    launch(["semgrep"], timeout=9000)
+    assert seen["limits"]["cpu_seconds"] == cpu_limits_for_wall_time(9000)["cpu_seconds"]
+    launch(["semgrep"], timeout=9000, limits={"cpu_seconds": 5})
+    assert seen["limits"]["cpu_seconds"] == 5
+    launch(["semgrep"])
+    assert "cpu_seconds" not in seen["limits"]
+
+
+@pytest.mark.parametrize("processors", [1, 2, 64])
+def test_a_small_machine_gets_no_less_than_the_standing_budget(monkeypatch, processors):
+    monkeypatch.setattr(preexec.os, "sched_getaffinity", lambda _pid: set(range(processors)), raising=False)
+    monkeypatch.setattr(preexec, "standing_cpu_seconds", lambda: 3600)
+    for timeout in (RaptorConfig.SEMGREP_PACK_TIMEOUT, RaptorConfig.SEMGREP_TIMEOUT):
+        assert cpu_limits_for_wall_time(timeout)["cpu_seconds"] >= max(3600, timeout * processors)
+
+
+def test_a_rule_pack_of_a_scan_gets_the_budget_of_its_time_limit():
+    source = ROOT / "packages/static-analysis/scanner.py"
+    launches = [{k.arg: ast.unparse(k.value) for k in node.keywords}
+                for node in ast.walk(ast.parse(source.read_text()))
+                if isinstance(node, ast.Call) and ast.unparse(node.func) in ("run", "sandbox_run")]
+    semgrep = [launch for launch in launches if launch.get("caller_label") == "'scanner-semgrep'"]
+    assert [launch["limits"] for launch in semgrep] == [f"cpu_limits_for_wall_time({semgrep[0]['timeout']})"]
+    assert [launch["limits"] for launch in launches if "restrict_reads" in launch] == ["limits"]
+
+
+def test_used_up_processor_time_is_named():
+    said = how_it_ended(-signal.SIGXCPU)
+    assert "used up the processor time" in said and "not its time limit" in said
+    assert how_it_ended(-signal.SIGKILL) == "stopped by signal 9"
 
 
 def test_every_codeql_adapter_launch_asks_for_the_budget():

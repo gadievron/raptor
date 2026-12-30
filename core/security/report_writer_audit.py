@@ -1665,6 +1665,16 @@ _ALLOWLIST: tuple[AllowlistEntry, ...] = (
         audit_note="int exit code written to the exit-code artifact file",
     ),
     AllowlistEntry(
+        file="packages/static-analysis/scanner.py",
+        func_name="run_single_semgrep",
+        kind="unsanitised_llm_value",
+        detail="text",
+        audit_note=(
+            "the same stderr capture, exit code or empty SARIF, written to "
+            "the run's artifact files after a failure"
+        ),
+    ),
+    AllowlistEntry(
         file="libexec/raptor-validation-helper",
         func_name="prepare_A",
         kind="unsanitised_llm_value",

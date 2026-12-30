@@ -19,7 +19,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.json import load_json
-from core.reporting.scanner_failures import INSTALL_SEMGREP, NOT_APPLICABLE, semgrep_failure_reason
+from core.reporting.scanner_failures import (
+    INSTALL_SEMGREP,
+    NOT_APPLICABLE,
+    SEE_ABOVE,
+    after_semgrep_failure,
+    semgrep_failure_reason,
+)
 from core.reporting.unscanned import ABOUT_LIMITS, failed_names, nothing_scanned, sentences, unfinished_sentence
 from core.security.log_sanitisation import sanitise_excerpt
 
@@ -178,9 +184,10 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
             "Run the scan again with a network connection.")
     failed = metrics.get("semgrep_failed_packs")
     if isinstance(failed, list) and failed:
+        step = after_semgrep_failure(metrics)
         add(f"{_some(len(failed), 'Semgrep rule pack')} failed: {_names(failed)}. "
             f"{semgrep_failure_reason(metrics)}".rstrip(),
-            "See the messages of the scan above, then run it again.")
+            "See the messages of the scan above, then run it again." if step == SEE_ABOVE else step)
     unfinished = unfinished_sentence(metrics)
     if unfinished:
         add(unfinished, ABOUT_LIMITS)

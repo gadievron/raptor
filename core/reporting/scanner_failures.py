@@ -6,6 +6,7 @@ everywhere. Nothing here decides whether a run failed.
 from __future__ import annotations
 
 import re
+import signal
 import stat
 from pathlib import Path
 
@@ -23,9 +24,15 @@ INSTALL_SEMGREP = "To install Semgrep: uv tool install semgrep (or pipx install 
 INSTALL_CODEQL = ("To install CodeQL: download it from https://github.com/github/codeql-cli-binaries/releases, "
                   "then put its folder on PATH or set CODEQL_CLI to the codeql program.")
 SEE_ABOVE = "See the messages above, then run the command again."
+MORE_PROCESSOR_TIME = ('In ~/.config/raptor/sandbox.json, set "cpu_seconds" to a higher value, or to 0 for no limit. '
+                       "Then run the command again.")
+_USED_UP = "it used up the processor time that the sandbox allows"
 
 _FAILURE_WORDS = re.compile(
     r"error|fail|exception|cannot|could not|unable|not found|denied|no space|killed|invalid", re.IGNORECASE)
+
+#: Semgrep puts this on a line of its own, before the messages of semgrep-core.
+_CORE_EXIT = re.compile(r"^(?:\x1b\[[0-9;]*m)*semgrep-core exit code: (-?\d{1,3})\r?$", re.MULTILINE)
 
 
 def telling_line(text: str | None) -> str:
@@ -38,7 +45,27 @@ def telling_line(text: str | None) -> str:
 
 
 def how_it_ended(code: int) -> str:
+    if code == -signal.SIGXCPU:
+        return f"stopped by signal {-code}: {_USED_UP}, not its time limit (cpu_seconds, see docs/sandbox.md)"
     return f"stopped by signal {-code}" if code < 0 else f"exit code {code}"
+
+
+def after(ending: str) -> str:
+    """The next step after a program that ended as :func:`how_it_ended` says."""
+    return MORE_PROCESSOR_TIME if _USED_UP in ending else SEE_ABOVE
+
+
+def semgrep_stopped(code: int | None, stderr: str | None) -> str:
+    """How a signal ended Semgrep, or ``""`` if none did.
+
+    The scan itself runs in a second program, semgrep-core. If that one is
+    stopped, Semgrep ends with an ordinary exit code and names the signal only
+    in its messages.
+    """
+    if code is not None and (code < 0 or 128 < code <= 192):  # 64 is the highest signal
+        return how_it_ended(code if code < 0 else 128 - code)
+    core = _CORE_EXIT.search(stderr or "") if code not in (0, 1) else None
+    return how_it_ended(int(core[1])) if core and int(core[1]) < 0 else ""
 
 
 def codeql_failure(report: object, code: int, stderr: str | None) -> tuple[str, str]:
@@ -55,7 +82,8 @@ def codeql_failure(report: object, code: int, stderr: str | None) -> tuple[str, 
         if any(said):
             return sanitise_excerpt(". ".join(filter(None, said)), max_len=400), SEE_ABOVE
     detail = telling_line(stderr)
-    return how_it_ended(code) + (f": {sanitise_excerpt(detail, max_len=200)}" if detail else ""), SEE_ABOVE
+    ending = how_it_ended(code)
+    return ending + (f": {sanitise_excerpt(detail, max_len=200)}" if detail else ""), after(ending)
 
 
 def semgrep_failure_reason(metrics: dict) -> str:
@@ -70,6 +98,12 @@ def semgrep_failure_reason(metrics: dict) -> str:
     log = sanitise_excerpt(said.get("log") or "unknown", max_len=400)
     said_by = f'Semgrep says: "{text}"' if said.get("quoted") else f"Reason: {text}"
     return f"{said_by} (log: {log}).{more}"
+
+
+def after_semgrep_failure(metrics: dict) -> str:
+    """The next step after the failure that :func:`semgrep_failure_reason` tells."""
+    said = metrics.get("semgrep_failure_reason")
+    return after(str(said.get("text")) if isinstance(said, dict) and not said.get("quoted") else "")
 
 
 def set_aside_earlier_results(folder: Path, names: tuple[str, ...]) -> None:
@@ -94,10 +128,13 @@ __all__ = [
     "CODEQL_MISSING",
     "INSTALL_CODEQL",
     "INSTALL_SEMGREP",
+    "MORE_PROCESSOR_TIME",
     "NOT_APPLICABLE",
     "NOT_INSTALLED",
     "NO_CODEQL_LANGUAGE",
     "SEE_ABOVE",
+    "after",
+    "after_semgrep_failure",
     "codeql_failure",
     "set_aside_earlier_results",
     "how_it_ended",

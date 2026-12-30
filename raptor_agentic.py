@@ -62,6 +62,8 @@ from core.reporting.scanner_failures import (
     SEE_ABOVE,
     codeql_failure,
     set_aside_earlier_results,
+    after,
+    after_semgrep_failure,
     how_it_ended,
     semgrep_failure_reason,
     telling_line,
@@ -428,10 +430,11 @@ def _semgrep_failure(rc: int, stderr: str | None, metrics_file: Path) -> tuple[s
         what = ("no rule pack gave a usable result" if metrics.get("semgrep_all_failed") is not False
                 else "a rule pack failed, and an offline scan needs all of them")
         return " ".join(filter(None, [
-            f"Semgrep did not finish: {what}.", semgrep_failure_reason(metrics), _SEMGREP_LOST])), SEE_ABOVE
+            f"Semgrep did not finish: {what}.", semgrep_failure_reason(metrics), _SEMGREP_LOST])), after_semgrep_failure(metrics)
     detail = telling_line(stderr)
     detail = f": {sanitise_for_terminal(detail, max_len=200)}" if detail else ""
-    return f"Semgrep did not finish ({how_it_ended(rc)}{detail}). {_SEMGREP_LOST}", SEE_ABOVE
+    ending = how_it_ended(rc)
+    return f"Semgrep did not finish ({ending}{detail}). {_SEMGREP_LOST}", after(ending)
 
 
 def _broken_sarif(path: Path, expected_findings: object) -> str:

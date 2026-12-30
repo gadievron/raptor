@@ -484,7 +484,7 @@
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "92d195606887c7d5eba905b98d3a6b516afbb453125df49ef9043d42221881d4",
-    "core/run/tests/test_scanner_failures_end_to_end.py": "ef4e675db2be2c5cda024aba6e536aac5428c285f5e11822ab77eb56caf3d7f1",
+    "core/run/tests/test_scanner_failures_end_to_end.py": "0b0024eda891bd69e6b118837774dde9c9e37e349bff6d91eccdf585a0765e75",
     "core/run/tests/test_scan_command.py": "ae5b1d57ba986947112b3b83b0ad35256d1bccd4dee183d716609a4a3f6d6c10",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
@@ -1360,6 +1360,7 @@
     "packages/static-analysis/tests/test_scanner_semgrep_parallel.py": "3fde3b46abac668e3a4d03f190ba670a085a44747b0be86fbbc5b62ecdfa9b7b",
     "packages/static-analysis/tests/test_scanner_source_wrappers.py": "562ce453380849c76ad6ede5ed65826fafbe18a5992307cda1ce29a900bfbc89",
     "packages/static-analysis/tests/test_scanner_verification.py": "8ea5f8f0f348971a4531807af95a53a191422a72df774c301002b698761e6280",
+    "packages/static-analysis/tests/test_semgrep_stopped.py": "571b741b7802ab4ee31b09b41590ce44cbf107b02fdd050db8b5b2817e4774d4",
     "packages/static-analysis/tests/test_stage_lanes.py": "56b2dfd6bdc46d4a509f35720937da80e21eaaab46b0794505128a14c5567917",
     "packages/strategy_eval/tests/test_libexec_shim.py": "735bb5fa586574bca7e7813176c08993e615a7edb6c353e554d99fd5592ed853",
     "packages/web/api_testing.py": "97d7607c275f922fc2604c6474b7318ae8d7355d2d8f4325f723dc8cf183510e",
@@ -51706,6 +51707,30 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the runner module for the checks on verification status."
+    },
+    {
+      "path": "packages/static-analysis/tests/test_semgrep_stopped.py",
+      "scope": "",
+      "signature": "1362aac1013c2a09f4817c10af7c1ea18e6d4c49d071a993dc242658317563a3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the scanner as a Python module so that the tests can call its functions directly."
+    },
+    {
+      "path": "packages/static-analysis/tests/test_semgrep_stopped.py",
+      "scope": "rule.run.launch",
+      "signature": "5ac5545c0fb29da704a28973174ad7f9d5a5fd3652efd81cdc8edbddba365160",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stand in for Semgrep with a small shell script that prints the given text and ends in the given way, so that the test sees what RAPTOR tells the user."
+    },
+    {
+      "path": "packages/static-analysis/tests/test_semgrep_stopped.py",
+      "scope": "scan.launch",
+      "signature": "8b083ba878f1011a5337ba6e76dc2809929f9cf12a460409e3494231f01d5890",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stand in for Semgrep with a small shell script that prints the given text and ends in the given way, so that the test sees what RAPTOR tells the user."
     },
     {
       "path": "packages/strategy_eval/tests/test_libexec_shim.py",

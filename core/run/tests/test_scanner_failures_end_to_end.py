@@ -50,6 +50,10 @@ _SEMGREPS = {
     "no core": "echo 'running 1 rules from /x/error.yaml' >&2\n"
                "echo 'Failed to find semgrep-core in PATH.' >&2\nexit 2",
     "killed": "kill -9 $$",
+    "processor time": "kill -XCPU $$",
+    "processor time of the core": "printf 'Error while matching: Semgrep encountered an internal error: no JSON.\\n"
+                                  "semgrep-core exit code: -%d\\n--- end semgrep-core stderr ---\\n"
+                                  "An error occurred while invoking the Semgrep engine.\\n' >&2\nexit 2" % signal.SIGXCPU,
     "empty": "exit 0",
     "slow": "touch \"$HOME/started\" 2>/dev/null; sleep 100",
 }
@@ -262,6 +266,8 @@ def test_a_language_with_too_few_files_is_not_called_unsupported(lab):
     (None, "Semgrep is not installed", "uv tool install semgrep"),
     ("no core", 'Semgrep says: "Failed to find semgrep-core in PATH."', "See the messages above"),
     ("killed", "Reason: Semgrep was stopped by signal 9", "See the messages above"),
+    ("processor time", "it used up the processor time that the sandbox allows", 'sandbox.json, set "cpu_seconds" to'),
+    ("processor time of the core", "it used up the processor time that the sandbox allows", 'sandbox.json, set "cpu_seconds" to'),
     ("empty", "Reason: Semgrep ended without a usable result file", "See the messages above"),
 ])
 def test_the_reason_of_a_lost_semgrep_is_told_everywhere(lab, semgrep, said, next_step):
