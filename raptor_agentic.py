@@ -53,7 +53,7 @@ from core.reporting.outcome import (
     merge_findings,
 )
 from core.reporting.scan_coverage import scan_gaps
-from core.reporting.unscanned import nothing_scanned, sentences, with_other_scanner
+from core.reporting.unscanned import nothing_scanned, sentences, with_other_scanner, without_build
 from core.reporting.scanner_failures import (
     INSTALL_SEMGREP,
     NO_CODEQL_LANGUAGE,
@@ -6268,7 +6268,8 @@ def main() -> int:
         semgrep_next=semgrep_next, codeql_next=codeql_next,
         joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
         taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass, steps=steps.gaps),
-        left_out=[*sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1], *left_out_notes],
+        left_out=[*(without_build(codeql_metrics) if semgrep_metrics.get("not_scanned") else []),
+                  *sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1], *left_out_notes],
         nothing_scanned=nothing_scanned(semgrep_metrics) and not total_findings)
 
     print("\n" + "=" * 70)

@@ -54,7 +54,7 @@ def test_real_traced_build_confines_repo_home_and_runtime(tmp_path, monkeypatch)
     manager = DatabaseManager(db_root=tmp_path/'databases', codeql_cli=executable)
     # A failed traced fixture must be a failure, never a successful buildless
     # retry that would hide an unreachable compiler or denied build writes.
-    monkeypatch.setattr(manager, '_buildless_fallback', lambda *args, **kwargs: None)
+    monkeypatch.setattr(manager, '_goes_on_without_build', lambda *args: False)
     original = core.sandbox.run
     replies = []
     def observe(command, **kwargs):

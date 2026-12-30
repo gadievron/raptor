@@ -7,6 +7,7 @@ import os
 import re
 import stat
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,6 +23,43 @@ def _record(msg, *args):
 
 def _group_other_bits(path: str) -> int:
     return stat.S_IMODE(os.stat(path).st_mode) & 0o077
+
+
+def test_details_go_to_the_log_file_only():
+    record = _record("output of a build")
+    assert core_logging._drop_details(record)
+    record.details_only = True
+    assert not core_logging._drop_details(record)
+    raptor = core_logging.get_logger().logger
+    consoles = [handler for handler in raptor.handlers if core_logging._is_console_handler(handler)]
+    files = [handler for handler in raptor.handlers if isinstance(handler, logging.FileHandler)]
+    assert all(core_logging._drop_details in handler.filters for handler in consoles)
+    assert not any(core_logging._drop_details in handler.filters for handler in files)
+
+
+@pytest.mark.parametrize("problem", ["", "no folder", "level"])
+def test_details_are_never_lost(tmp_path, problem):
+    """Without a log file that takes them, the console shows them."""
+    folder = tmp_path / "logs"
+    if problem == "no folder":
+        folder.write_text("a file")
+    console = logging.StreamHandler(io.StringIO())
+    console.addFilter(core_logging._drop_details)
+    file = core_logging._OwnerOnlyFileHandler(str(folder / "one.jsonl"), delay=True)
+    file.setLevel(logging.WARNING if problem == "level" else logging.INFO)
+    raptor = SimpleNamespace(logger=logging.Logger("details"))
+    raptor.logger.addHandler(console)
+    raptor.logger.addHandler(file)
+    try:
+        path = core_logging.RaptorLogger.details(raptor, "the build said %s", "no")
+    finally:
+        file.close()
+    shown = console.stream.getvalue()
+    if problem:
+        assert (path, shown) == ("", "the build said no\n")
+    else:
+        assert path == str(folder / "one.jsonl") and shown == ""
+        assert "the build said no" in (folder / "one.jsonl").read_text()
 
 
 class TestSeparatorFilter:

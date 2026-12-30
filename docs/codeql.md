@@ -268,8 +268,12 @@ a language has no results, the console, the report and the run record
 name the language and the reason, and the run counts as partial. When an
 operator's explicit traced build (`--traced-build` /
 `--build-command`) fails for a buildless-capable language, one
-buildless retry runs with a loud degradation warning and a
-provenance note on the result. Languages with no buildless mode
+buildless retry runs. One sentence says how the build ended, that RAPTOR goes on
+without it and that findings may be missing; the output of the build is in the
+log file that it names. If the build could not write into the project folder, a
+second sentence says so. This is a warning, not an error, because the scan has a
+result. The end of the run and the report say it again. The database result
+carries a provenance note. Languages with no buildless mode
 (Go, Swift, Kotlin) run the extractor's autobuild, disclosed with a
 loud untrusted-traced-build banner and a run-metadata record.
 

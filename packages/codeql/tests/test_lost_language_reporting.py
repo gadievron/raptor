@@ -176,6 +176,16 @@ def test_failed_query_pass_is_partial(tmp_path):
     assert data["missing_coverage"] == "Failed query passes: IRIS (python)"
 
 
+def test_a_scan_without_the_build_is_told_at_the_end_and_in_the_report(tmp_path):
+    """It is no gap: the language was scanned, only in another way than asked for."""
+    result = _result(tmp_path, {"cpp": "ok", "python": "ok"})
+    result.databases_created["cpp"].without_build = "The cpp build failed"
+    data = result.to_dict()
+    assert (data["execution_status"], data["without_build"]) == ("ok", ["The cpp build failed."])
+    (tmp_path / "codeql_report.json").write_text(json.dumps(data))
+    assert raptor._codeql_run_status(tmp_path) == {"left_out": ["The cpp build failed."]}
+
+
 @pytest.fixture
 def background_phases_end(monkeypatch):
     """Wait for the phases that main() started beside the scan. A test that

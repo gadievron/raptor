@@ -278,8 +278,19 @@ ABOUT_LIMITS = ('Read these files yourself, or scan with CodeQL as well. "What a
                 "docs/static-analysis.md explains the limits.")
 
 
+def without_build(metrics: Mapping[str, Any]) -> list[str]:
+    """The languages that CodeQL scanned without the build that was asked for, one sentence for each."""
+    said = metrics.get("without_build")
+    return [text for text in said if isinstance(text, str) and text] if isinstance(said, list) else []
+
+
 def sentences(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[str]]:
-    """(what a user expects but the scan missed, as (sentence, next step); what it leaves out as a rule)."""
+    """(what a user expects but the scan missed, as (sentence, next step); what it leaves out)."""
+    missed, left_out = _about_files(metrics)
+    return missed, [*without_build(metrics), *left_out]
+
+
+def _about_files(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[str]]:
     entry = metrics.get("not_scanned")
     if isinstance(entry, dict) and entry.get("unknown"):
         return [("RAPTOR could not compare the scanned files with the files of the project, so files may be missing.",

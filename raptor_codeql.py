@@ -489,6 +489,8 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
         print("  Visualizations: autonomous/visualizations/")
     if scan_result.missing_coverage:
         print(f"⚠ Partial scan. {scan_result.missing_coverage}")
+    for sentence in scan_result.without_build:
+        print(f"⚠ {sentence}")
     if missing_analysis:
         print(f"⚠ {missing_analysis}")
     print(f"{'=' * 70}\n")

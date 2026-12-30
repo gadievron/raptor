@@ -77,6 +77,21 @@ def test_the_reasons_for_a_new_database_are_passed_on(monkeypatch):
     assert shown == lines and len(lines) == 4
 
 
+@pytest.mark.parametrize(("log_file", "passed_on"), [
+    ("", True), ("/home/a b/raptor+1/out/logs/raptor_1.jsonl", True), ("/home/j\u00f6rg/one.jsonl", True),
+    ("/home/" + "a" * 400 + "/one.jsonl", False), ("/home/\U0001f600/one.jsonl", False)])
+@pytest.mark.parametrize("reason", [
+    "failed (exit code 2)", "failed (exit code -9)", "was stopped after 1800 s", "gave no usable database",
+    "compiled nothing, perhaps because its output is already there"])
+def test_a_scan_without_the_build_is_passed_on(monkeypatch, reason, log_file, passed_on):
+    shown = []
+    monkeypatch.setattr(waiting_notice.logger, "warning", lambda text, *args: shown.append(text % args))
+    relay_waiting_notice(f"[WARNING] {waiting_notice.without_build_notice('cpp', reason, log_file)}\n")
+    relay_waiting_notice(f"[WARNING] {waiting_notice.NOT_WRITABLE_NOTICE}\n")
+    line = waiting_notice.without_build_notice("cpp", reason, log_file if passed_on else "")
+    assert shown == [line, waiting_notice.NOT_WRITABLE_NOTICE]
+
+
 def test_reading_the_source_is_told_once_also_after_a_child_told_it(monkeypatch):
     shown = []
     monkeypatch.setattr(waiting_notice, "_reading_said", Event())

@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -42,7 +43,7 @@ from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.settings import bind_settings
 from core.run.safe_io import cannot_write
 from core.run.scratch import write_temp_text
-from core.run.waiting_notice import rebuild_notice
+from core.run.waiting_notice import NOT_WRITABLE_NOTICE, rebuild_notice, without_build_notice
 from packages.codeql.temp_env import temporary_command
 
 
@@ -100,7 +101,7 @@ class _BuildPolicy(TypedDict, total=False):
 from core.json import JsonBudgetExceededError, load_json, load_json_bounded, save_json
 from core.logging import get_logger
 from core.sandbox import SandboxSetupError
-from core.security.log_sanitisation import sanitise_for_terminal
+from core.security.log_sanitisation import escape_nonprintable, sanitise_for_terminal
 from core.source import open_regular_gated
 from core.security.mac_key import ExistingKeyRefused, ParentDataExclusionRefused
 from core.security.credential_env import (
@@ -388,16 +389,42 @@ def report_cpp_extraction(db_path: Path) -> dict[str, int | bool]:
     return summary
 
 
-# Hint appended to a failed traced build's stderr tail when the build
-# tried to write into the read-only-mounted source tree. The sandbox
-# mounts target= read-only by design; in-tree builds (object files next
-# to sources) fail on the first write and the raw errno alone does not
-# tell the operator what to change.
-_READONLY_TARGET_HINT = (
-    "hint: the target tree is mounted read-only inside the sandbox — "
-    "point the build out of tree (e.g. `make O=<dir under the staging "
-    "area>`) or otherwise avoid writing into the source tree."
-)
+#: The exit code of ``codeql database create`` if it has seen no code.
+_NOTHING_COMPILED = 32
+
+_NOT_WRITTEN = ("Read-only file system", "Permission denied")
+#: What can stand between a path and the reason.
+_AROUND_PATH = " :('\"`\u2018\u2019"
+#: "Permission denied" is also said of a file that may not be read or run.
+_WRITING = re.compile(r"creat|writ|touch|output file|opening dependency file|remove|unlink|mkdir", re.IGNORECASE)
+_MAX_OUTPUT_CHARS = 1_000_000
+
+
+def _build_could_not_write(output: str, project: Path) -> bool:
+    """Whether a build failed to write into *project*, and the user cannot either.
+
+    The output names a path; whether that is the cause is then looked up,
+    because builds also fail to write elsewhere.
+    """
+    roots = {os.path.abspath(project), os.path.realpath(project)}
+    for line in output[-_MAX_OUTPUT_CHARS:].splitlines():
+        why = next((why for why in _NOT_WRITTEN if why in line), None)
+        if why is None:
+            continue
+        before = line[:line.index(why)][-2000:].rstrip(_AROUND_PATH)
+        named = re.split(f"[{_AROUND_PATH}]", before)[-1]
+        if not named or (why == "Permission denied" and not _WRITING.search(before)):
+            continue
+        for root in roots:
+            # A path without a folder is one below the project, where the build runs.
+            path = os.path.normpath(os.path.join(root, named))
+            if path != root and not path.startswith(root + os.sep):
+                continue
+            while path != root and not os.path.exists(path):
+                path = os.path.dirname(path)
+            if not os.access(path, os.W_OK):
+                return True
+    return False
 
 
 def _build_stderr_tail(stderr: str | None, *, max_lines: int = 10,
@@ -413,13 +440,10 @@ def _build_stderr_tail(stderr: str | None, *, max_lines: int = 10,
     operator's terminal — escaping expands each non-printable byte to
     a ``\\xHH``/``\\uHHHH`` literal, so the returned string can run a
     small constant factor past ``max_chars`` but stays bounded by it.
-    A clipped tail carries an explicit elision marker. When the tail names a read-only filesystem, the
-    out-of-tree-build hint is appended (see
-    :data:`_READONLY_TARGET_HINT`).
+    A clipped tail carries an explicit elision marker.
     """
     if not stderr:
         return ""
-    from core.security.log_sanitisation import escape_nonprintable
     window = stderr[-max_chars:]
     lines = window.splitlines()
     clipped = len(window) < len(stderr) or len(lines) > max_lines
@@ -427,8 +451,6 @@ def _build_stderr_tail(stderr: str | None, *, max_lines: int = 10,
     detail = escape_nonprintable(tail, preserve_newlines=True)
     if clipped:
         detail = "[... earlier build output elided ...]\n" + detail
-    if "Read-only file system" in tail:
-        detail += "\n" + _READONLY_TARGET_HINT
     return detail
 
 
@@ -591,6 +613,8 @@ class DatabaseResult:
     not_compiled: list[str] = field(default_factory=list)
     # Whether that could not be checked after the build.
     build_unchecked: bool = False
+    # Why this database was made without the build that was asked for.
+    without_build: str = ""
 
 
 _COPIES_OF_REPORTS: dict[str, Path] = {}
@@ -1857,55 +1881,46 @@ class DatabaseManager:
         except OSError:
             pass  # raced with another evictor; harmless
 
+    def _goes_on_without_build(self, language: str, traced_build: bool) -> bool:
+        """Whether a scan without a build follows if this attempt gives no database."""
+        if not traced_build or language not in BUILDLESS_DEFAULT_LANGUAGES:
+            return False
+        supported, detail = self.supports_buildless(language)
+        if not supported:
+            logger.warning("The %s build gave no database, and a scan without a build is not "
+                           "possible: %s", language, detail)
+        return supported
+
     def _buildless_fallback(
         self,
         repo_path: Path,
         language: str,
-        traced_build: bool,
         *,
         force: bool,
         audit_run_dir: Path | None,
         failed_errors: list[str],
-        build_stderr: str | None = None,
-    ) -> "DatabaseResult | None":
+        reason: str,
+        log_file: str,
+        could_not_write: bool = False,
+    ) -> "DatabaseResult":
         """Retry a failed traced/autobuild create with ``--build-mode=none``.
 
-        Fires only when the failed attempt was an explicit traced build
-        for a language with buildless support — the buildless-default
-        path can never recurse (its attempts carry
-        ``traced_build=False``).  Returns the fallback's DatabaseResult,
-        or None when no fallback applies (caller returns its own
-        failure).  The fallback result carries a provenance note in
-        ``errors`` (first if the fallback failed too, so that the reason
-        of the failed build is the one that is reported) and the loud degradation warning in the run log —
-        a traced build the operator asked for silently downgrading
-        would misrepresent extraction fidelity.
+        Only if :meth:`_goes_on_without_build` allowed it, so an attempt
+        without a build never recurses.  *reason* says in words how the build
+        ended, and *log_file* holds the details.  The user is told in one
+        sentence, and in a second one if the build *could_not_write* into the
+        project.  The result carries a provenance note in ``errors``, first
+        if this attempt failed too, so that the reason of the failed build is
+        the one that is reported.
         """
-        if not traced_build or language not in BUILDLESS_DEFAULT_LANGUAGES:
-            return None
-        supported, detail = self.supports_buildless(language)
-        if not supported:
-            logger.warning(
-                "traced %s build failed and buildless fallback is "
-                "unavailable: %s", language, detail,
-            )
-            return None
-        # The first failed_errors entry is the exit-code summary; the
-        # actual make/compiler errors ride in build_stderr and are
-        # surfaced as an escaped bounded tail (target-controlled text —
-        # never interpolated raw) so the operator does not have to dig
-        # through the staging log to learn WHY the traced build died.
-        stderr_tail = _build_stderr_tail(build_stderr)
-        reason = "; ".join(failed_errors[:1]) or "see extractor log"
-        logger.warning(
-            "traced %s build failed — falling back to buildless "
-            "extraction (--build-mode=none): build-generated code is "
-            "invisible and dependency types resolve best-effort. "
-            "Traced failure: %s%s",
-            language,
-            reason,
-            ("\nbuild stderr tail:\n" + stderr_tail) if stderr_tail else "",
-        )
+        logger.warning("%s", without_build_notice(language, reason, log_file))
+        if could_not_write:
+            logger.warning("%s", NOT_WRITABLE_NOTICE)
+        # Said again at the end and in the report, without the log file.
+        without_build = without_build_notice(language, reason)
+        if could_not_write:
+            without_build += f". {NOT_WRITABLE_NOTICE}"
+        reason = "; ".join(failed_errors[:1]) or reason
         result = self.create_database(
             repo_path, language,
             build_system=None,
@@ -1914,6 +1929,7 @@ class DatabaseManager:
             traced_build=False,
         )
         if result.success:
+            result.without_build = without_build
             result.errors.append(
                 f"buildless fallback: the traced {language} build failed ({reason}) "
                 "and extraction proceeded with --build-mode=none "
@@ -2567,6 +2583,8 @@ class DatabaseManager:
                     )
 
             success = result.returncode == 0
+            goes_on: bool | None = None
+            _diag = None
 
             # Dirent-type gate on the build output. A traced build runs
             # the untrusted repo's own scripts with a write grant on the
@@ -2618,21 +2636,17 @@ class DatabaseManager:
                 errors.append(f"Database creation failed with exit code {result.returncode}")
                 if result.stderr:
                     errors.append(result.stderr[:1000])  # Truncate long errors
-                logger.error("✗ Database creation failed for %s", language)
+                goes_on = self._goes_on_without_build(language, traced_build)
+                # If a scan without a build follows, the user gets one
+                # sentence and these lines go to the log file only.
+                tell: Callable[..., object] = logger.details if goes_on else logger.error  # type: ignore[attr-defined]
+                tell("✗ Database creation failed for %s", language)
                 # stderr is build/extractor output over the untrusted
                 # repo (traced builds run its build scripts) — escape
                 # control/bidi bytes before the operator's terminal;
                 # newlines stay for readability.
-                from core.security.log_sanitisation import (
-                    escape_nonprintable,
-                )
-                logger.error(
-                    "%s",
-                    escape_nonprintable(
-                        (result.stderr or "")[:500],
-                        preserve_newlines=True,
-                    ),
-                )
+                tell("%s", _build_stderr_tail(result.stderr) if goes_on else escape_nonprintable(
+                    (result.stderr or "")[:500], preserve_newlines=True))
                 # Surface the extractor's own log before cleanup: the
                 # CLI's stderr carries only "autobuild failed" while the
                 # actual traceback (missing interpreter, denied syscall,
@@ -2653,7 +2667,6 @@ class DatabaseManager:
                 # the grant, same argument as the promote sites — and
                 # the post-rename lstat plus the log read both land on
                 # a tree the orphan can no longer reach.
-                _diag = None
                 if staging_is_real:
                     _failed = staging_work.parent / (
                         f".staging-failed-{language}"
@@ -2671,7 +2684,7 @@ class DatabaseManager:
                     else:
                         if self._is_real_directory(_failed):
                             _diag = self._salvage_creation_log(_failed)
-                            logger.error(
+                            tell(
                                 "failed staging preserved for inspection "
                                 "at %s (auto-cleaned after 1h)", _failed,
                             )
@@ -2684,7 +2697,7 @@ class DatabaseManager:
                     self._remove_planted_dirent(staging_path, language)
                 if _diag:
                     errors.append(_diag[:2000])
-                    logger.error(
+                    tell(
                         "extractor log tail:\n%s",
                         escape_nonprintable(
                             _diag[:2000], preserve_newlines=True,
@@ -3046,15 +3059,24 @@ class DatabaseManager:
                 saved_path = canonical_path if did_promote or used_cached else None
                 final_path = own
 
-            if not success:
-                fallback = self._buildless_fallback(
-                    repo_path, language, traced_build,
-                    force=force, audit_run_dir=audit_run_dir,
-                    failed_errors=errors,
-                    build_stderr=result.stderr,
-                )
-                if fallback is not None:
-                    return fallback
+            if not success and goes_on is None:  # refused after the build
+                goes_on = self._goes_on_without_build(language, traced_build)
+            if not success and goes_on:
+                if result.returncode == 0:
+                    ended = "gave no usable database"
+                elif result.returncode == _NOTHING_COMPILED:
+                    ended = "compiled nothing, perhaps because its output is already there"
+                else:
+                    ended = f"failed (exit code {result.returncode})"
+                return self._buildless_fallback(
+                    repo_path, language,
+                    force=force, audit_run_dir=audit_run_dir, failed_errors=errors, reason=ended,
+                    # The output of a failed build has been written above.
+                    log_file=logger.details("The %s build %s%s", language, ended, (  # type: ignore[attr-defined]
+                        ": " + escape_nonprintable(errors[-1][-2000:], preserve_newlines=True)
+                        if result.returncode == 0 else "")),
+                    could_not_write=any(_build_could_not_write(text, repo_path)
+                                        for text in (result.stderr, result.stdout, _diag) if text))
 
             return DatabaseResult(
                 success=success,
@@ -3072,15 +3094,13 @@ class DatabaseManager:
 
         except subprocess.TimeoutExpired:
             errors.append(f"Database creation timed out after {RaptorConfig.CODEQL_TIMEOUT}s")
+            if self._goes_on_without_build(language, traced_build):
+                return self._buildless_fallback(
+                    repo_path, language,
+                    force=force, audit_run_dir=audit_run_dir, failed_errors=errors,
+                    reason=f"was stopped after {RaptorConfig.CODEQL_TIMEOUT} s",
+                    log_file=logger.details("✗ Database creation timed out for %s", language))  # type: ignore[attr-defined]
             logger.error("✗ Database creation timed out for %s", language)
-
-            fallback = self._buildless_fallback(
-                repo_path, language, traced_build,
-                force=force, audit_run_dir=audit_run_dir,
-                failed_errors=errors,
-            )
-            if fallback is not None:
-                return fallback
 
             return DatabaseResult(
                 success=False,
@@ -3527,7 +3547,6 @@ def main() -> None:
         # on traced builds that is the scanned repo's own build-script
         # output (arbitrary attacker bytes); escape control/bidi bytes
         # like the logger lane does, keeping newlines for readability.
-        from core.security.log_sanitisation import escape_nonprintable
         for error in result.errors:
             print(f"  {escape_nonprintable(str(error), preserve_newlines=True)}",
                   file=sys.stderr)

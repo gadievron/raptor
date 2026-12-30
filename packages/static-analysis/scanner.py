@@ -1851,6 +1851,10 @@ def run_codeql(
         outcome["state"] = NOT_APPLICABLE
         return []
     if returncode == 0:
+        if isinstance(agent_result, dict):
+            from core.reporting.unscanned import without_build
+            if said := without_build(agent_result):
+                outcome["without_build"] = "\n".join(said)
         # The agent exits 0 when only some languages or query passes failed;
         # its report says so, and this scan must not claim to cover them.
         if isinstance(agent_result, dict) and agent_result.get("execution_status") == "partial":
@@ -4713,6 +4717,8 @@ def main() -> None:
         metrics["codeql_no_output"] = bool(run_codeql_stage and not metrics.get("codeql_not_applicable") and not any(
             Path(path).name != "codeql_stage_diagnostics.sarif" for path in codeql_sarifs
         ))
+        if without := _codeql_outcome.pop("without_build", ""):
+            metrics["without_build"] = without.splitlines()
         if _codeql_outcome.get("reason"):
             metrics["codeql_failure"] = _codeql_outcome
         metrics["semgrep_dropped_files"] = 0

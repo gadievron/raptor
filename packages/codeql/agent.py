@@ -244,6 +244,12 @@ class CodeQLWorkflowResult:
         return "; ".join(parts)
 
     @property
+    def without_build(self) -> list[str]:
+        """One sentence for each language that was scanned without the build that was asked for."""
+        return [f"{database.without_build}." for _lang, database in sorted(self.databases_created.items())
+                if database.success and database.without_build]
+
+    @property
     def failure_reason(self) -> str:
         """The first error of this run in one line, or ``""``."""
         # The first entry may only name the step that failed; the second then says why.
@@ -260,6 +266,7 @@ class CodeQLWorkflowResult:
         data['execution_status'] = self.execution_status
         data['lost_languages'] = self.lost_languages
         data['missing_coverage'] = self.missing_coverage
+        data['without_build'] = self.without_build
         data['failure_reason'] = self.failure_reason
 
         # Convert LanguageInfo objects (existing - unchanged)
@@ -469,7 +476,8 @@ class CodeQLAgent:
                                       diagnostics=[*result.errors, *result.notes], duration_seconds=result.duration_seconds)],
             )
             context.generated_at = result.timestamp
-            context.extensions["raptor.outcome"] = {"left_out": sentences({"not_scanned": result.not_scanned})[1]}
+            context.extensions["raptor.outcome"] = {"left_out": sentences(
+                {"not_scanned": result.not_scanned, "without_build": result.without_build})[1]}
             from core.reporting.lifecycle import apply_lifecycle
             apply_lifecycle(context, self.out_dir, scope={"mode": "scanner-invocation", "target": str(self.repo_path)})
             self._reporting_result = complete_reporting(context, self.out_dir, stem="codeql-report",
@@ -1447,6 +1455,8 @@ class CodeQLAgent:
         print(f"Status: {status[result.execution_status]}")
         if result.missing_coverage:
             print(sanitise_for_terminal(result.missing_coverage))
+        for sentence in result.without_build:
+            print(f"⚠ {sentence}")
         print(f"\nLanguages detected: {len(result.languages_detected)}")
         print(f"Databases created: {len([r for r in result.databases_created.values() if r.success])}")
         print(f"Analyses completed: {len([r for r in result.analyses_completed.values() if r.success])}")

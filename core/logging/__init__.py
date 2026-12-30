@@ -189,6 +189,11 @@ def _drop_separator_records(record: logging.LogRecord) -> bool:
     return not (len(msg) >= 10 and set(msg) <= _SEPARATOR_CHARS)
 
 
+def _drop_details(record: logging.LogRecord) -> bool:
+    """Handler filter: False for records that are meant for the log file only."""
+    return not getattr(record, "details_only", False)
+
+
 class _OwnerOnlyFileHandler(logging.FileHandler):
     """``FileHandler`` whose audit file is created owner-only (0o600).
 
@@ -298,6 +303,7 @@ class RaptorLogger:
             console_formatter = EscapingConsoleFormatter(
                 RaptorConfig.LOG_FORMAT_CONSOLE)
             console_handler.setFormatter(console_formatter)
+            console_handler.addFilter(_drop_details)
             self.logger.addHandler(console_handler)
 
             # File handler with JSON formatting for audit trail.
@@ -456,6 +462,21 @@ class RaptorLogger:
     # 3 were given`, forcing callers into eagerly-formatted f-strings.
     # See `get_logger("name")` which already returned a raw stdlib
     # `logging.Logger`; the two surfaces are now consistent.
+
+    def details(self, message: str, *args: Any) -> str:
+        """Write to the log file only, and return its path.
+
+        If there is no log file, or it does not take messages of this level,
+        the console shows the text and the result is empty.
+        """
+        self.logger.info(message, *args, extra={"details_only": True}, stacklevel=2)
+        for handler in self.logger.handlers:
+            # The file is opened by the first record, so look after writing.
+            if (isinstance(handler, logging.FileHandler) and handler.level <= logging.INFO
+                    and handler.stream is not None):
+                return handler.baseFilename
+        self.logger.info(message, *args, stacklevel=2)
+        return ""
 
     def debug(self, message: str, *args: Any, **kwargs: Any) -> None:
         """Log debug message."""

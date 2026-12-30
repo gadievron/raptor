@@ -715,7 +715,8 @@ class TestSupportsBuildlessPerLanguage:
 class TestBuildlessFallback:
     def _run_with_failure_then_success(self, db_manager, tmp_path, *,
                                        language, traced_build,
-                                       version="2.26.3", option_known=True):
+                                       version="2.26.3", option_known=True,
+                                       output="autobuild failed\n"):
         """First (traced) create fails; a buildless retry succeeds."""
         calls = []
 
@@ -736,7 +737,7 @@ class TestBuildlessFallback:
                     (staging / "db-info.json").write_text("{}")
                 else:
                     r.returncode = 1
-                    r.stderr = "autobuild failed\n"
+                    r.stderr = output
             else:
                 r.returncode = 0
                 r.stderr = ""
@@ -774,21 +775,42 @@ class TestBuildlessFallback:
         assert result.success
         assert any("buildless fallback" in e for e in result.errors)
 
+    def test_the_user_is_told_that_the_build_could_not_write(self, db_manager, tmp_path, monkeypatch):
+        from packages.codeql import database_manager
+        shown = []
+        closed = tmp_path / "closed"
+        closed.mkdir(mode=0o500)
+        if os.access(closed, os.W_OK):
+            pytest.skip("this user may write everywhere")
+        monkeypatch.setattr(database_manager.logger, "warning", lambda text, *args: shown.append(text % args))
+        result, _calls = self._run_with_failure_then_success(
+            db_manager, tmp_path, language="java", traced_build=True,
+            output="mkdir: cannot create directory 'closed/target': Read-only file system\n")
+        assert result.success
+        assert len(shown) == 2 and shown[1] == database_manager.NOT_WRITABLE_NOTICE
+        assert result.without_build.endswith(database_manager.NOT_WRITABLE_NOTICE)
+
     @pytest.mark.parametrize("version", ["2.26.3", None])
-    def test_the_user_is_told_why_the_build_failed(
+    def test_the_user_is_told_in_one_sentence_that_the_build_failed(
             self, db_manager, tmp_path, monkeypatch, version):
         from packages.codeql import database_manager, version_probe
         monkeypatch.setattr(version_probe, "build_free_option_refused", lambda *_args: False)
-        shown = MagicMock()
-        monkeypatch.setattr(database_manager.logger, "warning", shown)
+        shown, details = [], []
+        monkeypatch.setattr(database_manager.logger, "warning",
+                            lambda text, *args: shown.append((logging.WARNING, text % args)))
+        monkeypatch.setattr(database_manager.logger, "error",
+                            lambda text, *args: shown.append((logging.ERROR, text % args)))
+        monkeypatch.setattr(database_manager.logger, "details",
+                            lambda text, *args: details.append(text % args) or "/logs/one.jsonl")
         result, calls = self._run_with_failure_then_success(
             db_manager, tmp_path, language="java", traced_build=True, version=version)
         assert result.success and len(calls) == 2
-        line = next(text for text in (
-            call.args[0] % call.args[1:] for call in shown.call_args_list
-        ) if text.startswith("traced java build failed"))
-        assert "falling back to buildless" in line
-        assert "exit code 1" in line and "autobuild failed" in line
+        [(level, line)] = shown
+        assert level == logging.WARNING
+        assert line.startswith(result.without_build) and "Details" not in result.without_build
+        assert line.startswith("The java build failed (exit code 1), so RAPTOR scans without it")
+        assert "findings may be missing" in line and line.endswith("Details: /logs/one.jsonl")
+        assert "\n" not in line and "autobuild failed" in "\n".join(details)
         note = next(e for e in result.errors if "buildless fallback" in e)
         assert "exit code 1" in note and "--build-mode=none" in note
 
@@ -827,7 +849,9 @@ class TestBuildlessFallback:
             return r
 
         db_path = tmp_path / "db"
+        errors = MagicMock()
         with patch('core.sandbox.run', side_effect=fake_run), \
+             patch("packages.codeql.database_manager.logger.error", errors), \
              patch.object(db_manager, 'get_codeql_version',
                           return_value="2.16.3"), \
              patch.object(db_manager, '_count_database_files',
@@ -847,6 +871,7 @@ class TestBuildlessFallback:
             )
         assert len(calls) == 1
         assert not result.success
+        assert any("Database creation failed" in call.args[0] for call in errors.call_args_list)
 
 
 # ---------------------------------------------------------------------------

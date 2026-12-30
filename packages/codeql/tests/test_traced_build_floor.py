@@ -24,7 +24,7 @@ def create(tmp_path, monkeypatch):
     monkeypatch.setattr(manager, 'compute_repo_hash', lambda *a, **k: 'abc')
     monkeypatch.setattr(manager, 'get_database_dir', lambda *a, **k: manager.db_root/'abc'/'db')
     monkeypatch.setattr(manager, 'supports_buildless', lambda *a, **k: (True, 'supported'))
-    monkeypatch.setattr(manager, '_buildless_fallback', lambda *a, **k: None)
+    monkeypatch.setattr(manager, '_goes_on_without_build', lambda *a: False)
     monkeypatch.setattr(context, '_host_consented_floor', lambda: None)
     monkeypatch.setattr(state, '_cli_sandbox_floor', None)
     monkeypatch.setattr(state, '_project_sandbox_floor', None)

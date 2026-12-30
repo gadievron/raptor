@@ -325,7 +325,7 @@ def test_agent_reports_missing_query_pass(tmp_path, monkeypatch, offline_mode, l
     agent.query_runner.threat_models_used = {}
     agent.database_manager.create_databases_parallel.return_value = {
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False,
-                                  not_compiled=[], build_unchecked=False)}
+                                  not_compiled=[], build_unchecked=False, without_build="")}
     agent.query_runner.analyze_all_databases.return_value = {
         'python': SimpleNamespace(success=True, sarif_path=agent.out_dir / 'standard.sarif', findings_count=0, incomplete='')}
     failed = {'python': SimpleNamespace(success=False, sarif_path=None, incomplete='', errors=['missing codeql/python-all'])}
@@ -358,7 +358,7 @@ def test_agent_names_threat_models_that_were_left_out(tmp_path, monkeypatch):
     agent.query_runner.threat_models_left_out = {'python': 'no answer'}
     agent.database_manager.create_databases_parallel.return_value = {
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False,
-                                  not_compiled=[], build_unchecked=False)}
+                                  not_compiled=[], build_unchecked=False, without_build="")}
     done = {'python': SimpleNamespace(success=True, sarif_path=tmp_path / 'a.sarif', findings_count=0, errors=[], incomplete='')}
     agent.query_runner.analyze_all_databases.return_value = done
     agent.query_runner.analyze_iris_packs.return_value = done
