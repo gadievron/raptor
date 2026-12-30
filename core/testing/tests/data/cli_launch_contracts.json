@@ -1090,7 +1090,7 @@
     "packages/codeql/tests/test_iris_pack_killswitch.py": "726c3bd7e21cbf15a7400ed68b3343fbd48b1c4c286374024a91961aaa31f23f",
     "packages/codeql/tests/test_language_detector.py": "eabe523e755ce33616a44d11519384052c612e4f2605addae49cb0b32c5263b8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
-    "packages/codeql/tests/test_lost_language_reporting.py": "fb65eb5122d1f861e95387e92b69867e1b6d4d557ed59e7ff3f4953226ff7f96",
+    "packages/codeql/tests/test_lost_language_reporting.py": "0a9d2a2fe14f8f9680091c5d6152a24f2f37ffbbc2bb5d23d67c51ce1ece3b46",
     "packages/codeql/tests/test_offline.py": "03f46325be016438bc657072555187e4b1989314584213aa02e4c44ae23cddbd",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
     "packages/codeql/tests/test_source_identity.py": "f7415442845acdcb58a8139b682b30c90970114091ef3880ce82bd6db9dc1749",

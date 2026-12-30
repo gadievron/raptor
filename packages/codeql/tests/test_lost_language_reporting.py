@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -175,7 +176,19 @@ def test_failed_query_pass_is_partial(tmp_path):
     assert data["missing_coverage"] == "Failed query passes: IRIS (python)"
 
 
+@pytest.fixture
+def background_phases_end(monkeypatch):
+    """Wait for the phases that main() started beside the scan. A test that
+    leaves main() early must not let them run on into the next test."""
+    yield
+    for thread in threading.enumerate():
+        if thread.name.startswith("phase-"):
+            thread.join(120)
+            assert not thread.is_alive(), thread.name
+
+
 @pytest.mark.parametrize("child_exit", [0, 1])
+@pytest.mark.usefixtures("background_phases_end")
 def test_agentic_main_continues_with_a_partial_codeql_run(tmp_path, monkeypatch, capsys, child_exit):
     """Through the real main(), up to the first phase after collection."""
     class NextPhase(BaseException):
