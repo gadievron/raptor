@@ -51,16 +51,24 @@ def set_by(name: str) -> SetBy:
     On macOS it is always so: the system does not show another process's
     variables reliably.
     """
-    if sys.platform != "linux":
+    started = variables_at_start()
+    if started is None:
         return SetBy.UNKNOWN
+    if started.get(name) == os.environ.get(name):
+        return SetBy.FRONT_END
+    return SetBy.LATER
+
+
+def variables_at_start() -> dict[str, str] | None:
+    """What the outermost front end was started with. ``None``: not known."""
+    if sys.platform != "linux":
+        return None
     from core.security import operator_folders
     try:
         front_ends = operator_folders._front_ends()
     except (OSError, ValueError):
-        return SetBy.UNKNOWN
+        return None
     if not front_ends:
-        return SetBy.UNKNOWN
+        return None
     _process, started = front_ends[-1]
-    if started.get(os.fsencode(name)) == os.environb.get(os.fsencode(name)):
-        return SetBy.FRONT_END
-    return SetBy.LATER
+    return {os.fsdecode(name): os.fsdecode(value) for name, value in started.items()}

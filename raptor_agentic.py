@@ -4407,6 +4407,7 @@ def main() -> int:
         scanner_env = RaptorConfig.get_safe_env(
             preserve_proxy=True, include_python_user_base=True,
         )
+        scanner_env.update(RaptorConfig.operator_settings_env())
         # Orphan opt-in (core.run.parent_liveness): paired with the
         # start_new_session detachment below by contract — the scanner
         # leads its own group and must never outlive this process.
@@ -4497,6 +4498,7 @@ def main() -> int:
         # preserve_proxy: pack downloads inside the CodeQL agent
         # chain through an egress proxy fed from this child's env.
         codeql_env = RaptorConfig.get_safe_env(preserve_proxy=True)
+        codeql_env.update(RaptorConfig.operator_settings_env())
         # Orphan opt-in — same contract as the scanner spawn above.
         codeql_env["RAPTOR_PARENT_WATCHDOG"] = str(os.getpid())
         # Disable-consent extension — same contract as the scanner

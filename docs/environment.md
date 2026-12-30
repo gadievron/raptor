@@ -36,6 +36,7 @@ Conventions used below:
 
 **On this page:**
 
+- [Settings in the programs that RAPTOR starts](#settings-in-the-programs-that-raptor-starts)
 - [Core runtime](#core-runtime)
 - [LLM model selection and transport](#llm-model-selection-and-transport)
 - [LLM HTTP transport](#llm-http-transport)
@@ -49,6 +50,25 @@ Conventions used below:
 - [Test-suite and CI knobs](#test-suite-and-ci-knobs)
 - [Internal plumbing — do not set](#internal-plumbing--do-not-set)
 - [Policy tables](#policy-tables)
+
+## Settings in the programs that RAPTOR starts
+
+RAPTOR starts its own programs with a cleaned environment. Which settings
+they get is decided in one place, `core/startup/operator_settings.py`. External
+tools and scanned code get none of them.
+
+- Most settings are passed on as they are.
+- A setting that lowers a protection, or that names a folder RAPTOR writes to,
+  has to come from you. In your own terminal it does. In a Claude Code or Codex
+  session it counts if it was already set when you started the session, because
+  an agent can choose the variables of the commands it runs. On macOS, and
+  inside Codex's own sandbox, RAPTOR cannot see that. There, run the command in
+  your own terminal if you need such a setting.
+- Paths to programs, addresses, and access data for a single service are not
+  passed on.
+
+Settings that you gave and that do not reach the started programs are named in
+one line on the screen, without their values.
 
 ## Core runtime
 

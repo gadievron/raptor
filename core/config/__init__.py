@@ -1473,7 +1473,8 @@ class RaptorConfig:
 
     @staticmethod
     def llm_routing_env() -> dict:
-        """The LLM routing family present in the real environment.
+        """The LLM routing family present in the real environment, and the
+        user's settings (``core.startup.operator_settings``).
 
         Names and selection flags only — no credentials (those are
         ``LLM_API_KEY_VARS``, layered separately by ``get_llm_env``).
@@ -1496,7 +1497,19 @@ class RaptorConfig:
         models_config = os.environ.get("RAPTOR_CONFIG")
         if models_config:
             env["RAPTOR_CONFIG"] = os.path.abspath(models_config)
+        env.update(RaptorConfig.operator_settings_env())
         return env
+
+    @staticmethod
+    def operator_settings_env() -> dict:
+        """The user's settings for a program of RAPTOR's own.
+
+        ``llm_routing_env`` contains them. Add them yourself to the environment
+        of a RAPTOR program that makes no LLM calls. Never pass them to an
+        external tool or to scanned code.
+        """
+        from core.startup.operator_settings import for_own_programs
+        return for_own_programs()
 
     @staticmethod
     def get_llm_env(
