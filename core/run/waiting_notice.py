@@ -16,11 +16,13 @@ _NAMES = {"codeql": "CodeQL", "java": "Java", "semgrep": "Semgrep", "spatch": "C
 _NOTICE = re.compile(
     rf"\bWaiting for ({'|'.join(_NAMES.values())}) to answer; this machine seems busy\s*$")
 _LANGUAGE = "cpp|csharp|go|java|javascript|kotlin|python|ruby|rust|swift|typescript"
+_RELEASE = r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,2}"
 _OTHER_NOTICES = re.compile(
     rf"(?:RAPTOR's own CodeQL queries for (?:{_LANGUAGE}) "
     r"(?:are starting; the first run prepares them and can take several minutes"
     r"|are still running \([0-9]{1,4} min\))"
-    r")\s*$")
+    rf"|The installed CodeQL is {_RELEASE}\. RAPTOR uses (codeql/(?:{_LANGUAGE})-queries) {_RELEASE}, "
+    r"which was published for it\. For newer queries, update CodeQL and then run: codeql pack download \1)\s*$")
 #: How long to wait for the last output of a child that has ended.
 _READER_JOIN_S = 10.0
 
@@ -36,12 +38,17 @@ def own_queries_notice(language: str, minutes: int = 0) -> str:
     return f"RAPTOR's own CodeQL queries for {language} {state}"
 
 
+def older_queries_notice(cli_version: str, pack: str, release: str) -> str:
+    return (f"The installed CodeQL is {cli_version}. RAPTOR uses {pack} {release}, "
+            f"which was published for it. For newer queries, update CodeQL and then run: codeql pack download {pack}")
+
+
 def relay_waiting_notice(line: str) -> None:
     """Show *line* of a child if it is one of the notices; nothing else is passed on."""
     match = _NOTICE.search(line[-200:])
     if match:
         logger.warning("Waiting for %s to answer; this machine seems busy", match.group(1))
-    elif match := _OTHER_NOTICES.search(line[-300:]):
+    elif match := _OTHER_NOTICES.search(line[-400:]):
         logger.warning("%s", match.group(0).rstrip())
 
 

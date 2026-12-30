@@ -179,6 +179,8 @@ class CodeQLWorkflowResult:
     # Enabled query passes beside the standard analysis that failed for a
     # language, e.g. "IRIS (python)".
     failed_passes: list[str] = field(default_factory=list)
+    #: What the user should know although nothing is missing.
+    notes: list[str] = field(default_factory=list)
 
     # Why a language in ``lost_languages`` has no results, one line each.
     lost_language_reasons: dict[str, str] = field(default_factory=dict)
@@ -445,7 +447,7 @@ class CodeQLAgent:
                 target=str(self.repo_path), run_id=self.out_dir.name,
                 stages=[StageEnvelope("codeql", _STAGE_STATES[result.execution_status],
                                       reason=NO_CODEQL_LANGUAGE if result.execution_status == NOT_APPLICABLE else result.missing_coverage,
-                                      diagnostics=list(result.errors), duration_seconds=result.duration_seconds)],
+                                      diagnostics=[*result.errors, *result.notes], duration_seconds=result.duration_seconds)],
             )
             context.generated_at = result.timestamp
             from core.reporting.lifecycle import apply_lifecycle
@@ -994,6 +996,7 @@ class CodeQLAgent:
                 taint_mad=taint_mad_cell,
                 untrusted_build_languages=untrusted_build_languages,
                 failed_passes=failed_passes,
+                notes=list(self.query_runner.notes),
                 lost_language_reasons=lost_language_reasons,
             )
 

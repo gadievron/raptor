@@ -1,9 +1,10 @@
-"""What a CodeQL scan tells the user while it runs."""
+"""What a CodeQL scan tells the user while it runs and in its report."""
 import threading
 
 import pytest
 
 from packages.codeql import query_runner
+from packages.codeql.query_runner import QueryRunner
 
 
 @pytest.fixture
@@ -12,6 +13,15 @@ def said(monkeypatch):
     for level in ("info", "warning"):
         monkeypatch.setattr(query_runner.logger, level, lambda message, *args: lines.append(message % args))
     return lines
+
+
+def test_a_note_is_said_once_and_kept_for_the_report(said):
+    runner = QueryRunner(codeql_cli="/opt/codeql/codeql")
+    said.clear()
+    runner._note("older queries")
+    runner._note("older queries")
+    assert said == ["older queries"]
+    assert runner.notes == ("older queries",)
 
 
 def test_long_own_queries_show_that_they_still_run(monkeypatch, said):

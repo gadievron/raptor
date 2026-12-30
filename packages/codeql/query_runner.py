@@ -36,7 +36,7 @@ from core.security.capped_read import read_capped_text
 from core.config import RaptorConfig
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
-from core.run.waiting_notice import own_queries_notice
+from core.run.waiting_notice import older_queries_notice, own_queries_notice
 from core.sandbox import SandboxSetupError
 from core.sandbox.preexec import cpu_limits_for_wall_time
 from packages.codeql.error_text import error_text
@@ -661,6 +661,18 @@ class QueryRunner:
             self.threat_models_left_out = {lang: why for lang, why in left_out.items() if why}
         return [f"--threat-model={m}" for m in models]
 
+    #: What the user should know about a run that is complete, for its report.
+    notes: tuple[str, ...] = ()
+    _notes_lock = threading.Lock()
+
+    def _note(self, text: str) -> None:
+        """Say *text* on the screen and in the report, once."""
+        with self._notes_lock:
+            if text in self.notes:
+                return
+            self.notes = (*self.notes, text)
+        logger.warning("%s", text)
+
     def run_suite(
         self,
         database_path: Path,
@@ -889,7 +901,8 @@ class QueryRunner:
                     # The newest release of a pack can be too new for this CLI.
                     pack_spec = pack_for_cli(pack_name, self._codeql_version())
                     if pack_spec != pack_name:
-                        logger.info("Using %s, the release for CodeQL %s", pack_spec, self._codeql_version())
+                        self._note(older_queries_notice(
+                            self._codeql_version() or "", pack_name, pack_spec.partition("@")[2]))
 
                     def _download():
                         return sandbox_run(

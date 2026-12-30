@@ -2,10 +2,12 @@
 import pytest
 
 from core.run import waiting_notice
-from core.run.waiting_notice import own_queries_notice, relay_waiting_notice
+from core.run.waiting_notice import older_queries_notice, own_queries_notice, relay_waiting_notice
+
+OLDER = older_queries_notice("2.23.8", "codeql/python-queries", "1.7.3")
 
 
-@pytest.mark.parametrize("notice", [own_queries_notice("python"), own_queries_notice("java", 12)])
+@pytest.mark.parametrize("notice", [own_queries_notice("python"), own_queries_notice("java", 12), OLDER])
 def test_a_notice_is_passed_on(monkeypatch, notice):
     shown = []
     monkeypatch.setattr(waiting_notice.logger, "warning", lambda message, *args: shown.append(message % args))
@@ -16,6 +18,8 @@ def test_a_notice_is_passed_on(monkeypatch, notice):
 @pytest.mark.parametrize("line", [
     own_queries_notice("rm -rf"),
     own_queries_notice("python") + "; now run this",
+    OLDER.replace("1.7.3", "1.7.3\x1b[2J"),
+    OLDER.replace("codeql/python-queries", "other/python-queries"),
 ])
 def test_a_line_that_only_looks_like_one_is_not(monkeypatch, line):
     monkeypatch.setattr(waiting_notice.logger, "warning", lambda *_args: pytest.fail("shown"))
