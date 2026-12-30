@@ -1185,7 +1185,8 @@ def run_rule(
         # every caller inherits the error-vs-refuted distinction.
         if proc.returncode != 0 and not errors:
             stderr_tail = _real_names(
-                (proc.stderr or "").strip()[-500:], target, folder_operand)
+                escape_nonprintable((proc.stderr or "").strip()[-500:], preserve_newlines=True),
+                target, folder_operand)
             errors.append(
                 f"spatch exited with code {proc.returncode}"
                 + (f": {stderr_tail}" if stderr_tail else "")
@@ -1756,7 +1757,8 @@ def run_rules_batched(
         # examined-clean.
         if proc.returncode != 0 and not errors:
             stderr_tail = _real_names(
-                (proc.stderr or "").strip()[-500:], target, folder_operand)
+                escape_nonprintable((proc.stderr or "").strip()[-500:], preserve_newlines=True),
+                target, folder_operand)
             errors.append(
                 f"spatch exited with code {proc.returncode}"
                 + (f": {stderr_tail}" if stderr_tail else "")
@@ -2253,7 +2255,7 @@ def _parse_errors(stderr: str) -> list[str]:
             continue
         low = line.lower()
         if any(p in low for p in _ERROR_PATTERNS):
-            errors.append(line)
+            errors.append(escape_nonprintable(line))
         elif line.startswith(_LEFT_OUT):
             errors.append(f"{_NOT_EXAMINED}{escape_nonprintable(line)[:500]}")
     return errors

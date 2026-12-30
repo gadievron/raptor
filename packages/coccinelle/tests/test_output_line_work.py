@@ -1,10 +1,12 @@
 """Output processing keeps evidence and diagnostics with bounded line work."""
 
 import json
+import subprocess
 
 import pytest
 
 from packages.coccinelle import runner
+from packages.coccinelle.tests.test_batch_id_collisions import rule_file
 
 
 def record(prefix='COCCIRESULT-fresh:', **fields):
@@ -103,3 +105,50 @@ def test_output_adapter_retains_its_splitlines_override():
 ])
 def test_a_parse_error_names_its_file(output, errors):
     assert runner._parse_errors(output) == errors
+
+
+@pytest.mark.parametrize("returncode, output, error", [
+    (0, "Skipping: src/parse error \x1b[2J.c\n", "Skipping: src/parse error \\x1b[2J.c"),
+    (0, "Skipping: src/x\nparse error \x9b31m.c\n", "parse error \\x9b31m.c"),
+    (2, "cannot go on\nwith a\x1b[2J.c\n",
+     "spatch exited with code 2: cannot go on\nwith a\\x1b[2J.c"),
+])
+def test_control_characters_in_errors_are_shown_as_text(
+        tmp_path, monkeypatch, returncode, output, error):
+    source, rule = tmp_path / "a.c", tmp_path / "r.cocci"
+    source.write_text("void f(void) { }\n")
+    rule.write_text("@r@\nexpression E;\nposition p;\n@@\n* free@p(E);\n")
+    monkeypatch.setattr(runner, "is_available", lambda: True)
+    monkeypatch.setattr(runner, "_spatch_path", lambda: "/usr/bin/spatch")
+
+    def spatch(command, **_options):
+        return subprocess.CompletedProcess(command, returncode, "", output)
+
+    result = runner.run_rule(source, rule, subprocess_runner=spatch, allow_scripting=True)
+    assert result.errors == [error]
+
+
+@pytest.mark.parametrize("returncode, output, error", [
+    (0, "Skipping: src/parse error \x1b[2J.c\n", "Skipping: src/parse error \\x1b[2J.c"),
+    (2, "cannot go on\nwith a\x1b[2J.c\n",
+     "spatch exited with code 2: cannot go on\nwith a\\x1b[2J.c"),
+])
+def test_the_same_for_several_rules_in_one_run(
+        tmp_path, monkeypatch, caplog, returncode, output, error):
+    source, runs = tmp_path / "a.c", []
+    source.write_text("void f(void) { }\n")
+    rules = [rule_file(tmp_path, name, name) for name in ("one", "two")]
+    monkeypatch.setattr(runner, "is_available", lambda: True)
+    monkeypatch.setattr(runner, "_spatch_path", lambda: "/usr/bin/spatch")
+
+    def spatch(command, **_options):
+        runs.append(command)
+        return subprocess.CompletedProcess(command, returncode, "", output)
+
+    results = runner.run_rules_batched(
+        source, rules, subprocess_runner=spatch, allow_scripting=True)
+    assert len(runs) == 3  # Both rules in one run, then each on its own.
+    assert "Coccinelle batch failed" in caplog.text
+    assert "\x1b" not in caplog.text
+    assert {name: result.errors for name, result in results.items()} == {
+        "one": [error], "two": [error]}
