@@ -5907,6 +5907,11 @@ def main():
         print(f"ERROR: workdir not found: {workdir}", file=sys.stderr)
         sys.exit(1)
 
+    # A consent stored by stage 0 is checked with a key. Load it before this
+    # stage can start a sandboxed command.
+    from packages.exploitability_validation.trust_consent import prepare_for_run
+    prepare_for_run(workdir)
+
     # Reload the sanitizer-cut mode persisted by stage 0 (if any) and
     # re-export it so this stage's gate consumers see a consistent mode.
     from core.dataflow import sanitizer_cut_config

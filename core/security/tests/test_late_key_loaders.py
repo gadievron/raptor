@@ -646,3 +646,23 @@ def test_consent_is_checked_after_a_launch_with_a_key_used_before(fresh, key):
         report(stamped=stamped, first=first, found=list(found), later=launch("/bin/true").returncode)
     ''', key=key)
     assert seen == {"stamped": True, "first": 0, "found": [False, None, "record"], "later": 0, "size": 32}
+
+
+@pytest.mark.parametrize("prepared", [True, False], ids=["prepared", "first-use"])
+@pytest.mark.parametrize("fresh", ["trust-consent"], indirect=True)
+def test_a_consent_first_checked_after_a_launch_never_raises(fresh, prepared):
+    # Another process, like an earlier stage, has stored the consent.
+    seen = fresh(f"PREPARED = {prepared}\n" + textwrap.dedent('''
+        run = os.environ["CASE_ROOT"]
+        subprocess.run([sys.executable, "-c", "import sys; from packages.exploitability_validation import "
+                        "trust_consent as t; assert t.persist_consent(sys.argv[1], dynamic=True, build=None)", run],
+                       check=True)
+        if PREPARED:
+            module.prepare_for_run(run)
+        first = launch("/bin/true").returncode
+        found = attempt(lambda: list(module.load_consent(run)))
+        report(first=first, found=found, later=launch("/bin/true").returncode)
+    '''))
+    # Without its key the consent counts as denied, and later launches go on.
+    found = [True, None, "record"] if prepared else [False, False, "fail-closed"]
+    assert seen == {"first": 0, "found": found, "later": 0, "size": 32}
