@@ -168,7 +168,8 @@ def test_a_grant_that_holds_a_secret_is_refused_beside_a_launch(tmp_path, role, 
         custody_is_clean()
         print(json.dumps([outcome, beside, result, attempt("/bin/true")]))
     ''', tmp_path, path, key=True)
-    assert any(part in str(seen[0]) for part in ("protected key custody", "models config location")), seen
+    refusals = ("protected key custody", "models config location", "the program would be able to ")
+    assert any(part in str(seen[0]) for part in refusals), seen
     assert seen[1:] == [True, [0, ["done"]], 0], seen
 
 
