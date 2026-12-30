@@ -180,7 +180,7 @@ def declared_reference_notice(entry, metadata, archived):
     return header.encode("utf-8") + reference["licenseText"].encode("utf-8")
 
 
-def missing_notice(updated, reason):
+def _missing_notice(updated, reason):
     updated.update(status="unresolved", reason=reason,
                    scope="Release identity retained; applicable notice evidence is unavailable.", retry_missing_notice=True)
     updated.pop("sha256", None)
@@ -243,19 +243,19 @@ def refresh_entry(entry, package, installed, previous_notice=None):
         except HTTPError as exc:
             if exc.code != 404:
                 raise
-            return missing_notice(updated, "Upstream notice file is missing.")
+            return _missing_notice(updated, "Upstream notice file is missing.")
     else:
         if entry["source_path"] not in files:
-            return missing_notice(updated, "Upstream notice source path is missing.")
+            return _missing_notice(updated, "Upstream notice source path is missing.")
         notice = files[entry["source_path"]]
         updated["source_url"] = metadata["dist"]["tarball"]
     if not notice or len(notice) > MAX_TEXT:
-        return missing_notice(updated, "Upstream notice is missing or exceeds the text budget.")
+        return _missing_notice(updated, "Upstream notice is missing or exceeds the text budget.")
     if Path(entry["source_path"]).name.lower().startswith("readme"):
         try:
             licensing_section(notice)
         except ValueError:
-            return missing_notice(updated, "README no longer contains a licensing section.")
+            return _missing_notice(updated, "README no longer contains a licensing section.")
     updated.pop("retry_missing_notice", None)
     updated["status"] = "upstream_evidence_retained"
     updated.pop("reason", None)
