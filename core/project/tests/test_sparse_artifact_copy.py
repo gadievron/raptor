@@ -15,7 +15,7 @@ LAYOUTS = ['empty', 'hole', 'leading', 'trailing', 'islands']
 MODES = ['native', 'portable', 'unsupported-data', 'unsupported-hole', 'conservative']
 
 
-def make_sparse(path, layout):
+def _make_sparse(path, layout):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('wb') as stream:
         if layout == 'empty':
@@ -93,7 +93,7 @@ def assert_copy(source, destination):
 @pytest.mark.parametrize('layout', LAYOUTS)
 def test_regular_copier_preserves_sparse_contents_and_allocation(tmp_path, copy_mode, layout):
     source, destination = tmp_path / 'source', tmp_path / 'copy'
-    make_sparse(source, layout)
+    _make_sparse(source, layout)
     source.chmod(0o640)
     os.utime(source, ns=(1_000_000_000, 2_000_000_000))
     relocate._regular_copier()(source, destination)
@@ -110,7 +110,7 @@ def test_merge_retains_sparse_artifacts(tmp_path, copy_mode, layout, location):
     source = tmp_path / 'run'
     parent = source / {'root': '', 'nested': 'artifacts', 'history': '.reporting'}[location]
     artifact = parent / 'data.bin'
-    make_sparse(artifact, layout)
+    _make_sparse(artifact, layout)
     output = tmp_path / 'merged'
     merge.merge_runs([source], output)
     copied, = output.rglob('data.bin')
@@ -123,10 +123,10 @@ def test_merge_retains_sparse_artifacts(tmp_path, copy_mode, layout, location):
 def test_cross_filesystem_move_retains_sparse_artifacts(tmp_path, monkeypatch, copy_mode, layout):
     source, destination = tmp_path / 'source', tmp_path / 'destination'
     artifact = source / 'data.bin'
-    make_sparse(artifact, layout)
+    _make_sparse(artifact, layout)
     # Save the original under the same owned fixture tree for byte comparison.
     reference = tmp_path / 'reference'
-    make_sparse(reference, layout)
+    _make_sparse(reference, layout)
     cross_device(monkeypatch)
     assert relocate.move_directory(source, destination)
     assert not source.exists()
@@ -136,7 +136,7 @@ def test_cross_filesystem_move_retains_sparse_artifacts(tmp_path, monkeypatch, c
 @pytest.mark.parametrize('error', [errno.EPERM, errno.ENOSYS, errno.ENOTSUP, errno.EXDEV, errno.EMLINK])
 def test_unsupported_destination_hardlinks_fall_back_to_sparse_copy(tmp_path, monkeypatch, error):
     first, alias = tmp_path / 'first', tmp_path / 'alias'
-    make_sparse(first, 'islands')
+    _make_sparse(first, 'islands')
     os.link(first, alias)
     copy = relocate._regular_copier()
     destination = tmp_path / 'copy'
@@ -329,7 +329,7 @@ def test_unsupported_extents_after_progress_keep_the_copied_prefix(tmp_path, pha
     if not hasattr(os, 'SEEK_DATA') or not hasattr(os, 'SEEK_HOLE'):
         pytest.skip('filesystem extent API unavailable on this host')
     source = tmp_path / 'source'
-    make_sparse(source, 'islands')
+    _make_sparse(source, 'islands')
     destination = tmp_path / 'copy'
 
     class Reader(ExtentReader):
