@@ -397,6 +397,7 @@ def _run(
             cmd = [found, *cmd[1:]]
         cmd = ["env", *(f"{k}={v}" for k, v in settings.items()), *cmd]
     from core.run.scratch import scratch_dir
+    from core.sandbox._capture import capture_truncated
     from core.sandbox.context import run_untrusted, run_untrusted_networked
     from core.sandbox.errors import PathDivergenceRefused, SandboxSetupError
 
@@ -439,6 +440,12 @@ def _run(
                 raise
             return subprocess.CompletedProcess(
                 cmd, 127, "", _hidden_tool(found) + str(e))
+        if done.returncode == 0 and capture_truncated(done)[0]:
+            # Dependencies past the cut would be missing without a word.
+            return subprocess.CompletedProcess(
+                cmd, 1, "", "the list of dependencies is longer than RAPTOR can "
+                "keep, so some would be missing; scan one project at a time, "
+                "or check the dependencies of a single project by hand")
         if done.returncode == 127 and _below_a_home(found):
             done.stderr = _hidden_tool(found) + (done.stderr or "")
         return done

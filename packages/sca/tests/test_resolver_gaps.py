@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from core.sandbox import context
+from core.sandbox._capture import record_truncation
 from core.sandbox.errors import PathDivergenceRefused, SandboxSetupError
 from packages.sca import resolvers
 from packages.sca.resolvers import _cache, _safe_io, gomod
@@ -63,6 +64,23 @@ def test_settings_do_not_hide_a_home_tool_from_the_sandbox(
     resolvers._run(["go", "list"], cwd=tmp_path, output=tmp_path, timeout=5,
                    proxy_hosts=(), settings={"GOWORK": "off"})
     assert seen == [["env", "GOWORK=off", str(home_tool), "list"]]
+
+
+@pytest.mark.parametrize("cut", [True, False])
+def test_a_list_that_is_cut_short_is_a_failure(monkeypatch, tmp_path, cut):
+    def run(cmd, **_kwargs):
+        done = resolvers.subprocess.CompletedProcess(cmd, 0, "example.org/a v1\n", "")
+        if cut:
+            record_truncation(done, stdout=True)
+        return done
+    monkeypatch.setattr(context, "run_untrusted", run)
+    done = resolvers._run(["true"], cwd=tmp_path, output=tmp_path, timeout=5,
+                          proxy_hosts=())
+    if cut:
+        assert (done.returncode, done.stdout) == (1, "")
+        assert "scan one project at a time" in done.stderr
+    else:
+        assert (done.returncode, done.stdout, done.stderr) == (0, "example.org/a v1\n", "")
 
 
 def test_a_project_that_fails_keeps_the_others(tmp_path):
