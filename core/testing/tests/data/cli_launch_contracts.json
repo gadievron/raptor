@@ -1380,7 +1380,16 @@
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
     "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4",
     "core/audit/tests/test_stored_model_answers.py": "f3ac08b3e477f0f0f3547d9a38d27943dcb88638698b2c1439393a40cd823928",
-    "core/inventory/tests/test_unchanged_files_without_workers.py": "3444e548f9cd053fdc8a85fae00b657e1309f6f1a2f0bcb4a3fd939dde276f8d"
+    "core/inventory/tests/test_unchanged_files_without_workers.py": "3444e548f9cd053fdc8a85fae00b657e1309f6f1a2f0bcb4a3fd939dde276f8d",
+    "core/security/tests/test_helper_identity.py": "ba69cd06da1a09c1b62e8337553fee587e5458f0ac9965604f3dfa5ba20bf996",
+    "core/security/tests/test_unchecked_is_not_invalid.py": "cd8a8f605666eacde8104c8814c8d118997a1fdc5d0b5220e5520905a1e80b56",
+    "core/security/tests/test_key_registry_has_room.py": "3c9bae65b26da51a68704561bfa091bb499e31253cb072d840112f3acc0f4252",
+    "packages/codeql/tests/test_analysis_after_a_time_limit.py": "e6c4a3346ff61b9e9c562ee64ae993b5187c91279ea9cf5633dfc3f006e2c570",
+    "core/security/tests/test_proxied_launch_retirement.py": "f559d8e715086483b036f85900d64ccc114ea0c4744dd77bd7b2164da0ba2894",
+    "core/run/tests/test_toolprobe.py": "ace90e05a6b957d45a1c6dd955222eb0a891390300753c8baaa548ceb8b8c335",
+    "core/iris/tests/test_learned_specs_after_launch.py": "b24a6d2fac5fb9fe3c5cdb190fe260f55dc1365272571daa6961ef7251ef651c",
+    "packages/codeql/tests/test_run_copies.py": "c219de4f1967370b8d5a07cca6f846edb63c21e2b84fd55541edc564312ff717",
+    "core/security/tests/test_launcher_path_permissions.py": "75dd69a9c1244ed4877c48d197259ad3e0e5e382d7c069c64d560e2c3da3ec6f"
   },
   "sites": [
     {
@@ -6698,7 +6707,7 @@
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "_shuffled_guard_shell",
-      "signature": "70f3ebcd4873aa08d9b6b2abf5fd9fb96e081163c58e3ca472bb4e4983fef0b4",
+      "signature": "d8d96ac3ab4e37bc59ee3091f3f51b58d18f75a01a8625c509f173039ce683b3",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run a shuffled nightly workflow step in Bash with local command recorders and a 10-second timeout."
@@ -6746,7 +6755,7 @@
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status",
-      "signature": "fd05a8f0036d7a3186bb83ab6be07f8b4a8e29971559652733127cae92137e92",
+      "signature": "ea3e0b60a70801c113ad1c2f10398ec1a9939907d518431e807af59ae43a8fdc",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Check that the shuffled workflow passes the intended tests, exclusions and safeguards to its simulated pytest processes and preserves the exit status."
@@ -17360,6 +17369,70 @@
       "purpose": "Allow up to 600 seconds for the compiler to check the query generated from the sample input."
     },
     {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "_fresh",
+      "signature": "2a6b3d6f34d4facf7d2da10c67443714ae957889288028c13cb9e962cc62d426",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a new Python process that uses the signing key of the learned specifications before and after real sandboxed commands. It has its own data folder and test keys, receives no input and is stopped after 300 seconds."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "learned",
+      "signature": "215c3760a9505054e1c36f8cb243b5ebbc7f224c68061defbbe792aee422c07f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to save a signed set of learned specifications for the tests."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "test_a_key_not_loaded_in_time_is_named_and_harms_nothing_else",
+      "signature": "7a39aab99ec5cce5669e8bf18e477b88794262756ca87402f8759683d440f77d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to check that a key requested too late is named in a warning and that later sandboxed commands still run."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "test_a_key_that_cannot_be_protected_is_named_and_the_store_is_kept",
+      "signature": "ad0226bf9d8e55c403ac14f9573652d91ada3b4f0b8e991828edf0c416c3109d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to check that a key RAPTOR cannot protect is named in a warning and that the saved specifications stay unchanged."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "test_a_scan_of_several_languages_reads_the_specs_after_its_builds",
+      "signature": "444684564782b343039a07728e7b036b2466d37fee9c4ee630f01bdce6080c09",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to check that a scan of several languages can still read the learned specifications after its builds."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "test_confirmed_specs_count_and_new_ones_are_saved_after_overlapping_launches",
+      "signature": "04d58b63952dcdabc625a88b325c46df7a0013f980adb2210d992e194b72e2bf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to check that confirmed specifications are trusted, and new ones are saved, after sandboxed commands that ran at the same time."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "test_confirmed_specs_count_and_new_ones_are_saved_after_overlapping_launches",
+      "signature": "2e8c0dff3799c82fdaf96cc4c98c8ada51d108af2db9b48e333e6321ce2314d3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to check that confirmed specifications are trusted, and new ones are saved, after sandboxed commands that ran at the same time."
+    },
+    {
+      "path": "core/iris/tests/test_learned_specs_after_launch.py",
+      "scope": "test_the_key_is_loaded_only_for_a_run_that_needs_it",
+      "signature": "f455ba34b541ccab522abd21434eaf673533124fd793919cc6d73cd5fe950dbf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _fresh to check that the signing key is loaded only when the run needs it."
+    },
+    {
       "path": "core/json/tests/test_cache_read_lifecycle.py",
       "scope": "test_special_cache_nodes_are_nonblocking_misses",
       "signature": "6f7f28c02422e2de8affc2fe903d52ee08fdc925fb5a71bd8eec744639a1cb5c",
@@ -21488,6 +21561,14 @@
       "purpose": "Give isolated Python 60 seconds to check temporary directory prefixes. Require success and share the returned mapping of prefixes to source files as read-only data."
     },
     {
+      "path": "core/run/tests/test_toolprobe.py",
+      "scope": "test_a_program_started_by_the_tool_ends_with_it",
+      "signature": "84c102d63fc3919d86027691b283e57eeda9a15652b5c5cd6c387ad7dfec237a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask ps for the state of a program that a sample tool started. The test repeats this for up to 30 seconds and fails if the program still runs after the tool was stopped at its time limit."
+    },
+    {
       "path": "core/run/tests/test_validation_helper_default_read_budget.py",
       "scope": "_load_helper",
       "signature": "1de2aefa433cf02bb91846b70701969ec61265772a0a8451bf71d49cf946de54",
@@ -25552,6 +25633,22 @@
       "purpose": "Start a child and grandchild in their own session. Check that both are alive before cleanup and both stop within two seconds afterward."
     },
     {
+      "path": "core/sandbox/tests/test_kill_and_reap_kills_process_group.py",
+      "scope": "test_only_an_unreaped_child_is_waited_for",
+      "signature": "3aff9269ddc88e543608c8ff474ec867cc52423a1171eef21ca1e8c97c649323",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts one short shell command and checks that the sandbox does not collect its exit status, which belongs to the test. The test always waits for the command to end."
+    },
+    {
+      "path": "core/sandbox/tests/test_kill_and_reap_kills_process_group.py",
+      "scope": "test_teardown_says_whether_it_reaped_the_child",
+      "signature": "d92975b90705e675bffae86b2d77fd0f043aedcee01a18f63f65b13a4ec0ae10",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts one sleeping process in its own session. The clean-up function being tested stops it and collects its exit status."
+    },
+    {
       "path": "core/sandbox/tests/test_landlock.py",
       "scope": "TestSelfTestChildReaped.test_read_failure_does_not_leak_a_zombie",
       "signature": "d4ccb57477e2b3d98f59fd8f495a049c8c33a16cdb66800e192e2940714e80e6",
@@ -28512,6 +28609,54 @@
       "purpose": "Verify that numeric session identifiers select their own anchor files and that empty or default identifiers use the default file."
     },
     {
+      "path": "core/security/tests/test_helper_identity.py",
+      "scope": "test_a_helper_that_ends_during_the_check_is_refused",
+      "signature": "03672d326335054b30bb0dbba693f6afab2ad24f4e80469118c7859735223fac",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts one sleeping process, stops it while its identity is being checked, and expects the check to refuse it. The test always stops the process and waits for it."
+    },
+    {
+      "path": "core/security/tests/test_helper_identity.py",
+      "scope": "test_an_end_reported_with_a_fault_proves_nothing",
+      "signature": "7f553ec8746a4a14a5f85e2a44c0988e68ac1231d738263aa3b62fbb33b20093",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts one command that ends at once and waits for it. Checks that an exit reported together with an error is not accepted as proof."
+    },
+    {
+      "path": "core/security/tests/test_key_registry_has_room.py",
+      "scope": "test_file_changed_before_the_first_launch_is_named",
+      "signature": "cee3b297fc5b5cdb5550bf2a26712aab36c72b86f4122aeac7803f071f8d74f4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a new Python process that loads a test key and a models config. One of them is then replaced, removed or saved in place before two sandboxed commands are run. Checks that the refusal names a replaced or removed file. The process has its own data folder, receives no input and is stopped after 300 seconds."
+    },
+    {
+      "path": "core/security/tests/test_key_registry_has_room.py",
+      "scope": "test_one_key_too_many_is_refused_with_the_limit_and_the_remedy",
+      "signature": "c982b23c2ab79e9f0db8c02f04d5883da0739684ca35e1e7f26a149f99a0df90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a new Python process that loads a given number of test keys and then runs one sandboxed command. It has its own data folder and test keys, receives no input and is stopped after 300 seconds."
+    },
+    {
+      "path": "core/security/tests/test_key_registry_has_room.py",
+      "scope": "test_one_key_too_many_is_refused_with_the_limit_and_the_remedy",
+      "signature": "d90e2ee2bbabc28dae99a08a501489a244b174687a3ff914e1cb3392ec465ba3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a new Python process that loads a given number of test keys and then runs one sandboxed command. It has its own data folder and test keys, receives no input and is stopped after 300 seconds."
+    },
+    {
+      "path": "core/security/tests/test_key_registry_has_room.py",
+      "scope": "test_one_key_too_many_is_refused_with_the_limit_and_the_remedy.run",
+      "signature": "3e6d5d6325d0d7e2a1932776f3a01f8950a3cc28f31eb5f2eef0c13e21cf66d0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a new Python process that loads a given number of test keys and then runs one sandboxed command. It has its own data folder and test keys, receives no input and is stopped after 300 seconds."
+    },
+    {
       "path": "core/security/tests/test_launch_scratch.py",
       "scope": "test_direct_process_preserves_initial_tmpdir_after_environment_changes",
       "signature": "8e7b18a8685dc5ca9ae2022b045ab3ee364c17c37652eaec39906545de431da2",
@@ -28574,6 +28719,38 @@
       "count": 1,
       "contract": "owned-session-or-refusal",
       "purpose": "Check within 15 seconds that the standalone command records the resolved path of the caller's temporary directory."
+    },
+    {
+      "path": "core/security/tests/test_launch_scratch.py",
+      "scope": "_allocate_and_authorize",
+      "signature": "0ccc9dd5a773ea58be2ff5a99e7aca99a653bbd70efb0e84749c216b04889a23",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Runs the program that prepares the temporary folder of a session, once and inside a test folder. It checks what the program prints when it succeeds and when a step fails. The program is stopped after 60 seconds."
+    },
+    {
+      "path": "core/security/tests/test_launch_scratch.py",
+      "scope": "test_failed_allocation_prints_and_authorizes_nothing",
+      "signature": "b0a64ede24d48ceef52345fb247ef81352e5fd24e027d15b34aba8451fbb2720",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _allocate_and_authorize to check that nothing is printed or authorised when the temporary folder cannot be created."
+    },
+    {
+      "path": "core/security/tests/test_launch_scratch.py",
+      "scope": "test_failed_authorization_leaves_only_the_metadata_path",
+      "signature": "64490eef2b79b5ff257c2eef4039d27447edfcd6980a82d00d27e9d97be262ea",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _allocate_and_authorize to check that only the path of the session record is printed when the authorisation fails."
+    },
+    {
+      "path": "core/security/tests/test_launch_scratch.py",
+      "scope": "test_one_call_allocates_and_authorizes_the_same_scratch",
+      "signature": "e7f4f06ac23cebd481c9435da02b25bb16924cb27ca195a30e113da055719be6",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _allocate_and_authorize to check that one call creates the temporary folder and authorises its use."
     },
     {
       "contract": "owned-session-or-refusal",
@@ -28696,6 +28873,54 @@
       "purpose": "Check each shell command name separately and confirm that neither launcher prints the test function's marker."
     },
     {
+      "path": "core/security/tests/test_launcher_path_permissions.py",
+      "scope": "_permissions",
+      "signature": "893e1a057ac31eaf115ab6d3b0fe183ff78bedaf69159ce47db1a683b54226b0",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Runs one function of the launcher in a shell, with a small stand-in for the stat program. It checks that the permissions of several test folders are read correctly and in order. The shell is stopped after 60 seconds."
+    },
+    {
+      "path": "core/security/tests/test_launcher_path_permissions.py",
+      "scope": "test_a_folder_that_cannot_be_read_shifts_no_answer",
+      "signature": "d3889e4bec1081ebc7750a5d26d8d955631ac215e14052c41c3d0908cdbcccec",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _permissions to check that a missing folder does not change the result for the other folders."
+    },
+    {
+      "path": "core/security/tests/test_launcher_path_permissions.py",
+      "scope": "test_an_answer_with_too_few_lines_is_not_used",
+      "signature": "5b674977fe2e4f8611c488d13074d2e854ae8b03c89192d9f9913b65b86fba82",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _permissions to check that each folder is read separately when the answer for all of them is incomplete."
+    },
+    {
+      "path": "core/security/tests/test_launcher_path_permissions.py",
+      "scope": "test_no_folder_needs_no_stat",
+      "signature": "24101ab2e59ddfe64281ba0866800d26b49fc7bb23e97ed6f6c646aece437a46",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _permissions to check that no program is started when there is no folder to read."
+    },
+    {
+      "path": "core/security/tests/test_launcher_path_permissions.py",
+      "scope": "test_one_stat_answers_for_all_folders_in_order",
+      "signature": "d3889e4bec1081ebc7750a5d26d8d955631ac215e14052c41c3d0908cdbcccec",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper _permissions to check that one program call reads the permissions of all folders in the right order."
+    },
+    {
+      "path": "core/security/tests/test_launcher_path_permissions.py",
+      "scope": "test_the_launcher_drops_exactly_the_folders_open_to_everyone",
+      "signature": "3e738cd25ed97c0a9ee9ba04da0b415a85a624ada08e86dd7efc472278d05d9c",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Asks the launcher for its help text, with its own home folder and several test folders on PATH. It checks which folders the launcher removes from PATH. The launcher is stopped after 60 seconds."
+    },
+    {
       "path": "core/security/tests/test_python_imports.py",
       "scope": "test_forged_marker_in_fresh_helper_fails_with_actionable_message",
       "signature": "0a9aba2755290bc6e59db29255f7042b698b5208d6b3499aaf8cb24031948691",
@@ -28758,6 +28983,102 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start a shell that is named like Codex or like its sandbox helper, and ask from there who set a variable. Check that the helper does not count."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "fresh",
+      "signature": "ff275c8a8689ae1a45ba7adc08133bd8469c72672c9e98c73adff2989dd6d1c6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper run to store signed test data in a new process before each test, and checks that all of it is accepted."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "fresh.run",
+      "signature": "368027f67f7d774f028c7b082753e484326c9b5ed401ce7a9514edc39b0183ac",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a new Python process that checks signed data before, during and after real sandboxed commands. It has its own data folder and test keys, receives no input and is stopped after 300 seconds."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_a_key_the_run_does_without_blames_and_deletes_nothing",
+      "signature": "4c6f6595a4abf2ac8c4e7a3b8b437a69a061a5615b4444b8679514085f3c069f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that signed data is reported as unchecked and kept when the run does not use its key."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_a_key_the_run_does_without_blames_and_deletes_nothing",
+      "signature": "e8259818c092243f55ccedd3db36978faa0dffd1c705bdccd5ea2582b377abea",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that signed data is reported as unchecked and kept when the run does not use its key."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_a_refused_key_blames_and_deletes_nothing",
+      "signature": "17a77b752eaf63edec956f0761c6f1db67dc9c89fbb0f886be5943bbfb5ce379",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that signed data is reported as unchecked and kept when its key is refused."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_a_refused_key_blames_and_deletes_nothing",
+      "signature": "4c6f6595a4abf2ac8c4e7a3b8b437a69a061a5615b4444b8679514085f3c069f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that signed data is reported as unchecked and kept when its key is refused."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_a_scorecard_key_lost_before_the_write_changes_nothing",
+      "signature": "24159ae9095596b09d7e3ba61fd4ced1ec3fe728a031e2d5e91b136694b96a41",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that a scorecard stays unchanged when its key becomes unusable just before saving."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_a_scorecard_key_lost_before_the_write_changes_nothing",
+      "signature": "4c6f6595a4abf2ac8c4e7a3b8b437a69a061a5615b4444b8679514085f3c069f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that a scorecard stays unchanged when its key becomes unusable just before saving."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_altered_data_is_never_accepted_without_a_check",
+      "signature": "17a77b752eaf63edec956f0761c6f1db67dc9c89fbb0f886be5943bbfb5ce379",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that altered data is not accepted when its key is refused."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_altered_data_is_never_accepted_without_a_check",
+      "signature": "4c6f6595a4abf2ac8c4e7a3b8b437a69a061a5615b4444b8679514085f3c069f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that altered data is not accepted when its key is refused."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_bad_data_is_still_bad_when_the_key_can_tell",
+      "signature": "4c6f6595a4abf2ac8c4e7a3b8b437a69a061a5615b4444b8679514085f3c069f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that altered or unsigned data is rejected when its key can be used."
+    },
+    {
+      "path": "core/security/tests/test_unchecked_is_not_invalid.py",
+      "scope": "test_finished_work_is_kept_when_its_key_is_refused_for_good",
+      "signature": "79fff971e2583ba28a1f22f10bc035ec2ac342405a0bf64c7a900366284fd7d7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that a finished CodeQL database and a finished review are saved without a signature when their keys are refused."
     },
     {
       "path": "core/security/tests/test_webfetch_domain_hook.py",
@@ -29634,34 +29955,90 @@
     {
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_install_protection_is_explicit_opt_in",
-      "signature": "a935fb944b62deaa74f5bc605cb6ef45b836988de3f6b1a6326c902710cabb7b",
+      "signature": "29b95ac3baa1e4df55d864ff6c3e5656a15086287b131d24d82814209e445072",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": "Check within 20 seconds that only an explicit installation protection request blocks the sample write while ordinary output remains writable. Skip when Landlock is unavailable."
+      "purpose": "Starts a copy of the launcher with different arguments. Checks that only an explicit request for installation protection blocks writing to the installation, and that the output folder stays writable. The launcher is stopped after 60 seconds."
     },
     {
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_protected_reexec_preserves_frontend_arguments",
-      "signature": "1285160a574577f7c6dd3ff2b8c315091fd3548d7d6c59f3c3e0c8fce2d54f6c",
+      "signature": "7b72c636d7adf4028b2db89ea565c360a26d3dcaa21143349e06708e68101bd2",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": "Give a protected restart 10 seconds to preserve the frontend arguments and session identity while keeping internal launch options out of the frontend request."
+      "purpose": "Starts a copy of the launcher with a test version of the protection step. Checks that the frontend receives its arguments and the session number, but none of the launcher's internal options. The launcher is stopped after 60 seconds."
     },
     {
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_protection_bootstrap_skips_environment_site_hooks",
-      "signature": "12613739c09ca71fe96fe72a199ecee80ad117b9b373b94761af1cfda4f57a43",
+      "signature": "e62b5e977513bd6807a30dad51395c450deb05808ebbcc6e82102f1ae5dba34f",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": "Check within 10 seconds that the protected installation starts with isolated Python settings and leaves the environment's startup marker absent."
+      "purpose": "Starts the test environment's Python once without protection and checks that its startup file runs. This proves that the comparison with the protected start is valid. The process is stopped after 60 seconds."
     },
     {
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_protection_bootstrap_skips_environment_site_hooks",
-      "signature": "d6a06ee9309094c38724bff56526e34bbb41658f42cf452c935c1785174bf6e2",
+      "signature": "16cec5297107f7c8a754f951c084caf12b8d6ffbd86c6b00ee761d2c0f1a7c96",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": "Give the test environment's interpreter 10 seconds to confirm that an ordinary startup creates the marker used in the protected launch comparison."
+      "purpose": "Starts a copy of the launcher with installation protection. Checks that Python starts with isolated settings and does not run the environment's startup file. The launcher is stopped after 60 seconds."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "_staged_install.start",
+      "signature": "a27d05b7712ad411df10c36e722f7650d14cddb923855c7a0176e08c6e65ae57",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Starts a copy of the launcher with its own home folder and a chosen folder first on PATH. A test version or the real protection step decides whether the session may start; a small script stands in for the frontend. The launcher is stopped after 60 seconds."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_a_false_python_cannot_claim_the_protection",
+      "signature": "b86dd6ddb0461cbf05b284b04da5ee1ae10606bc5e6a3211e13f4c304f85ab69",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper start with a false python3 first on PATH that only claims to have set up the protection. Checks that the launcher refuses to start the frontend."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_a_false_python_cannot_claim_the_protection",
+      "signature": "bb0b65c33e5e01373a2f666ad79989c879d3fedbb54c37fdc09ed0795abb7650",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper start with a false python3 first on PATH that only claims to have set up the protection. Checks that the launcher refuses to start the frontend."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_each_check_of_the_protection_can_stop_the_start",
+      "signature": "123b35c863a57899544e587c68c27bbf4dd8ffa806b50e81662ea91a365227de",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper start with a test version of the protection step that refuses one of its two checks or neither. Checks that the frontend starts only when both checks agree."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_each_check_of_the_protection_can_stop_the_start",
+      "signature": "28350fb8e39f9bfc2ac2c6f4ebd17b9d79cf809aa9918b95a7d2d6131173c0e5",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper start with a test version of the protection step that refuses one of its two checks or neither. Checks that the frontend starts only when both checks agree."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_protection_is_verified_by_the_python_that_established_it",
+      "signature": "0e845bed5552c9a2b4b1079de46f12a7bd9a3234ebebe0dbf3d9453fcb662fc0",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper start to check that the Python that sets up the protection also verifies it, and that the frontend does not start when that check fails."
+    },
+    {
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_protection_is_verified_by_the_python_that_established_it",
+      "signature": "26bccc382557b552b143ad828451b2e533d0dd680eb72a4aaf8eb320eee32f22",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Uses the helper start to check that the Python that sets up the protection also verifies it, and that the frontend does not start when that check fails."
     },
     {
       "path": "core/startup/tests/test_install_mount_acceptance.py",
@@ -42064,6 +42441,14 @@
       "purpose": "Load the command script in this process so the resume tests can supply temporary run state."
     },
     {
+      "path": "packages/codeql/tests/test_analysis_after_a_time_limit.py",
+      "scope": "test_a_finding_is_judged_and_rated_after_another_language_timed_out",
+      "signature": "4dc3767cf379ed782e172cfbe97485c7550e37aa4475f123f39ba79f0efa6923",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the whole CodeQL analysis command with a 110-second timeout, private folders, a stand-in for CodeQL and a local stand-in for the model. Check that one language reaches its time limit and the finding of the other is still judged."
+    },
+    {
       "path": "packages/codeql/tests/test_build_synthesis.py",
       "scope": "TestScriptSafety.test_a_repository_with_an_unusual_path_is_built",
       "signature": "4d20a63f4c6b1bd70e3f59fe35d5ad8502f162661631b925c1d5e172857c8f56",
@@ -42598,6 +42983,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the installed tool 30 seconds to return its query selection for comparison in the test."
+    },
+    {
+      "path": "packages/codeql/tests/test_run_copies.py",
+      "scope": "test_the_copies_go_when_the_command_ends",
+      "signature": "f1341c0d7f9029dc43b1d503a835e90edc46cc60b7734d702fadb31e9d6aa4b0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a Python process with a 60-second time limit that makes a folder for a database copy and ends normally, with an exit code or with an error. Check that the folder is gone afterwards in each case."
+    },
+    {
+      "path": "packages/codeql/tests/test_run_copies.py",
+      "scope": "test_the_copy_of_a_killed_command_is_removed_by_the_next_scan",
+      "signature": "4c1d2d77c73a1e67a877597f7095522682c5ceeac69334ab9d163bcb266027ad",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Start a Python process that ends at once. Its process number stands for a command that was killed, and the next scan must remove the database copy of that command."
     },
     {
       "path": "packages/codeql/tests/test_taint_mad_pass.py",
@@ -55512,6 +55913,46 @@
       "purpose": "Run successive modules and verify that pytest finishes the earlier module's shared fixture before starting the next one."
     },
     {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_a_case_missing_from_the_child_fails",
+      "signature": "4d7d4cc31ba17a3fea093608bfe09d564cc409787e9887392a4e0af321087129",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a sample file whose child process collects one test fewer than its parent. Check that the missing test fails."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_a_file_shares_one_child_and_every_case_keeps_its_outcome",
+      "signature": "27a51507410f93fbc69a43e59259c2cd00c0fb94b5afc7cf31d7bff79ca25a8c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a sample file whose marked tests share one child process. Check that each test keeps its own result and that only two child processes were started."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_a_shared_child_hides_no_case",
+      "signature": "7c34d3b40844378e379bec66b2a78b7e3e06f59fe37292b0b584f198b180b7f4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run sample files in which a test ends the shared child process or fails. Check that every test that did not finish is reported as failed."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_an_unknown_marker_argument_fails",
+      "signature": "be4d46e4cb17bee14b227ff4a65116401984abb377c8d20b35d076a98311114e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a sample test whose marker has an unknown argument. Check that it fails and that the message names the allowed one."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_xdist_without_whole_files_gives_every_case_its_own_child",
+      "signature": "ad42f0312d8764c2db0d35cf118f5de81c45fd7845140194901df80127df102a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a sample file with two pytest workers that share out single tests. Check that each marked test then gets its own child process."
+    },
+    {
       "path": "core/testing/tests/test_key_metadata_lifetime.py",
       "scope": "test_healthy_metadata_cleanup_leaves_all_other_state_alone",
       "signature": "fa5b7c444303bd149bef0e8c97c46b1285bef2cf9907607dab4a336379694a8f",
@@ -55762,10 +56203,26 @@
     {
       "path": "core/testing/fresh_process.py",
       "scope": "pytest_runtest_protocol",
+      "signature": "0e930969ea00e102f916b2829832b285a9e34bb546518c55be74efe26ebe7395",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a marked test in a child pytest process, alone or together with the other marked tests of its file, and pass its results on to the parent session."
+    },
+    {
+      "path": "core/testing/fresh_process.py",
+      "scope": "_run_fresh",
+      "signature": "3435dda8c4ee8d80f9f757770ebe1b8a6b0079c29b204698302a4d4251751d3d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a marked test in its own pytest process, or all marked tests of its file in one if the file asks for that. The helper _run sets the time limit and passes on the result of every test."
+    },
+    {
+      "path": "core/testing/fresh_process.py",
+      "scope": "_run_fresh",
       "signature": "8c170a9bc1bc9a1f0b2d22fa17d231a1a5dffcf68e71bcc5ab378420f98fa8a3",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the marked test alone in a child pytest process and pass its reports back to the parent session."
+      "purpose": "Run a marked test in its own pytest process, or all marked tests of its file in one if the file asks for that. The helper _run sets the time limit and passes on the result of every test."
     },
     {
       "path": "core/testing/tests/test_credential_free_process.py",
@@ -55910,6 +56367,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start a 120-second sleeper as the first process in a private namespace. Allow 20 seconds to obtain its process descriptor and 20 seconds to confirm its exit."
+    },
+    {
+      "path": "core/security/tests/test_retirement_terminal_check.py",
+      "scope": "test_a_live_helper_keeps_a_launch_record_from_completing",
+      "signature": "4c80a3c9f2930f82418d58e515f32631bb87c7c72b80e2479eb35d8e9910b610",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts one sleeping process that stands in for a helper of a sandboxed command. Checks that the command is not recorded as finished while this process is alive. The test always stops the process and waits for it."
     },
     {
       "path": "packages/codeql/tests/test_temp_env.py",
@@ -56457,11 +56922,19 @@
     },
     {
       "path": "core/testing/tests/test_key_metadata_shared_fixtures.py",
-      "scope": "test_worker_gives_up_only_the_exact_config_its_parent_published",
+      "scope": "test_a_file_in_a_process_of_its_own_retires_the_config_too",
+      "signature": "ebe3dd2411aab1cbe8fdd6dd508e88a64665f842855da4dbcd5eb4d367c97850",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _probe to run a file in one process of its own. Checks that the default models config that this process inherits does not stop the clean-up of key records after each test."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_shared_fixtures.py",
+      "scope": "test_child_gives_up_only_the_exact_config_its_parent_published",
       "signature": "544bb455ff792e0649e537f902aa295546cb9552ea7f7072db7662b141fa9ec1",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Allow 120 seconds for the parent and worker check. Verify that the worker gives up only the exact configuration its parent supplied."
+      "purpose": "Starts a small parent process that starts a child in turn. Checks that a test worker, or the process of a separately run file, gives up only the exact models config its parent published, and that any other child keeps it. The processes are stopped after 120 seconds."
     },
     {
       "path": "packages/codeql/tests/test_cache_key_after_launch.py",
@@ -56914,10 +57387,10 @@
     {
       "path": "core/security/tests/test_late_key_loaders.py",
       "scope": "test_surviving_descendant_still_refuses",
-      "signature": "cd7c4c5780ea721004c16801906a8cc1f8645d3e9cdf5957fc0f98d5916494b1",
+      "signature": "e094e6f822d2fc88de5119b36470ebe4ba3b79ff4532a14d91d71678dde8e9a2",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check that a surviving descendant prevents key creation, changes the temporary refusal into a lasting failure and blocks a later launch."
+      "purpose": "Uses the helper that starts a new Python process to check that a process left behind by an earlier command prevents the creation of a key. The refusal must not be called temporary, and later commands must not start."
     },
     {
       "path": "core/security/tests/test_late_key_loaders.py",
@@ -57568,6 +58041,14 @@
       "purpose": "Confirm that the program can start with a read-only system filesystem and reports that it remains read-only."
     },
     {
+      "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
+      "scope": "test_a_mount_of_the_folders_own_content_is_not_reported",
+      "signature": "5f9fb28066e330283d20619b2de725ed2551bff91176434c417e5f8d150cb007",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _launch to check that RAPTOR does not report a mount in /etc that shows only the folder's own content."
+    },
+    {
       "path": "core/sandbox/tests/test_carried_mounts.py",
       "scope": "_run",
       "signature": "79a5c0ea43a0d2790f2cf765877bc70823f76d89d2c7d5a0757391aa184a8fd9",
@@ -57632,12 +58113,28 @@
       "purpose": "Check that verified nested mounts remain read-only across repeated requests and that a later mount on the source stays outside the child's view."
     },
     {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_launch_hides_what_wsl_mounts_below_usr_for_good",
+      "signature": "c66c42835bb830aedfa152da3d4f4580f20e76f1def9b1d910247a10c9f33532",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Launch a program beside a models config with a mount in a folder that WSL uses for its own mounts, and check that the program sees an empty folder and can never remove the cover."
+    },
+    {
       "path": "core/startup/tests/test_install_mount_acceptance.py",
       "scope": "test_tools_run_beside_a_models_config",
       "signature": "60c152626601e1c2c197973abc84215973b3b05efccba8769908dd4d6afc24ad",
       "count": 1,
       "contract": "owned-session-or-refusal",
       "purpose": "Exercise the sample tools alongside a private model configuration and verify each tool's output and mount isolation. Allow 60 seconds per tool and 120 seconds overall."
+    },
+    {
+      "path": "core/startup/tests/test_install_mount_acceptance.py",
+      "scope": "test_a_reader_left_by_a_timed_out_tool_never_sees_a_later_key",
+      "signature": "1ce360bc3e387dbb99434ecc5aeb403a15f49e24c972ea417729098908f292d6",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Starts a real protected session with its own home folder. A sandboxed tool in it reaches its time limit and leaves a process behind. Checks that this process cannot read a key loaded later."
     },
     {
       "path": "core/audit/tests/test_callee_unreviewed_participants.py",
@@ -58672,6 +59169,54 @@
       "purpose": "Complete two overlapping launches and verify that the uncertain history still prevents a new key load even though neither child remains active."
     },
     {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_consent_first_checked_after_a_launch_never_raises",
+      "signature": "333686c76fc3620a908196b29841c4cf14a23769b3a2d353c6a2a05e19cc03b9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that a stored consent of a validation is accepted after a sandboxed command if its key was loaded at the start, and counts as denied otherwise. Later commands still start in both cases."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_first_use_after_a_launch_is_refused_and_stops_no_launch",
+      "signature": "788f9ed54b8c47c5a87b3858b7a07d065ce19c63e948bc0dea1167eaa1c8c756",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper that starts a new Python process to check that a key first used after a sandboxed command is refused and that later commands still run."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_key_in_use_serves_after_and_beside_launches",
+      "signature": "6bd46a12298c8b993b4cfeb7ae63f9068e2b60c901b569373c1dca7757b89d28",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper that starts a new Python process to check that a key already in use still works during and after sandboxed commands."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_an_unknown_history_is_not_busy_beside_a_live_child",
+      "signature": "0f13f1c0233eed03576e9471734097f3fd494155751cf11cb3ce5f4a20467c6e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper that starts a new Python process to check that a refusal is reported as final, not as temporary, when an earlier command may still be running."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_consent_is_checked_after_a_launch_with_a_key_used_before",
+      "signature": "1e807ee2a4e527017b054b1d5a00e7c3873213514b8faa4c370fc6b3178718d6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that the stored consent of a validation can still be checked after a sandboxed command if its key was in use before."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_only_the_key_in_use_is_served",
+      "signature": "9bbf9a76de9436ed3b5625964871bc97c4af4c36316c9dbeb0ef2ff582136721",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper that starts a new Python process to check that only the original key file, read in the standard way, is accepted after a sandboxed command."
+    },
+    {
       "path": "core/security/tests/test_launch_turns.py",
       "scope": "_case",
       "signature": "1549616ba0722f7a64c1cd23cf312bed4d2f5f6626740927cabc76225b1602d0",
@@ -58873,14 +59418,6 @@
     },
     {
       "path": "core/security/tests/test_overlapping_launch_secrets.py",
-      "scope": "test_a_loader_without_the_custody_waits_for_the_launch_and_is_refused",
-      "signature": "d97ae331826b888ea86d83843db75d80fa28c2d9c1fe99dc72e19ca9f7ef072f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that a direct request for a new key waits for the active child to finish and then reports unverified cleanup without creating the file."
-    },
-    {
-      "path": "core/security/tests/test_overlapping_launch_secrets.py",
       "scope": "test_a_new_key_never_slips_into_a_launch_being_prepared",
       "signature": "075c604667cae7856c5aa7f1a9e3de8b6776df0cc4bc1a38dddcba527ff887cb",
       "count": 1,
@@ -58950,6 +59487,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give two overlapping children different proxy permissions and 90 seconds per command. Check that each reaches only its own listed host, including in audit mode."
+    },
+    {
+      "path": "core/security/tests/test_overlapping_launch_secrets.py",
+      "scope": "test_a_failed_process_is_not_called_busy",
+      "signature": "79899ab8d7044b5dbe7633d4b7a9745329ac3eb126669bd6ad2c43a32e9dc952",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper that starts a new Python process to check that a new key is refused for the rest of the process, not reported as temporarily unavailable, after key protection has failed."
+    },
+    {
+      "path": "core/security/tests/test_overlapping_launch_secrets.py",
+      "scope": "test_a_loader_without_the_custody_is_refused_at_once",
+      "signature": "d7031640c896ac7615f88363f008cf73f4dd55db52eb50bb09aa95813b078639",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper that starts a new Python process to check that a new key is refused at once while a sandboxed command runs and that later commands still run."
     },
     {
       "path": "core/security/tests/test_overlapping_launches.py",
@@ -59466,7 +60019,7 @@
     {
       "path": "core/audit/tests/test_run_keys.py",
       "scope": "test_an_audit_without_sweeps_does_not_load_the_sweep_key",
-      "signature": "40141acb010e465b1b9be0530d00fb4cdac66d8116e41b86e97a3e992a7a9b8e",
+      "signature": "a97c6cc64e9d3ae888db22a086e8a2b72daa43388074dde147ad4c270f92b5e7",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start an audit with no applicable checks. Verify that it prepares the resume key, skips the checkpoint key and refuses an unrelated key request."
@@ -59534,6 +60087,94 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start or resume the sample audit and check that both the scorecard and the cost record can still be signed after a tool runs."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "_store_graphs",
+      "signature": "0597ea792d85304ca36e3621e9d6bceceec1e1175d4d20ebc6f5d8506b77c6fb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a short Python helper with the test's own data folder and a 60-second timeout. It creates an empty code graph and the record of an earlier binary analysis for the sample."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_a_confirmed_finding_is_a_verified_outcome_after_a_tool",
+      "signature": "78b68c5fff0a378e692e8506bc61b831c987b72d32d8e333e40685ff57f41428",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run or resume the audit setup case after a tool was stopped at its time limit or ran in another thread. Check that a confirmed finding is then recorded as a verified outcome."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_a_confirmed_finding_is_a_verified_outcome_after_a_tool",
+      "signature": "b33052cad5f03413cbf36bcb81be3c58ef10d17d8a1d731264ec8b5e3e041c6c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run or resume the audit setup case after a tool was stopped at its time limit or ran in another thread. Check that a confirmed finding is then recorded as a verified outcome."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_audit_with_every_key_stays_within_the_protected_files",
+      "signature": "97ec126d6d5a7058b185505d2d29d224b33e1d55e39375ec2f29599ad97f576f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the audit setup case with every signing key in use. Check that no more than 16 files are protected and that sandboxed tools still start."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_audit_with_every_key_stays_within_the_protected_files",
+      "signature": "e72d7523da76c916ad4823e30cf527fc8f39f72eb778b3c8e5daf455d4ba3c37",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the audit setup case with every signing key in use. Check that no more than 16 files are protected and that sandboxed tools still start."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_audit_without_a_tool_to_check_specs_does_not_load_their_key",
+      "signature": "76fe5621f640b1ee94bd93515427cfeffa2677d49f981ad0070b5824a87622ee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _run to check that an audit does not load the key of the learned specifications when no tool is available to check them."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_audit_without_stored_graphs_does_not_load_their_keys",
+      "signature": "76fe5621f640b1ee94bd93515427cfeffa2677d49f981ad0070b5824a87622ee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the audit setup case without stored graphs. Check that it does not create the keys for them."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_unusable_outcome_key_is_named_and_turns_off_only_the_list",
+      "signature": "48824411383aa8a72c2e71abb6960616b518fc199dd2fa96b4436057b464816b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the audit setup case with a key file for verified outcomes that other users can read. Check that the warning names the file and that other signing goes on."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_learned_specs_are_saved_and_trusted_after_a_tool",
+      "signature": "364b40d58631ebe464d729cc097bb73295d1f3ae8e1c94a1f2f9155d3c981ed7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _run to check that an audit can save and trust learned specifications after it has run a tool."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_stored_graphs_are_checked_after_a_tool",
+      "signature": "4c285d66501c74a7ac445bc7299baaa19a80ae2ac40cd0ed9a8fa6b21d959058",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the audit setup case with stored graphs. Check that their keys can still be used after a tool was stopped at its time limit."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_stored_graphs_are_checked_after_a_tool",
+      "signature": "e72d7523da76c916ad4823e30cf527fc8f39f72eb778b3c8e5daf455d4ba3c37",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the audit setup case with stored graphs. Check that their keys can still be used after a tool was stopped at its time limit."
     },
     {
       "path": "core/audit/tests/test_stored_model_answers.py",
@@ -59808,6 +60449,30 @@
       "purpose": "Run each sample with an unusable optional key. Require one refusal, an unavailable feature and successful test commands before and after the second check."
     },
     {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_a_memory_key_first_needed_after_a_launch_is_named",
+      "signature": "ee0ecef39df79cbfa4f11e7ebddb8ea44a7be2270b84677e7ce6d190b603ffca",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start fresh Python that needs the key for SAGE entries only after a sandboxed command. Check that a warning names the key and says what to do."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_an_override_of_given_findings_counts_after_a_launch",
+      "signature": "eac6e6c0e22b11c72058f8c6ef2607808d708b84a9fa96979d228aacc4ae87db",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start fresh Python that prepares the analysis agent's keys and then runs sandboxed commands. Check that a signed manual override counts only if the agent was given findings."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_the_memory_key_is_loaded_only_with_sage_and_signs_after_a_launch",
+      "signature": "96a798062d1bc40a75c5eb41e0b7a52fb73c7c192ac44a4f10b8b8aacaae3f35",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start fresh Python with SAGE switched on and off. Check that its key is loaded only when it is on, and that an entry can be signed after a sandboxed command."
+    },
+    {
       "path": "core/run/tests/test_scanner_failures_end_to_end.py",
       "scope": "_Lab.agentic",
       "signature": "9c0a70b94a9fab3f7f1123ccd1a4bba887c94482ae1be6bc8177fb94f74fc596",
@@ -59954,7 +60619,7 @@
     {
       "path": "core/witness/tests/test_witness_key_after_launch.py",
       "scope": "test_a_first_use_the_guard_refuses_still_bars_later_launches",
-      "signature": "677f923ed2d412c241a3e9c0b14b406fed6cd61960301c25e4fc8e4b774116ef",
+      "signature": "121b6baceaeef6a1367d112c959b947fa52115744962191a2f6d4cde9a6b692b",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start a fresh process and check that a refused first use of the key also prevents a later launch."
@@ -59962,7 +60627,7 @@
     {
       "path": "core/witness/tests/test_witness_key_after_launch.py",
       "scope": "test_a_key_in_use_before_the_first_launch_is_not_affected",
-      "signature": "1e7db48f4e0a2a88109cd1fd60a62f2381a87cb127538001f80981a74531ae79",
+      "signature": "2898f81f5801ea3c545b960327e35dbc6f6f4125bdb124a4e97e6bedfe4eb7da",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Use the key before the first launch and verify in a fresh process that it remains usable afterward."
@@ -60064,6 +60729,14 @@
       "purpose": "Supply an unusable key and verify that the record is retained without a signature."
     },
     {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_first_use_after_a_proven_time_out",
+      "signature": "f3e6f4cc3c480dce853531fe3dc852dcfcedd9d7c051c90819338303fd0ce35f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper fresh to check that the witness key can first be used after a command reached its time limit, once all of its processes are gone."
+    },
+    {
       "path": "packages/codeql/tests/test_cache_key_after_launch.py",
       "scope": "test_analysis_loads_the_key_before_overlapping_builds",
       "signature": "8f0e77d1809559c142f18b9bf306db09d4cd2ad250719b60a612acd0234c8df1",
@@ -60086,6 +60759,54 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Prepare a repository with a nested repository, ignored files and files marked as unchanged, and check that every edit changes the project fingerprint."
+    },
+    {
+      "path": "packages/codeql/tests/test_source_identity.py",
+      "scope": "test_every_edit_is_seen_whatever_git_says",
+      "signature": "1fd2edbbff180032b89661aab9e34bdf7091e440ec1da1987a5055611692033f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Add the sample project's files to its own repository, which ignores the output folder."
+    },
+    {
+      "path": "packages/codeql/tests/test_source_identity.py",
+      "scope": "test_every_edit_is_seen_whatever_git_says",
+      "signature": "6f2d8d3af1663a2207c054da36bf1a78da8b821ddbf842390a4b8971c9a9edc1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Add the files to the repository around the sample project. It ignores either the whole project or only its output folder."
+    },
+    {
+      "path": "packages/codeql/tests/test_source_identity.py",
+      "scope": "test_every_edit_is_seen_whatever_git_says",
+      "signature": "8f9681ca1bbd6ee94542be1b3b6cef63955c9e7aa2e4618cb259ef1585f58114",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the files of the repository around the sample project before the project is edited."
+    },
+    {
+      "path": "packages/codeql/tests/test_source_identity.py",
+      "scope": "test_every_edit_is_seen_whatever_git_says",
+      "signature": "956ad7c65a721fc61ad6f89fc541b07a348c12600962d377d43fc02432336b84",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a Git repository in the folder around the sample project, to check that every edit changes the project fingerprint there too."
+    },
+    {
+      "path": "packages/codeql/tests/test_source_identity.py",
+      "scope": "test_every_edit_is_seen_whatever_git_says",
+      "signature": "b741f972d584dde996f63febf10637d3d07b8ebc7d5d95e272493f000c632164",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a Git repository in the sample project itself, to check that edits in its ignored output folder change the project fingerprint too."
+    },
+    {
+      "path": "packages/codeql/tests/test_source_identity.py",
+      "scope": "test_every_edit_is_seen_whatever_git_says",
+      "signature": "c0279f07dc0677c3dd7570d972562ed87e1c7c5ea8a6a40354642297fa7450be",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the files in the sample project's own repository before they are edited."
     },
     {
       "path": "packages/codeql/tests/test_unknown_version.py",

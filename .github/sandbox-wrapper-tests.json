@@ -500,8 +500,8 @@
         "QueryRunner._compatible_query_args",
         "QueryRunner._run_compatible_custom_queries",
         "QueryRunner._run_selected_local_pack",
-        "QueryRunner.run_suite",
-        "QueryRunner.run_suite._download"
+        "QueryRunner.run_suite._download",
+        "QueryRunner.run_suite.analyse"
       ],
       "contracts": [
         "packages/codeql/tests/test_query_filesystem_scope.py::test_real_consumers_declare_filesystem_scope"
