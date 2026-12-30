@@ -375,7 +375,8 @@ def _other_evidence(result: Any, active_phases: Sequence[dict[str, Any]] = ()) -
 def _refuse_unexamined(target: Path, out_dir: Path, reason: str) -> int:
     """End a run in which nothing looked at the program: no counts, no success."""
     text = sanitise_for_terminal(reason, max_len=1200)
-    fail_run(out_dir, f"the program was not examined: {text}")
+    fail_run(out_dir, f"the program was not examined: {text}",
+             extra={"static_analysis_missing": text})
     print(f"raptor-binary: {sanitise_for_terminal(str(target), max_len=300)} "
           f"was not examined: {text}", file=sys.stderr)
     return 1
@@ -1139,6 +1140,12 @@ def _hunt_run_dir_for_binary(args: argparse.Namespace, target: Path) -> Path | N
     try:
         result = analyse_blackbox_binary(target, out_dir=out_dir)
         payload = map_result_payload(result, out_dir)
+        missing = missing_static_analysis(result)
+        if missing:
+            # A hunt by calls can use saved call edges, so it goes on.
+            payload["static_analysis_missing"] = missing
+            print("raptor-binary: the hunt has no map of the program: "
+                  f"{sanitise_for_terminal(missing, max_len=1200)}", file=sys.stderr)
         save_json(out_dir / "map-result.json", payload)
     except KeyboardInterrupt:
         fail_run(out_dir, "binary hunt interrupted")

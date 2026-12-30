@@ -113,6 +113,7 @@ from core.engagement.ledger import (
 from core.atomic_fs.fs_lock import artifact_lock
 from core.hash import sha256_file
 from core.json import load_json, save_json
+from core.run.metadata import load_run_metadata
 from core.security.log_sanitisation import sanitise_for_terminal
 
 # ── Exit codes (distinct + idempotent, safe under operator-side
@@ -155,6 +156,10 @@ DEFAULT_DEPTH = "T3"
 
 #: Stage-outcome vocabulary for chain-state records.
 _OUTCOME_STATES = frozenset({"done", "degraded", "skipped", "failed"})
+
+#: Conditions under which a degraded stage runs again once they are gone.
+_RADARE2_MISSING = "radare2_missing"
+_NO_INVESTIGATION = "no_investigate_run"
 
 #: Wall bound per child — same rationale as the oneshot stub: the
 #: import leg runs a JVM with its own 3600s internal timeout and the
@@ -315,8 +320,8 @@ class StageOutcome:
 
     ``status`` ∈ done | degraded | skipped | failed.
     ``rerun_without`` names the invocation condition whose absence
-    re-opens a degraded stage (the stickiness exception — currently
-    only ``mechanical_only``). ``extra_degradations`` are chain-level
+    re-opens a degraded stage (the stickiness exception: ``mechanical_only``,
+    a missing radare2, a missing investigation). ``extra_degradations`` are chain-level
     degradations recorded even on a ``done`` stage (e.g. an RE
     database near the size cap).
     """
@@ -441,6 +446,10 @@ def _stage_settled(rec: Any, stage: str, ctx: ChainContext) -> bool:
         # Degradations are sticky — except one whose recorded
         # condition is invocation-scoped and now absent.
         cond = rec.get("rerun_without")
+        if cond == _RADARE2_MISSING and _radare2_available():
+            return False
+        if cond == _NO_INVESTIGATION and _investigate_artifact(ctx):
+            return False
         if cond == "mechanical_only" and not ctx.mechanical_only:
             return False
         return True
@@ -450,6 +459,23 @@ def _stage_settled(rec: Any, stage: str, ctx: ChainContext) -> bool:
         # seeds on a deeper pass) — never latch a skip.
         return False
     return False  # failed / unknown → re-run (that IS the resume)
+
+
+def _radare2_available() -> bool:
+    from packages.binary_analysis.radare2_understand import probe_capability
+    return bool(probe_capability().get("available"))
+
+
+def _unexamined_reason(ctx: ChainContext, before: dict[str, Any] | None) -> str:
+    """Why radare2 gave no map of the program; empty for any other failure.
+
+    ``before`` is the record from before the attempt: a child that ended
+    without a record of its own must not inherit the reason of an older one.
+    """
+    record = load_run_metadata(ctx.investigate_dir) or {}
+    if record == before or record.get("status") != "failed":
+        return ""
+    return str((record.get("extra") or {}).get("static_analysis_missing") or "")
 
 
 # ── Stage runners (sequencing + handoff only — no new analysis) ─────
@@ -465,8 +491,23 @@ def _stage_investigate(ctx: ChainContext) -> StageOutcome:
     cmd = [sys.executable, str(ctx.libexec / "raptor-binary"),
            "investigate", str(ctx.binary),
            "--out", str(ctx.investigate_dir)]
+    before = load_run_metadata(ctx.investigate_dir)
     rc = _run_child(cmd)
     if rc != 0:
+        reason = _unexamined_reason(ctx, before)
+        if reason:
+            # The later stages read the program themselves. A missing part
+            # can be installed: the stage then runs again.
+            can_retry = not _radare2_available()
+            _say(f"{_esc(ctx.artifact_id)}: goes on without the radare2 "
+                 f"analysis: {_esc(reason, max_len=1200)}")
+            if not can_retry:
+                _say(f"{_esc(ctx.artifact_id)}: radare2 is not tried again on this "
+                     "program; to repeat the whole chain, remove "
+                     f"{_esc(str(ctx.chain_dir), max_len=1200)}")
+            return StageOutcome(
+                "degraded", f"no radare2 analysis: {reason}",
+                rerun_without=_RADARE2_MISSING if can_retry else "")
         return StageOutcome("failed", f"investigate rc={rc}")
     if not _investigate_artifact(ctx):
         return StageOutcome("failed",
@@ -663,7 +704,8 @@ def _stage_audit(ctx: ChainContext) -> StageOutcome:
 
 def _stage_siblings(ctx: ChainContext) -> StageOutcome:
     if not _investigate_artifact(ctx):
-        return StageOutcome("degraded", "no_investigate_run")
+        return StageOutcome("degraded", _NO_INVESTIGATION,
+                            rerun_without=_NO_INVESTIGATION)
     cmd = [sys.executable, str(ctx.libexec / "raptor-binary"),
            "siblings", str(ctx.investigate_dir), "--auto"]
     rc = _run_child(cmd)
@@ -1143,6 +1185,13 @@ def _run_row(out: Path, doc: dict[str, Any], row: dict[str, Any], *,
             mechanical_only=mechanical_only)
 
 
+def _say_missing_investigation(artifact_id: str, state: dict[str, Any]) -> None:
+    rec = (state.get("stages") or {}).get("investigate")
+    if isinstance(rec, dict) and rec.get("status") == "degraded":
+        _say(f"{_esc(artifact_id)}: missing from this result: "
+             f"{_esc(str(rec.get('reason', '')), max_len=1200)}")
+
+
 def _run_row_locked(out: Path, row: dict[str, Any], *, chain_dir: Path,
                     artifact_id: str, binary: Path, have: str,
                     depth: str, source: str, model: str | None,
@@ -1245,6 +1294,7 @@ def _run_row_locked(out: Path, row: dict[str, Any], *, chain_dir: Path,
                                    state, prior_verdict)
         _say(f"{_esc(artifact_id)}: chain complete at policy depth "
              f"{depth} — nothing to do")
+        _say_missing_investigation(artifact_id, state)
         return RC_NOTHING
 
     verdict = _build_verdict(ctx, state, row)
@@ -1254,6 +1304,7 @@ def _run_row_locked(out: Path, row: dict[str, Any], *, chain_dir: Path,
                                       state, verdict)
     _say(f"{_esc(artifact_id)}: {terminal} — "
          f"{_esc(str(verdict['wording']), max_len=500)}")
+    _say_missing_investigation(artifact_id, state)
     return RC_OK
 
 

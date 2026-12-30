@@ -48,6 +48,7 @@ from core.engagement.ledger import (
 )
 from core.hash import sha256_file
 from core.json import load_json, save_json
+from core.run.metadata import fail_run, start_run
 from core.testing.module_bindings import patch_module_attribute
 
 ART = "sha256-aabbccdd"
@@ -1535,3 +1536,98 @@ class TestAllPending:
         assert "invalid artifact id in ledger row" in err
         assert "all-pending summary: advanced=1 failed=1" in err
         assert "\x1b" not in err and "\x07" not in err
+
+
+class TestWithoutRadare2:
+    """The later stages read the program themselves, so the chain goes on."""
+
+    REASON = "the Python module r2pipe is missing. Install it with: uv sync"
+
+    class Unexamined(FakeRunner):
+        """The investigation fails and records why, or for another cause."""
+
+        def __init__(self, extra: dict[str, Any]) -> None:
+            super().__init__()
+            self.extra = extra
+
+        def __call__(self, cmd: list[str], *, llm: bool = False,
+                     timeout_s: int = 0) -> int:
+            if self._tool(cmd) != "raptor-binary investigate":
+                return super().__call__(cmd, llm=llm, timeout_s=timeout_s)
+            self.calls.append([str(c) for c in cmd])
+            out = Path(cmd[cmd.index("--out") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            start_run(out, "understand", target=str(cmd[3]))
+            fail_run(out, "failed", extra=self.extra)
+            return 1
+
+    def _available(self, monkeypatch: Any, value: bool) -> None:
+        monkeypatch.setattr(chain_elf, "_radare2_available", lambda: value)
+
+    def test_the_chain_goes_on_and_repeats_the_stage_later(
+            self, tmp_path: Path, monkeypatch: Any,
+            checklist_stub: None, capsys: Any) -> None:
+        out, _ = _setup(tmp_path, policy={"tier": "T3"})
+        self._available(monkeypatch, False)
+        first = self.Unexamined({"static_analysis_missing": self.REASON})
+        _wire(monkeypatch, first)
+        assert run_chain(out, ART) == RC_OK
+        assert "raptor-ghidra" in first.tools_called()
+        assert "raptor-binary-study" in first.tools_called()
+        err = capsys.readouterr().err
+        assert "goes on without the radare2 analysis: " + self.REASON in err
+        assert "missing from this result: no radare2 analysis" in err
+        state = load_chain_state(chain_dir_for(out, ART))
+        assert state["verdict"]["attesting"] is False
+        assert {"stage": "investigate",
+                "reason": "no radare2 analysis: " + self.REASON,
+                } in state["verdict"]["degradation_reasons"]
+
+        again = FakeRunner()
+        _wire(monkeypatch, again)
+        assert run_chain(out, ART) == RC_NOTHING
+        assert "raptor-binary investigate" not in again.tools_called()
+        assert "missing from this result" in capsys.readouterr().err
+
+        self._available(monkeypatch, True)
+        installed = FakeRunner()
+        _wire(monkeypatch, installed)
+        assert run_chain(out, ART) == RC_OK
+        assert installed.tools_called() == [
+            "raptor-binary investigate", "raptor-binary siblings"]
+        state = load_chain_state(chain_dir_for(out, ART))
+        assert state["stages"]["investigate"]["status"] == "done"
+        assert state["stages"]["siblings"]["status"] == "done"
+        assert "missing from this result" not in capsys.readouterr().err
+
+    def test_a_program_radare2_fails_on_is_not_tried_at_each_run(
+            self, tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
+        out, _ = _setup(tmp_path, policy={"tier": "T1"})
+        self._available(monkeypatch, True)
+        _wire(monkeypatch, self.Unexamined(
+            {"static_analysis_missing": "radare2 failed: TimeoutError"}))
+        assert run_chain(out, ART) == RC_OK
+        assert "radare2 is not tried again on this program" in capsys.readouterr().err
+        again = FakeRunner()
+        _wire(monkeypatch, again)
+        assert run_chain(out, ART) == RC_NOTHING
+        assert again.calls == []
+
+    def test_an_older_reason_does_not_explain_a_new_failure(
+            self, tmp_path: Path, monkeypatch: Any) -> None:
+        out, _ = _setup(tmp_path, policy={"tier": "T1"})
+        self._available(monkeypatch, False)
+        _wire(monkeypatch, self.Unexamined(
+            {"static_analysis_missing": self.REASON}))
+        assert run_chain(out, ART) == RC_OK
+        self._available(monkeypatch, True)
+        _wire(monkeypatch, FakeRunner(fail={"raptor-binary investigate": 1}))
+        assert run_chain(out, ART) == RC_FAILED
+        state = load_chain_state(chain_dir_for(out, ART))
+        assert state["stages"]["investigate"]["status"] == "failed"
+
+    def test_any_other_failure_still_stops_the_chain(
+            self, tmp_path: Path, monkeypatch: Any) -> None:
+        out, _ = _setup(tmp_path, policy={"tier": "T1"})
+        _wire(monkeypatch, self.Unexamined({}))
+        assert run_chain(out, ART) == RC_FAILED
