@@ -34,6 +34,13 @@ complete the [airgapped setup](#airgapped-setup) before entering that environmen
 
 ## Container installation
 
+`/codeql` needs RAPTOR's full sandbox, which a stock Docker container does not
+allow; there it stops with exit code 3 before it analyses anything. Start the
+container with the three `--security-opt` options under "Mount namespace
+unavailable" in [the sandbox guide](sandbox.md), as an ordinary user, on a host
+that allows unprivileged user namespaces. `/scan` runs without them, unless you have
+a models config.
+
 The devcontainer image ships a first-use installer. The first CodeQL analysis
 downloads the pinned platform-specific CodeQL bundle directly from GitHub into
 the operator's cache. The bundle includes the CLI and compatible standard query
