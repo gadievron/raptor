@@ -382,7 +382,9 @@ def _set_aside_earlier_run(out_dir: Path, imported_files: list[str]) -> None:
     """Rename the results of an earlier run in this folder, but no file that this run imports."""
     imported = {Path(name).resolve() for name in imported_files}
     # The files of single rule packs are read when they could not be merged.
-    single = (f"scan/{path.name}" for path in (out_dir / "scan").glob("semgrep_*.sarif"))
+    single = [f"scan/{path.name}" for path in (out_dir / "scan").glob("semgrep_*.sarif")]
+    single += [f"autonomous/{kind}/{path.name}" for kind in ("exploits", "patches")
+               for path in (out_dir / "autonomous" / kind).glob("*") if path.suffix != ".previous"]
     set_aside_earlier_results(out_dir, tuple(
         name for name in (*_EARLIER_RESULTS, *single) if (out_dir / name).resolve() not in imported))
 
@@ -623,6 +625,12 @@ def _analysis_phase(analysis: dict, counts: dict, gaps: list[Gap], *, llm_availa
     elif prepared:
         phase["skipped_reason"] = " ".join(prepared)
     return phase
+
+
+def _filled_folder(parent: Path | None, name: str) -> str | None:
+    """The folder *name* in *parent* if this run has saved anything in it."""
+    folder = parent / name if parent else None
+    return str(folder) if folder and any(path.suffix != ".previous" for path in folder.glob("*")) else None
 
 
 def _orchestration_phase(orchestration: dict | None, gaps: list[Gap]) -> dict:
@@ -5989,6 +5997,14 @@ def main() -> int:
                 steps=steps,
             ), effect="Findings without an answer are listed as not analysed.")
 
+            # No program starts here, so this also happens when the run has to stop.
+            if orchestration_result:
+                from packages.llm_analysis.generated_code import save_generated_code
+                saved_code = save_generated_code(orchestration_result.get("results") or [], autonomous_out)
+                if saved_code.error is not None:
+                    steps.record("Saving the generated exploits and patches", saved_code.error,
+                                 effect=f"{saved_code.lost} of them are only in orchestrated_report.json.")
+
             # Journal the orchestrated per-finding analyses. The
             # orchestrator has no journal writer of its own, so without
             # this the review journal carries only the prep phase's
@@ -6244,8 +6260,8 @@ def main() -> int:
             "autonomous_report": str(analysis_report) if analysis_report and analysis_report.exists() else None,
             "orchestrated_report": str(out_dir / "orchestrated_report.json") if orchestration_result else None,
             "aggregation_report": str(out_dir / "aggregation.json") if orchestration_result and orchestration_result.get("aggregation") else None,
-            "exploits_directory": str(autonomous_out / "exploits") if autonomous_out else None,
-            "patches_directory": str(autonomous_out / "patches") if autonomous_out else None,
+            "exploits_directory": _filled_folder(autonomous_out, "exploits"),
+            "patches_directory": _filled_folder(autonomous_out, "patches"),
             "audit_report": (
                 str(audit_dir / "audit-report.json")
                 if audit_dir and (audit_dir / "audit-report.json").exists()
@@ -6684,10 +6700,9 @@ def main() -> int:
     # Dedup results are intermediate — don't list in user-facing outputs
     if analysis_report and analysis_report.exists():
         print(f"   Analysis: {analysis_report}")
-    if exploits_count > 0 and autonomous_out:
-        print(f"   Exploits: {autonomous_out / 'exploits'}/")
-    if patches_count > 0 and autonomous_out:
-        print(f"   Patches: {autonomous_out / 'patches'}/")
+    for label, folder in (("Exploits", "exploits_directory"), ("Patches", "patches_directory")):
+        if final_report["outputs"][folder]:
+            print(f"   {label}: {final_report['outputs'][folder]}/")
 
     # Results at a Glance: every finding, those without an answer included.
     if all_findings:

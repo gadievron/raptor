@@ -1514,7 +1514,7 @@
    ],
    "verdict": "linear"
   },
-  "packages/llm_analysis/agent.py\u001f_CODE_FENCE_RE": {
+  "packages/llm_analysis/generated_code.py\u001fCODE_FENCE_RE": {
    "digests": [
     "5574d930f673"
    ],

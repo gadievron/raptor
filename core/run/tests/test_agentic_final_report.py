@@ -97,7 +97,7 @@ def test_only_the_files_of_the_completed_phase_are_named(tmp_path, name):
 _whole_command = pytest.mark.wall_budget(60)
 
 
-def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, record=None, others=()):
+def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, record=None, others=(), generated=None):
     """(closing list, report, output folder) of the real main(), with imported
     findings and a stand-in for the models. *record* gets what
     these were given and what the command showed."""
@@ -127,6 +127,7 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, 
     row.update({"is_true_positive": True, "is_exploitable": False} if analysed
                else {"error": "no answer", "error_type": "blocked"})
     row.update(record.pop("answer", {}))
+    row.update(generated or {})
     monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
         external_llm=True, claude_code=False, llm_available=True))
     def orchestrate(**given):
@@ -134,7 +135,8 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, 
         if refusal:  # no analysis could start
             given["refusal"].append(refusal)
             return None
-        return {"results": [row],
+        return {"results": [row], "exploits_generated": "exploit_code" in row,
+                "patches_generated": "patch_code" in row,
                 "orchestration": {"mode": "external_llm", "analysis_model": "stand-in",
                                   "findings_analysed": count_states([row])["analysed"], "findings_failed": 1 - analysed}}
 
@@ -225,6 +227,39 @@ def test_what_the_user_leaves_out(tmp_path, monkeypatch, capsys, options, state,
     assert ("--exclude-dir left out every finding" in closing) == everything
     assert "without --exclude-dir" not in seen["out"]
     assert "Uncategorised" not in seen["out"] and "pipeline bug" not in (out / "agentic-report.md").read_text()
+
+
+@_whole_command
+@pytest.mark.parametrize("problem", [None, OSError("disk full")])
+def test_the_folders_named_at_the_end_hold_the_exploit_and_the_patch(tmp_path, monkeypatch, capsys, problem):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    if problem:
+        monkeypatch.setattr("packages.llm_analysis.generated_code.write_text_atomically",
+                            Mock(side_effect=problem))
+    screen = {}
+    _, report, out = _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", record=screen,
+                                generated={"exploit_code": "```c\nint main;\n```", "patch_code": "-a\n+b"})
+    folders = {name: out / "autonomous" / name for name in ("exploits", "patches")}
+    for name, folder in folders.items():
+        assert (f"{name.capitalize()}: {folder}/" in screen["out"]) == (problem is None)
+        assert report["outputs"][f"{name}_directory"] == (None if problem else str(folder))
+    if problem:
+        assert "disk full" in screen["out"] and "only in orchestrated_report.json" in screen["out"]
+    else:
+        assert (folders["exploits"] / "SARIF-0000_exploit.c").read_text() == "int main;\n"
+        assert (folders["patches"] / "SARIF-0000_patch.md").is_file()
+
+
+@_whole_command
+def test_the_exploit_of_an_earlier_run_is_not_named_as_a_result(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    old = tmp_path / "run" / "autonomous" / "exploits" / "SARIF-0000_exploit.c"
+    old.parent.mkdir(parents=True)
+    old.write_text("int main;")
+    screen = {}
+    _, report, _ = _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", record=screen)
+    assert "Exploits: " not in screen["out"] and report["outputs"]["exploits_directory"] is None
+    assert [path.name for path in old.parent.iterdir()] == [old.name + ".previous"]
 
 
 @pytest.mark.parametrize(("code", "metrics", "stderr", "problem"), [

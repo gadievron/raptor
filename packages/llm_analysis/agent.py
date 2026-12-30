@@ -3429,27 +3429,6 @@ class AutonomousSecurityAgentV2:
                 print("⚠️  LLM authentication failed — check your API key.")
             return False
 
-    # Match a markdown fenced code block. Captures the optional
-    # language tag and the body between fences. The language tag
-    # must end at a newline or the closing fence — pre-fix the
-    # plain `"```c" in content` substring check matched ```cpp,
-    # ```csharp, ```cmake, ```css, and even ```c++ as if they were
-    # the C-language branch (because "```c" is a prefix of all of
-    # them). Anchored on a per-line basis (re.MULTILINE) so prose
-    # text containing "```cpp" inline (`"like ```cpp would match"`)
-    # doesn't false-positive as a code block.
-    # The fence line's trailing gap is horizontal ([^\S\n]*\n):
-    # with ``\s*\n`` every fence anchor could swallow following
-    # blank lines and re-scan the tail — quadratic over planted
-    # fence lines. Blank lines after the fence now stay in the body
-    # (leading whitespace in extracted code is inert).
-    _CODE_FENCE_RE = re.compile(
-        r"^```(?P<lang>[a-zA-Z0-9_+-]*)[^\S\n]*\n"
-        r"(?P<body>.*?)"
-        r"^```\s*$",
-        re.MULTILINE | re.DOTALL,
-    )
-
     def _extract_code(self, content: str) -> str | None:
         """Extract code from LLM response (handles markdown code blocks).
 
@@ -3461,23 +3440,8 @@ class AutonomousSecurityAgentV2:
         language tag to be a clean identifier ending at whitespace
         / newline.
         """
-        # Find every fenced block and choose by language tag.
-        blocks = list(self._CODE_FENCE_RE.finditer(content))
-        if blocks:
-            by_lang: dict[str, str] = {}
-            for m in blocks:
-                lang = (m.group("lang") or "").lower()
-                # First occurrence per language wins (preserve order).
-                by_lang.setdefault(lang, m.group("body").rstrip())
-            for preferred in ("cpp", "c++", "c", "python", "py", ""):
-                if preferred in by_lang:
-                    return by_lang[preferred].strip()
-            # Fall back to the first block of any other language so
-            # captions like ```rust still extract.
-            return next(iter(by_lang.values())).strip()
-
-        # No code block — return content as-is.
-        return content.strip()
+        from packages.llm_analysis.generated_code import code_block
+        return code_block(content)[0]
 
     def _load_validated_findings(self, findings_path: str) -> list[dict[str, Any]]:
         """Load pre-validated findings from the validation pipeline's findings.json.
