@@ -234,7 +234,9 @@ def _login_gap(crawler: WebCrawler, start: set[str], guessed: set[str], common: 
 
     A start page with a password field is either a login, or a page that has a
     login box beside its content. It is a login if at least as many pages lead
-    back to it as others were read; else those are only old links. *guessed* has
+    back to it as others were read; else those are only old links. With fewer
+    than three others read it may also be a login that links only its public
+    pages, such as an imprint, so the scan is not called complete. *guessed* has
     the addresses that no page names, *common* all that RAPTOR tries by itself.
     """
     others = (crawler.pages_parsed - start - guessed - crawler.led_to_login - crawler.led_to_start
@@ -246,8 +248,8 @@ def _login_gap(crawler: WebCrawler, start: set[str], guessed: set[str], common: 
     known = len(crawler.page_status.keys() - guessed)
     if led and _is_gap(len(led), known):
         text = f"{len(led)} of {known} page(s) led to a login instead"
-    elif crawler.asks_password & start and not others:
-        text = "the start page asks for a login, and no other page was read"
+    elif crawler.asks_password & start and len(others) < 3:
+        text = "the start page asks for a login; pages behind it were not scanned"
     else:
         return None
     return text + "; give one with --auth-mode, or check the one you gave"

@@ -318,13 +318,20 @@ def test_a_start_page_that_is_the_login_where_everything_leads(scan, target):
     assert "4 of 5 page(s) led to a login instead; give one with --auth-mode" in said
 
 
-@pytest.mark.parametrize("links", [b"", b'<a href="/login">Log in</a>'])
+@pytest.mark.parametrize("links", [
+    b"", b'<a href="/login">Log in</a>', b'<a href="/page-0">Forgot password?</a><a href="/page-1">Imprint</a>'])
 def test_a_start_page_that_is_only_a_login(scan, target, links):
     target.links = _LOGIN_BOX + links
     target.to_login, target.login_at = {"/admin", "/login"}, "/"
     code, said, _errors = scan()
     assert code == 0 and "\nScan Incomplete\n" in said
-    assert "the start page asks for a login, and no other page was read; give one with --auth-mode" in said
+    assert "the start page asks for a login; pages behind it were not scanned; give one with --auth-mode" in said
+
+
+def test_a_home_page_with_a_login_box_and_three_more_pages_is_ordinary(scan, target):
+    target.links = _LOGIN_BOX + b"".join(b'<a href="/page-%d">x</a>' % number for number in range(3))
+    _code, said, _errors = scan()
+    assert "\nScan Complete\n" in said and "Not covered" not in said
 
 
 def test_a_home_page_with_a_login_box_and_old_links_is_ordinary(scan, target):
