@@ -437,7 +437,11 @@ esac
 # live ancestor credential before accepting any inherited scratch path.
 _scratch_inside=""
 if [ "${1:-}" = --_protected-install-stage ]; then
-    _rp python3 -I -S -B "$RAPTOR_DIR/core/startup/install_guard.py" --verify || exit 126
+    # First the system Python, so that a false python3 cannot vouch for itself.
+    # Then the Python on the scrubbed PATH, not _rp: the guard sealed the folders
+    # of the Python that ran it, and another one has other folders to check.
+    _rp python3 -I -S -B "$RAPTOR_DIR/core/startup/install_guard.py" --verify-session || exit 126
+    python3 -I -S -B "$RAPTOR_DIR/core/startup/install_guard.py" --verify || exit 126
     _verified_tmp="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
         "$_RAPTOR_LAUNCH_METADATA" --read --protected)" || exit 126
     [ "${TMPDIR:-}" = "$_verified_tmp" ] || exit 126

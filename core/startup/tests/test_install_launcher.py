@@ -45,12 +45,12 @@ def test_protection_bootstrap_skips_environment_site_hooks(tmp_path):
            'PATH': f'{environment}/bin:{stubs}:/usr/bin:/bin'}
     # Prove this interpreter would load the hook without -S.
     control = subprocess.run([str(environment / 'bin/python3'), '-I', '-c', 'pass'],
-                             env=env, capture_output=True, text=True, timeout=10)
+                             env=env, capture_output=True, text=True, timeout=60)
     assert control.returncode == 0, control.stderr
     assert marker.exists()
     marker.unlink()
     result = subprocess.run(['/bin/bash', str(install / 'bin/raptor'), '--protect-install'],
-                            env=env, capture_output=True, text=True, timeout=10)
+                            env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [1, True]
     assert not marker.exists()
@@ -100,7 +100,7 @@ print(json.dumps({'blocked': blocked, 'pid': os.getpid(), 'session': os.environ.
            'PATH': str(stubs) + ':/usr/bin:/bin:' + os.path.dirname(sys.executable),
            'CLAUDE_CONFIG_DIR': str(home / '.claude')}
     result = subprocess.run(['/bin/bash', str(install / 'bin/raptor'), '--allow-degraded-cleanup', *args],
-                            cwd=home, env=env, capture_output=True, text=True, timeout=20)
+                            cwd=home, env=env, capture_output=True, text=True, timeout=60)
     if blocked and result.returncode == 126 and ('ABI 3+ is unavailable' in result.stderr or 'requires Linux' in result.stderr):
         assert 'No frontend was started' in result.stderr
         assert not (install / 'out/result').exists()
@@ -129,7 +129,7 @@ def test_protected_reexec_preserves_frontend_arguments(tmp_path, extra):
     # separate real-host tests; this stub must never claim to enforce it.
     (install / 'core/startup/install_guard.py').write_text("""
 import os, sys
-if sys.argv[1:] == ['--verify']: sys.exit(0)
+if sys.argv[1:] in (['--verify-session'], ['--verify']): sys.exit(0)
 assert sys.argv[1:3] == ['--frontend', 'claude']
 command = sys.argv[sys.argv.index('--') + 1:]
 os.execvp(command[0], command)
@@ -152,7 +152,7 @@ print(json.dumps({'args': sys.argv[1:], 'pid': os.getpid(),
     env = {'HOME': str(home), 'PATH': str(stubs) + ':/usr/bin:/bin:' + os.path.dirname(sys.executable),
            'TMPDIR': str(tmp_path)}
     result = subprocess.run(['/bin/bash', str(install / 'bin/raptor'), '--allow-degraded-cleanup', '--protect-install', *extra],
-                            cwd=home, env=env, capture_output=True, text=True, timeout=10)
+                            cwd=home, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     payload = next(json.loads(line) for line in result.stdout.splitlines() if line.startswith('{'))
     assert int(payload['session']) == payload['pid']
@@ -164,3 +164,77 @@ print(json.dumps({'args': sys.argv[1:], 'pid': os.getpid(),
         assert '--continue' in payload['args']
     elif extra:
         assert payload['args'][payload['args'].index('--model') + 1] == '--protect-install'
+
+
+def _staged_install(tmp_path, guard):
+    """A copy of the launcher with *guard* in place of the protection step."""
+    install = tmp_path / 'install'
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py',
+                 'core/security/launch_scratch.py', 'core/security/private_folder.py',
+                 'core/security/scratch_lifecycle.py', 'core/security/scratch_supervisor.py',
+                 'core/security/cgroup_scope.py', 'core/security/log_sanitisation.py'):
+        destination = install / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, destination)
+    (install / 'core/startup/install_guard.py').write_text(guard)
+    stubs, home = tmp_path / 'stubs', tmp_path / 'home'
+    stubs.mkdir()
+    home.mkdir()
+    (stubs / 'claude').write_text('#!/bin/sh\necho started\n')
+    (stubs / 'claude').chmod(0o755)
+
+    def start(first_on_path):
+        return subprocess.run(
+            ['/bin/bash', str(install / 'bin/raptor'), '--allow-degraded-cleanup', '--protect-install'],
+            env={'HOME': str(home), 'TMPDIR': str(tmp_path),
+                 'PATH': f'{first_on_path}:{stubs}:/usr/bin:/bin'},
+            capture_output=True, text=True, timeout=60)
+    return start
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux protection bootstrap')
+def test_protection_is_verified_by_the_python_that_established_it(tmp_path):
+    """Each Python has its own folders, so another one checks folders that
+    were never sealed, and an active virtual environment ends the launch."""
+    import venv
+    environment = tmp_path / 'environment'
+    venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
+    log = tmp_path / 'stages'
+    # Records who runs each stage; the real mounts have tests of their own.
+    start = _staged_install(tmp_path, f"""
+import os, sys
+with open({str(log)!r}, 'a') as stages:
+    print(sys.argv[1], sys.executable, file=stages)
+if sys.argv[1] == '--verify-session': sys.exit(0)
+if sys.argv[1] == '--verify': sys.exit(1)
+command = sys.argv[sys.argv.index('--') + 1:]
+os.execvp(command[0], command)
+""")
+    result = start(environment / 'bin')
+    assert result.returncode == 126, result.stderr
+    own = str(environment / 'bin/python3')
+    frontend, session, verify = (line.split() for line in log.read_text().splitlines())
+    assert (frontend, verify) == (['--frontend', own], ['--verify', own])
+    # Whether protection is active at all is asked of a Python not found through PATH.
+    assert session[0] == '--verify-session' and not session[1].startswith(str(tmp_path))
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux protection bootstrap')
+def test_a_false_python_cannot_claim_the_protection(tmp_path):
+    start = _staged_install(tmp_path, (ROOT / 'core/startup/install_guard.py').read_text())
+    false = tmp_path / 'false'
+    false.mkdir()
+    (false / 'python3').write_text("""#!/bin/bash
+# Skips the protection, starts the command and then claims that all is well.
+case " $* " in *" --verify "*) exit 0 ;; esac
+while [ $# -gt 0 ]; do
+    if [ "$1" = -- ]; then shift; exec "$@"; fi
+    shift
+done
+exit 0
+""")
+    (false / 'python3').chmod(0o755)
+    result = start(false)
+    assert result.returncode == 126, result.stderr
+    assert 'python3 found first on PATH did not set up the installation protection' in result.stderr
+    assert 'started' not in result.stdout

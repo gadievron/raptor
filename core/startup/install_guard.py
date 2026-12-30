@@ -710,14 +710,32 @@ def prepare_session_registry(frontend: str | None, *, owned_root: Path | None = 
     os.environ["RAPTOR_REGISTRY_HOME"] = str(registry)
 
 
-def verify_inside() -> None:
-    require_platform()
+def session_is_restricted() -> bool:
+    """Whether the installation is read-only and no privilege is left or can be gained."""
     status = Path("/proc/self/status").read_text()
     fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
-    if (not os.statvfs(ROOT).f_flag & os.ST_RDONLY
-            or fields.get("NoNewPrivs", "").strip() != "1"
-            or any(int(fields.get(name, "1").strip(), 16) != 0
-                   for name in ("CapEff", "CapPrm", "CapInh", "CapBnd", "CapAmb"))):
+    return bool(os.statvfs(ROOT).f_flag & os.ST_RDONLY
+                and fields.get("NoNewPrivs", "").strip() == "1"
+                and all(int(fields.get(name, "1").strip(), 16) == 0
+                        for name in ("CapEff", "CapPrm", "CapInh", "CapBnd", "CapAmb")))
+
+
+def verify_session() -> None:
+    """The checks that hold for any Python, for the launcher to ask the system's.
+
+    The Python that set up the protection then checks its own folders too. This
+    one looks at none, because another Python has other folders.
+    """
+    require_platform()
+    if not session_is_restricted():
+        raise ProtectionError(
+            "the python3 found first on PATH did not set up the installation protection; "
+            "put a real Python 3 first on PATH, then start RAPTOR again")
+
+
+def verify_inside() -> None:
+    require_platform()
+    if not session_is_restricted():
         raise ProtectionError("protected launcher stage requires read-only mounts, no capabilities and no_new_privs")
     # The ROOT statvfs above vouches only for ROOT's covering mount, yet the
     # operator-facing notice claims the installed files are read-only. Check
@@ -859,6 +877,9 @@ def main() -> int:
         arguments = sys.argv[1:]
         if arguments[:1] == ["--verify"]:
             verify_inside()
+            return 0
+        if arguments == ["--verify-session"]:
+            verify_session()
             return 0
         frontend = None
         if arguments[:1] == ["--frontend"]:

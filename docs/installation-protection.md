@@ -13,7 +13,9 @@ metadata read-only for the session and its descendants. It is an independent
 backstop to RAPTOR's tool sandboxes: direct filesystem writes cannot patch the installed helpers, hooks, skills,
 rules, or Python modules, even after a tool sandbox is bypassed.
 It also protects the Python interpreter and installed library paths selected
-by the launcher. Updating those dependencies requires an ordinary session.
+by the launcher: those of the `python3` found first on `PATH`, for example an
+active virtual environment. If that program does not set up the protection,
+RAPTOR refuses to start. Updating those dependencies requires an ordinary session.
 
 Your home directory, Claude account and settings, editor state, projects, and
 temporary files retain their normal filesystem permissions. Existing `HOME`,

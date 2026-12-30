@@ -730,7 +730,7 @@
     "core/startup/tests/test_config_folder.py": "e2f32d3ac29053d296c744c9d8ee691dae3fccda78db11897599fe88507a23c1",
     "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
-    "core/startup/tests/test_install_launcher.py": "07ccca50acd4bc69b909844b33cb6718ae4889f1f546fe92846dd7e144731fb1",
+    "core/startup/tests/test_install_launcher.py": "d3b5c576cb0ad019a8dc1c43393e02e27fe29ca8853bcfb3ab23f398428855dc",
     "core/startup/tests/test_install_mount_acceptance.py": "b202ca35d54e542b43ed2e93d21c8512b6514e2ebb90495769f9a481070e199e",
     "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
@@ -60205,7 +60205,7 @@
   "shell_routers": {
     "bin/cve-diff": "04d0ac22e6d4537b0cbf65aea33d6ed0b4a46cd7abbf7cdd46b576fcddda67cd",
     "bin/cve-env": "bbfcf030f253794635e9577fa0d85a39362b1d2504685617d7bdd1559728e7e4",
-    "bin/raptor": "7a80073011766cef1d66f2effc14b2b95740e7f6ae6ab646c77b94c05a1c290a",
+    "bin/raptor": "ae9e17e4f0e39a24693e09e4e4fbf770beae1ac91381831906611976e8ad4e35",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
     "libexec/raptor-cc-trust-check": "61e4620b92ff05d116ea4443fbbeb76bf5ec0b5710bfeed7eccfd46914e0e1cd",
