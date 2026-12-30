@@ -3644,6 +3644,11 @@ def run_sandboxed(
                     "degradation.",
                 )
 
+    if (_key_launch_exclusions and (target or output)
+            and not rootfs and not skip_mount_ns):
+        from ._public_copy import tell_what_is_left_out
+        tell_what_is_left_out(_key_launch_exclusions)
+
     # Track every fd we hold in the parent so a failure ANYWHERE from
     # pipe()/fork() through the newuidmap handshake closes the lot.
     # Built before any pipe is opened so partial-open failures also get

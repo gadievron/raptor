@@ -6,19 +6,25 @@ proof. A protected file is admitted only while it is private, and the copy
 takes only regular files that every user may read, from folders that every
 user may enter. Each object is judged and read through one descriptor.
 
-A folder that is a mount of its own is left out and reported. It could be a
+A folder that is a mount of its own is left out. It could be a
 layer of an overlay, which may keep an older, public version of a file that is
 private today. Container runtimes mount single files.
 
-Runs in the sandbox child after the fork: descriptors and plain calls only.
+The copy runs in the sandbox child after the fork: descriptors and plain calls
+only. The caller tells the user what it leaves out before that, so that no line
+of RAPTOR's gets into the program's own error output.
 """
 import errno
+import logging
 import os
 import stat
 import time
 
 from ._carried_mounts import _identity_of, _mount_id, _mount_table
 from ._fd_sweep import require_local_data_filesystem
+
+logger = logging.getLogger(__name__)
+_told: set = set()  # Mounts that this process has named already.
 
 # Too much for a limit means a refusal, never a copy with unnamed gaps.
 _MAX_ENTRIES = 8192
@@ -155,3 +161,51 @@ def copy_public_files(source: int, name: str, inside: str, key_exclusions) -> li
     copy = _Copy(name, key_exclusions)
     copy.start(source, inside)
     return copy.left_out
+
+
+def _left_out(name: str, key_exclusions) -> list[str]:
+    """The mounts below the folder *name* that a copy of it will not hold.
+
+    A mount that shows the folder's own content again, such as the seals of a
+    protected session, is not one the user has added or could remove.
+    """
+    prefix = os.fsencode(name.rstrip("/")) + b"/"
+    # The kernel lists a mount after the one it covers, so the visible one stays.
+    visible = {mount.point: mount for mount in _mount_table().values()}
+    around = max((mount for mount in visible.values() if prefix.startswith(
+        mount.point.rstrip(b"/") + b"/")), key=lambda mount: len(mount.point), default=None)
+    found: list[str] = []
+    for mount in sorted(visible.values(), key=lambda mount: mount.point):
+        place = os.fsdecode(mount.point)
+        if (not mount.point.startswith(prefix)
+                or any(place == other or place.startswith(other + "/") for other in found)):
+            continue
+        if around is not None and mount.device == around.device and mount.origin == os.path.join(
+                around.origin, os.path.relpath(mount.point, around.point)):
+            continue
+        # The kind first: a dead network mount must not be touched.
+        if mount.kind in _LOCAL_FILESYSTEMS:
+            try:
+                info = os.lstat(place)
+            except OSError:
+                continue
+            if (stat.S_ISREG(info.st_mode) and info.st_mode & stat.S_IROTH and info.st_nlink
+                    and _identity_of(info) not in key_exclusions):
+                continue
+        found.append(place)
+    return found
+
+
+def tell_what_is_left_out(key_exclusions, name: str = "/etc") -> None:
+    """Name each such mount to the user before a launch beside a key, once per process."""
+    try:
+        new = [place for place in _left_out(name, key_exclusions) if place not in _told]
+    except OSError as error:
+        logger.debug("the mounts in %s could not be listed: %s", name, error)
+        return
+    if new:
+        _told.update(new)
+        logger.warning(
+            "Programs in the sandbox do not see %s: while a models config or a signing "
+            "key is protected, a folder or a private file mounted into %s is left out.",
+            ", ".join(ascii(place) for place in new), name)

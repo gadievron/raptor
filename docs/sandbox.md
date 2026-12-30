@@ -1874,9 +1874,8 @@ the signing keys are private, so they are never in it. These are left out:
 - files that only root or one group may read, without a message;
 - the templates in `/etc/skel`, without a message;
 - each folder that is mounted into `/etc` separately, and each mounted file that
-  is private, deleted, special, or not on a local filesystem. A line that starts
-  with `sandbox: mount_ns: beside a models config` names each of them in the
-  program's error output.
+  is private, deleted, special, or not on a local filesystem. RAPTOR names them
+  in a warning, unless the mount only shows the folder's own content again.
 
 If `/etc/ssl` is mounted separately, the program finds no certificates there,
 and HTTPS inside it can fail.

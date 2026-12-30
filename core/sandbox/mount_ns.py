@@ -948,15 +948,12 @@ def _copy_public_etc(host_dir: str, inside: str, key_exclusions) -> None:
     try:
         source = open_pinned(host_dir)
         try:
-            left_out = copy_public_files(source, host_dir, inside, key_exclusions)
+            copy_public_files(source, host_dir, inside, key_exclusions)
         finally:
             os.close(source)
     except OSError as exc:
         raise ExposedKeyMountError(
             exc.errno or _EACCES, exc.strerror, exc.filename or host_dir) from exc
-    for name in left_out:
-        warn_post_fork(b"sandbox: mount_ns: beside a models config this mount is left "
-                       b"out of the program's /etc: " + ascii(name).encode() + b"\n")
 
 
 def _mount_etc_tmpfs_copy(root: str, host_dir: str, inside: str,

@@ -542,7 +542,7 @@
     "core/sandbox/tests/test_child_isolation_matrix.py": "ee090d5ba48776388c2563871ab4982430143d623d9a1972369ac0f2dc72b50f",
     "core/sandbox/tests/test_cleanup_stub_boundary.py": "d172a7aa8b99ef297827987dda70152803b66ac1eaf8f42815191693d288df52",
     "core/sandbox/tests/test_config_writable_refusal.py": "82ef20c2deb9fe5405a78e24fa63bbf108dfb8f6f6de8066b16e9cc187c20156",
-    "core/sandbox/tests/test_container_mounts_beside_key.py": "c8135683bc0184fc7e80c323103abe7a828f405f4adcd78f733975f12daa53be",
+    "core/sandbox/tests/test_container_mounts_beside_key.py": "d39447996f5976bdb4a0f1176f2dea8c452269ea827001242352bc096a768b81",
     "core/sandbox/tests/test_coordinator_isolation.py": "012b6839f54ff9d2884c44d3bf4f7471c59ef410d1e989b698799d6ecda49d6e",
     "core/sandbox/tests/test_daemon_channel_lifetime.py": "27a2a990c9946c8c0bb5774e4be2febfc8a3e6f46961078c98ce19f4080b8600",
     "core/sandbox/tests/test_daemon_frame_failures.py": "d6947b815b58868dc2f49e850762fef3e668fbec724297f13e4801398d180394",

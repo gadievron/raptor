@@ -84,6 +84,7 @@ def _launch(layout, mounts, script, config=None):
             text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     report = json.loads(done.stdout.splitlines()[-1])
+    report["told"] = done.stderr
     assert report["live"], "the config was never protected; the case proves nothing"
     return report
 
@@ -152,7 +153,29 @@ def test_config_never_reaches_the_program_through_etc(layout, config, mounts):
         "grep -rs -e planted -e 'Linux version [0-9]' /etc; test -c /etc/passwd && echo device;"
         " test -s /etc/group && echo group", config=layout / config / "models.json")
     assert (report.get("rc"), report["out"]) == (0, "group\n"), report
-    assert f"left out of the program's /etc: '{point}'" in report["err"]
+    assert f"Programs in the sandbox do not see '{point}'" in report["told"]
+    assert point not in report["err"] and "sandbox:" not in report["err"]
+
+
+@requires_mount
+@requires_landlock
+def test_a_mount_of_the_folders_own_content_is_not_reported(layout):
+    report = _launch(layout, [_bind("/etc/ssl", "/etc/ssl")], "echo ran")
+    assert (report.get("rc"), report["out"], report["err"]) == (0, "ran\n", ""), report
+    assert "do not see" not in report["told"]
+
+
+@pytest.mark.linux_native
+@pytest.mark.parametrize("on_top, named", [("/other", True), ("/etc/ssl", False)])
+def test_only_the_visible_one_of_stacked_mounts_counts(monkeypatch, on_top, named):
+    below = "/etc/ssl" if named else "/other"
+    rows = [(1, "/hidden", "/etc"), (2, "/", "/"), (3, "/etc", "/etc"),
+            (4, below, "/etc/ssl"), (5, on_top, "/etc/ssl")]
+    monkeypatch.setattr(_public_copy_module, "_mount_table", lambda: {
+        number: _carried_mounts._Mount(number, 0, "8:1", origin.encode(), point.encode(),
+                                       frozenset(), (), b"nfs")
+        for number, origin, point in rows})
+    assert _public_copy_module._left_out("/etc", frozenset()) == (["/etc/ssl"] if named else [])
 
 
 @requires_mount
