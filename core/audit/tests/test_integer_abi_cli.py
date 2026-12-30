@@ -31,7 +31,9 @@ def test_cli_choice_reaches_pipeline_and_persisted_resume(cli_env, monkeypatch, 
     audit_target = cli_env.target
     default_abi = host
     if binary_target:
+        from core.audit import program_target
         from core.binary.tests.test_pe_facts import build_pe
+        monkeypatch.setattr(program_target, "AUDITS_AVAILABLE", True)
         audit_target = cli_env.target / "program.exe"
         audit_target.write_bytes(build_pe())
         checklist_path = cli_env.out_dir / "checklist.json"
