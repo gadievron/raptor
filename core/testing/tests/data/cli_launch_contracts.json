@@ -1351,7 +1351,7 @@
     "packages/static-analysis/tests/test_scanner_expanded_semgrep.py": "27b8fac7802a845086ae0a05c16c1d48d688830c756a993bae285e3ee39f63fa",
     "packages/static-analysis/tests/test_scanner_graduated_rules.py": "48ec889d53a9e34919a04b0fa7392b10d5a51018cfe0790b99738e03fa686f28",
     "packages/static-analysis/tests/test_scanner_semgrep.py": "17202a67c0c9348e0977d67b835a7f101125dec6f1298f6084f35a3b0b2b3c49",
-    "packages/static-analysis/tests/test_scanner_semgrep_parallel.py": "e9b2e81b0e9eac3f3b35319e7a73352a8b0d8eb40a2267802b9ae851bb507b49",
+    "packages/static-analysis/tests/test_scanner_semgrep_parallel.py": "3fde3b46abac668e3a4d03f190ba670a085a44747b0be86fbbc5b62ecdfa9b7b",
     "packages/static-analysis/tests/test_scanner_source_wrappers.py": "562ce453380849c76ad6ede5ed65826fafbe18a5992307cda1ce29a900bfbc89",
     "packages/static-analysis/tests/test_scanner_verification.py": "8ea5f8f0f348971a4531807af95a53a191422a72df774c301002b698761e6280",
     "packages/static-analysis/tests/test_stage_lanes.py": "56b2dfd6bdc46d4a509f35720937da80e21eaaab46b0794505128a14c5567917",

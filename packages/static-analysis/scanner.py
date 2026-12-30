@@ -1366,7 +1366,7 @@ def semgrep_scan_parallel(
     )
 
     # Run scans in parallel
-    sarif_paths: list[str] = []
+    landed: dict[Future, str] = {}
     failed_scans: list[str] = []
 
     _jobs = _semgrep_jobs_per_worker(
@@ -1404,7 +1404,7 @@ def semgrep_scan_parallel(
 
             try:
                 sarif_path, success = future.result()
-                sarif_paths.append(sarif_path)
+                landed[future] = sarif_path
 
                 if not success:
                     failed_scans.append(name)
@@ -1431,6 +1431,10 @@ def semgrep_scan_parallel(
         # after the abort). Cancel what never started; wait out what
         # did — same shape as _run_stage_lanes below.
         executor.shutdown(wait=True, cancel_futures=True)
+
+    # In the order of the rule packs, not in the order in which they finished:
+    # --max-findings takes the first findings, and equal runs must get equal ones.
+    sarif_paths = [landed[future] for future in future_to_config if future in landed]
 
     # Detect the missing-SARIF case (worker returned success + a
     # SARIF path, but no file actually exists on disk). Pre-fix,

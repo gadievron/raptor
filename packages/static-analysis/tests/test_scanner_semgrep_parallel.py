@@ -112,6 +112,39 @@ class TestSemgrepScanParallel:
                 f"Baseline pack {pack_name!r} not scanned"
             )
 
+    @pytest.mark.parametrize("last_first", [False, True])
+    def test_results_keep_the_order_of_the_rule_packs(self, tmp_path, last_first):
+        """Which pack finishes first differs from run to run."""
+        def finished(futures):
+            futures = list(futures)
+            return reversed(futures) if last_first else futures
+
+        packs = RaptorConfig.BASELINE_SEMGREP_PACKS
+        assert len(packs) > 1
+        with (patch.object(_scanner_mod, "run_single_semgrep", side_effect=_stub_run_single),
+              patch.object(_scanner_mod, "as_completed", side_effect=finished)):
+            paths, failed = semgrep_scan_parallel(tmp_path, [], tmp_path, timeout=10)
+        assert [Path(path).stem for path in paths] == [f"semgrep_{name}" for name, _ in packs]
+        assert failed == []
+
+    @pytest.mark.parametrize("last_first", [False, True])
+    def test_a_failed_pack_does_not_change_the_order_of_the_others(self, tmp_path, last_first):
+        packs = [name for name, _ in RaptorConfig.BASELINE_SEMGREP_PACKS]
+        assert len(packs) > 2
+
+        def scan(name, *arguments, **options):
+            path, _ = _stub_run_single(name, *arguments, **options)
+            if name == packs[0]:
+                raise OSError("the scanner could not be started")
+            return path, name != packs[1]  # The scan of this one ran into its time limit.
+
+        with (patch.object(_scanner_mod, "run_single_semgrep", side_effect=scan),
+              patch.object(_scanner_mod, "as_completed",
+                           side_effect=lambda futures: list(futures)[::-1 if last_first else 1])):
+            paths, failed = semgrep_scan_parallel(tmp_path, [], tmp_path, timeout=10)
+        assert [Path(path).stem for path in paths] == [f"semgrep_{name}" for name in packs[1:]]
+        assert sorted(failed) == sorted(packs[:2])
+
     @patch.object(_scanner_mod, "run_single_semgrep", side_effect=_stub_run_single)
     def test_nonexistent_rules_dir_skipped(self, mock_single, tmp_path):
         """Non-existent rule directories should be skipped without error."""
