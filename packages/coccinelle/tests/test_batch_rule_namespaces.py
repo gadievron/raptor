@@ -9,6 +9,7 @@ from packages.coccinelle import runner
 from packages.coccinelle.tests.test_batch_id_collisions import rule_file
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(not runner.is_available(), reason='spatch not installed')
 @pytest.mark.parametrize('collision', ['none', 'semantic', 'script'])
 def test_actual_native_rule_namespace_probe(tmp_path, monkeypatch, collision):

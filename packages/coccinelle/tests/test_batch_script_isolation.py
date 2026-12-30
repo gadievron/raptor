@@ -60,6 +60,7 @@ def test_lifecycle_mentions_in_comments_remain_batched(tmp_path, monkeypatch):
     assert calls == [1]
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(not runner.is_available(), reason="spatch not installed")
 def test_native_initializers_keep_each_rules_own_state(tmp_path):
     rules = []

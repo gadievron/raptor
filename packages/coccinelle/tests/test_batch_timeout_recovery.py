@@ -75,6 +75,7 @@ def test_individual_timeouts_do_not_trigger_more_batch_retries(tmp_path, monkeyp
     assert all(not result.files_examined for result in out.values())
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(not runner.is_available(), reason="spatch not installed")
 def test_native_results_after_batch_timeout_match_individual_runs(tmp_path, monkeypatch):
     rules = [rule_file(tmp_path, name, name) for name in ("first", "second")]
@@ -101,6 +102,7 @@ def test_native_results_after_batch_timeout_match_individual_runs(tmp_path, monk
         assert out[stem].ok and len(out[stem].matches) == 1
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(not runner.is_available(), reason="spatch not installed")
 def test_native_parse_failure_does_not_hide_valid_rules_matches(tmp_path):
     good = rule_file(tmp_path, "good", "good")
