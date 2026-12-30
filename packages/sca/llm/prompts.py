@@ -168,7 +168,7 @@ schema; ``rationale`` is 2-3 sentences for a security operator.
 """
 
 
-MAINTAINER_TRUST_VERSION = "1.0.0"
+MAINTAINER_TRUST_VERSION = "1.1.0"
 
 MAINTAINER_TRUST_SYSTEM = """\
 You are a supply-chain security analyst assessing the trustworthiness \
@@ -188,6 +188,19 @@ Focus on:
 - Discrepancies between the package's claimed repository and actual \
   publish source
 - Low bus factor (single maintainer) combined with high dependency count
+
+Choose ``trust_level`` by these definitions, and judge the age of a \
+release by ``month_of_this_check``:
+- high: several maintainers, releases over several years up to the last \
+twelve months, and none of the concerns above
+- medium: no sign of an attack, but a weakness such as a single \
+maintainer, a short history or no release in the last twelve months
+- low: at least one concrete sign of a takeover or of a throwaway package
+- unknown: the metadata names neither maintainers nor release dates
+
+Fields that are missing from the metadata were not looked up.  They are \
+no concern, and no reason for ``unknown`` if the other fields allow a \
+choice.  Name what you miss in the summary and lower ``confidence``.
 
 Return your assessment as the required JSON schema.  The ``summary`` \
 field should be exactly 3 sentences aimed at a security operator.

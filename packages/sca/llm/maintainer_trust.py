@@ -15,6 +15,7 @@ The operator gets a starting point for manual review.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, TYPE_CHECKING
 
 from core.llm.task_types import TaskType
@@ -41,7 +42,8 @@ def assess_maintainer_trust(
     """Run the LLM on registry metadata for one dependency.
 
     ``metadata`` should contain keys from the registry client:
-    ``maintainers``, ``publish_dates``, ``repository_url``,
+    ``maintainers``, ``first_publish``, ``latest_publish``,
+    ``publish_dates``, ``repository_url``,
     ``download_count``, etc.  Missing keys are tolerated — the
     LLM works with whatever's available.
 
@@ -64,6 +66,10 @@ def assess_maintainer_trust(
             "ecosystem": TaintedString(value=dep.ecosystem, trust="trusted"),
             "version": TaintedString(
                 value=dep.version or "unknown", trust="untrusted",
+            ),
+            # Only the month: an answer from the cache then lasts that long.
+            "month_of_this_check": TaintedString(
+                value=f"{datetime.now(timezone.utc):%Y-%m}", trust="trusted",
             ),
         },
         schema_cls=MaintainerTrustVerdict,
@@ -126,6 +132,11 @@ def _format_metadata(dep: Dependency, meta: dict[str, Any]) -> str:
             if added:
                 line += f" (added {added[:_FIELD_CAP]})"
             lines.append(line)
+
+    for label, key in (("First publish", "first_publish"),
+                       ("Latest publish", "latest_publish")):
+        if meta.get(key):
+            lines.append(f"{label}: {str(meta[key])[:_FIELD_CAP]}")
 
     publish_dates = meta.get("publish_dates", [])
     if publish_dates:
