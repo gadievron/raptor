@@ -24,7 +24,7 @@ from core.config import RaptorConfig
 
 OWN_RULES = "engine.semgrep.rules."
 
-_NAME = re.compile(r"[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?")
+_NAME = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?")
 _NAME_KEYS = frozenset({"check_id", "rule_id", "ruleId"})
 #: Places and quoted source text. They are evidence and stay as they are.
 _KEEP = frozenset({"uri", "path", "snippet", "contextRegion", "lines", "abstract_content"})

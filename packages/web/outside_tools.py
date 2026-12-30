@@ -12,7 +12,7 @@ from typing import Any
 from packages.web.origin import origin_of
 
 # ffuf counts anew for each job, and a recursion adds jobs.
-_PROGRESS = re.compile(r"Progress: \[(\d+)/(\d+)\] :: Job \[(\d+)/\d+\][^\r\n]*?Errors: (\d+)")
+_PROGRESS = re.compile(r"Progress: \[(\d+)/(\d+)\] :: Job \[(\d+)/\d+\][^\r\n]{0,200}?Errors: (\d+)")
 # ffuf says these and still ends with exit code 0.
 _ENDED_EARLY = (
     ("Maximum running time", "at its own time limit"),

@@ -36,7 +36,7 @@ NO_MODEL_NEXT = (
 
 _LIMIT_WORDS = re.compile(r"\bquota\b|\binsufficient (?:credit|funds|balance)|\bcredit balance\b|\bbilling\b", re.IGNORECASE)
 _CONNECTION_WORDS = re.compile(
-    r"\bconnection (?:error|refused|reset|aborted)|\bname resolution\b|\bunreachable\b|\bcannot connect\b|\b(?:Connection|Timeout)\w*Error\b", re.IGNORECASE)
+    r"\bconnection (?:error|refused|reset|aborted)|\bname resolution\b|\bunreachable\b|\bcannot connect\b|\b(?:Connection|Timeout)\w{0,40}Error\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)

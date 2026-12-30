@@ -28,7 +28,7 @@ SOURCE_UNREADABLE = "source_lines_unreadable"
 #: ``terminated_by`` when source was edited after its review, while the audit ran.
 CHANGED_DURING_AUDIT = "source_changed"
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_NUMBERED = re.compile(r" *[0-9]+  ")
+_NUMBERED = re.compile(r"^ *[0-9]+  ")
 #: Run folder -> listed files with their hash and items.
 _LISTINGS: dict[str, dict[str, tuple[str | None, list[dict[str, Any]]]]] = {}
 
@@ -44,7 +44,8 @@ def _is_program(record: dict[str, Any]) -> bool:
 
 def _hash_shown(shown: str) -> str:
     """The span hash of numbered lines as they stand in a review request."""
-    lines = [_NUMBERED.sub("", line, count=1) for line in shown.split("\n")]
+    lines = [_NUMBERED.sub("", line, count=1)
+             for line in shown.split("\n")]  # line-model: hashed as shown, so a \r stays
     return hash_spans_text("\n".join(lines) + "\n", [(1, len(lines))])[0]
 
 
