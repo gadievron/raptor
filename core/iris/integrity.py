@@ -52,9 +52,9 @@ from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
 from core.security._late_key import (
-    _is_registered,
     is_switched_off,
     prepare_optional_key,
+    reader_for,
 )
 
 logger = get_logger(__name__)
@@ -116,20 +116,14 @@ def _load_or_create_key() -> bytes | None:
     unstamped — every stored tier floored to heuristic on the next
     read — under a false suspect-key warning).
 
-    After a sandboxed launch, a loader's own reader is refused even for a key
-    that is already in use and excluded from every child. The shared reader
-    checks the opened file against that registration, so it serves such a key.
-    Any other key keeps the own reader: its first use after a launch is refused
-    without marking the process, which would stop later launches."""
+    A key already in use also serves after a sandboxed launch, see ``reader_for``."""
     path = _key_path()
     if is_switched_off(path):
         return None
-    shared = (_read_existing_key is _DEFAULT_READ_EXISTING_KEY
-              and _is_registered(path))
     try:
         return mac_key.load_or_create_key(
             path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-            read_existing=None if shared else _read_existing_key)
+            read_existing=reader_for(path, _read_existing_key, _DEFAULT_READ_EXISTING_KEY))
     except mac_key.ExistingKeyRefused:
         # Callers go on without the specs, so nobody else would say why.
         _warn_once_suspect_key(

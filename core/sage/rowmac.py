@@ -59,6 +59,7 @@ from pathlib import Path
 
 from core.logging import get_logger
 from core.security import mac_key
+from core.security._late_key import reader_for
 
 logger = get_logger(__name__)
 
@@ -127,6 +128,9 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
+
 def _load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file) if absent
     — the shared hardened discipline in
@@ -147,9 +151,10 @@ def _load_or_create_key() -> bytes | None:
     budget on it would stall every mint/verify behind a misleading
     race-window message when the only remedy is removing the file.
     """
+    path = _key_path()
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key,
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        read_existing=reader_for(path, _read_existing_key, _DEFAULT_READ_EXISTING_KEY),
         recreate_hint="a fresh key is created on the next store")
 
 

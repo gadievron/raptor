@@ -25,6 +25,14 @@ LOADERS = {
     "verdict": ("core.run.verdict_mac", "_key_path", "_load_or_create_key"),
     "codeql": ("packages.codeql.cache_integrity", "_key_path", "_load_or_create_key"),
 }
+# These load only before the first launch, and serve afterwards.
+EARLY_ONLY = {
+    "memory-row": ("core.sage.rowmac", "_key_path", "_load_or_create_key"),
+    "checklist": ("core.inventory.checklist_mac", "_key_path", "_load_or_create_key"),
+    "learned-specs": ("core.iris.integrity", "_key_path", "_load_or_create_key"),
+    "response-cache": ("core.llm.cache_integrity", "_key_path", "_load_or_create_key"),
+}
+
 _COMMON = '''
 import importlib, json, os, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -100,7 +108,7 @@ def fresh(request, tmp_path):
         env = {**os.environ, "PYTHONPATH": str(REPO), "PYTHONDONTWRITEBYTECODE": "1",
                "RAPTOR_CONFIG": str(settings / "models.json"), "RAPTOR_DIR": str(REPO),
                "XDG_DATA_HOME": str(data), "CASE_ROOT": str(root),
-               "CASE_LOADER": json.dumps(LOADERS[request.param]),
+               "CASE_LOADER": json.dumps({**LOADERS, **EARLY_ONLY}[request.param]),
                # The database manager needs a CLI path; nothing here runs it.
                "CODEQL_CLI": sys.executable}
         setup = "" if key is None else f"KEY.write_bytes({key!r}); KEY.chmod(0o600)\n"
@@ -570,3 +578,52 @@ def test_a_passing_refusal_does_not_quarantine_the_scorecard(fresh):
     ''')
     assert "Refused: " in seen["first"] and seen["kept"], seen
     assert (seen["second"], seen["aside"]) == ("written", [])
+
+
+early_only = pytest.mark.parametrize("fresh", EARLY_ONLY, indirect=True)
+
+
+@early_only
+@pytest.mark.parametrize("config", [True, False], ids=["config", "no-config"])
+def test_a_key_in_use_serves_after_and_beside_launches(fresh, config):
+    seen = fresh('''
+        before = load()
+        launch("/bin/true")
+        after = load()
+        beside = while_live(load)
+        report(before=before, after=after, beside=beside, elsewhere=on_thread(load),
+               failed=mac._NORMAL_DENIAL_FAILURE, later=launch("/bin/true").returncode)
+    ''', config=config)
+    assert seen == {"before": True, "after": True, "beside": [True, False], "elsewhere": True,
+                    "failed": False, "later": 0, "size": 32}
+
+
+@early_only
+@KEYS
+def test_a_first_use_after_a_launch_is_refused_and_stops_no_launch(fresh, key):
+    seen = fresh('''
+        launch("/bin/true")
+        report(outcome=attempt(load), failed=mac._NORMAL_DENIAL_FAILURE,
+               later=launch("/bin/true").returncode)
+    ''', key=key)
+    assert seen["outcome"].startswith("ExistingKeyRefused: "), seen
+    assert (seen["failed"], seen["later"], seen["size"]) == (False, 0, None if key is None else 32)
+
+
+@early_only
+@pytest.mark.parametrize("change", ["another-file", "another-reader"])
+def test_only_the_key_in_use_is_served(fresh, change):
+    seen = fresh(f"CHANGE = {change!r}\n" + textwrap.dedent('''
+        assert load()
+        entered = []
+        if CHANGE == "another-file":
+            other = KEY.with_name("other")
+            other.write_bytes(b"N" * 32); other.chmod(0o600)
+        launch("/bin/true")
+        if CHANGE == "another-file":
+            other.replace(KEY)
+        else:
+            module._read_existing_key = lambda path: entered.append(1) or b"N" * 32
+        report(outcome=attempt(load), entered=len(entered))
+    '''))
+    assert "Refused: " in str(seen["outcome"]) and seen["entered"] == 0, seen

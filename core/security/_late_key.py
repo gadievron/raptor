@@ -37,6 +37,19 @@ def is_switched_off(path: Path) -> bool:
     return str(path) in _SWITCHED_OFF
 
 
+def reader_for(path: Path, own: Callable, default: Callable) -> Callable | None:
+    """The reader to pass to ``load_or_create_key`` for a loader with its *own*.
+
+    After a launch the guard enters no reader it does not know, not even for a
+    key in use, which every child excludes. The shared reader (None) checks the
+    opened file against that registration, so it may serve such a key. It does
+    the same as *default*, the loader's original reader; a replaced one stays in
+    place. For any other key nothing changes: a first use after a launch is
+    refused, and that does not stop later launches.
+    """
+    return None if own is default and _is_registered(path) else own
+
+
 def _unreadable(place: Path, error: OSError) -> tuple[str, str]:
     return (f"{place} cannot be examined ({error.strerror})",
             f"give your account access to the folders of {place}")
