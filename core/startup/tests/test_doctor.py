@@ -777,6 +777,17 @@ class TestImportedAnnotationAdvisories:
         assert "ADVISORIES:" in text
         assert "i human-grade annotations found in 'p'" in text
 
+    @pytest.mark.parametrize("verbose", [True, False])
+    def test_untested_keys_are_an_advisory_not_a_passed_check(self, verbose):
+        text, n_fail, n_warn = _render(
+            *_gather_stub(llm_lines=[
+                "   llm: openai/x (primary, via OPENAI_API_KEY)",
+                "        API keys not tested (offline setting)"]),
+            verbose=verbose)
+        assert "  i API keys not tested (offline setting)" in text.splitlines()
+        assert text.count("API keys not tested") == 1
+        assert (n_fail, n_warn) == (0, 0)
+
     def test_advisories_do_not_fail_strict(self, capsys, monkeypatch):
         monkeypatch.setattr(
             doctor, "_gather",

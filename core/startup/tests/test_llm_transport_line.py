@@ -14,6 +14,8 @@ tmp dir so no operator models.json leaks in.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from core.llm import config as llm_config
@@ -39,6 +41,12 @@ def _owned_discovery_imports(monkeypatch):
         finally:
             monkeypatch.undo()
 
+
+
+@pytest.fixture(autouse=True)
+def _no_offline_setting(monkeypatch):
+    for setting in ("RAPTOR_SEMGREP_OFFLINE", "RAPTOR_CODEQL_OFFLINE"):
+        monkeypatch.delenv(setting, raising=False)
 
 
 @pytest.fixture
@@ -325,3 +333,122 @@ def test_the_start_check_keeps_an_environment_key_from_a_local_server(
     assert sorted(tested) == [("mistral", own_key)][:bool(own_key)] + [("openai", "k")]
     assert "        mistral/near (fallback, local)" in lines
     assert warnings == []
+
+
+@pytest.mark.parametrize("setting", ["RAPTOR_SEMGREP_OFFLINE", "RAPTOR_CODEQL_OFFLINE"])
+@pytest.mark.parametrize("has_requests", [True, False])
+def test_check_llm_does_not_test_keys_offline(
+    isolated_home, monkeypatch, setting, has_requests,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv(setting, "1")
+    monkeypatch.setattr(
+        startup_init, "_resolve_primary_transport",
+        lambda: ("anthropic", "claude-opus-4", "via ANTHROPIC_API_KEY"),
+    )
+    monkeypatch.setattr(startup_init, "_validator_available", lambda: has_requests)
+    tested = []
+    monkeypatch.setattr(startup_init, "_test_key", lambda *args: tested.append(args))
+    lines, warnings = startup_init.check_llm()
+    assert tested == []
+    assert warnings == []
+    assert lines == [
+        "   llm: anthropic/claude-opus-4 (primary, via ANTHROPIC_API_KEY)",
+        "        API keys not tested (offline setting)",
+    ]
+
+
+def test_check_llm_offline_without_a_key_says_nothing_about_keys(
+    isolated_home, monkeypatch,
+) -> None:
+    monkeypatch.setenv("RAPTOR_SEMGREP_OFFLINE", "1")
+    monkeypatch.setattr(
+        startup_init, "_resolve_primary_transport",
+        lambda: ("ollama", "llama3:8b", "local"),
+    )
+    lines, warnings = startup_init.check_llm()
+    assert lines == ["   llm: ollama/llama3:8b (primary, local)"]
+    assert warnings == []
+
+
+@pytest.mark.parametrize("provider, api_base, tested", [
+    ("openai", "http://127.0.0.1:8000/v1", True),
+    ("mistral", "http://[::1]:8000/v1", True),
+    ("ollama", None, True),
+    ("ollama", "http://192.0.2.5:11434", False),
+    ("openai", "http://127.models.example:8000/v1", False),
+    ("openai", None, False),
+    # A key for these is only ever tested at the provider.
+    ("anthropic", None, False),
+    ("gemini", None, False),
+])
+def test_check_llm_offline_tests_only_keys_of_a_server_on_this_machine(
+    isolated_home, monkeypatch, provider, api_base, tested,
+) -> None:
+    config = isolated_home / ".config" / "raptor" / "models.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"models": [
+        {"provider": provider, "model": "m", "api_key": "k", "api_base": api_base}]}))
+    config.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CODEQL_OFFLINE", "1")
+    monkeypatch.setattr(startup_init, "_resolve_primary_transport",
+                        lambda: (provider, "m", "via models.json"))
+    monkeypatch.setattr(startup_init, "_validator_available", lambda: True)
+    asked = []
+    monkeypatch.setattr(startup_init, "_test_key", lambda *args: asked.append(args) or True)
+    lines, _warnings = startup_init.check_llm()
+    assert asked == ([(provider, "k", api_base)] if tested else [])
+    assert ("        API keys not tested (offline setting)" in lines) is not tested
+
+
+@pytest.mark.parametrize("provider", ["openai", "ollama"])
+def test_key_test_on_this_machine_uses_no_proxy_and_no_redirect_offline(
+    monkeypatch, provider,
+) -> None:
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(302 if len(asked) == 1 else 200)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY"):
+            monkeypatch.setenv(name, "http://127.0.0.1:9")
+        for name in ("NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("RAPTOR_SEMGREP_OFFLINE", "1")
+        base = f"http://127.0.0.1:{server.server_port}"
+        assert startup_init._test_key(provider, "k", base) is False
+        assert asked == ["/api/tags" if provider == "ollama" else "/v1/models"]
+        assert startup_init._test_key(provider, "k", base) is True
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("named, used", [
+    (("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"), "REQUESTS_CA_BUNDLE"),
+    (("CURL_CA_BUNDLE",), "CURL_CA_BUNDLE"),
+])
+def test_key_test_on_this_machine_uses_the_named_certificate_file(
+    monkeypatch, tmp_path, named, used,
+) -> None:
+    for name in ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        monkeypatch.delenv(name, raising=False)
+    for name in named:
+        monkeypatch.setenv(name, str(tmp_path / name))
+    # The missing file is reported before any connection is made.
+    with pytest.raises(OSError, match=f"invalid path: .*/{used}$"):
+        startup_init._test_key("openai", "k", "https://127.0.0.1:9/v1")

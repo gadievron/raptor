@@ -444,6 +444,8 @@ def _render(
         severity in ``tool_warnings``; we surface those as-is).
       * Anything in a ``*_warnings`` list is a warning.
     """
+    from .init import KEYS_NOT_TESTED
+
     failures: list[str] = []
     warnings: list[str | tuple[str, str]] = []
     passes: list[str] = []
@@ -483,10 +485,13 @@ def _render(
             warnings.append(("hint", hint))
 
     # LLM — banner's ``check_llm`` is informational; entries describe
-    # which provider is configured. Warnings stand alone.
+    # which provider is configured. Untested keys are an advisory, not
+    # a passed check. Warnings stand alone.
     for line in llm_lines:
         clean = line.strip()
-        if clean:
+        if clean == KEYS_NOT_TESTED:
+            advisories = [*advisories, clean]
+        elif clean:
             passes.append(clean)
     warnings.extend(llm_warnings)
 

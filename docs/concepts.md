@@ -410,6 +410,10 @@ printed environment settings before analysis. `RAPTOR_CODEQL_OFFLINE=1`
 controls CodeQL acquisition; local-only model configuration and host/container
 egress denial are separate requirements for a fully airgapped run.
 
+With either setting on, RAPTOR's start does not ask PyPI for a newer Semgrep
+version. It tests API keys only at a model server on this machine, not at
+their providers.
+
 Note that Claude Code itself requires a network connection -- fully airgapped
 use means running through the Python CLI (`python3 raptor.py scan --repo ...`)
 with a local Ollama model for analysis dispatch.

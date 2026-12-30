@@ -247,12 +247,23 @@ def _version_newer(latest: str, installed: str) -> bool:
     return _parse(latest) > _parse(installed)
 
 
+KEYS_NOT_TESTED = "API keys not tested (offline setting)"
+
+
+def _offline_requested() -> bool:
+    """True if Semgrep or CodeQL is set to work without the network."""
+    from core.config import RaptorConfig
+
+    return RaptorConfig.SEMGREP_OFFLINE or RaptorConfig.CODEQL_OFFLINE
+
+
 def _check_pypi_update(package: str, installed: str) -> bool:
     """Return True if PyPI has a newer release of *package*.
 
     Result is cached for 24 hours in the same cache file as
-    ``_cached_cli_version``.  Never raises — network / parse
-    failures silently return False.
+    ``_cached_cli_version``.  With an offline setting only the cached
+    result is used.  Never raises — network / parse failures silently
+    return False.
     """
     import time
 
@@ -276,6 +287,9 @@ def _check_pypi_update(package: str, installed: str) -> bool:
                 latest = hit.get("latest")
                 if isinstance(latest, str) and latest:
                     return _version_newer(latest, installed)
+
+    if _offline_requested():
+        return False
 
     try:
         import requests  # noqa: F811
@@ -522,7 +536,8 @@ def check_llm() -> tuple[list, list]:
     """Check LLM availability via config file + lightweight key validation.
 
     Reads ~/.config/raptor/models.json directly and tests API keys with
-    simple HTTP requests. The primary line itself comes from the shared
+    simple HTTP requests; with an offline setting only at a server on
+    this machine. The primary line itself comes from the shared
     resolution seam via :func:`_resolve_primary_transport`, without
     network availability probes.
 
@@ -615,8 +630,15 @@ def check_llm() -> tuple[list, list]:
             # though no HTTP probe ever ran. Emit a single, clear
             # "validator unavailable" warning instead, and skip
             # the per-key probes entirely.
-            validator_available = _validator_available() if models else False
-            if models and not validator_available:
+            # With an offline setting only a server on this machine is asked.
+            offline = _offline_requested()
+            testable: list[dict] = []
+            untested: list[dict] = []
+            for m in models:
+                stays_here = _key_test_stays_local(m.get("provider"), m.get("api_base"))
+                (testable if stays_here or not offline else untested).append(m)
+            validator_available = _validator_available() if testable else False
+            if testable and not validator_available:
                 warnings.append(
                     "LLM key validation skipped — Python `requests` "
                     "package not installed (pip install requests)"
@@ -633,7 +655,7 @@ def check_llm() -> tuple[list, list]:
                 futures = {}
                 try:
                     seen = set()
-                    for m in models:
+                    for m in testable:
                         provider = m.get("provider", "unknown")
                         api_key = m.get("api_key")
                         if not api_key and not names_local_server(m):
@@ -732,6 +754,11 @@ def check_llm() -> tuple[list, list]:
                     f"({_esc_np(str(role))}, {_key_source(fp, fm)})")
                 if validator_available and key_status.get(fp) is False:
                     _warn_key_failure(fp)
+            if any(
+                m.get("api_key") or os.getenv(env_keys.get(m.get("provider", ""), ""))
+                for m in untested
+            ):
+                lines.append(f"        {KEYS_NOT_TESTED}")
         else:
             lines.append("   llm: no external LLM configured")
 
@@ -760,6 +787,36 @@ def _validator_available() -> bool:
         return True
     except ImportError:
         return False
+
+
+def _key_test_stays_local(provider: object, api_base: object) -> bool:
+    """True if :func:`_test_key` asks only a server on this machine."""
+    from core.llm.egress import url_is_loopback
+
+    if provider == "ollama":
+        return url_is_loopback(str(api_base or "http://localhost:11434"))
+    # The other providers are tested at their own address whatever api_base says.
+    return provider in ("openai", "mistral") and url_is_loopback(str(api_base or ""))
+
+
+def _key_request(url: str, headers: dict[str, str] | None, timeout: float):
+    """Ask *url*; a server on this machine is asked without a proxy.
+
+    A certificate file named in the environment still applies. With an
+    offline setting a redirect is not followed, because it could lead to
+    another machine.
+    """
+    import requests
+
+    from core.llm.egress import url_is_loopback
+
+    with requests.Session() as session:
+        session.trust_env = not url_is_loopback(url)
+        return session.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            url, headers=headers, timeout=timeout,
+            verify=(os.environ.get("REQUESTS_CA_BUNDLE")
+                    or os.environ.get("CURL_CA_BUNDLE") or True),
+            allow_redirects=not _offline_requested())
 
 
 def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
@@ -796,10 +853,10 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
             return r.status_code == 200
         if provider == "openai":
             base = (api_base or "https://api.openai.com").rstrip("/").removesuffix("/v1")
-            r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            r = _key_request(
                 f"{base}/v1/models",
-                headers={"Authorization": f"Bearer {api_key}"},
-                timeout=timeout,
+                {"Authorization": f"Bearer {api_key}"},
+                timeout,
             )
             return r.status_code == 200
         if provider == "anthropic":
@@ -811,21 +868,17 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
             return r.status_code == 200
         if provider == "mistral":
             base = (api_base or "https://api.mistral.ai").rstrip("/").removesuffix("/v1")
-            r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            r = _key_request(
                 f"{base}/v1/models",
-                headers={"Authorization": f"Bearer {api_key}"},
-                timeout=timeout,
+                {"Authorization": f"Bearer {api_key}"},
+                timeout,
             )
             return r.status_code == 200
         if provider == "ollama":
             base = (api_base or "http://localhost:11434").rstrip("/")
-            # loopback_safe_get: bypasses proxy env for loopback URLs
-            # — a plain requests.get routed localhost through the
-            # corporate proxy on mandatory-proxy hosts and the probe
-            # always failed. Remote Ollama bases keep proxy-env
-            # behaviour.
-            from core.llm.egress import loopback_safe_get
-            r = loopback_safe_get(f"{base}/api/tags", timeout=timeout)  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            # A server on this machine is asked without the proxy from the
+            # environment; a remote Ollama keeps it.
+            r = _key_request(f"{base}/api/tags", None, timeout)
             return r.status_code == 200
         return True  # Unknown provider — can't test, assume OK
     except requests.RequestException:

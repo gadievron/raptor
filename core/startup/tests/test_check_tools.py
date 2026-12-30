@@ -64,6 +64,12 @@ def _owned_probe_imports(monkeypatch):
             monkeypatch.undo()
 
 
+@pytest.fixture(autouse=True)
+def _no_offline_setting(monkeypatch):
+    for setting in ("RAPTOR_SEMGREP_OFFLINE", "RAPTOR_CODEQL_OFFLINE"):
+        monkeypatch.delenv(setting, raising=False)
+
+
 _update_imports = ModuleType("startup_update_imports")
 
 
@@ -489,6 +495,25 @@ class TestCheckPypiUpdate:
         with mock_module_attribute(_update_imports, "requests", "get", return_value=resp) as get:
             assert startup_init._check_pypi_update("semgrep", "1.79.0") is True
         get.assert_called_once()
+
+    @pytest.mark.parametrize("setting", ["RAPTOR_SEMGREP_OFFLINE", "RAPTOR_CODEQL_OFFLINE"])
+    @pytest.mark.parametrize("age, shown", [(None, False), (90000, False), (0, True)])
+    def test_offline_uses_only_a_fresh_cached_answer(
+            self, tmp_path, monkeypatch, setting, age, shown):
+        import json
+        import time
+        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+        monkeypatch.setenv(setting, "1")
+        if age is not None:
+            cache_dir = tmp_path / "cache" / "raptor"
+            cache_dir.mkdir(parents=True)
+            (cache_dir / "tool-versions.json").write_text(json.dumps(
+                {"updates": {"semgrep": {"latest": "1.82.0", "ts": time.time() - age}}}))
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = {"info": {"version": "1.83.0"}}
+        with mock_module_attribute(_update_imports, "requests", "get", return_value=resp) as get:
+            assert startup_init._check_pypi_update("semgrep", "1.79.0") is shown
+        get.assert_not_called()
 
 
 class TestCheckToolUpdates:
