@@ -895,7 +895,7 @@
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
     "core/testing/tests/test_sdk_stub_state.py": "4128cccd48c2c8dda5ad1bd962853f75df649553f8a49250695cff05cef8cf01",
     "core/testing/tests/test_security_mock_scope.py": "c0155726ac53064b00336b2742728e92c669c2bb909a24194f53510c815adcb2",
-    "core/testing/tests/test_selftest_harness.py": "b4976789d44e8a02a4e319da005a801be97fbe26ec74841393c8bebc73f07ec5",
+    "core/testing/tests/test_selftest_harness.py": "697d903eae423b6913298fb0a959eec0725acca9bd091e640cd6290fa0d21d5b",
     "core/testing/tests/test_semantic_prep_launch_ownership.py": "68ac2bd6063f4564b41ebb924005da6a1ffa6c870aa5b4fc34d66a8e3489dd57",
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
     "core/testing/tests/test_shared_process_fixture_scope.py": "2750a7ad010da33e86267a73546af55872bed3d2f09d3849050c64e01bae640f",

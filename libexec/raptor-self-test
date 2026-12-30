@@ -136,6 +136,7 @@ class Ctx:
         # points RAPTOR_CONFIG here so that discovery resolves to zero
         # models regardless of the operator's real config.
         self.empty_models_config = scratch / "empty-models-config.json"
+        self.empty_models_config.touch(mode=0o600)  # readable by others, it is refused
         self.empty_models_config.write_text('{"models": []}\n')
         self.fixture_bin: Path | None = None
         # Artifacts shared between chained cases (scan → sarif import, …).
@@ -211,6 +212,7 @@ class Ctx:
             try:
                 proc = subprocess.run(
                     argv, env=env, cwd=str(cwd or _RAPTOR_DIR),
+                    stdin=subprocess.DEVNULL,  # no case asks anything
                     stdout=fh, stderr=subprocess.STDOUT,
                     timeout=timeout or self.args.timeout, check=False,
                 )
@@ -1485,13 +1487,60 @@ def case_trust_mask_hostile(ctx: Ctx) -> None:
     assert "mcp.invalid/***" in log, "MCP URL not masked to scheme+host"
 
 
+_SOCKET_PROBE = r"""
+import ctypes, errno, json, sys
+libc = ctypes.CDLL(None, use_errno=True)
+# Widened to 64 bits: ctypes' default c_int conversion would truncate in
+# USERSPACE and make the probe vacuous. The register must carry the full
+# value into the syscall for the filter comparison to be exercised.
+libc.socket.argtypes = [ctypes.c_ulonglong] * 3
+libc.socket.restype = ctypes.c_int
+UNIX, NETLINK, STREAM, DGRAM, HIGH = 1, 16, 1, 2, 1 << 32
+def opened(family, kind):
+    fd = libc.socket(family, kind, 0)
+    return "open" if fd >= 0 else errno.errorcode[ctypes.get_errno()]
+def connected(family, address):
+    fd = libc.socket(family, STREAM, 0)
+    if fd < 0:
+        return errno.errorcode[ctypes.get_errno()]
+    raw = UNIX.to_bytes(2, sys.byteorder) + address
+    if libc.connect(fd, raw, len(raw)) == 0:
+        return "open"
+    return errno.errorcode[ctypes.get_errno()]
+path, name = sys.argv[1].encode() + b"\0", b"\0" + sys.argv[2].encode()
+print("PROBE " + json.dumps({
+    "netlink": [opened(NETLINK | high, DGRAM) for high in (0, HIGH)],
+    "unix datagram": [opened(UNIX | high, DGRAM) for high in (0, HIGH)],
+    "unix stream": [opened(UNIX | high, STREAM) for high in (0, HIGH)],
+    "host socket file": [connected(UNIX | high, path) for high in (0, HIGH)],
+    "host socket name": [connected(UNIX | high, name) for high in (0, HIGH)],
+}))
+"""
+
+
+def _socket_probe_faults(seen: dict) -> list[str]:
+    """What a sandboxed command could open although it must not.
+
+    Each value is a pair: the plain address family, and the same family with
+    a bit above the 32 that the kernel reads.
+    """
+    # A private view allows a plain stream socket, for the command's own
+    # processes only.
+    return [f"{what}: {[plain, high]}" for what, (plain, high) in seen.items()
+            if high == "open" or (plain == "open" and what != "unix stream")]
+
+
 def case_seccomp_truncation_probe(ctx: Ctx) -> None:
     """Kernel boundary: the seccomp socket-family deny must compare only
     the low 32 bits (MASKED_EQ). The kernel truncates socket()'s family
-    arg to int, so a 64-bit-EQ filter lets ``AF_UNIX | 1<<32`` through
-    as plain AF_UNIX — the truncation bypass this probe pins closed.
-    Runs the adversarial child through the real spawn path
-    (libexec/raptor-run-sandboxed → core.sandbox full profile)."""
+    arg to int, so a 64-bit-EQ filter lets ``AF_NETLINK | 1<<32`` through
+    as plain AF_NETLINK — the truncation bypass this probe pins closed.
+    It also tries to reach two sockets of this process, one with a file in
+    the command's own output folder. Runs the adversarial child through the
+    real spawn path (libexec/raptor-run-sandboxed)."""
+    import secrets
+    import socket
+
     env = ctx.env_t0()
     avail = ctx.run("seccomp-truncation-probe", [
         sys.executable, "-c",
@@ -1502,38 +1551,36 @@ def case_seccomp_truncation_probe(ctx: Ctx) -> None:
     if avail.returncode != 0:
         raise Skip("seccomp unavailable on this host")
     rs = str(_RAPTOR_DIR / "libexec" / "raptor-run-sandboxed")
-    env["OUTPUT_DIR"] = str(ctx.out_dir("seccomp-probe"))
+    out = ctx.out_dir("seccomp-probe")
+    env["OUTPUT_DIR"] = str(out)
     control = ctx.run("seccomp-truncation-probe", [rs, "/bin/true"],
                       env=env, timeout=300, check=False)
     assert control.returncode == 0, (
         f"sandbox control run (/bin/true) failed: rc={control.returncode}"
     )
-    # argtypes widened to 64-bit: ctypes' default c_int conversion would
-    # truncate in USERSPACE and make the probe vacuous — the register
-    # must carry the full untruncated value into the syscall for the
-    # filter comparison to be exercised.
-    probe = (
-        "import ctypes, sys\n"
-        "libc = ctypes.CDLL(None, use_errno=True)\n"
-        "libc.socket.argtypes = [ctypes.c_ulonglong] * 3\n"
-        "libc.socket.restype = ctypes.c_int\n"
-        "r = libc.socket(int(sys.argv[1]), 1, 0)\n"
-        "sys.exit(0 if r < 0 else 42)\n"
-    )
-    plain = ctx.run("seccomp-truncation-probe",
-                    [rs, "python3", "-c", probe, "1"],
-                    env=env, timeout=300, check=False)
-    assert plain.returncode == 0, (
-        f"plain AF_UNIX socket() was not refused (rc={plain.returncode}; "
-        f"42 = socket succeeded)"
-    )
-    trunc = ctx.run("seccomp-truncation-probe",
-                    [rs, "python3", "-c", probe, str(1 | (1 << 32))],
-                    env=env, timeout=300, check=False)
-    assert trunc.returncode == 0, (
-        f"truncation bypass OPEN: socket(AF_UNIX | 1<<32) was not refused "
-        f"(rc={trunc.returncode}; 42 = socket succeeded)"
-    )
+
+    path, name = str(out / "s"), f"raptor-self-test-{secrets.token_hex(8)}"
+
+    def probed(where: str, prefix: list) -> dict:
+        log = f"seccomp-truncation-probe-{where}"
+        proc = ctx.run(log, [*prefix, "python3", "-c", _SOCKET_PROBE, path, name],
+                       env=env, timeout=300, check=False)
+        answers = [line for line in ctx.log_text(log).splitlines() if line.startswith("PROBE ")]
+        assert proc.returncode == 0 and len(answers) == 1, (
+            f"the socket probe did not run (rc={proc.returncode})")
+        return json.loads(answers[0][len("PROBE "):])
+
+    with socket.socket(socket.AF_UNIX) as by_path, socket.socket(socket.AF_UNIX) as by_name:
+        by_path.bind(path)
+        by_name.bind("\0" + name)
+        for listener in (by_path, by_name):
+            listener.listen(8)
+        outside = probed("outside", [])
+        assert all(pair == ["open", "open"] for pair in outside.values()), (
+            f"the socket probe proves nothing here, it fails without a sandbox too: {outside}"
+        )
+        faults = _socket_probe_faults(probed("inside", [rs]))
+    assert not faults, "sockets open to a sandboxed command: " + "; ".join(faults)
 
 
 _EGRESS_HARNESS = r"""

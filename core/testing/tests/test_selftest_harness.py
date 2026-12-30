@@ -436,6 +436,24 @@ def test_joern_matrix_resolves_host_launcher_symlink(selftest, tmp_path, monkeyp
     assert entry["kwargs"]["tool_paths"] == [str(installation)]
 
 
+@pytest.mark.parametrize(("change", "found"), [
+    ({}, []),
+    ({"unix stream": ["EPERM", "EPERM"]}, []),
+    ({"unix stream": ["open", "open"]}, ["unix stream"]),
+    ({"unix stream": ["EPERM", "open"]}, ["unix stream"]),
+    ({"netlink": ["open", "EPERM"]}, ["netlink"]),
+    ({"netlink": ["EPERM", "open"]}, ["netlink"]),
+    ({"host socket file": ["open", "EPERM"]}, ["host socket file"]),
+    ({"host socket name": ["EPERM", "open"]}, ["host socket name"]),
+])
+def test_socket_probe_names_what_is_open(selftest, change, found):
+    """Only a plain stream socket for the command's own processes may open."""
+    refused = ["EPERM", "EPERM"]
+    seen = {"netlink": refused, "unix datagram": refused, "unix stream": ["open", "EPERM"],
+            "host socket file": refused, "host socket name": ["ECONNREFUSED", "EPERM"]} | change
+    assert [fault.split(":")[0] for fault in selftest._socket_probe_faults(seen)] == found
+
+
 @pytest.fixture(autouse=True)
 def _forward_selftest_tool_lookup(selftest, monkeypatch):
     """Own resolver state and forward the matrix's delegated Joern lookup."""
