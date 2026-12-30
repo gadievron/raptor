@@ -152,7 +152,7 @@ def test_agent_prepares_before_it_starts(tmp_path, monkeypatch, prep_only):
         "--out", str(tmp_path / "out"), *(["--prep-only"] if prep_only else [])])
     with pytest.raises(_Reached):
         agent.main()
-    assert seen == ([] if prep_only else [{"exploits": True, "journal": True}])
+    assert seen == ([] if prep_only else [{"exploits": True, "journal": True, "findings": True}])
     assert learned == ([] if prep_only else [(tmp_path / "out", None)])
 
 
@@ -311,3 +311,20 @@ def test_a_memory_key_first_needed_after_a_launch_is_named(tmp_path):
     """, tmp_path)
     assert facts == {"launched": 0, "row": "row", "failed": False}
     assert "rowmac: refusing key" in stderr and "start the command again" in stderr
+
+
+@linux
+@pytest.mark.parametrize("findings", [True, False])
+def test_an_override_of_given_findings_counts_after_a_launch(tmp_path, findings):
+    facts, _stderr = _fresh(f"""
+        agentic_keys.prepare_agent(exploits=False, journal=False, findings={findings})
+        from core.run import verdict_mac
+        prepared = verdict_mac._key_path().exists()
+        first = launch_elsewhere()
+        finding = {{"id": "FIND-1", "file": "a.c", "function": "f", "manual_override": True}}
+        signed = prepared and verdict_mac.stamp_manual_override(finding)
+        report(prepared=prepared, first=first, later=launch(),
+               counts=bool(signed and verdict_mac.verified_manual_override(finding)))
+    """, tmp_path)
+    assert facts == {"prepared": findings, "first": 0, "later": 0, "counts": findings,
+                     "failed": False}

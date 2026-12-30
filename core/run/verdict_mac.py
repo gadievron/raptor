@@ -71,7 +71,7 @@ from typing import Any
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
-from core.security._late_key import load_under_launch_custody
+from core.security._late_key import load_under_launch_custody, prepare_optional_key
 from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = get_logger(__name__)
@@ -139,6 +139,12 @@ def _load_key_at(path: Path) -> bytes | None:
 def _load_or_create_key() -> bytes | None:
     """Load the key, also when it is first needed after a launch."""
     return load_under_launch_custody(_key_path(), _load_key_at)
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run that may check overrides starts its first
+    sandboxed command. Without a usable key no override applies."""
+    return prepare_optional_key(_key_path(), _load_or_create_key, _warn_once_suspect_key)
 
 
 def key_usable() -> bool:

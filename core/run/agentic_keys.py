@@ -8,8 +8,8 @@ later, and only those: a key that is not used is not brought into memory.
 Left out, because no launch comes before their first use or they are not used:
 
 * resume state and checklist frame: loaded at the start of every run anyway;
-* verdict: read only for a finding that carries ``manual_override``. /agentic
-  builds its findings from scanner output, which never carries it.
+* verdict: read only for a finding that carries ``manual_override``. Scanner
+  output never does, so only an agent that is given findings loads it.
 """
 
 from __future__ import annotations
@@ -38,10 +38,11 @@ def prepare_main(*, analysis: bool, models: bool, sequential: bool, sca_review: 
         _witness_key()
 
 
-def prepare_agent(*, exploits: bool, journal: bool) -> None:
+def prepare_agent(*, exploits: bool, journal: bool, findings: bool = False) -> None:
     """For ``packages/llm_analysis/agent.py`` when it calls models itself.
 
-    It runs Coccinelle in the sandbox before its first model call.
+    It runs Coccinelle in the sandbox before its first model call. *findings*:
+    it is given the findings of an earlier validation instead of SARIF files.
     """
     _memory_key()
     prepare_models()
@@ -52,6 +53,10 @@ def prepare_agent(*, exploits: bool, journal: bool) -> None:
         # Signs the evidence of each exploit, and checks that of earlier ones
         # before it is shown to the model as an example.
         _witness_key()
+    if findings:
+        # These may carry a manual override, which counts only if it is signed.
+        from core.run import verdict_mac
+        verdict_mac.prepare_for_run()
 
 
 def prepare_models() -> None:
