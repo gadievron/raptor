@@ -22,6 +22,7 @@ from core.detectors.compiler_paths import PathBudget, PATH_KIND, attach_paths
 from core.config import RaptorConfig
 from core.json import dumps_canonical, iterencode_canonical, load_json, loads
 from core.logging import get_logger
+from core.sarif.rule_names import current_rule_name
 from core.security.log_sanitisation import (
     escape_nonprintable,
     sanitise_for_terminal,
@@ -1737,7 +1738,7 @@ def _uri_escapes_root(uri: str, source_root: Path) -> bool:
 # and any rewrite of the SARIF (e.g. the sanitizer-cut enforcement
 # rewrite of combined.sarif) changes its stat signature and
 # invalidates the sidecar.
-_FINDINGS_SIDECAR_VERSION = 1
+_FINDINGS_SIDECAR_VERSION = 2
 
 
 def _findings_sidecar_path(sarif_path: Path) -> Path:
@@ -2123,7 +2124,7 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     **({"columnKind": "unicodeCodePoints"} if codepoint_primary else {}),
                     **({"sarif_run_index": run_idx, "sarif_result_index": result_idx} if include_occurrences else {}),
                     **({"rule_scope": rule_scope} if rule_scope else {}),
-                    "rule_id": rule_id,
+                    "rule_id": current_rule_name(rule_id) if rule_id else rule_id,
                     "message": message_text,
                     "file": file_uri,
                     **({"function": function_name} if function_name else {}),

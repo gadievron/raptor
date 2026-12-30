@@ -26,6 +26,7 @@ from pathlib import Path
 
 from core.paths import confine
 from core.sarif.parser import ArtifactUriResolver, ResultRuleResolver, _result_rule_id, get_result_rule, sarif_uri_path
+from core.sarif.rule_names import current_rule_name
 from core.source import read_contained_text_capped, read_text_capped, split_lines
 
 logger = logging.getLogger(__name__)
@@ -140,6 +141,7 @@ def extract_nosemgrep(
                 ]
                 if rule_id is not None and rule_ids and not any(
                     rule_id == selected or rule_id.endswith("." + selected)
+                    or current_rule_name(selected) == rule_id
                     for selected in rule_ids
                 ):
                     continue

@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING
 
 from core.atomic_fs import rmtree_hardened
 from core.run.scratch import keepalive_register, keepalive_unregister, write_temp_text
+from core.sarif.rule_names import shorten_rule_names
 from core.run.toolprobe import (
     NO_ANSWER_KEPT_S, PATIENT_ATTEMPTS, PATIENT_TIMEOUT_S, announced_wait, ask_patiently, probe,
 )
@@ -1114,6 +1115,8 @@ def run_rule(
             budget_errors.append(
                 "semgrep --json metadata missing or empty; scan coverage unavailable"
             )
+        sarif_text = shorten_rule_names(sarif_text, config)
+        json_text = shorten_rule_names(json_text, config)
         if (json_output_path is not None and json_text and
                 (runtime is None or snap_output_valid)):
             from core.atomic_fs import write_text_atomically

@@ -27,6 +27,7 @@ from typing import Any
 from core.config import env_flag
 from core.hash import sha256_string
 from core.logging import get_logger
+from core.sarif.rule_names import current_rule_name, names_with_folder
 from core.security.redaction import redact_secrets
 
 from . import rowmac
@@ -801,6 +802,18 @@ def _finding_fingerprint(rule_id: str, file_path: str, function: str) -> str:
     return sha256_string(raw)[:16]
 
 
+_VERDICT_FP_RE = re.compile(r"Finding verdict: fp=([0-9a-f]{16}) ")
+
+
+def _stored_fingerprint(content: str, rule_id: str, file_path: str, function: str) -> str:
+    """The fingerprint in a stored row if it names this rule, with or without
+    the rules folder in its name; otherwise the one the rule has now."""
+    prints = [_finding_fingerprint(name, file_path, function)
+              for name in names_with_folder(rule_id)]
+    stored = _VERDICT_FP_RE.match(content)
+    return stored[1] if stored and stored[1] in prints else prints[0]
+
+
 def compute_finding_source_hash(
     file_path: Path,
     line: int,
@@ -1000,7 +1013,7 @@ def recall_prior_finding_verdict(
                     fields = {
                         "kind": "finding_verdict",
                         "repo": _repo_key(repo_path),
-                        "fp": _finding_fingerprint(rule_id, file_path, function),
+                        "fp": _stored_fingerprint(content, rule_id, file_path, function),
                         "verdict": v,
                         "src": source_hash,
                         "ts": ts,
@@ -1117,7 +1130,7 @@ def recall_prior_fp_verdicts(
                 _metric_inc("recall_hits")
                 rows.append({
                     "verdict": v,
-                    "rule": rule,
+                    "rule": current_rule_name(rule),
                     "source_hash": src,
                     "tool": tool_fields.get("tool", ""),
                     "confidence": recall_row_confidence(row),
@@ -1201,6 +1214,7 @@ def store_finding_verdict(
         logger.debug("SAGE finding_verdict: malformed mint fields %r", mint)
         return False
     try:
+        rule_id = current_rule_name(rule_id)
         fp = _finding_fingerprint(rule_id, file_path, function)
         _s = _sanitise_delim
         ts = str(int(time.time()))
@@ -1454,8 +1468,8 @@ def _iter_verdict_rows(
     instead of returning the partial view.
     """
     domain = _fp_domain(repo_path)
-    fp = _finding_fingerprint(rule_id, file_path, function)
-    binding = f"Finding verdict: fp={fp} "
+    prints = {_finding_fingerprint(name, file_path, function)
+              for name in names_with_folder(rule_id)}
     seen: set[str] = set()
     offset = 0
     for _ in range(_OPERATOR_LIST_MAX_PAGES):
@@ -1487,8 +1501,10 @@ def _iter_verdict_rows(
             if getattr(m, "domain_tag", None) != domain:
                 continue
             text, token = rowmac.strip(str(getattr(m, "content", "") or ""))
-            if not text.startswith(binding):
+            start = _VERDICT_FP_RE.match(text)
+            if start is None or start[1] not in prints:
                 continue
+            fp = start[1]
             match = _VERDICT_ROW_RE.search(text)
             if not match:
                 continue

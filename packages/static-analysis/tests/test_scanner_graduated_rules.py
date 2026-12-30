@@ -548,10 +548,11 @@ class TestGraduatedBatchPath:
         """A bisect slice runs from a private mkdtemp copy of its rule
         files, so Semgrep prefixes slice check ids with the dotted
         scratch path — a random per-run name. The emitted SARIF must
-        rewrite those onto the original rules dir: a scratch prefix
+        name those rules relative to the rules dir: a scratch prefix
         would leak the scratch layout and make the forensics property
         nondeterministic run-to-run."""
         import os
+        from core.sarif.rule_names import rule_prefix
 
         out_dir, rules_dir, repo = self._setup(
             tmp_path, "rule-a", "rule-b", "rule-c", "rule-d",
@@ -581,10 +582,10 @@ class TestGraduatedBatchPath:
         assert "graduated-bisect" not in text
         assert "graduated-slice" not in text
         results = json.loads(text)["runs"][0]["results"]
-        dotted = str(rules_dir).replace(os.sep, ".").lstrip(".")
+        assert str(rules_dir).replace(os.sep, ".").lstrip(".") not in text
         assert [r["properties"]["semgrep_rule_id"] for r in results] == [
-            f"{dotted}.rule-a-inner",
-            f"{dotted}.rule-b-inner",
+            rule_prefix(str(rules_dir)) + "rule-a-inner",
+            rule_prefix(str(rules_dir)) + "rule-b-inner",
             # The per-rule loop keeps Semgrep's own id untouched.
             "x.rule-c-inner",
         ]

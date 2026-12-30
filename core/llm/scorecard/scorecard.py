@@ -72,6 +72,7 @@ from core.llm.scorecard.freshness import (
     weighted_counts,
 )
 from core.logging import get_logger
+from core.sarif.rule_names import current_rule_name
 from core.timestamps import utc_now_iso
 from types import TracebackType
 
@@ -607,6 +608,37 @@ def _migrate_events_v1_to_v2(cell: dict) -> None:
         c = _safe_int(counts.get("correct"), 0)
         i = _safe_int(counts.get("incorrect"), 0)
         events[et] = {month: {"correct": c, "incorrect": i}} if (c or i) else {}
+
+
+def _current_class(decision_class: str) -> str:
+    """The decision class with its rule named without the rules folder."""
+    consumer, colon, rule = decision_class.partition(":")
+    return f"{consumer}{colon}{current_rule_name(rule)}" if colon else decision_class
+
+
+def _use_current_rule_names(models: object) -> None:
+    """Keep history and pins of RAPTOR's own rules stored with the install folder.
+
+    A pin for full analysis under a longer name always counts: one that was
+    taken over before is no longer there.
+    """
+    for by_dc in models.values() if isinstance(models, dict) else ():
+        if not isinstance(by_dc, dict):
+            continue
+        stored: dict[str, list[str]] = {}
+        for key in by_dc:
+            if (name := _current_class(key)) != key and isinstance(by_dc[key], dict):
+                stored.setdefault(name, []).append(key)
+        for name, keys in stored.items():
+            pinned = [by_dc[key] for key in keys
+                      if by_dc[key].get("policy_override") == "force_fall_through"]
+            for cell in pinned:
+                cell["policy_override"] = "auto"
+            if name not in by_dc:
+                by_dc[name] = by_dc.pop(max(
+                    keys, key=lambda key: str(by_dc[key].get("last_seen_at") or "")))
+            if pinned and isinstance(by_dc[name], dict):
+                by_dc[name]["policy_override"] = "force_fall_through"
 
 
 def _migrate(data: dict, from_version) -> bool:
@@ -1267,6 +1299,7 @@ class ModelScorecard:
                 f"force_fall_through, got {policy_override!r}"
             )
             raise ValueError(msg)
+        decision_class = _current_class(decision_class)
         with self._with_lock() as data:
             cell = self._ensure_cell(data, model, decision_class)
             cell["policy_override"] = policy_override
@@ -1310,6 +1343,7 @@ class ModelScorecard:
         self, decision_class: str, model: str,
     ) -> DecisionClassStats | None:
         """Return one cell's stats, or None if absent."""
+        decision_class = _current_class(decision_class)
         with self._with_lock(write=False) as data:
             cell = self._read_cell(data, model, decision_class)
             trusted = self._last_read_trusted
@@ -1366,6 +1400,8 @@ class ModelScorecard:
                     tz=timezone.utc,
                 )
 
+            if decision_class is not None:
+                decision_class = _current_class(decision_class)
             # Walk a snapshot of model keys so deletions during
             # iteration don't trip RuntimeError.
             for m_key in list(models.keys()):
@@ -1378,7 +1414,7 @@ class ModelScorecard:
                     continue
                 for dc_key in list(by_dc.keys()):
                     if (decision_class is not None
-                            and dc_key != decision_class):
+                            and _current_class(dc_key) != decision_class):
                         continue
                     if cutoff_dt is not None:
                         cell = by_dc[dc_key]
@@ -1884,6 +1920,7 @@ class ModelScorecard:
                     )
                     raise RuntimeError(msg)
             self.data.setdefault("models", {})
+            _use_current_rule_names(self.data["models"])
             return self.data
 
         def _check_integrity(self, path: Path) -> None:

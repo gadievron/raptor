@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.sarif.rule_names import rule_prefix, shorten_rule_names
 from packages import semgrep
 from packages.semgrep import runtime
 
@@ -108,6 +109,7 @@ def test_scanner_converts_one_json_scan_and_preserves_actual_metadata(tmp_path, 
     env = {'RaptorConfig': config, 'Path': Path, 'Callable': Callable,
            'semgrep_pkg': package, 'shutil': SimpleNamespace(which=lambda name: '/snap/bin/semgrep'),
            'logger': logging.getLogger('owned-scanner-snap'), 'run': execute,
+           'shorten_rule_names': shorten_rule_names,
            '__file__': str(SOURCE), '_MAX_TOOL_JSON_BYTES': 1024 * 1024,
            'validate_sarif': lambda path: json.loads(path.read_text())['version'] == '2.1.0',
            'SandboxSetupError': RuntimeError, 'os': __import__('os'), 're': __import__('re')}
@@ -133,6 +135,7 @@ def test_scanner_converts_one_json_scan_and_preserves_actual_metadata(tmp_path, 
     assert command[:2] == list(spec.command_prefix)
     assert '--json' in command and '--json-output' not in command
     assert options['semgrep_runtime'] is spec and options['proxy_hosts'] is None
-    assert (out / 'semgrep_owned.json').read_text() == payload
+    assert (out / 'semgrep_owned.json').read_text() == payload.replace(
+        'owned-eval', rule_prefix(str(rule)) + 'owned-eval')
     converted = json.loads(Path(sarif).read_text())
     assert len(converted['runs'][0]['results']) == 1

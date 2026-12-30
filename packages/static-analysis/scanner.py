@@ -60,6 +60,7 @@ from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeath
 _PDEATHSIG_PREEXEC = set_pdeathsig()
 from core.sarif import emit as sarif_emit
 from core.sarif.parser import count_results
+from core.sarif.rule_names import rule_prefix, shorten_rule_names
 from core.sarif.parser import generate_scan_metrics, merge_sarif, validate_sarif
 from packages import codeql, semgrep as semgrep_pkg
 
@@ -883,6 +884,20 @@ def _semgrep_max_memory_mb(
     return max(4096, (total_ram_mb * 3 // 4) // active)
 
 
+def _shorten_names_in_file(report: Path, config: str) -> None:
+    """Take the rules folder out of the rule names in Semgrep's JSON file."""
+    from core.atomic_fs import write_text_atomically
+    from core.security.capped_read import read_capped_text
+    try:
+        text = read_capped_text(report, _MAX_TOOL_JSON_BYTES, errors="strict",
+                                raise_on_refusal=True)
+        shortened = shorten_rule_names(text or "", config)
+        if text and shortened != text:
+            write_text_atomically(report, shortened)
+    except (OSError, ValueError) as exc:
+        logger.warning("Rule names in %s still contain the rules folder: %s", report.name, exc)
+
+
 def run_single_semgrep(
     name: str,
     config: str,
@@ -1111,7 +1126,7 @@ def run_single_semgrep(
                 except OSError:
                     logger.warning("Could not retain rejected Semgrep JSON output")
                 raise
-            write_text_atomically(json_out, raw_json)
+            write_text_atomically(json_out, shorten_rule_names(raw_json, config))
             from packages.semgrep.models import parse_json_output
             snap_metadata_errors = bool(parse_json_output(raw_json)["errors"])
 
@@ -1126,6 +1141,7 @@ def run_single_semgrep(
         try:
             import stat as _stat_mod
             if semgrep_runtime is None and _stat_mod.S_ISREG(json_out_child.lstat().st_mode):
+                _shorten_names_in_file(json_out_child, config)
                 os.replace(json_out_child, json_out)
             elif semgrep_runtime is None:
                 logger.warning(
@@ -1143,6 +1159,7 @@ def run_single_semgrep(
         if output_missing:
             logger.warning("Semgrep scan '%s' produced empty output", name)
             so = '{"runs": []}'
+        so = shorten_rule_names(so, config)
 
         # Explicit `encoding="utf-8"` on all three writes. Pre-fix
         # bare `write_text(...)` used `locale.getpreferredencoding()`
@@ -2787,12 +2804,10 @@ def _graduated_canonical_slice_id(inner_id: str, rules_dir: Path) -> str:
     check id Semgrep emits is prefixed with the DOTTED SCRATCH PATH — a
     random per-run name. Persisting it would leak the scratch layout
     into graduated.sarif and make the forensics property
-    nondeterministic run-to-run, so slice findings are rewritten onto
-    the original rules dir: the prefix Semgrep's config-path dotting
-    gives the whole-set batch for the same rule set.
+    nondeterministic run-to-run, so slice findings get the name that
+    the whole-set batch gives the same rule.
     """
-    dotted = str(rules_dir).replace(os.sep, ".").lstrip(".")
-    return f"{dotted}.{inner_id}"
+    return rule_prefix(str(rules_dir)) + inner_id
 
 
 def _graduated_slice_outcome(
@@ -4912,6 +4927,13 @@ def main() -> None:
         from core.reporting.adapters import context_from_sarif
         from core.reporting.document import StageEnvelope
         from core.reporting.service import complete_reporting
+        try:
+            from core.llm.scorecard.renamed_pins import lost_pins_note
+            pins_note = lost_pins_note(args.extra_config or ())
+            if pins_note:
+                print(pins_note, file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 — a note must not end a finished scan
+            logger.warning("Could not check for pins under longer rule names: %s", exc)
         scan_stages = [StageEnvelope(
             "semgrep", "failed" if all_semgrep_failed else ("partial" if semgrep_failed else ("completed" if semgrep_sarifs else "unknown")),
             reason=f"{len(semgrep_failed)} rule packs failed" if semgrep_failed else (

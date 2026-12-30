@@ -44,6 +44,7 @@ from .scorecard import (
     SCHEMA_VERSION,
     DecisionClassStats,
     _wilson_upper_bound,
+    _current_class,
 )
 
 
@@ -710,7 +711,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
     cost-per-call from its `_usage` cell. The actionable payoff of the whole
     scorecard system."""
     sc = ModelScorecard(args.path)
-    target_dc = args.decision_class
+    target_dc = _current_class(args.decision_class)
     stats = sc.get_stats(
         freshness_half_life_days=getattr(args, "freshness_half_life_days", None))
     candidates = []
@@ -973,7 +974,7 @@ def cmd_samples(args: argparse.Namespace) -> int:
     sc = ModelScorecard(args.path)
     all_stats = sc.get_stats()
     matching = [
-        s for s in all_stats if s.decision_class == args.decision_class
+        s for s in all_stats if s.decision_class == _current_class(args.decision_class)
     ]
     if args.model:
         matching = [s for s in matching if s.model == args.model]

@@ -220,6 +220,21 @@ To add custom Semgrep rules:
 Extra-config paths are validated at parse time (must exist on disk)
 and deduplicated by resolved absolute path.
 
+### Rule names in results
+
+RAPTOR's own Semgrep rules are named from `engine.semgrep.rules.` on. Rules
+from `--extra-config` are named `extra.<hash>.<place>.<id>`: the hash stands for
+the folder you give (or the folder of a single file), the place is the subfolder
+below it, if any. So equal names from different folders stay apart, and results
+do not contain the folder in which RAPTOR or your rules are installed as part of
+a rule name.
+
+Verdicts, scorecard history and pins stored for RAPTOR's own rules under a
+name with the install folder still apply. Those stored for rules from
+`--extra-config` do not carry over to the new name. If there are such pins,
+the first scan with these rules names them once; set them again with
+`libexec/raptor-llm-scorecard pin`.
+
 
 ## Coccinelle Rules
 

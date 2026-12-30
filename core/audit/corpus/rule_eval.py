@@ -61,6 +61,7 @@ from typing import Any
 from collections.abc import Callable, Iterable
 
 from core.json import load_json, save_json
+from core.sarif.rule_names import dotted_folder, rule_prefix
 from core.source import read_text_gated
 from core.schema_constants import POSITIVE_STATUSES
 
@@ -597,16 +598,16 @@ def _strip_semgrep_prefix(rule_id: str, config_dir: Path) -> str:
 
     For local file configs semgrep emits SARIF ruleIds prefixed with
     the dotted config path (``/x/rules`` + ``raptor.foo`` ->
-    ``x.rules.raptor.foo``); the inventory carries the bare YAML id.
+    ``x.rules.raptor.foo``), which RAPTOR replaces by ``rule_prefix``;
+    the inventory carries the bare YAML id.
     """
     try:
-        prefix = (
-            str(config_dir.resolve()).lstrip("/").replace("/", ".") + "."
-        )
+        prefixes = (rule_prefix(str(config_dir)), dotted_folder(config_dir.resolve()))
     except OSError:
         return rule_id
-    if rule_id.startswith(prefix):
-        return rule_id[len(prefix):]
+    for prefix in prefixes:
+        if prefix and rule_id.startswith(prefix):
+            return rule_id[len(prefix):]
     return rule_id
 
 

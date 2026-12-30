@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.sarif.rule_names import rule_prefix
 from packages.semgrep import runtime
 from packages.semgrep import runner
 
@@ -198,8 +199,9 @@ def test_run_rule_uses_one_json_invocation_with_fresh_metadata(installation, mon
                              env=inherited)
     assert not result.errors and len(result.findings) == 1
     assert result.files_examined == ['safe.py', 'unsafe.py']
-    assert result.semgrep_version == '1.56.0' and result.json_output == payload
-    assert output.read_text() == payload and len(calls) == 1
+    expected = payload.replace('owned-eval', rule_prefix('/owned/rule.yaml') + 'owned-eval')
+    assert result.semgrep_version == '1.56.0' and result.json_output == expected
+    assert output.read_text() == expected and len(calls) == 1
     assert '--json' in calls[0][0] and '--json-output' not in calls[0][0]
     assert calls[0][1]['env']['PYTHONPATH'].startswith(str(installation.app))
     assert inherited['PYTHONPATH'] == '/host/injection'
