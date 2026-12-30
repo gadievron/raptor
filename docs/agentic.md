@@ -77,6 +77,9 @@ scan  →  dedup  →  prep  →  analyse (per finding)
    python/javascript suites; the CodeQL agent records the augmented sink
    surfaces in `taint-mad-augmentation.json`.  Additive detection only;
    default off.
+   The [dependency check](sca.md) runs beside these scanners and needs no
+   model.  Every vulnerable package and every advisory about it is a finding
+   of its own, and is analysed like the findings in the code.
    External SARIF can be imported with `--sarif` instead of scanning
    (repeatable; add `--also-scan` to merge with a fresh scan).
    URI bases resolve relative report locations before source-path rebasing.
@@ -115,6 +118,10 @@ findings, while a cloud primary defaults to 10 (each finding runs the full
 multi-pass chain, so that cap is deliberately low).  Pass an explicit value
 to override either way; `0` means no cap.  Use `--prefer <glob>` to push
 attack-surface files to the front of the queue before the cap applies.
+Dependency findings count towards the cap.  They come after the findings of the
+code scanners; with `--taint-crossfile`, all sources take turns.  The run says
+how many findings were not analysed; `sca/report.md` lists all dependency
+findings.
 
 
 ### Runtime and spend

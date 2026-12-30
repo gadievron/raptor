@@ -7,7 +7,7 @@ shown as "Not analysed"; it is never left out and never counted as a verdict.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import fnmatch
 import re
 from typing import Any
@@ -272,9 +272,25 @@ def left_out(findings: list[dict[str, Any]]) -> tuple[list[Gap], list[str]]:
                 f"{'it' if number == 1 else 'them'} out: {values}."]
 
 
-def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
-                  limit: int | None = None, limited: bool = False) -> list[Gap]:
-    """Why findings were not analysed. *refusal* says that no analysis started."""
+def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None, limit: int | None = None,
+                  limited: bool = False, dependency_report: str | None = None) -> list[Gap]:
+    """Why findings were not analysed. *refusal* says that no analysis started.
+
+    *dependency_report* is the file that lists every dependency finding.
+    """
+    gaps = _analysis_gaps(findings, refusal=refusal, limit=limit, limited=limited)
+    count = sum(str(row.get("rule_id") or row.get("vuln_type") or "").startswith("sca:")
+                and finding_state(row) in (FAILED, NOT_ANALYSED) for row in findings)
+    if gaps and count and dependency_report:
+        # They share one place in the table of findings: line 1 of the manifest.
+        listed = (f"The findings not analysed include {count} about dependencies; "
+                  f"{dependency_report} lists them all.")
+        gaps[-1] = replace(gaps[-1], next_step=f"{gaps[-1].next_step} {listed}".strip())
+    return gaps
+
+
+def _analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None,
+                   limit: int | None, limited: bool) -> list[Gap]:
     counts = count_states(findings)
     total = counts["total"]
     missing = counts[NOT_ANALYSED] + counts[FAILED]

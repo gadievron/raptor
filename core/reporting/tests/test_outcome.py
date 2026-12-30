@@ -8,6 +8,7 @@ from core.reporting.outcome import (
     Gap, RunOutcome, analysis_gaps, count_states, finding_state, left_out, mark_left_out, merge_findings,
 )
 from core.reporting.scan_coverage import scan_execution_status, scan_gaps
+from core.run.finding_status import SKIPPED_OVER_BUDGET
 
 SCANNED = [
     {"id": "A", "file": "a.c", "line": 1, "rule_id": "r1", "severity": "note", "tool": "semgrep"},
@@ -65,6 +66,21 @@ def test_what_the_user_leaves_out_is_a_note_unless_nothing_remains():
     [gap], notes = left_out(rows[:3])
     assert notes == [] and "There were 3 findings" in gap.what and "vendor/* (2), test/* (1)" in gap.what
     assert left_out(rows[3:]) == ([], [])
+
+
+@pytest.mark.parametrize("refusal", [None, Gap("no usable model is set up.")])
+def test_dependency_findings_without_analysis_are_counted_and_listed(refusal):
+    dependency = {"rule_id": "sca:vulnerable_dependency", "status": SKIPPED_OVER_BUDGET}
+    rows = [{"rule_id": "r", "status": SKIPPED_OVER_BUDGET}, dependency, dict(dependency)]
+
+    def said(rows, report="sca/report.md"):
+        gaps = analysis_gaps(rows, refusal=refusal, dependency_report=report)
+        return " ".join(f"{gap.what} {gap.next_step}" for gap in gaps)
+
+    assert "3 of 3 findings were not analysed" in said(rows)
+    assert "include 2 about dependencies; sca/report.md lists them all." in said(rows)
+    assert "dependencies" not in said(rows[:1])
+    assert "dependencies" not in said(rows, None)
 
 
 def test_findings_prepared_for_the_session_are_no_failure():

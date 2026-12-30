@@ -6137,7 +6137,8 @@ def main() -> int:
                      stop=True)
     analysis_missing = [*nothing_left, *analysis_gaps(
         all_findings, refusal=analysis_refusal[0] if analysis_refusal else None,
-        limit=args.max_findings, limited=args.sequential)]
+        limit=args.max_findings, limited=args.sequential,
+        dependency_report=_sca_file("report.md", out_dir, sca_metrics, sca_result))]
     outcome = RunOutcome(count_states(all_findings), _run_gaps(
         analysis=analysis_missing, semgrep_problem=semgrep_problem, semgrep=semgrep_metrics,
         codeql_problem=_codeql_problem(codeql_metrics, codeql_reason) if run_codeql else "",
