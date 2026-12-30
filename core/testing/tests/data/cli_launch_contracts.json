@@ -1333,6 +1333,7 @@
     "packages/source_intel/tests/test_rule_integrity.py": "a3a0d8457855666582ba9118175dbd2a131ee6cd4d7b40fc0bd6c68138fbc59c",
     "packages/static-analysis/tests/conftest.py": "498fcb0ca66502e0381a6fc25a9d489801f8341a2375e9fb39bd0a7580287fb1",
     "packages/static-analysis/tests/test_cleanup_commit.py": "0849ce8a87e9dc639f85d17c61dc00d1c0f89c6bbedeac4eadb8c56173d4ebe3",
+    "packages/static-analysis/tests/test_coccinelle_missing.py": "9f9113b6d526b08fc3c9928ab69b9238a21b9fdc1ccd491ba1ce9c77264582c3",
     "packages/static-analysis/tests/test_compiler_overlap.py": "405cbedb3cab01ec4881bcca25962bb201fa5e89d7325c9600294cd53f094d62",
     "packages/static-analysis/tests/test_compiler_scan.py": "8cfb78993c5cb388caa1c3b1c1da288d026723c77a653bcbe57ad2a14c5af94d",
     "packages/static-analysis/tests/test_compiler_stack_return.py": "6c5293f704d1194510790757eba679a9cdeb671924f495ec9bb0229707d25202",
@@ -51912,6 +51913,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the module used to compare results from the available processing modes."
+    },
+    {
+      "path": "packages/static-analysis/tests/test_coccinelle_missing.py",
+      "scope": "",
+      "signature": "f8e0279e78a774b488b575964f31bf6d04030bf5f0d46a1ea675e965525ee300",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the scanner module to check the line about a missing Coccinelle."
     },
     {
       "path": "packages/web/tests/test_target_proxy_integration.py",

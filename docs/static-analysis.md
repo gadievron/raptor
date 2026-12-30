@@ -599,8 +599,12 @@ and will produce per-rule degradation.
 ### Auto-Skip Logic
 
 Coccinelle is skipped when `spatch` is unavailable, no C/C++ sources are found,
-or the bundled rules are missing. Check startup diagnostics when expected
-Coccinelle coverage is absent. Use `--no-cocci` to disable it explicitly.
+or the bundled rules are missing. If `spatch` is missing, `/scan` and `/audit`
+say in one line, on screen and in the report, that these rules did not run and
+how to install Coccinelle. `/scan` does so for projects with `.c` files, `/audit`
+also for those with only headers or C++ files, which it checks one by one. This
+changes no finding and no exit code. Use `--no-cocci` to disable the stage in
+`/scan`.
 
 
 ## Inline Suppression

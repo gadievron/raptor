@@ -179,6 +179,9 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
     residue = format_residue_lines(report)
     if residue:
         blocks.append(Block("section", title="Unverified residue", children=[Block("paragraph", text=s) for s in residue]))
+    not_found = report.get("coccinelle_not_found")
+    if not_found:
+        blocks.append(Block("paragraph", title="Rules that did not run", text=str(not_found)))
     if capabilities:
         blocks.append(Block("table", title="Capabilities used", columns=["Tool", "Available"], rows=[[k, "Yes" if v else "No"] for k, v in sorted(capabilities.items())]))
     production, grouped = _group_findings_by_tree(findings[:MAX_FINDINGS])

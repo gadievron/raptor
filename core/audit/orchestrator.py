@@ -6685,7 +6685,11 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         "frida": caps.frida,
         "ghidra": caps.ghidra,
     }
-    degradation_report = assess_degradation(tool_capabilities)
+    # Coccinelle has its own line, so the list leaves it out when it is missing.
+    _say_when_coccinelle_is_missing(config, checklist, found=caps.coccinelle)
+    degradation_report = assess_degradation({
+        tool: found for tool, found in tool_capabilities.items()
+        if found or tool != "coccinelle"})
     if degradation_report.degraded:
         logger.info(
             "degradation: %d tools degraded to fallback\n%s",
@@ -9134,6 +9138,32 @@ def _cleanup_after_executor_failure(
 
 
 _PHASE_ABORTS_FILENAME = "phase-aborts.json"
+
+
+def _say_when_coccinelle_is_missing(config: Any, checklist: Any, *, found: bool) -> None:
+    """Tell the user once, and leave a note in the run for its report."""
+    from packages.coccinelle.not_found import RUN_NOTE, not_found_line, reads_any
+
+    files = checklist.get("files") if isinstance(checklist, dict) else None
+    # An audit gives Coccinelle each file by its name, C++ files included.
+    missing = not found and reads_any(
+        (str(entry.get("path") or "") for entry in files or () if isinstance(entry, dict)),
+        _C_EXTS)
+    if missing:
+        logger.warning("%s", not_found_line())
+    out_dir = getattr(config, "out_dir", None)
+    if not out_dir:
+        return
+    note = Path(out_dir) / RUN_NOTE
+    try:
+        if missing:
+            save_json(note, {"coccinelle": "not found"})
+        else:
+            # An earlier part of a resumed audit may have left it.
+            note.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("could not update %s; the report may be wrong about "
+                       "Coccinelle", RUN_NOTE)
 
 
 def _record_phase_abort(config: Any, result: Any, exc: Exception) -> None:

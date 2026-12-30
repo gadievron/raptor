@@ -396,7 +396,6 @@ KNOWN_DEAD: frozenset[str] = frozenset({
     "format_callee_defenses",
     "format_callsite_deviations_for_prompt",
     "format_capabilities_table",
-    "format_capability_report",
     "format_compare",
     "format_depth_limit_report",
     "format_evidence_chain",

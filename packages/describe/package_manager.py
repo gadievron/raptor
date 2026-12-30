@@ -75,6 +75,21 @@ def _sudo_prefix() -> str:
     return "sudo "
 
 
+_APT_LISTS = "/var/lib/apt/lists"
+
+
+def _apt_lists_missing() -> bool:
+    """Whether apt has no package lists, as in most container images.
+
+    Without them ``apt install`` finds no package. An unreadable folder counts
+    as missing, because an additional ``apt update`` does no harm.
+    """
+    try:
+        return not any("_Packages" in name for name in os.listdir(_APT_LISTS))
+    except OSError:
+        return True
+
+
 def format_install_hint(packages: list[str]) -> str:
     """Return an operator-pastable install command for the
     detected PM, or a generic message when no PM is found.
@@ -83,6 +98,8 @@ def format_install_hint(packages: list[str]) -> str:
 
         format_install_hint(["libtool"])
         → "sudo apt install libtool"      (Debian/Ubuntu)
+        → "sudo apt update && sudo apt install libtool"
+                                          (without package lists)
         → "sudo dnf install libtool"      (Fedora/RHEL)
         → "sudo pacman -S libtool"        (Arch)
         → "brew install libtool"          (macOS)
@@ -99,7 +116,8 @@ def format_install_hint(packages: list[str]) -> str:
     sudo = _sudo_prefix()
 
     if pm == "apt":
-        return f"{sudo}apt install {pkgs}"
+        update = f"{sudo}apt update && " if _apt_lists_missing() else ""
+        return f"{update}{sudo}apt install {pkgs}"
     if pm in ("dnf", "yum"):
         return f"{sudo}{pm} install {pkgs}"
     if pm == "pacman":

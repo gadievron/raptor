@@ -132,7 +132,7 @@ class RaptorConfig:
         # ``affects`` is operator-facing — names user commands ("/codeql,
         # /agentic"), not internal subsystem axes. ``source_intel`` /
         # ``verdict-active`` mean nothing to an operator reading /doctor.
-        "coccinelle":   {"binary": "spatch",    "severity": "degrades", "affects": "/codeql, /agentic (C/C++ semantic-patch verification)"},
+        "coccinelle":   {"binary": "spatch",    "severity": "degrades", "affects": "/scan, /audit, /codeql, /agentic (C/C++ semantic rules)"},
         "gdb":          {"binary": "gdb",       "severity": "required", "affects": "/crash-analysis, /fuzz"},
         "joern":        {"binary": "joern",     "severity": "degrades", "affects": "/audit (inter-procedural taint analysis)"},
         "rr":           {"binary": "rr",        "severity": "degrades", "affects": "/crash-analysis"},

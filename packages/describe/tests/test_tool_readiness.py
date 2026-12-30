@@ -57,6 +57,8 @@ def _isolated_package_manager_cache(monkeypatch):
     operator_os.__dict__.update(vars(package_manager.os))
     operator_os.geteuid = lambda: 1000
     monkeypatch.setattr(package_manager, "os", operator_os)
+    # This machine may have no package lists, as in a container.
+    monkeypatch.setattr(package_manager, "_apt_lists_missing", lambda: False)
 
 
 def _shape(**overrides) -> TargetShape:

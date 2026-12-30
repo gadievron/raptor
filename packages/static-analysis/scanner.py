@@ -2053,6 +2053,21 @@ def _shipped_cocci_rules_dir() -> Path | None:
     return None
 
 
+def _say_when_coccinelle_is_missing(notes: list[str], repo_path: Path) -> None:
+    """Add a line to the notes of the summary and the report of this scan.
+
+    Only for a target with ``.c`` files: in a folder Coccinelle starts from no
+    others. It changes no status and no exit code, and comes first, because the
+    summary shows a limited number.
+    """
+    from packages.coccinelle.not_found import not_found_line, reads_any_in
+    from packages.coccinelle.runner import is_available
+
+    if (not is_available() and _shipped_cocci_rules_dir() is not None
+            and reads_any_in(repo_path, (".c",), _C_PROBE_SKIP_DIRS)):
+        notes.insert(0, not_found_line())
+
+
 def run_cocci(
     repo_path: Path,
     out_dir: Path,
@@ -2065,8 +2080,8 @@ def run_cocci(
     emit SARIF.
 
     Auto-skipped when:
-      * spatch isn't on PATH (degrades silently — operators without
-        cocci installed shouldn't see noise).
+      * spatch isn't on PATH (``_say_when_coccinelle_is_missing``
+        tells the user when the target has files for it).
       * the target has no C/C++ source (cocci is C-family-only).
       * no shipped rules directory exists (defensive — minimal
         install / packaging strip).
@@ -4348,8 +4363,8 @@ def main() -> None:
             )
 
         # Coccinelle stage. Default-on for C/C++ targets; auto-skips
-        # silently when spatch is absent or the repo has no C/C++
-        # source. ``--no-cocci`` is the explicit opt-out (e.g.
+        # when spatch is absent (the scan summary then says so) or the
+        # repo has no C/C++ source. ``--no-cocci`` is the explicit opt-out (e.g.
         # operator wants only semgrep/codeql signal). Cheap to run —
         # the shipped rule set is small and AST-level matching is
         # fast — but the opt-out exists for unattended pipelines
@@ -4956,6 +4971,8 @@ def main() -> None:
         )
         from core.reporting.adapters import apply_scan_metrics
         apply_scan_metrics(report_context, metrics)
+        if not args.no_cocci:
+            _say_when_coccinelle_is_missing(report_context.diagnostics, repo_path)
         from core.reporting.lifecycle import apply_lifecycle
         apply_lifecycle(report_context, out_dir, scope={"mode": "scanner-invocation", "target": str(repo_path)})
         reporting = complete_reporting(report_context, out_dir, stem="scan-report", options=report_options,

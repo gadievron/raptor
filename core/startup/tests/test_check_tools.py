@@ -110,7 +110,7 @@ def _owned_update_imports(monkeypatch):
 _FAKE_DEPS = {
     "afl++":      {"binary": "afl-fuzz", "severity": "required", "affects": "/fuzz"},
     "codeql":     {"binary": "codeql", "group": "scanner", "affects": "/codeql, /agentic"},
-    "coccinelle": {"binary": "spatch", "severity": "degrades", "affects": "/codeql, /agentic (C/C++ semantic-patch verification)"},
+    "coccinelle": {"binary": "spatch", "severity": "degrades", "affects": "/scan, /audit, /codeql, /agentic (C/C++ semantic rules)"},
     "semgrep":    {"binary": "semgrep", "group": "scanner", "affects": "/scan, /agentic"},
     "z3":         {"module": "z3", "pip": "z3-solver", "severity": "degrades", "affects": "/audit (SMT)"},
 }
@@ -166,7 +166,7 @@ class TestWarningsNameTheBinary:
         # coccinelle's binary is spatch — the operator installs
         # spatch, and doctor's install hints match on binary names.
         _, warnings, _ = _run_check_tools(on_path={"semgrep"})
-        cocci = [w for w in warnings if "semantic-patch" in w]
+        cocci = [w for w in warnings if "semantic rules" in w]
         assert cocci and "spatch not found" in cocci[0]
         assert "coccinelle not found" not in cocci[0]
 

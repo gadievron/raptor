@@ -457,6 +457,7 @@ class TestOutputShape:
         self, capsys, monkeypatch,
     ):
         patch_module_attribute(monkeypatch, _install_advice, "_platform", "system", lambda: "Linux")
+        monkeypatch.setattr(_install_advice, "_apt_lists_missing", lambda: False)
         # Missing rr → warning carries the PM-aware install hint
         # on a continuation line. Shared substrate with /describe.
         from packages.describe.package_manager import (
@@ -482,6 +483,19 @@ class TestOutputShape:
         assert "hint: sudo apt install rr" in out
         # Summary count uses real-warning count (1), not 1+hint=2.
         assert "1 warning(s)" in out
+
+    def test_hints_fetch_missing_package_lists_first(self, capsys, monkeypatch, tmp_path):
+        monkeypatch.setattr(_install_advice, "_APT_LISTS", str(tmp_path))
+        monkeypatch.setattr(_install_advice, "_sudo_prefix", lambda: "")
+        monkeypatch.setattr(_install_advice, "detect_package_manager", lambda: "apt")
+        tools = {"afl++": "afl-fuzz", "binutils": "readelf", "coccinelle": "spatch", "gdb": "gdb"}
+        monkeypatch.setattr(doctor, "_gather", lambda: _gather_stub(
+            tool_results=[(name, False) for name in tools],
+            tool_warnings=[f"/x limited — {binary} not found" for binary in tools.values()]))
+        main([])
+        out = capsys.readouterr().out
+        for package in ("afl++", "binutils", "coccinelle", "gdb"):
+            assert f"hint: apt update && apt install {package}" in out
 
     def test_install_hint_for_codeql_uses_static_url(
         self, capsys, monkeypatch,

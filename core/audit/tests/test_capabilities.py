@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from core.audit.capabilities import (
     AuditCapabilities,
-    format_capability_report,
     probe_capabilities,
 )
 
@@ -100,45 +99,3 @@ class TestProbeCapabilities:
             caps = probe_capabilities()
         assert not caps.joern
         assert caps.joern_issues == ("packages.joern not available",)
-
-
-class TestFormatCapabilityReport:
-    def test_all_present(self):
-        caps = AuditCapabilities(
-            joern=True, r2=True, frida=True,
-            semgrep=True, coccinelle=True, codeql=True, ghidra=True,
-            binary_available=True, dwarf_available=True,
-        )
-        report = format_capability_report(caps)
-        assert "Joern" in report
-        assert "Frida" in report
-        assert "unavailable" not in report
-        assert "DWARF" in report
-
-    def test_none_present(self):
-        caps = AuditCapabilities()
-        report = format_capability_report(caps)
-        assert "unavailable" in report
-        assert "No binary" in report
-
-    def test_partial(self):
-        caps = AuditCapabilities(joern=True, semgrep=True)
-        report = format_capability_report(caps)
-        assert "Joern" in report
-        assert "Semgrep" in report
-        assert "Frida" in report  # listed as unavailable
-        assert "unavailable" in report
-
-    def test_binary_no_dwarf(self):
-        caps = AuditCapabilities(binary_available=True, dwarf_available=False)
-        report = format_capability_report(caps)
-        assert "no DWARF" in report
-
-    def test_joern_issues_surfaced(self):
-        caps = AuditCapabilities(
-            joern=False,
-            joern_issues=("java 8 < required 11",),
-        )
-        report = format_capability_report(caps)
-        assert "java 8 < required 11" in report
-        assert "Joern" in report

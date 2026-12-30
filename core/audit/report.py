@@ -578,6 +578,10 @@ def generate_report(
     # produced NO trustworthy output — its empty results must not be
     # read as "phase ran and found nothing". Written at abort time by
     # the orchestrator (_record_phase_abort).
+    from packages.coccinelle.not_found import RUN_NOTE, not_found_line
+    if (Path(out_dir) / RUN_NOTE).is_file():
+        report["coccinelle_not_found"] = not_found_line()
+
     phase_aborts = _load_phase_aborts(out_dir)
     if phase_aborts:
         report["phase_aborts"] = phase_aborts
@@ -2367,6 +2371,10 @@ def _format_summary(report: dict[str, Any]) -> str:
     if residue_lines:
         lines.append("")
         lines.extend(residue_lines)
+
+    not_found = report.get("coccinelle_not_found")
+    if not_found:
+        lines.extend(["", _line(not_found, max_chars=500)])
 
     errored = report.get("errored_functions", [])
     if errored:

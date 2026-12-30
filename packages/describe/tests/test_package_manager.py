@@ -36,6 +36,8 @@ def _isolated_package_manager_cache(monkeypatch):
     operator_os.__dict__.update(vars(package_manager.os))
     operator_os.geteuid = lambda: 1000
     monkeypatch.setattr(package_manager, "os", operator_os)
+    # This machine may have no package lists, as in a container.
+    monkeypatch.setattr(package_manager, "_apt_lists_missing", lambda: False)
 
 
 def _which_only(present_pms):
@@ -87,6 +89,28 @@ class TestFormatInstallHint:
     def test_apt_hint(self):
         with mock_module_attribute(_mock_owner('packages.describe.package_manager'), 'shutil', 'which', side_effect=_which_only({"apt"})):
             assert format_install_hint(["libtool"]) == "sudo apt install libtool"
+
+    @pytest.mark.parametrize("names, updates", [
+        (["lock", "partial", "auxfiles"], True),
+        (["lock", "deb.example.org_dists_stable_InRelease",
+          "deb.example.org_dists_stable_main_binary-amd64_Packages"], False),
+        (["deb.example.org_dists_stable_main_binary-amd64_Packages.lz4"], False),
+        (None, True),
+    ])
+    def test_apt_hint_fetches_missing_package_lists(self, monkeypatch, tmp_path, names, updates):
+        from packages.describe import package_manager
+
+        lists = tmp_path / "lists"
+        if names is not None:
+            lists.mkdir()
+            for name in names:
+                (lists / name).write_text("")
+        monkeypatch.undo()
+        monkeypatch.setattr(package_manager, "_APT_LISTS", str(lists))
+        monkeypatch.setattr(package_manager, "_sudo_prefix", lambda: "sudo ")
+        monkeypatch.setattr(package_manager, "detect_package_manager", lambda: "apt")
+        expected = "sudo apt update && " if updates else ""
+        assert format_install_hint(["coccinelle"]) == expected + "sudo apt install coccinelle"
 
     def test_dnf_hint(self):
         with mock_module_attribute(_mock_owner('packages.describe.package_manager'), 'shutil', 'which', side_effect=_which_only({"dnf"})):
