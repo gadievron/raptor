@@ -666,6 +666,7 @@ class TestJoinCodeQLStage:
     (False, [], 0, False, {}, False, 'multi', None),
     (False, [], 0, False, {}, False, 'configuration', None),
     (False, [], 0, False, {}, False, 'cocci', None),
+    (False, [], 0, False, {}, False, 'old-semgrep', None),
     (False, [], 0, False, {}, False, False, 'missing'),
     (False, [], 0, False, {}, False, False, 'partial'),
     (False, [], 0, False, {}, False, False, 'incompatible'),
@@ -774,6 +775,9 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
     monkeypatch.setattr(core.sandbox.summary, 'summarize_and_write', lambda *a: None)
     monkeypatch.setattr(_scanner_mod, 'maybe_start_orphan_watchdog', lambda *a: None)
     monkeypatch.setattr(_scanner_mod, '_resolve_baseline_packs', lambda *a: [])
+    # The Semgrep of this computer may be old; its limits are not part of these cases.
+    limitation = 'files may be missing' if stage_mode == 'old-semgrep' else ''
+    monkeypatch.setattr(_scanner_mod.semgrep_pkg, 'scope_limitation', lambda *a: limitation)
     monkeypatch.setattr(_scanner_mod, 'semgrep_scan_sequential',
                         lambda *a, **kw: (inputs, ['failed'] * failed_count))
     monkeypatch.setattr(_scanner_mod, '_dropped_registry_packs', ['uncached'] if dropped else [])
@@ -808,12 +812,13 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
     expected_exit = 4 if failed_count == 2 or (offline and failed_count) else 0
     assert exit_info.value.code == expected_exit
     metrics = json.loads((out / 'scan_metrics.json').read_text())
-    status = 'error' if expected_exit else 'partial' if merge_fails or failed_count or dropped or gaps or stage_mode in ('empty', 'configuration', 'config-error', 'config-write-refused') or metadata_state else 'ok'
+    status = 'error' if expected_exit else 'partial' if merge_fails or failed_count or dropped or gaps or stage_mode in ('empty', 'configuration', 'config-error', 'config-write-refused', 'old-semgrep') or metadata_state else 'ok'
     assert metrics['execution_status'] == status
     stdout = capsys.readouterr().out
     result = json.loads(stdout[stdout.rfind('\n{') + 1:])
     assert result['status'] == result['metrics']['execution_status'] == status
     assert metrics['sarif_merge_failed'] is merge_fails
+    assert metrics.get('missing_coverage', '') == limitation
     assert metrics['analysis_gaps'] == gaps
     assert metrics['codeql_no_output'] is (stage_mode == 'empty')
     assert metrics['tool_execution_failures'] == ({'codeql': 1} if stage_mode == 'configuration' else

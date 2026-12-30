@@ -74,7 +74,7 @@ def test_offline_version_probe_preserves_selected_launcher(tmp_path):
     assert result.path == str(launcher)
     assert len(calls) == 1
     assert calls[0][0] == [str(launcher), "--version", "--metrics", "off", "--disable-version-check"]
-    assert calls[0][1]["timeout"] == 15
+    assert calls[0][1]["timeout"] >= 60
 
 
 @pytest.mark.parametrize("selected", ["absolute", "relative"])

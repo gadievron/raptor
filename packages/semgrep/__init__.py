@@ -18,7 +18,7 @@ the caller (e.g. packages/static-analysis/scanner.py).
 
 from .runner import (
     build_cmd, is_available, run_rule, run_rules,
-    scope_isolation_available, version,
+    scope_isolation_available, scope_limitation, version,
 )
 from .models import SemgrepFinding, SemgrepResult, convert_semgrep_json_to_sarif
 from .runtime import SnapRuntimeError, resolve_snap_runtime
@@ -39,6 +39,7 @@ __all__ = [
     "run_rule",
     "run_rules",
     "scope_isolation_available",
+    "scope_limitation",
     "to_coverage_record",
     "to_findings",
     "version",

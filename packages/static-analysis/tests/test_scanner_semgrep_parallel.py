@@ -851,7 +851,7 @@ def test_parallel_scanner_and_runner_share_one_scope_warning(tmp_path, monkeypat
     log.warning.assert_called_once()
     message, _floor = log.warning.call_args.args
     assert "--x-ignore-semgrepignore-files unavailable" in message
-    assert "unverified" in message
+    assert "can hide findings" in message
 
 
 @pytest.fixture(autouse=True)

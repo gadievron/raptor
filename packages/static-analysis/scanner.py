@@ -4553,6 +4553,12 @@ def main() -> None:
         ))
         metrics["semgrep_dropped_files"] = 0
         metrics["analysis_gaps"] = {}
+        # An old Semgrep cannot ignore the project's own .semgrepignore files.
+        scope_limitation = semgrep_pkg.scope_limitation(shutil.which("semgrep"))
+        if scope_limitation:
+            metrics.setdefault("tool_coverage_limitations", {}).setdefault("semgrep", 0)
+            metrics["tool_coverage_limitations"]["semgrep"] += 1
+            metrics["missing_coverage"] = scope_limitation
         metrics["semgrep_metadata_errors"] = 0
         metrics["semgrep_partial_files"] = 0
         metrics["semgrep_skipped_rules"] = 0

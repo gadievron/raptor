@@ -15,6 +15,8 @@ def executable(tmp_path, monkeypatch):
     tool.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.delenv("RAPTOR_SEMGREP_OFFLINE", raising=False)
+    # A version that is not accepted then shows as "not available".
+    monkeypatch.setattr(runner, "_scope_option_refused", lambda _binary=None: True)
     return tool
 
 

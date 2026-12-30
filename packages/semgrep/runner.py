@@ -34,7 +34,9 @@ from typing import TYPE_CHECKING
 
 from core.atomic_fs import rmtree_hardened
 from core.run.scratch import keepalive_register, keepalive_unregister, write_temp_text
-from core.run.toolprobe import probe
+from core.run.toolprobe import (
+    NO_ANSWER_KEPT_S, PATIENT_ATTEMPTS, PATIENT_TIMEOUT_S, ask_patiently, probe,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -59,6 +61,7 @@ _DEFAULT_RULE_TIMEOUT = 60
 # semgrep 1.95 (Nov 2024).  Older CLIs reject it as unknown (rc=2).
 # Version-gated: below-floor scans omit the flag and log a warning.
 _SCOPE_ISOLATION_MIN_VERSION = (1, 95, 0)
+_SCOPE_OPTION = "--x-ignore-semgrepignore-files"
 _scope_upgrade_warned = False
 _SCOPE_WARNING_LOCK = threading.Lock()
 
@@ -72,7 +75,7 @@ def _warn_scope_isolation_once(log, binary=None):
         _scope_upgrade_warned = True
     floor = ".".join(str(p) for p in _SCOPE_ISOLATION_MIN_VERSION)
     log.warning(
-        "semgrep scope isolation unavailable or unverified (requires %s or newer): "
+        "semgrep scope isolation unavailable (requires %s or newer): "
         "--x-ignore-semgrepignore-files unavailable "
         "— .semgrepignore files in the scanned repo can hide findings "
         "(upgrade: uv tool install --upgrade semgrep)",
@@ -146,6 +149,11 @@ def is_available(semgrep_bin: str | None = None) -> bool:
 
 
 def _version_probe(semgrep_bin: str | None = None):
+    return _ask(semgrep_bin, ("--version", "--metrics", "off", "--disable-version-check"))
+
+
+def _ask(semgrep_bin: str | None, args: tuple[str, ...]):
+    """Run Semgrep for a question that reads no source; ``None`` if it cannot start."""
     from core.config import RaptorConfig
     selected = shutil.which(semgrep_bin or _SEMGREP_BIN)
     if selected is not None:
@@ -157,25 +165,29 @@ def _version_probe(semgrep_bin: str | None = None):
     if not RaptorConfig.SEMGREP_OFFLINE:
         return probe(
             semgrep_bin or _SEMGREP_BIN,
-            args=("--version", "--metrics", "off", "--disable-version-check"),
+            args=args,
+            timeout=PATIENT_TIMEOUT_S,
             isolated_home=True,
         )
     from core.run.toolprobe import ToolInfo
     binary = selected
     if binary is None:
         return None
-    # A version query reads no source: scope it to an empty directory, never
+    # The question reads no source: scope it to an empty directory, never
     # the caller's cwd, which can hold a protected config.
     with tempfile.TemporaryDirectory(prefix="raptor-semgrep-version-") as empty:
         runner = _default_sandbox_runner(Path(empty), "")
         if runner is None:
             return None
-        result = runner(
-            [str(Path(binary).absolute()), "--version", "--metrics", "off", "--disable-version-check"],
-            env=RaptorConfig.get_safe_env(), capture_output=True, text=True, timeout=15,
-        )
-    if result.returncode:
-        return None
+        try:
+            result = runner(
+                [str(Path(binary).absolute()), *args],
+                env=RaptorConfig.get_safe_env(), capture_output=True, text=True,
+                timeout=PATIENT_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired as exc:
+            return ToolInfo(name=_SEMGREP_BIN, path=binary, returncode=None,
+                            stdout="", stderr="", error=type(exc).__name__)
     return ToolInfo(name=_SEMGREP_BIN, path=binary, returncode=result.returncode,
                     stdout=result.stdout, stderr=result.stderr)
 
@@ -203,9 +215,14 @@ _SCOPE_PROBE_CACHE: tuple[tuple[object, ...], tuple[int, ...]] | None = None
 _SCOPE_PROBE_PENDING: tuple[tuple[object, ...], Future[tuple[int, ...] | None]] | None = None
 
 
+#: The launcher that gave no answer, and until when it is not asked again.
+_SCOPE_UNANSWERED: tuple[tuple[object, ...] | None, float] = (None, 0.0)
+
+
 def _reset_scope_probe_cache() -> None:
     """Clear process state; also replace a possibly inherited locked mutex."""
-    global _SCOPE_PROBE_LOCK, _SCOPE_PROBE_CACHE, _SCOPE_PROBE_PENDING
+    global _SCOPE_PROBE_LOCK, _SCOPE_PROBE_CACHE, _SCOPE_PROBE_PENDING, _SCOPE_UNANSWERED
+    _SCOPE_UNANSWERED = (None, 0.0)
     _SCOPE_PROBE_LOCK = threading.Lock()
     _SCOPE_PROBE_CACHE = None
     _SCOPE_PROBE_PENDING = None
@@ -241,7 +258,18 @@ def _scope_probe_key(semgrep_bin: str | None = None) -> tuple[object, ...] | Non
 def _probe_scope_version(
     key: tuple[object, ...] | None, semgrep_bin: str | None = None,
 ) -> tuple[int, ...] | None:
-    info = _version_probe() if semgrep_bin is None else _version_probe(semgrep_bin)
+    global _SCOPE_UNANSWERED
+    unanswered = _SCOPE_UNANSWERED
+    if key is not None and unanswered[0] == key and time.monotonic() < unanswered[1]:
+        return None
+    info = None
+    for _attempt in range(PATIENT_ATTEMPTS):
+        info = _version_probe() if semgrep_bin is None else _version_probe(semgrep_bin)
+        if info is None or info.returncode is not None:
+            break
+    else:
+        # The packs of a scan do not each wait for a tool that hangs.
+        _SCOPE_UNANSWERED = (key, time.monotonic() + NO_ANSWER_KEPT_S)
     if info is None or info.returncode != 0:
         return None
     # Semgrep emits a bare release on either stream. Dependency warnings and
@@ -329,12 +357,45 @@ def scope_isolation_available(semgrep_bin: str | None = None) -> bool:
     Below-floor versions let hostile targets steer scan scope via
     ``.semgrepignore`` files.  Callers should log a warning and pass
     ``scope_isolation=False`` to :func:`build_cmd`.
+
+    An unknown version is not an old one: Semgrep is then asked whether it
+    knows the option, without a project, and only its own refusal reads as
+    ``False``. Without any answer the option is passed.
     """
     try:
         vt = _scope_version() if semgrep_bin is None else _scope_version(semgrep_bin)
+        if vt is not None:
+            return vt >= _SCOPE_ISOLATION_MIN_VERSION
+        available = is_available() if semgrep_bin is None else is_available(semgrep_bin)
+        if not available:
+            return False
+        return not _scope_option_refused(semgrep_bin)
     except SnapRuntimeError:
-        return False
-    return vt is not None and vt >= _SCOPE_ISOLATION_MIN_VERSION
+        return True
+
+
+def _scope_option_refused(semgrep_bin: str | None = None) -> bool:
+    """Whether Semgrep itself says that it does not know the scope option."""
+    binary = semgrep_bin or _SEMGREP_BIN
+    info = ask_patiently(
+        binary, ("semgrep scope option", _scope_probe_key(semgrep_bin)),
+        lambda _timeout: _ask(semgrep_bin, (
+            "scan", _SCOPE_OPTION, "--version", "--metrics", "off", "--disable-version-check")),
+        answered=lambda info: info.returncode in (0, 2), attempts=1)
+    return (info is not None and info.returncode == 2 and any(
+        re.fullmatch(rf"semgrep(?: scan)?: unknown option '{_SCOPE_OPTION}'\.?", line.strip())
+        for line in info.stderr.splitlines()))
+
+
+def scope_limitation(semgrep_bin: str | None = None) -> str:
+    """What a scan with this Semgrep can miss, in words; empty when nothing is known."""
+    available = is_available() if semgrep_bin is None else is_available(semgrep_bin)
+    if not available or scope_isolation_available(semgrep_bin):
+        return ""
+    floor = ".".join(str(part) for part in _SCOPE_ISOLATION_MIN_VERSION)
+    return ("Semgrep: files on the project's .semgrepignore list or on Semgrep's own default "
+            "ignore list may be missing from the scan; "
+            f"update Semgrep to {floor} or newer and run again")
 
 
 def _project_root_available(semgrep_bin: str | None = None) -> bool:
