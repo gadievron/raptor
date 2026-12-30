@@ -1,55 +1,27 @@
-"""Run actual auto-PR workflow selections against an owned fake gh executable."""
+"""Check the workflow extractor used by the auto-PR process tests."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
-_original_sys_path = sys.path
-try:
-    sys.path = [str(REPO / ".github/scripts"), *_original_sys_path]
-    import ci_workflow_yaml as _SOURCE
+from core.testing.module_registry import fresh_module_tree
 
-    _expected_reader = (REPO / ".github/scripts/ci_workflow_yaml.py").resolve()
-    if (_SOURCE.__file__ is None
-            or Path(_SOURCE.__file__).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml resolved outside the repository")
-    if (_SOURCE.__spec__ is None or _SOURCE.__spec__.origin is None
-            or Path(_SOURCE.__spec__.origin).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
+_expected = Path(__file__).resolve().with_name("test_check_report_writer_closure.py")
+with (
+    fresh_module_tree("test_check_report_writer_closure"),
+    patch.object(sys, "path", [str(_expected.parent), *sys.path]),
+):
+    import test_check_report_writer_closure as _process_cases
 
-
-def _selection_script(workflow: str) -> str:
-    source = _SOURCE.load_mapping((REPO / ".github/workflows" / workflow).read_text())
-    jobs = source.get("jobs", {})
-    assert isinstance(jobs, dict), "literal workflow jobs required"
-    matches = []
-    markers = ("pr_num=$(gh pr list", "existing=$(gh pr list")
-    for job in jobs.values():
-        assert isinstance(job, dict), "literal workflow job required"
-        steps = job.get("steps", [])
-        assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
-        for step in steps:
-            if "run" not in step:
-                continue
-            run = step["run"]
-            assert isinstance(run, str), "literal run source required"
-            rows = run.split("\n")
-            starts = [index for index, row in enumerate(rows)
-                      if row.lstrip(" \t").startswith(markers)]
-            if starts:
-                assert len(starts) == 1, "unique selection assignment required in its run"
-                matches.append("\n".join(rows[starts[0]:]))
-    assert len(matches) == 1, "unique selection run owner required"
-    tail = matches[0]
-    return "set -eu\n" + tail + ("" if tail.endswith("\n") else "\n")
-
-
+_spec = _process_cases.__spec__
+if (_process_cases.__file__ is None or Path(_process_cases.__file__).resolve() != _expected
+        or _spec is None or _spec.loader is None or _spec.origin is None
+        or Path(_spec.origin).resolve() != _expected):
+    raise ImportError("Auto-PR process tests belong to a different source tree")
 
 
 @pytest.mark.parametrize("variant,accepted", [
@@ -101,24 +73,15 @@ def test_owned_selection_extraction_stays_in_its_literal_run(
     if variant == "yaml-comment":
         text = '# pr_num=$(gh pr list SHOULD_NOT_RUN)\n' + text
     if variant == "unicode-separator":
-        decoded = _SOURCE.load_mapping(text)
+        decoded = _process_cases.workflow_source.load_mapping(text)
         assert decoded["jobs"]["owned"]["steps"][0]["run"] == run
         assert "\u2028" in run
     path = tmp_path / ".github/workflows/owned.yml"
     path.parent.mkdir(parents=True)
     path.write_text(text)
-    monkeypatch.setitem(globals(), "REPO", tmp_path)
+    monkeypatch.setattr(_process_cases, "REPO", tmp_path)
     if accepted:
-        assert _selection_script("owned.yml") == "set -eu\n" + selection
+        assert _process_cases._selection_script("owned.yml") == "set -eu\n" + selection
     else:
         with pytest.raises(AssertionError):
-            _selection_script("owned.yml")
-
-
-# Both workflow process families use the same origin-checked canonical reader.
-
-
-
-
-
-
+            _process_cases._selection_script("owned.yml")
