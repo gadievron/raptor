@@ -17,7 +17,7 @@ def managed(tmp_path, monkeypatch):
     return manager, project
 
 
-def run_at(path, project, pin):
+def _run_at(path, project, pin):
     path.mkdir(parents=True)
     (path / 'findings.json').write_text('[]')
     save_json(path / '.raptor-run.json', {
@@ -31,7 +31,7 @@ def run_at(path, project, pin):
 @pytest.mark.parametrize('kind', ['empty', 'populated', 'file', 'fifo', 'symlink', 'dangling'])
 def test_exact_destination_collisions_preserve_both_sides(managed, tmp_path, monkeypatch, operation, late, kind):
     manager, project = managed
-    source = run_at((tmp_path / 'external' if operation == 'adopt' else project.output_path)
+    source = _run_at((tmp_path / 'external' if operation == 'adopt' else project.output_path)
                     / 'scan-example', project, 'demo' if operation == 'remove' else None)
     base = project.output_path if operation == 'adopt' else tmp_path / 'removed'
     base.mkdir(exist_ok=True)
@@ -59,8 +59,8 @@ def test_exact_destination_collisions_preserve_both_sides(managed, tmp_path, mon
 
 def test_outside_name_collision_never_repairs_the_bystanders_stale_pin(managed, tmp_path):
     manager, project = managed
-    source = run_at(tmp_path / 'external/scan-example', project, None)
-    bystander = run_at(project.output_path / source.name, project, 'missing-project')
+    source = _run_at(tmp_path / 'external/scan-example', project, None)
+    bystander = _run_at(project.output_path / source.name, project, 'missing-project')
     before = (bystander / '.raptor-run.json').read_bytes()
     assert manager.add_directory('demo', str(source)) == 0
     assert (bystander / '.raptor-run.json').read_bytes() == before
@@ -70,7 +70,7 @@ def test_outside_name_collision_never_repairs_the_bystanders_stale_pin(managed, 
 @pytest.mark.parametrize('operation', ['adopt', 'remove'])
 def test_cross_filesystem_success_updates_the_published_runs_pin(managed, tmp_path, monkeypatch, operation):
     manager, project = managed
-    source = run_at((tmp_path / 'external' if operation == 'adopt' else project.output_path)
+    source = _run_at((tmp_path / 'external' if operation == 'adopt' else project.output_path)
                     / 'scan-example', project, 'demo' if operation == 'remove' else None)
     destination = (project.output_path if operation == 'adopt' else tmp_path / 'removed') / source.name
     original = relocate.publish_new_directory
@@ -90,7 +90,7 @@ def test_cross_filesystem_success_updates_the_published_runs_pin(managed, tmp_pa
 
 def test_remove_into_source_subtree_refuses_before_creating_directories(managed, tmp_path):
     manager, project = managed
-    source = run_at(project.output_path / 'scan-example', project, 'demo')
+    source = _run_at(project.output_path / 'scan-example', project, 'demo')
     before = sorted(p.name for p in source.iterdir())
     with pytest.raises(ValueError, match='overlap'):
         manager.remove_run('demo', source.name, to_path=str(source / 'nested/deeper'))
