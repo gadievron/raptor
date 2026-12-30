@@ -2259,6 +2259,13 @@
    "exp": 1.0,
    "verdict": "linear"
   },
+  "core/sarif/rule_names.py\u001f_NAME": {
+   "digests": [
+    "4ce6389fd0f3"
+   ],
+   "exp": null,
+   "verdict": "noattack"
+  },
   "core/security/prompt_envelope.py\u001f_SETEXT_UNDERLINE_RE": {
    "digests": [
     "18b497778a2b"

@@ -85,7 +85,7 @@
     ".github/tests/test_pytest_progress_diagnostics.py": "8f9204191ddc7aaeec31174ce8a3d90ff82a209740372aee23ff3cee623d6ce9",
     ".github/tests/test_pytest_session_watchdog.py": "f42913a31db0bd65f36ded025f4e8e4d2aa6f60e19c1045e6360b8ee601c24a5",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
-    ".github/tests/test_redos_idiom_census.py": "1f6f7ed3684def3c8086d873746c862288f5f65ff5879f5b0ddbd3e9c4391448",
+    ".github/tests/test_redos_idiom_census.py": "41a0814aa01ccc84ab4c6c95a4dc0f4d53a216c124c9f6d9261207650a9d4eb4",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
     ".github/tests/test_review_partition_closure.py": "2571cfb8482e77899915164479931e9f055890dda6e0a000723d9fb4117ed0ed",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "38308aff0d026081253fb04e62d514ad265daf0d0cab3e5f7ad212a532b10484",

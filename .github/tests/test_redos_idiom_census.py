@@ -2128,6 +2128,7 @@ _SCAN_DEGENERATE_MEMBERS: frozenset[str] = frozenset({
     "core/audit/sibling_analysis.py :: _NULL_GUARD_RE",
     "core/sage/hooks.py :: m",
     "core/sandbox/observe.py :: m",
+    "core/sarif/rule_names.py :: _NAME",
     "core/symbolic/_detect.py :: _READ_SIZED_RE",
     "packages/autonomous/dialogue.py :: code_block_match",
     "packages/cve_env/cve_env/tools/dockerfile_gen.py :: "
