@@ -2165,6 +2165,10 @@ def main():
     
     # Execute the mode handler
     handler = mode_handlers[mode]
+    if not _wants_help(remaining):
+        from core.sage.start import COMMANDS, begin
+        if mode in COMMANDS:
+            begin()
     return handler(remaining)
 
 

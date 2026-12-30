@@ -14,10 +14,13 @@ This is for RAPTOR's own programs only. External tools and scanned code get
 from __future__ import annotations
 
 import ipaddress
+import json
 import math
 import os
+import stat
 import sys
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, NamedTuple
 
 
@@ -108,6 +111,8 @@ _PASS = Setting("pass")
 _USER = Setting("user")
 _DIRECT = Setting("direct")
 _SWITCH = Setting("protect", rule=Rule(_switch, False, "1 or 0"))
+#: On by default. Switched off, more is checked.
+_NO_SHORTCUT = Setting("protect", rule=Rule(lambda text: not _switch(text), False))
 _ANY_VALUE = Setting("protect", rule=Rule(bool, False, "any value"))
 
 SETTINGS: dict[str, Setting] = {
@@ -236,18 +241,21 @@ SETTINGS: dict[str, Setting] = {
     "RAPTOR_PYTEST_PROGRESS": _DIRECT,
     "RAPTOR_SCORECARD_TEST_FLUSH": _DIRECT,
     "RAPTOR_TEST_LIVE_LLM": _DIRECT,
-    # SAGE.
-    "RAPTOR_SAGE_AFL_PRIOR": _DIRECT,
-    "RAPTOR_SAGE_CVE_PRIOR": _DIRECT,
-    "RAPTOR_SAGE_FP_SUPPRESS": _DIRECT,
-    "SAGE_ENABLED": _DIRECT,
-    "SAGE_FORCE_CPU": _DIRECT,
-    "SAGE_OLLAMA_URL": _DIRECT,
-    "SAGE_PROPOSE_DELAY_MS": _DIRECT,
-    "SAGE_RECALL_WORKERS": _DIRECT,
-    "SAGE_SERVER_TRUSTED": _DIRECT,
-    "SAGE_TIMEOUT": _DIRECT,
-    "SAGE_URL": _DIRECT,
+    # SAGE. What decides whether, and to which server, text about the project
+    # goes has to come from the user. SAGE_ENABLED may also come from the setup.
+    "RAPTOR_SAGE_AFL_PRIOR": _NO_SHORTCUT,
+    "RAPTOR_SAGE_CVE_PRIOR": _NO_SHORTCUT,
+    "RAPTOR_SAGE_FP_SUPPRESS": _NO_SHORTCUT,
+    "SAGE_EMBED_MODEL": _PASS,
+    "SAGE_ENABLED": _USER,
+    "SAGE_FORCE_CPU": _PASS,
+    "SAGE_IDENTITY_PATH": _USER,
+    "SAGE_OLLAMA_URL": _USER,
+    "SAGE_PROPOSE_DELAY_MS": _PASS,
+    "SAGE_RECALL_WORKERS": _PASS,
+    "SAGE_SERVER_TRUSTED": _USER,
+    "SAGE_TIMEOUT": _PASS,
+    "SAGE_URL": _USER,
 }
 
 #: Names with a part that the user chooses. None is passed on so far.
@@ -302,6 +310,9 @@ def keep_protections() -> None:
     An agent can start a command of RAPTOR with a weaker value, with an empty
     one or without the variable. The process then gets the value that the
     session was started with, before anything reads it.
+
+    A scanned project can set variables of a session, and with them the SAGE
+    server that gets the text. Those that are not the user's are taken out.
     """
     if not in_session():
         return
@@ -317,6 +328,13 @@ def keep_protections() -> None:
         if value:
             os.environ[name] = value
         elif now:
+            del os.environ[name]
+    if os.path.basename(sys.argv[0]) != "raptor.py":
+        # raptor.py does this with its other settings when it starts a program.
+        asked = {name: os.environ[name] for name, setting in SETTINGS.items()
+                 if name.startswith("SAGE_") and setting.kind == "user" and os.environ.get(name)}
+        for name in _unproven(asked, started):
+            _corrected.append(name)
             del os.environ[name]
     if _corrected and not (os.path.basename(sys.argv[0]) == "raptor.py"
                            and _command() in _PASSING_ON):
@@ -344,6 +362,40 @@ def _protected(name: str, given: str | None, started: str) -> tuple[str, bool]:
     return (started if chosen > rule.default else ""), given is not None
 
 
+def sage_is_set_up() -> bool:
+    """Whether ``raptor-sage-setup`` switched SAGE on for this installation.
+
+    It writes that to the settings file of RAPTOR's own folder, which is never
+    the file of a scanned project.
+    """
+    path = Path(__file__).resolve().parents[2] / ".claude" / "settings.local.json"
+    try:
+        with open(path, "rb", opener=lambda name, flags: os.open(
+                name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as file:
+            status = os.fstat(file.fileno())
+            if not stat.S_ISREG(status.st_mode) or status.st_uid != os.geteuid():
+                return False
+            environment = json.loads(file.read(1_000_000)).get("env")
+        return _switch(str(environment["SAGE_ENABLED"]))
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        return False
+
+
+def _unproven(asked: Mapping[str, str], started: Mapping[str, str] | None) -> list[str]:
+    """Those settings in *asked* that the session was not started with."""
+    return [name for name, value in asked.items()
+            if (started or {}).get(name) != value
+            and not (name == "SAGE_ENABLED" and _sage_may_be(value))]
+
+
+def _sage_may_be(value: str) -> bool:
+    """Everybody may switch SAGE off, and the setup may switch it on."""
+    try:
+        return not _switch(value) or sage_is_set_up()
+    except ValueError:
+        return False
+
+
 def for_own_programs(environment: Mapping[str, str] | None = None) -> dict[str, str]:
     """The settings for a RAPTOR program that this process starts.
 
@@ -363,8 +415,7 @@ def for_own_programs(environment: Mapping[str, str] | None = None) -> dict[str, 
     if session:
         from core.security.session_variables import variables_at_start
         started = variables_at_start()
-        unproven = [name for name, value in asked.items()
-                    if (started or {}).get(name) != value]
+        unproven = _unproven(asked, started)
     passed.update({name: value for name, value in asked.items() if name not in unproven})
     for name in protections:
         value = given.get(name, "")
@@ -395,14 +446,21 @@ def _say(unproven: list[str], refused: dict[str, str], *, start_known: bool) -> 
     _said = True
     parts = []
     if unproven:
-        why = ("Claude Code or Codex was not started with these values" if start_known
-               else "it cannot be seen here who set them")
-        parts.append(f"{', '.join(unproven)} ({why}; to use them, run the command "
-                     "in your own terminal)")
+        parts.append(f"{', '.join(unproven)} ({_why_unproven(start_known)})")
     for name, instead in refused.items():
         parts.append(f"{name} (use {instead})" if instead else name)
+    _write("; ".join(parts))
+
+
+def _why_unproven(start_known: bool) -> str:
+    why = ("Claude Code or Codex was not started with these values" if start_known
+           else "it cannot be seen here who set them")
+    return f"{why}; to use them, run the command in your own terminal"
+
+
+def _write(settings: str) -> None:
     try:
-        sys.stderr.write(f"RAPTOR: These settings are not used in this run: {'; '.join(parts)}\n")
+        sys.stderr.write(f"RAPTOR: These settings are not used in this run: {settings}\n")
         sys.stderr.flush()
     except (AttributeError, OSError, ValueError):
         pass

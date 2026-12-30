@@ -145,6 +145,8 @@ _THIN = "RAPTOR_SCAN_THIN_COVERAGE_THRESHOLD"
     (_SCRATCH, "0", "0", "0", False),
     (_SLACK, None, "100000", None, True),       # Less strict about a patch.
     (_SLACK, None, "10", "10", False),
+    ("RAPTOR_SAGE_FP_SUPPRESS", "0", "1", "0", True),
+    ("RAPTOR_SAGE_FP_SUPPRESS", None, "0", "0", False),
     (_THIN, None, "0", None, True),             # Zero takes the hint away.
     (_THIN, "0", "0", "0", False),
     (_THIN, None, "50", "50", False),

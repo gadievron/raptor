@@ -84,7 +84,8 @@ _DOCKER_PS_TIMEOUT = 10.0
 # parsing below, never by shape.
 _LOOPBACK_NAMES = frozenset({"localhost"})
 
-_cache: dict[tuple[str, int, str], tuple[bool, float]] = {}
+#: Why a server was refused, empty if it was not, and until when that holds.
+_cache: dict[tuple[str, int, str], tuple[str, float]] = {}
 _cache_lock = threading.Lock()
 _warned: set[tuple[str, int, str]] = set()
 
@@ -359,6 +360,19 @@ def server_identity_ok(url: str, service: str) -> bool:
     docker *service* (``"sage"`` / ``"ollama"``). See the module
     docstring for the trust argument, bypasses, and caching. Never
     raises — refusal is the caller's degrade path."""
+    key, reason = _check(url, service)
+    if reason:
+        _warn_once(key, reason)
+    return not reason
+
+
+def identity_problem(url: str, service: str) -> str:
+    """Why ``server_identity_ok`` refuses, without a warning. Empty: it does not."""
+    return _check(url, service)[1]
+
+
+def _check(url: str, service: str) -> tuple[tuple[str, int, str], str]:
+    """The server that was checked and why it is refused, empty if it is not."""
     try:
         parts = urlsplit(url)
         host = parts.hostname
@@ -367,14 +381,13 @@ def server_identity_ok(url: str, service: str) -> bool:
         host = None
         port = None
     if not host:
-        _warn_once(("", 0, service), f"unparseable server URL for {service!r}")
-        return False
+        return ("", 0, service), f"unparseable server URL for {service!r}"
     if not is_loopback_host(host):
         # Operator-directed remote deployment — the binding of a
         # remote port is not observable from this host.
-        return True
+        return ("", 0, service), ""
     if env_flag("SAGE_SERVER_TRUSTED", False):
-        return True
+        return ("", 0, service), ""
     if port is None:
         port = 443 if parts.scheme == "https" else 80
     key = (host, port, service)
@@ -382,13 +395,12 @@ def server_identity_ok(url: str, service: str) -> bool:
     with _cache_lock:
         hit = _cache.get(key)
         if hit is not None and now < hit[1]:
-            return hit[0]
+            return key, hit[0]
     ok, reason = _docker_binding(host, port, service)
     with _cache_lock:
-        _cache[key] = (ok, time.monotonic() + _GATE_TTL_SECONDS)
-    if not ok:
-        _warn_once(key, reason)
-    return ok
+        _cache[key] = ("" if ok else reason or "refused",
+                       time.monotonic() + _GATE_TTL_SECONDS)
+        return key, _cache[key][0]
 
 
-__all__ = ["compose_pinned_image", "is_loopback_host", "server_identity_ok"]
+__all__ = ["compose_pinned_image", "identity_problem", "is_loopback_host", "server_identity_ok"]

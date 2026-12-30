@@ -74,7 +74,7 @@ documented here is missing there.
   inside Codex's own sandbox, RAPTOR cannot see that. There, run the command in
   your own terminal if you need such a setting.
 - Paths to programs, addresses, and access data for a single service are not
-  passed on.
+  passed on, except the ones for [SAGE](#sage).
 
 Settings that you gave and that do not reach the started programs are named in
 one line on the screen, without their values.
@@ -777,7 +777,11 @@ exit path; the spend it booked is written to
 ## SAGE
 
 Prose and the container-side variables: [SAGE](sage.md),
-"Configuration". Operator-settable:
+"Configuration". The commands of `raptor.py` use SAGE after its setup, or with
+`SAGE_ENABLED=1`. `SAGE_URL`, `SAGE_OLLAMA_URL`, `SAGE_SERVER_TRUSTED` and
+`SAGE_IDENTITY_PATH` have to come from you, as described in
+[Settings in the programs that RAPTOR starts](#settings-in-the-programs-that-raptor-starts).
+Operator-settable:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -1093,7 +1097,7 @@ setting them manually either does nothing or weakens a boundary.
 | `RAPTOR_SAGE_BOOT_CAPTURE` | `raptor-sage-setup` (capture pipeline only) | Sanctioned guard bypass in `libexec/raptor-sage-mcp`: the setup probe that CREATES the boot-payload stamp must not run through `raptor-sage-mcp-guard` (it would record the guard's own no-stamp warning text and every real session would mismatch forever). The variable alone never arms the bypass — its value must match a fresh random nonce file `raptor-sage-setup` writes under `.sage/` immediately before the probe and deletes after, so ambient env (e.g. an `.mcp.json` env map) cannot disable the guard. Setting it manually does nothing but print a notice. |
 | `OUTPUT_DIR`, `R2_TARGET_DIR` | callers of the sandboxed wrappers | Env contract of `libexec/raptor-run-sandboxed` (writable dir, fail-closed validation; the `--output-dir` flag takes precedence and the session run ledger's live run is the last-resort fallback — dispatched agent shells don't persist exports) and `libexec/raptor-r2-sandboxed` (scratch dir + read-only binary parent, set by `packages/binary_analysis/radare2_understand`). |
 | `TARGET` | `packages/llm_analysis/exploit_verify` | Path of the binary under attack, exported to compiled/generated PoC scripts — PoCs must reference `$TARGET`, not hard-coded paths. |
-| `SAGE_ENABLED` | `raptor-sage-setup` | Written as `true` into `.claude/settings.local.json` so sessions enable SAGE; default `false`, canonical boolean spellings via `core.config.env_flag` (`1`/`true`/`yes`/`on`, case-insensitive; unrecognised values warn and keep the default). Removed by teardown. |
+| `SAGE_ENABLED` | `raptor-sage-setup` | Written as `true` into `.claude/settings.local.json`, which switches SAGE on in sessions and in the commands of `raptor.py`. From you it counts as well, from a scanned project it does not. Default `false`, canonical boolean spellings via `core.config.env_flag` (`1`/`true`/`yes`/`on`, case-insensitive; unrecognised values warn and keep the default). Removed by teardown. |
 | `SAGE_IDENTITY_PATH`, `SAGE_PROJECT`, `SAGE_PROVIDER` | `raptor-sage-setup` → `.mcp.json` | Agent identity/namespace for the SAGE MCP wrapper (container-internal defaults). |
 | `SAGE_EMBED_DIM` | `raptor-sage-setup` | Compose-time embedding dimension (default 768); no Python reads it at runtime — pairs with `SAGE_EMBED_MODEL` before setup. |
 

@@ -15,9 +15,12 @@ prompt-injection hooks beyond those two was removed — no measurable
 effect and no guarantee the LLM weighed them correctly.
 """
 
+import functools
+import hashlib
 import math
 import os
 import re
+import stat
 import threading
 import time
 from collections.abc import Mapping
@@ -59,6 +62,8 @@ def _metric_inc(key: str, n: int = 1) -> None:
 
 _ollama_has_gpu: bool | None = None
 _ollama_gpu_checked_at: float = 0.0
+#: The last answer listed no model at all: it is loaded with the first request.
+_ollama_idle: bool = False
 
 
 def _ollama_gpu_available() -> bool:
@@ -73,7 +78,7 @@ def _ollama_gpu_available() -> bool:
     ``SAGE_OLLAMA_URL`` (same knob the direct-embed path in
     core/sage/client.py reads); default is the compose-mapped port.
     """
-    global _ollama_has_gpu, _ollama_gpu_checked_at
+    global _ollama_has_gpu, _ollama_gpu_checked_at, _ollama_idle
     if _ollama_has_gpu:
         return True
     if (
@@ -84,12 +89,13 @@ def _ollama_gpu_available() -> bool:
     try:
         import httpx
 
-        from .config import ensure_loopback_no_proxy
+        from .config import ensure_loopback_no_proxy, quiet_requests
 
         # Without this, a proxied shell routes the probe to the proxy and
         # a GPU host silently misreports as CPU-only (halved recall
         # workers, direct-embed path chosen on a wrong premise).
         ensure_loopback_no_proxy()
+        quiet_requests()
         base = os.environ.get(
             "SAGE_OLLAMA_URL", "http://localhost:11435"
         ).rstrip("/")
@@ -104,7 +110,9 @@ def _ollama_gpu_available() -> bool:
             return False
         resp = httpx.get(f"{base}/api/ps", timeout=5)
         if resp.status_code == 200:
-            for model in resp.json().get("models", []):
+            models = resp.json().get("models", [])
+            _ollama_idle = not models
+            for model in models:
                 # Full offload (size_vram >= size), not size_vram > 0:
                 # Ollama 0.32 reports a non-zero size_vram even when the
                 # model runs on pure CPU (server logs library=cpu,
@@ -122,6 +130,22 @@ def _ollama_gpu_available() -> bool:
         _ollama_has_gpu = False
     _ollama_gpu_checked_at = time.time()
     return False
+
+
+def gpu_in_use(client: SageClient) -> bool:
+    """Whether the model runs on a GPU, after loading it if none is loaded.
+
+    Ollama lists loaded models only, and it unloads an unused one. A computer
+    with a GPU would otherwise count as one without until something else used
+    the model.
+    """
+    global _ollama_has_gpu
+    if _ollama_gpu_available():
+        return True
+    if not _ollama_idle or not client.load_model():
+        return False
+    _ollama_has_gpu = None
+    return _ollama_gpu_available()
 
 
 def _recall_workers() -> int:
@@ -193,6 +217,12 @@ def _get_client() -> SageClient | None:
         ):
             needs_init = True
         if needs_init:
+            if not env_flag("SAGE_ENABLED", default=False):
+                # Before any question to Docker or to Ollama.
+                _client = None
+                _client_none_decided_at = time.time()
+                _client_initialised = True
+                return _client
             if not _ollama_gpu_available() and not env_flag(
                 "SAGE_FORCE_CPU", default=False
             ):
@@ -208,6 +238,7 @@ def _get_client() -> SageClient | None:
             try:
                 config = SageConfig.from_env()
                 candidate = SageClient(config)
+                candidate.stop_when_down = True
                 if candidate.is_available():
                     _client = candidate
                     _client_none_decided_at = 0.0
@@ -230,6 +261,62 @@ def _repo_key(repo_path: str) -> str:
         return sha256_string(repo_path.strip().lower())[:12]
     resolved = str(Path(repo_path).resolve())
     return sha256_string(resolved)[:12]
+
+
+_MAX_BUILD_FILE = 1_000_000
+
+
+@functools.lru_cache(maxsize=32)
+def _build_files(root: str) -> tuple[tuple[str, str], ...]:
+    """Name and hash of the build files in the folder *root*.
+
+    Kept for the whole process: a build can create more of them, and what is
+    stored afterwards has to match what the next run finds before its build.
+    """
+    from core.build.build_detector import BuildDetector
+    known = {name for systems in BuildDetector.BUILD_SYSTEMS.values()
+             for system in systems.values() for name in system.get("files", ())}
+    known.add("GNUmakefile")  # Which make reads before a Makefile.
+    endings = tuple(name for name in known if name.startswith("."))
+    try:
+        names = [name for name in os.listdir(root) if name in known or name.endswith(endings)]
+    except OSError:
+        return ()
+    return tuple((name, _file_hash(Path(root, name))) for name in sorted(names))
+
+
+def _file_hash(path: Path) -> str:
+    """Hash of a regular file, or a text that says why there is none."""
+    try:
+        with open(path, "rb", opener=lambda name, flags: os.open(
+                name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                return "no file"
+            data = file.read(_MAX_BUILD_FILE + 1)
+    except OSError:
+        return "not readable"
+    return "too large" if len(data) > _MAX_BUILD_FILE else hashlib.sha256(data).hexdigest()
+
+
+def _build_key(repo_path: str, command: str) -> str:
+    """What a build command belongs to: the build files, and files it names.
+
+    Another project can come to lie at the same path. Empty if there is nothing
+    to recognise the project by; a remembered command is then only shown.
+    """
+    if not repo_path:
+        return ""
+    root = Path(repo_path).resolve()
+    found = list(_build_files(str(root)))
+    for word in re.split(r"[\s;&|()<>'\"=]+", command):
+        path = root / word
+        if word and os.path.isfile(path):
+            if not Path(os.path.realpath(path)).is_relative_to(root):
+                return ""  # Also through a link: it can change without the project.
+            found.append((word, _file_hash(path)))
+    if not found or any(len(value) != 64 for _name, value in found):
+        return ""
+    return sha256_string(repr(sorted(set(found))))
 
 
 def _findings_domain(repo_path: str) -> str:
@@ -498,13 +585,13 @@ def recall_context_for_codeql_build(
             min_confidence=0.5,
         )
         merged = _merge_recall_rows(findings, methodology, top_k=8)
-        # Stamp the CALLER's repo key onto every returned row so the
+        _build_files(str(Path(repo_path).resolve()))  # As they are before the build.
+        # Stamp the CALLER's repo path onto every returned row so the
         # downstream MAC check (`infer_codeql_build_from_sage_recall_row`)
         # binds to the repo being analysed, not to whatever repo the
         # row claims — see that function's docstring.
-        caller_repo = _repo_key(repo_path)
         for row in merged:
-            row["_caller_repo_key"] = caller_repo
+            row["_caller_repo_path"] = repo_path
         _metric_inc("recall_hits", len(merged))
         return merged
     except Exception as e:  # noqa: BLE001 — SAGE is best-effort; a hook failure must never break the pipeline
@@ -605,6 +692,7 @@ def store_codeql_build_reliability(
                 "outcome": auto_detect_outcome,
                 "build_command": build_command,
                 "languages": lang_str,
+                "build_files": _build_key(repo_path, build_command),
             },
         )
         _propose_redacted(
@@ -641,13 +729,15 @@ def infer_codeql_build_from_sage_recall_row(
     by ``store_codeql_build_reliability`` on this install) to verify
     over the decision fields (kind, repo key, outcome, build command,
     languages). The ``repo`` field is bound to the CALLER's repo —
-    ``repo_path`` when given, else the ``_caller_repo_key`` annotation
+    ``repo_path`` when given, else the ``_caller_repo_path`` annotation
     ``recall_context_for_codeql_build`` stamps on every row it returns
     (mirroring ``recall_prior_finding_verdict``). The rows live in the
     global ``raptor-methodology`` domain, so verifying against a repo
     key parsed from the row itself would let repo A's build command
     (possibly synthesised by a hostile repo A) verify — and EXECUTE —
-    inside repo B's checkout. Rows without a valid caller-bound token
+    inside repo B's checkout. The MAC also covers the build files
+    (``_build_key``): after a change to them, or with another project at
+    the same path, the command is only shown. Rows without a valid caller-bound token
     still yield ``outcome`` / ``languages`` as hints, but never a
     replayable command — the parsed command is instead surfaced as
     ``unverified_build_command`` so the consumer can show it to the
@@ -674,18 +764,17 @@ def infer_codeql_build_from_sage_recall_row(
     if m_cmd and out.get("outcome") == "success":
         cmd = m_cmd.group(1).strip()
         if cmd and cmd != "auto":
-            if repo_path:
-                caller_key = _repo_key(repo_path)
-            else:
-                caller_key = str(row.get("_caller_repo_key") or "")
+            caller = repo_path or str(row.get("_caller_repo_path") or "")
+            build_files = _build_key(caller, cmd)
             fields = {
                 "kind": "codeql_build",
-                "repo": caller_key,
+                "repo": _repo_key(caller),
                 "outcome": out["outcome"],
                 "build_command": cmd,
                 "languages": out.get("languages", ""),
+                "build_files": build_files,
             }
-            if caller_key and _row_mac_ok("codeql_build", fields, token):
+            if build_files and _row_mac_ok("codeql_build", fields, token):
                 out["build_command"] = cmd
             else:
                 out["unverified_build_command"] = cmd
@@ -3516,6 +3605,12 @@ def recall_cve_fix_pointer(cve_id: str) -> dict[str, str] | None:
 # Web scanning — per-target priors (hint tier ONLY)
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _web_host(target_url: str) -> str:
+    """Host and port. A name and password in the address stay out of SAGE."""
+    from urllib.parse import urlsplit
+    return urlsplit(target_url).netloc.rpartition("@")[2] or "unknown"
+
+
 def _web_domain(target_url: str) -> str:
     return f"raptor-web-{_repo_key(target_url)}"
 
@@ -3532,9 +3627,8 @@ def recall_context_for_web_scan(target_url: str) -> list[dict[str, Any]]:
     if client is None:
         return []
     try:
-        from urllib.parse import urlparse
         _metric_inc("recall_attempted")
-        host = urlparse(target_url).netloc or target_url
+        host = _web_host(target_url)
         results = client.query(
             text=(
                 f"What is known about the web target {host}: framework "
@@ -3585,8 +3679,7 @@ def store_web_scan_observations(
     if client is None:
         return
     try:
-        from urllib.parse import urlparse
-        host = urlparse(target_url).netloc or target_url
+        host = _web_host(target_url)
         domain = _web_domain(target_url)
 
         if fingerprint:

@@ -54,6 +54,11 @@ def tearDownModule():
     globals()["_module_fixture_scope"].close()
 
 
+@pytest.fixture(autouse=True)
+def _a_project_with_a_makefile(monkeypatch):
+    monkeypatch.setattr("core.sage.hooks._build_files", lambda _root: (("Makefile", "0" * 64),))
+
+
 def _stamped_codeql_row(
     languages="cpp",
     outcome="success",
@@ -68,7 +73,7 @@ def _stamped_codeql_row(
     ``infer_codeql_build_from_sage_recall_row`` (or a different one to
     exercise the cross-repo demotion).
     """
-    from core.sage.hooks import _repo_key
+    from core.sage.hooks import _build_key, _repo_key
     repo_key = _repo_key(repo_path)
     content = (
         f"CodeQL build reliability for repo myapp: "
@@ -82,6 +87,7 @@ def _stamped_codeql_row(
         "outcome": outcome,
         "build_command": cmd,
         "languages": languages,
+        "build_files": _build_key(repo_path, cmd),
     }
     return {"content": rowmac.stamp(content, fields), "confidence": confidence}
 
@@ -313,20 +319,19 @@ class TestInferCodeQLBuild(unittest.TestCase):
 
     @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_caller_repo_annotation_from_recall_verifies(self):
-        """recall_context_for_codeql_build stamps _caller_repo_key on
+        """recall_context_for_codeql_build stamps _caller_repo_path on
         every returned row; the packaged caller passes rows through
         pick_strongest_recall_row unchanged, so the annotation is the
         binding when no explicit repo_path is given."""
-        from core.sage.hooks import _repo_key
         from core.sage.hooks import infer_codeql_build_from_sage_recall_row
         row = _stamped_codeql_row(repo_path="/repo", cmd="make all")
-        row["_caller_repo_key"] = _repo_key("/repo")
+        row["_caller_repo_path"] = "/repo"
         hint = infer_codeql_build_from_sage_recall_row(row)
         self.assertEqual(hint["build_command"], "make all")
 
     @patch("core.sage.hooks._get_client")
     def test_recall_context_annotates_caller_repo(self, mock_get_client):
-        from core.sage.hooks import _repo_key, recall_context_for_codeql_build
+        from core.sage.hooks import recall_context_for_codeql_build
         mock_client = MagicMock()
         mock_client.query.return_value = [
             {"content": "some row", "confidence": 0.9}]
@@ -334,7 +339,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
         rows = recall_context_for_codeql_build("/repo", ["cpp"])
         self.assertTrue(rows)
         for r in rows:
-            self.assertEqual(r["_caller_repo_key"], _repo_key("/repo"))
+            self.assertEqual(r["_caller_repo_path"], "/repo")
 
     def test_no_command_on_failure(self):
         from core.sage.hooks import infer_codeql_build_from_sage_recall_row
@@ -466,6 +471,7 @@ class TestGetClientThreadSafety(unittest.TestCase):
         }, lock=hooks._client_lock))
         self._gpu_patch = patch("core.sage.hooks._ollama_gpu_available", return_value=True)
         self._gpu_patch.start()
+        self.enterContext(patch.dict("os.environ", {"SAGE_ENABLED": "1"}))
 
     def tearDown(self):
         self._gpu_patch.stop()
@@ -3583,7 +3589,9 @@ class TestForceCpuToggle(unittest.TestCase):
         hooks._client_initialised = False
         hooks._client_none_decided_at = 0.0
 
-        env = {"SAGE_FORCE_CPU": env_value} if env_value is not None else {}
+        env = {"SAGE_ENABLED": "1"}
+        if env_value is not None:
+            env["SAGE_FORCE_CPU"] = env_value
         fake_client = MagicMock()
         fake_client.is_available.return_value = True
         with mock.patch.dict(os.environ, env, clear=False):

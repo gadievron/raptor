@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from core.logging import get_logger
-from core.security.redaction import redact_secrets
+from core.security.redaction import redact_secrets, redact_url_field
 
 from .client import SageClient
 from .config import SageConfig
@@ -114,6 +114,7 @@ class SageFuzzingMemory(FuzzingMemory):
 
         self._sage_config = sage_config or SageConfig.from_env()
         self._sage_client = SageClient(self._sage_config)
+        self._sage_client.stop_when_down = True
         self._sage_available = self._sage_client.is_available()
         self._sage_available_checked_at = __import__("time").monotonic()
 
@@ -270,5 +271,5 @@ class SageFuzzingMemory(FuzzingMemory):
         """Get memory statistics including SAGE status."""
         stats = super().get_statistics()
         stats["sage_enabled"] = self._is_sage_available()
-        stats["sage_url"] = self._sage_config.url if self._is_sage_available() else None
+        stats["sage_url"] = redact_url_field(self._sage_config.url) if self._is_sage_available() else None
         return stats

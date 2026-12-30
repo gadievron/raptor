@@ -50,7 +50,7 @@ def _stamped_row(repo_path, cmd="make all", languages="cpp"):
     row is only verified when *repo_path* is the repo the agent
     analyses — stamp a different path to exercise cross-repo demotion.
     """
-    from core.sage.hooks import _repo_key
+    from core.sage.hooks import _build_key, _repo_key
     repo_key = _repo_key(str(repo_path))
     content = (
         f"CodeQL build reliability for repo myapp: "
@@ -64,6 +64,7 @@ def _stamped_row(repo_path, cmd="make all", languages="cpp"):
         "outcome": "success",
         "build_command": cmd,
         "languages": languages,
+        "build_files": _build_key(str(repo_path), cmd),
     }
     return {"content": rowmac.stamp(content, fields), "confidence": 0.9}
 
@@ -72,6 +73,7 @@ def _agent(tmp_path):
     from packages.codeql.agent import CodeQLAgent
     agent = CodeQLAgent.__new__(CodeQLAgent)
     agent.repo_path = tmp_path
+    (tmp_path / "Makefile").write_text("all:\n")
     agent.out_dir = tmp_path / "out"
     agent.start_time = 0.0
     agent.language_detector = MagicMock()
@@ -170,6 +172,8 @@ class TestSageBuildPrior:
         binding: demote to the operator hint."""
         agent = _agent(tmp_path)
         foreign_repo = tmp_path.parent / f"{tmp_path.name}-foreign"
+        foreign_repo.mkdir()
+        (foreign_repo / "Makefile").write_text("all:\n")
         row = _stamped_row(foreign_repo, cmd="make pwn")
         messages = _run_with_row(agent, row)
         lang_map = (
@@ -179,3 +183,52 @@ class TestSageBuildPrior:
         assert any(
             "unverified" in m and "make pwn" in m for m in messages
         ), messages
+
+    @pytest.mark.usefixtures("_owned_sage_prior_key_metadata")
+    @pytest.mark.parametrize("before, after, runs", [
+        ({}, {}, True),
+        ({}, {"Makefile": "all:\n\t./other\n"}, False),       # Another project at the path.
+        ({}, {"pom.xml": "<project/>"}, False),
+        ({}, {"README": "new"}, True),
+        ({"CMakeLists.txt": "a"}, {"Makefile": "other"}, False),
+        ({}, {"GNUmakefile": "all:"}, False),
+        ({"make.sh": "a"}, {"make.sh": "b"}, False),            # Named in the command.
+    ])
+    def test_a_command_runs_only_with_the_build_files_it_was_stored_with(
+            self, tmp_path, before, after, runs):
+        from core.sage.hooks import _build_files
+        agent = _agent(tmp_path)
+        for name, text in before.items():
+            (tmp_path / name).write_text(text)
+        _build_files.cache_clear()
+        row = _stamped_row(tmp_path, cmd="./make.sh all")
+        for name, text in after.items():
+            (tmp_path / name).write_text(text)
+        _build_files.cache_clear()
+        messages = _run_with_row(agent, row)
+        built = agent.database_manager.create_databases_parallel.call_args[0][1]["cpp"]
+        assert (built.type == "sage_prior") is runs
+        assert any("unverified" in message for message in messages) is not runs
+
+    @pytest.mark.parametrize("command", [
+        "sh build.sh", "sh ./build.sh && make", "make -f sub/rules.mk", "sh ../outside/build.sh"])
+    def test_a_command_with_a_file_from_outside_the_project_belongs_to_nothing(
+            self, tmp_path, command):
+        from core.sage.hooks import _build_key
+        project, outside = tmp_path / "project", tmp_path / "outside"
+        project.mkdir()
+        outside.mkdir()
+        (project / "Makefile").write_text("all:\n")
+        assert _build_key(str(project), command.replace("../outside", "."))
+        for name in ("build.sh", "rules.mk"):
+            (outside / name).write_text("true\n")
+        (project / "build.sh").symlink_to(outside / "build.sh")
+        (project / "sub").symlink_to(outside)
+        assert _build_key(str(project), command) == ""
+        assert _build_key(str(project), "make")
+
+    def test_without_a_build_file_a_command_belongs_to_nothing(self, tmp_path):
+        from core.sage.hooks import _build_key
+        assert _build_key(str(tmp_path), "gcc a.c") == ""
+        (tmp_path / "a.c").write_text("int x;")
+        assert _build_key(str(tmp_path), "gcc a.c")

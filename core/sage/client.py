@@ -16,12 +16,14 @@ the second hook call onwards.
 import os
 import stat
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from core.logging import get_logger
+from core.security.redaction import redact_url_secrets_only
 
-from .config import SageConfig, ensure_loopback_no_proxy
+from .config import SageConfig, ensure_loopback_no_proxy, quiet_requests
 from .server_identity import is_loopback_host, server_identity_ok
 
 logger = get_logger()
@@ -93,6 +95,34 @@ _OLLAMA_EMBED_URL = os.getenv(
     "SAGE_OLLAMA_URL", "http://localhost:11435"
 )
 _OLLAMA_EMBED_TIMEOUT = 60.0
+
+#: How long a client with ``stop_when_down`` leaves a server alone that did not
+#: answer in time, and until when that is so now (``time.monotonic``).
+_DOWN_FOR_S = 300.0
+_down_until = 0.0
+_down_said = False
+
+
+def _is_down() -> bool:
+    return time.monotonic() < _down_until
+
+
+def _failed(what: str, exc: Exception) -> None:
+    """Report a failed request. No answer at all counts as down for a while."""
+    global _down_until, _down_said
+    try:
+        import httpx
+        no_answer = isinstance(exc, httpx.TransportError)
+    except ImportError:
+        no_answer = False
+    if no_answer:
+        _down_until = time.monotonic() + _DOWN_FOR_S
+        if _down_said:
+            logger.debug("%s failed: %s", what, redact_url_secrets_only(exc))
+            return
+        _down_said = True
+    logger.warning("%s failed: %s", what, redact_url_secrets_only(exc))
+
 
 _direct_embed: bool | None = None
 _direct_embed_lock = threading.Lock()
@@ -200,7 +230,7 @@ def _embed_via_ollama(text: str) -> list[float] | None:
             return embeddings[0]
         return None
     except Exception as e:
-        logger.warning("Ollama direct embed failed: %s", e)
+        _failed("Ollama direct embed", e)
         return None
 
 # Lazy imports — sage_sdk may not be installed
@@ -230,6 +260,10 @@ def _ensure_sdk() -> bool | None:
         return False
 
 
+def sdk_installed() -> bool:
+    return bool(_ensure_sdk())
+
+
 class SageClient:
     """
     Sync SAGE client with lazy initialisation and graceful degradation.
@@ -243,8 +277,12 @@ class SageClient:
 
     def __init__(self, config: SageConfig | None = None) -> None:
         ensure_loopback_no_proxy()
+        quiet_requests()
         self._config = config or SageConfig.from_env()
         self._client = None
+        #: For scans: after a request without an answer, ask nothing for a
+        #: while. Every further request could wait for the whole timeout.
+        self.stop_when_down = False
         self._query_cache: dict[tuple[str, str, int, float | None], tuple[tuple[str, float, str], ...]] = {}
         # Guards the eviction+insert pair: hook consumers query this
         # client from ThreadPoolExecutor workers (e.g.
@@ -327,12 +365,14 @@ class SageClient:
             )
             return resp.status_code == 200 and "status" in resp.json()
         except Exception as e:
-            logger.debug("SAGE health check failed: %s", e)
+            logger.debug("SAGE health check failed: %s", redact_url_secrets_only(e))
             return False
 
     def _get_client(self):
         """Get or create the underlying sync SDK client."""
         if not self._config.enabled:
+            return None
+        if self.stop_when_down and _is_down():
             return None
         if not _ensure_sdk():
             return None
@@ -360,9 +400,22 @@ class SageClient:
             )
         return self._client
 
+    def load_model(self) -> bool:
+        """Have the server load its own model, with one word to embed."""
+        client = self._get_client()
+        if client is None:
+            return False
+        try:
+            return bool(client.embed("ready"))
+        except Exception as e:  # noqa: BLE001 - SAGE is optional
+            logger.debug("SAGE could not load its model: %s", redact_url_secrets_only(e))
+            return False
+
     def embed(self, text: str) -> list[float] | None:
         """Generate an embedding vector for the given text."""
         if not self._config.enabled:
+            return None
+        if self.stop_when_down and _is_down():
             return None
         if _use_direct_embed():
             return _embed_via_ollama(text)
@@ -372,7 +425,7 @@ class SageClient:
         try:
             return client.embed(text)
         except Exception as e:
-            logger.warning("SAGE embed failed: %s", e)
+            _failed("SAGE embed", e)
             return None
 
     def propose(
@@ -394,6 +447,8 @@ class SageClient:
         try:
             if embedding is None:
                 embedding = self.embed(content)
+                if self.stop_when_down and _is_down():
+                    return False
 
             mt = resolve_memory_type(memory_type, _MemoryType)
             propose_kwargs: dict[str, Any] = dict(
@@ -408,7 +463,7 @@ class SageClient:
             client.propose(**propose_kwargs)
             return True
         except Exception as e:
-            logger.warning("SAGE propose failed: %s", e)
+            _failed("SAGE propose", e)
             return False
 
     def query(
@@ -463,7 +518,7 @@ class SageClient:
                 for r in response.results
             )
         except Exception as e:
-            logger.warning("SAGE query failed: %s", e)
+            _failed("SAGE query", e)
             return ()
         with self._query_cache_lock:
             if len(self._query_cache) >= 256:
@@ -516,7 +571,7 @@ class SageClient:
                     pass
             return client.list_memories(limit=limit, offset=offset)
         except Exception as e:  # noqa: BLE001 — degrade, never raise into hooks
-            logger.warning("SAGE list_memories failed: %s", e)
+            logger.warning("SAGE list_memories failed: %s", redact_url_secrets_only(e))
             return None
 
     def forget(self, memory_id: str, reason: str = "") -> bool:
@@ -533,5 +588,5 @@ class SageClient:
             client.forget(memory_id, reason=reason)
             return True
         except Exception as e:  # noqa: BLE001 — degrade, never raise into hooks
-            logger.warning("SAGE forget failed: %s", e)
+            logger.warning("SAGE forget failed: %s", redact_url_secrets_only(e))
             return False

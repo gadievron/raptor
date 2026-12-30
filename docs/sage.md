@@ -67,8 +67,9 @@ below):
 - Registers all 16 RAPTOR agents on the SAGE network.
 - Generates the stdio MCP entry in `./.mcp.json` (replaces any stale SSE
   config; preserves other MCP servers you've registered).
-- Sets `SAGE_ENABLED=true` in `.claude/settings.local.json` so Claude Code
-  propagates the flag into RAPTOR subprocesses (Python-pipeline opt-in).
+- Sets `SAGE_ENABLED=true` in `.claude/settings.local.json`. That switches SAGE
+  on for the commands of `raptor.py`, also in your own terminal (see
+  *Which commands use SAGE* below).
 - Runs a smoke test against the MCP wrapper (non-fatal if it fails).
 - Captures the server's boot payload and records it as operator-authorized
   in `.sage/boot-payload.authorized` (see `core/sage/CLAUDE.md` for the
@@ -352,6 +353,60 @@ vars for its own probes; check `docker compose -f
 core/sage/docker-compose.yml ps` and `curl http://localhost:11435/api/ps`.
 
 
+## Which commands use SAGE
+
+After the setup, `raptor.py agentic`, `analyze`, `codeql`, `fuzz`, `sca` and
+`web` use SAGE. They say so in one line at the start, with the address of the
+server. If the server does not answer within a few seconds, or if its model
+does not run on a GPU, the line says that instead, and the command goes on
+without SAGE. If the server stops answering later, a program leaves it alone
+for five minutes after the first request without an answer. `SAGE_ENABLED=0`
+switches SAGE off for one command.
+
+A scanned project cannot switch SAGE on or choose the server. `SAGE_ENABLED`
+counts if the setup wrote it, or if you set it. `SAGE_URL`, `SAGE_OLLAMA_URL`,
+`SAGE_SERVER_TRUSTED` and `SAGE_IDENTITY_PATH` have to come from you: in an
+agent session they count only if the session was started with them. On macOS,
+and inside Codex's own sandbox, RAPTOR cannot see that and does not use them in
+a session. Run the command in your own terminal there. External tools and
+scanned code get no `SAGE_*` variable.
+
+Use `https` for a server on another computer. With `http`, others on the way can
+read and change what is sent, and the line at the start warns about it. RAPTOR
+sends such requests directly to the address in `SAGE_URL` or `SAGE_OLLAMA_URL`
+and through no proxy, also if `HTTP_PROXY` is set. A server on this computer is
+never reached through a proxy.
+
+### What goes to SAGE and what comes back
+
+SAGE never gets whole source files. It gets the texts below, and the questions
+that look for them. RAPTOR removes secrets that it recognises from what it
+stores. The folder's path is stored as a hash, its name as text.
+
+| Command | Stored, or part of a question | What a recalled entry does |
+|---|---|---|
+| `codeql`, `agentic` | Folder name, languages, build command, result | A verified build command is run if RAPTOR finds none itself and the build files are the same as when it was stored. Otherwise it is only shown. See below. |
+| `analyze`, `agentic` | Rule, file, function, hash of the lines around the finding, verdict | A verified false positive on unchanged lines is not analysed again. |
+| `agentic` | Number, kinds and files of the confirmed findings | Read together with the build entries, for a build command only. |
+| `sca`, `agentic` | Package, version, ecosystem, verdict, CVE numbers, up to 200 characters of detail and 150 of the model's summary. These can contain text from the registry. | A verified malicious package is not reviewed again. |
+| `fuzz` | Name of the binary and its folder, hash of the binary, strategy, numbers of runs and crashes | Verified entries can add a few `afl-fuzz` options. The rest is shown on the screen. |
+| `web` | Host and port, detected framework, kinds and paths of findings, names of word lists | Up to three entries of 300 characters each go into the prompt for payloads, marked as untrusted. They change the order of the tests, and never leave one out. |
+| `agentic` with an audit | File, function, hash of the function, hypothesis (up to 300 characters), status, observations that a tool confirmed | A verified clean verdict on unchanged code skips the review. Earlier false positives and up to five observations go into prompts as hints. |
+| Study, also in an audit | Names, descriptions and invariants that a model wrote, with file, line and hash | Verified concepts on unchanged code are not studied again. Others go into the study prompt as a starting point. |
+| Checker rules | Engine, CWE, name, path and hash of the rule, numbers of hits | A verified rule is replayed by the audit. |
+
+"Verified" means that the entry carries the authentication code of this
+installation (see *HMAC key setup*). Entries of other people or other
+installations never skip, run or replay anything.
+
+For a build command, RAPTOR compares all build files in the project's root,
+such as `Makefile`, `CMakeLists.txt` or `pom.xml`, and the files that the command
+names. If a build changed one of them, for example by writing a `Makefile` there,
+the command is only shown the next time. The same goes if the command names a
+file outside the project, also through a link. RAPTOR does not compare build
+files in subfolders, or scripts that a build file starts.
+
+
 ## Use cases
 
 All of these are automatic once SAGE is installed; none require operator
@@ -526,7 +581,7 @@ authoritative hook-to-domain table.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SAGE_ENABLED` | `false` | Enable SAGE integration in Python pipelines (setup sets this) |
+| `SAGE_ENABLED` | as the setup left it | `0` switches SAGE off, `1` on, also without the setup |
 | `SAGE_URL` | `http://localhost:8090` | SAGE API URL |
 | `SAGE_IDENTITY_PATH` | auto | Path to agent key file (in-container) |
 | `SAGE_TIMEOUT` | `30.0` | API request timeout (seconds) |
@@ -653,6 +708,7 @@ sage_gov_propose / sage_gov_vote / sage_gov_status  # Governance
 
 All SAGE operations are wrapped in try/except.  If SAGE is unavailable:
 
+- The command says so once and goes on without it
 - Python packages fall back to JSON storage
 - Claude Code agents work normally without memory
 - No scans, fuzzing, or analysis workflows are affected

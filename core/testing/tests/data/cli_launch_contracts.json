@@ -523,6 +523,7 @@
     "core/sage/tests/test_sage_setup_reauthorize.py": "2a85c76e8239facbc678ce9b22d36a028e321354171db966a3488cffe968393e",
     "core/sage/tests/test_sage_setup_reexec_quoting.py": "75f561f95ef122e068b344849d99e531ba72845e30dd4918b86f72504869006f",
     "core/sage/tests/test_sage_setup_teardown_resilience.py": "8d86d8e8ba97f5ed96caf8143db7be83d2fec1a7252b692519a7a31d81b4d73e",
+    "core/sage/tests/test_sage_start.py": "8edbbbc38b61833c90fd8f5e4901d5dbfdcf16f3ba79cc55959cdbed8f5f5dea",
     "core/sage/tests/test_seed_sage_knowledge.py": "646c18625c81a59d729362d6d81cc4d12deb28d1b15c70188acc7679ca7cb11d",
     "core/sage/tests/test_understand_recall_gate.py": "ab0b39762813bac1110962f03a8385dab9ad9c46103861ea716ea701bfef02d6",
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
@@ -736,7 +737,7 @@
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/startup/tests/test_launcher_guards.py": "d9a11b6e02db14ac1d606a49cd370edd174a8e3518c08509ed80a3867d71f7d2",
     "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
-    "core/startup/tests/test_operator_settings.py": "97403b8c23b3966c98537ab340a5e764cf9b6a810c739a9c9d34a5a666f93ec3",
+    "core/startup/tests/test_operator_settings.py": "1d579d653dbad618c5965b88ddbbd6c5c56d26c912b49599d6700959ffcb3c39",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_project_path.py": "b3d98fc914b1adab7654bf4d64f4ad7abb5b0c7f0434497c977cc82db6866823",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
@@ -24013,6 +24014,38 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give Bash 60 seconds to run the temporary setup or cleanup example. Return its output, error text and status to the test."
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Runs raptor.py codeql on a small project of its own. The helper gives it a private home folder, a stand-in for the CodeQL program and one for the SAGE package, and ends it after 170 seconds.",
+      "scope": "codeql_scan.run",
+      "signature": "7f8d2439822a5c632cb8bfaa6a332df56ff331d0fadce19bd384626d5293df8a"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Runs raptor.py codeql through the helper codeql_scan with a stand-in for the SAGE server on this computer. Checks that the scan names the server at the start and asks it.",
+      "scope": "test_a_scan_asks_the_server_that_the_user_named",
+      "signature": "3b1f59a57be9146f6420271b3c8425023d6d2c65ff6c81be9e633914001092ff"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Runs raptor.py codeql through the helper codeql_scan twice, without SAGE and with a SAGE address where nothing answers. Checks that both runs end in the same way and that the missing server is said once.",
+      "scope": "test_a_scan_goes_on_without_the_server",
+      "signature": "a83606cbb3cf91419be08913fae35919f8f0930af9f5a77126d78bb5d70c28e2"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Runs raptor.py codeql through the helper codeql_scan twice, without SAGE and with a SAGE address where nothing answers. Checks that both runs end in the same way and that the missing server is said once.",
+      "scope": "test_a_scan_goes_on_without_the_server",
+      "signature": "e7d0106a98a3632211a497a695da38e85fa753ccd31f577efeffb4a35fb7cb86"
     },
     {
       "path": "core/sage/tests/test_seed_sage_knowledge.py",
