@@ -220,3 +220,21 @@ def test_agentic_main_continues_with_a_partial_codeql_run(tmp_path, monkeypatch,
     shown = capsys.readouterr()
     assert "CodeQL is incomplete. No results for: java" in shown.err
     assert "SARIF files: 1" in shown.out
+
+
+def test_files_the_build_did_not_compile_again_make_the_result_partial(tmp_path):
+    result = _result(tmp_path, {"cpp": "ok"})
+    result.databases_created["cpp"].not_compiled = ["a.c", "b.c"]
+    data = result.to_dict()
+    assert (result.success, data["execution_status"]) == (True, "partial")
+    assert data["missing_coverage"].startswith("2 cpp source files were not read. The build seems to have compiled them earlier.")
+    assert data["databases_created"]["cpp"]["not_compiled"] == ["a.c", "b.c"]
+
+
+def test_a_build_that_could_not_be_checked_makes_the_result_partial(tmp_path):
+    result = _result(tmp_path, {"cpp": "ok"})
+    result.databases_created["cpp"].build_unchecked = True
+    data = result.to_dict()
+    assert (result.success, data["execution_status"]) == (True, "partial")
+    assert data["missing_coverage"].startswith("Could not check whether all cpp source files were read")
+    assert data["databases_created"]["cpp"]["build_unchecked"] is True

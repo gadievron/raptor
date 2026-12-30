@@ -78,6 +78,42 @@ def test_git_does_not_hide_an_edit(tree, edited):
     assert _key(tree) != key
 
 
+@pytest.mark.parametrize("place", [
+    "no repository", "own repository", "inside a repository", "ignored by a repository",
+    "damaged .git folder inside a repository", "damaged .git file inside a repository"])
+def test_every_edit_is_seen_whatever_git_says(tree, tmp_path, place):
+    """Late in a large file, in an ignored folder, and in one of many files."""
+    if "inside" in place or "ignored by" in place:
+        (tmp_path / ".gitignore").write_text("project/\n" if "ignored by" in place else "out/\n")
+        _git(tmp_path, "init", "-q")
+        _git(tmp_path, "add", ".")
+        _git(tmp_path, "commit", "-qm", "outer")
+    if place == "own repository":
+        (tree / ".gitignore").write_text("out/\n")
+        _git(tree, "init", "-q")
+        _git(tree, "add", ".")
+        _git(tree, "commit", "-qm", "own")
+    elif "folder" in place:
+        (tree / ".git").mkdir()
+        (tree / ".git" / "HEAD").write_text("nothing\n")
+    elif "file" in place:
+        (tree / ".git").write_text("gitdir: /nowhere\n")
+    (tree / "out").mkdir()
+    for number in range(1200):
+        (tree / "src" / f"f{number:04}.c").write_text("int x;\n")
+    late = tree / "src" / "main.c"
+    made, last = tree / "out" / "made.c", tree / "src" / "z.c"
+    for path in (made, last):
+        path.write_bytes(late.read_bytes())
+    key = _key(tree)
+    assert _key(tree) == key
+    for path in (late, made, last):
+        _rewrite(path, path.read_bytes().replace(b"a = 1", b"a = 2"))
+        changed = _key(tree)
+        assert changed != key, path
+        key = changed
+
+
 def test_folders_that_used_to_be_left_out_count(tree):
     for folder in ("build", "node_modules", "venv"):
         (tree / folder).mkdir()

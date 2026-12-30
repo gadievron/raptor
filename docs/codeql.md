@@ -351,6 +351,28 @@ A database that you name yourself with `--codeql-db` is used where it is,
 without a copy. Do not let two scans share one such database at the same time:
 the second may remove or change results that the first still reads.
 
+A traced build that runs over the output of an earlier one compiles only what
+is out of date, and CodeQL sees only that. The same happens to two traced builds
+of one project at the same time. RAPTOR looks for C and C++ object files that
+the build left as they were and whose source CodeQL has not read, and compares
+the files with those of the last complete build. If files seem to be missing, the
+result is incomplete and names their number, and the database is not saved. The
+same goes if RAPTOR cannot check this, because files of the project cannot be
+read after the build; the result then says so. Clean the project first, for
+example with `make clean`, for complete results.
+
+There are limits. An object file with a name that fits no source file is taken
+as part of the project. If a build only makes such files, or keeps its object
+files outside the project, only the list of the last complete build helps, so the
+first scan of a project that is already built can miss files without notice. In
+that case the message can also stay after cleaning, if you took files out of the
+build but kept them in the project: run `/codeql` once with `--force` then. If
+several sources fit an old object file and one of them was not read, the result
+counts as incomplete. Old object files that cleaning does not remove, for example
+in a second build folder, can cause this: delete them. An object file of a source
+outside the project can also be taken for one of a source inside with a similar
+name.
+
 Multi-language targets build databases in parallel. Pass `--force` to
 bypass the cache and recreate from scratch.
 

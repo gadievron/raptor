@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
@@ -106,8 +106,8 @@ from core.security.credential_env import (
     CREDENTIAL_ENV_FAMILY,
     is_credential_redirect_shaped,
 )
+from packages.codeql import earlier_builds, run_copies
 from packages.codeql.cache_integrity import EntryUnchecked
-from packages.codeql import run_copies
 from packages.codeql.source_identity import (
     SourceManifest, changed_since, manifest_digest, source_manifest,
 )
@@ -586,6 +586,10 @@ class DatabaseResult:
     extraction_summary: dict[str, int | bool] | None = None
     # The saved database that database_path is this run's copy of.
     saved_path: Path | None = None
+    # Files that the build passed over, so CodeQL has not read them.
+    not_compiled: list[str] = field(default_factory=list)
+    # Whether that could not be checked after the build.
+    build_unchecked: bool = False
 
 
 _COPIES_OF_REPORTS: dict[str, Path] = {}
@@ -2685,6 +2689,7 @@ class DatabaseManager:
                 final_path = None
                 did_promote = False
                 used_cached = False
+                missing: list[str] | None = []
             else:
                 # Atomic-promote: try to install our staging as canonical.
                 # Four post-build outcomes:
@@ -2706,10 +2711,23 @@ class DatabaseManager:
                 did_promote = False
                 used_cached = False
                 own = self._copy_of_new(staging_path, language, canonical_path)
+                after = source_manifest(repo_path, self.db_root, audit_run_dir)
+                missing = earlier_builds.missing_files(
+                    self.db_root, repo_path, language,
+                    build_system.command if build_system else "",
+                    own or staging_path, source, after, new_list=force) if executes_build else []
+                if missing:
+                    logger.warning("%d source file(s) are not in the new %s database: the build did not "
+                                   "compile them. It is used for this scan only",
+                                   len(missing), language)
+                elif missing is None:
+                    logger.warning("Could not check whether the build compiled all source files of the new "
+                                   "%s database. It is used for this scan only", language)
                 try:
                     if own is None:
                         raise OSError(errno.ENOSPC, "this scan has no copy of its own")
-                    after = source_manifest(repo_path, self.db_root, audit_run_dir)
+                    if missing or missing is None:
+                        raise OSError(errno.ENODATA, "files of the earlier build are or may be missing")
                     if changed_since(source, after, new_files_allowed=executes_build):
                         # Used for this run only: it may hold older or newer
                         # content than its key says.
@@ -2926,9 +2944,10 @@ class DatabaseManager:
                         # out of the staging GC's scope first so a sibling's
                         # cache-miss GC can't delete it mid-analysis.
                         if e.errno == errno.ECANCELED:
-                            logger.warning("The source changed while the CodeQL database was made; "
-                                           "it is used for this scan only")
-                        elif own is not None:
+                            logger.warning("The build or another program changed files of the project "
+                                           "while the CodeQL database was made; it is used for this "
+                                           "scan only")
+                        elif own is not None and not missing:
                             logger.warning(
                                 "Could not promote staging to canonical (%s); using staging path", e
                             )
@@ -3037,6 +3056,8 @@ class DatabaseManager:
                 cached=used_cached,
                 saved_path=saved_path,
                 extraction_summary=extraction_summary,
+                not_compiled=(missing or []) if success else [],
+                build_unchecked=success and missing is None,
             )
 
         except subprocess.TimeoutExpired:
@@ -3426,6 +3447,8 @@ class DatabaseManager:
                 dry_run=dry_run,
             ))
         deleted.extend(run_copies.remove_leftovers(self.db_root, dry_run=dry_run))
+        if not dry_run:
+            earlier_builds.remove_old(self.db_root)
         if deleted:
             logger.info("%s %d database/cache entries",
                         "Would clean up" if dry_run else "Cleaned up", len(deleted))

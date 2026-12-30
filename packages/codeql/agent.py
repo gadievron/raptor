@@ -231,6 +231,16 @@ class CodeQLWorkflowResult:
         if reported:
             said = next(iter(reported.values()))
             parts.append(f"CodeQL reported errors for: {', '.join(sorted(reported))} ({said})")
+        for lang, database in sorted(self.databases_created.items()):
+            if number := len(database.not_compiled):
+                parts.append(f"{number} {lang} source file{' was' if number == 1 else 's were'} not read. "
+                             "The build seems to have compiled them earlier. Clean the project, for example with make clean, "
+                             "and scan again. If the message stays, delete object files of other builds in the project, "
+                             "or run /codeql once with --force")
+            elif database.build_unchecked:
+                parts.append(f"Could not check whether all {lang} source files were read, because the project or "
+                             "the database could not be read completely after the build. Make sure that you can read "
+                             "all files of the project, clean it, for example with make clean, and scan again")
         return "; ".join(parts)
 
     @property
@@ -275,6 +285,8 @@ class CodeQLWorkflowResult:
                 'errors': result.errors,
                 'duration_seconds': result.duration_seconds,
                 'cached': result.cached,
+                'not_compiled': result.not_compiled,
+                'build_unchecked': result.build_unchecked,
                 'extraction_summary': result.extraction_summary,
             }
             for lang, result in self.databases_created.items()

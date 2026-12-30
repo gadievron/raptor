@@ -249,10 +249,9 @@ python3 core/build/build_detector.py --repo /path/to/code --language java --json
 
 ## Database Caching
 
-Databases are cached using SHA256 hashing:
-
-1. **Git repos**: Uses git commit hash (fast)
-2. **Non-git**: Hashes directory structure and modification times
+Databases are cached under a SHA-256 digest of the source: the name
+and the whole content of every file, with or without Git. Files that Git
+ignores count too. Git's own data does not.
 
 **Cache hit**: Database reused instantly (< 1 second)
 **Cache miss**: Database created (5-30 minutes depending on repo size)
