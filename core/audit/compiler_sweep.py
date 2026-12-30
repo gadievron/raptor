@@ -330,6 +330,12 @@ def _cached_include_dirs(
 # Hypothesis identifier extraction (negative control)
 # ---------------------------------------------------------------------------
 
+# Why a file is not vetted when the sandbox kept only the start of its
+# preprocessed text. A construct in the part that was read still counts.
+PP_TEXT_CUT = (
+    "the preprocessed file is longer than RAPTOR can keep; review it by hand"
+)
+
 # Diagnostic-suppression witness: any of these in the analysed TU
 # means analyzer silence is repo-steerable, so it cannot refute. The
 # scan runs on the sanitized view (a pragma spelled inside a comment
@@ -405,11 +411,6 @@ _PP_SUPPRESSION_RE = re.compile(
 _MAX_CLOSURE_FILES = 200
 _MAX_CLOSURE_FILE_BYTES = 2_000_000
 _MAX_PP_TEXT_BYTES = 64_000_000
-# Why a file is not vetted when the sandbox kept only the start of its
-# preprocessed text. A construct in the part that was read still counts.
-PP_TEXT_CUT = (
-    "the preprocessed file is longer than RAPTOR can keep; review it by hand"
-)
 
 # Source-level linemarker / #line directive (any flags), scanned on
 # RAW repo text — the sanitized view blanks the quoted path.
