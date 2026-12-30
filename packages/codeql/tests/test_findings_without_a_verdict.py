@@ -20,6 +20,7 @@ from packages.codeql.autonomous_analyzer import (
 from packages.codeql.tests.test_finding_selection import _result, _run, _write, workflow  # noqa: F401 — fixture
 
 REPO = Path(__file__).resolve().parents[3]
+_real_get_llm_client = raptor_codeql.get_llm_client
 
 
 def _judged(exploitable, error=None):
@@ -79,6 +80,50 @@ def test_without_a_model_no_finding_has_a_verdict(tmp_path, workflow, said, caps
     assert [entry["rule_id"] for entry in summary["not_analysed"]] == ["first", "second"]
     assert summary["analyzed"] == 0 and "✗ Not exploitable" not in said
     assert "models.json" in summary["missing_analysis"] and "models.json" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text, reason", [
+    ('{"models": [', "It is not valid JSON: line 1"), ('{"models": {}}', '"models" is not a list.')])
+def test_a_models_file_that_cannot_be_used_is_the_reason(
+        tmp_path, workflow, said, capsys, monkeypatch, text, reason):  # noqa: F811
+    start, analyze, client = workflow
+    settings = tmp_path / "models.json"
+    settings.write_text(text)
+    settings.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(settings))
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    client.side_effect = _real_get_llm_client
+    summary = start(_paths(tmp_path), 3, status=1)
+    analyze.assert_not_called()
+    screen = capsys.readouterr().out
+    assert len(summary["not_analysed"]) == 3
+    assert all(reason in entry["reason"] and str(settings) in entry["reason"] for entry in summary["not_analysed"])
+    assert screen.count(reason) == 1 and "API key" not in screen + summary["missing_analysis"]
+
+
+def test_an_unexpected_error_comes_with_advice(tmp_path, workflow, said, monkeypatch):  # noqa: F811
+    start, _analyze, client = workflow
+    settings = tmp_path / "models.json"
+    settings.write_text('{"models": [{"provider": "openai", "model": 5, "api_key": "dummy"}]}')
+    settings.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(settings))
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    client.side_effect = _real_get_llm_client
+    reason = start(_paths(tmp_path), 1, status=1)["not_analysed"][0]["reason"]
+    assert reason.startswith("The language model could not be set up: ") and reason.endswith(". Check models.json.")
+
+
+def test_a_proxy_that_cannot_start_does_not_blame_models_json():
+    from core.llm.egress import LLMEgressBringupError
+    assert raptor_codeql._why_no_model([LLMEgressBringupError("no proxy")]) == "no proxy"
+
+
+def test_different_reasons_stand_with_their_findings(tmp_path, workflow, said, capsys):  # noqa: F811
+    start, analyze, _client = workflow
+    analyze.side_effect = [RuntimeError("service down"), RuntimeError("answer cut off")]
+    start(_paths(tmp_path), 2, status=1)
+    screen = capsys.readouterr().out
+    assert "src/first.py:0: service down" in screen and "src/second.py:0: answer cut off" in screen
 
 
 def test_a_sandbox_that_cannot_start_keeps_the_earlier_verdicts(tmp_path, workflow, said):  # noqa: F811
@@ -205,9 +250,9 @@ def codeql(tmp_path):
     (tmp_path / "target" / "a.c").write_text(
         "#include <string.h>\nint f(char *s) {\n  char b[8];\n  strcpy(b, s);\n  return b[0];\n}\n")
 
-    def run(name="gpt-5.2"):
+    def run(name="gpt-5.2", text=None):
         settings = tmp_path / "config" / "models.json"
-        settings.write_text(json.dumps({"models": [{
+        settings.write_text(text or json.dumps({"models": [{
             "provider": "openai", "model": name, "api_key": "dummy",
             "api_base": f"http://127.0.0.1:{model.server_port}/v1"}]}))
         settings.chmod(0o600)
@@ -247,6 +292,16 @@ def test_the_command_says_so_when_the_model_refuses(codeql):
     run = json.loads((codeql.out / ".raptor-run.json").read_text())
     assert (run["status"], run["extra"]["execution_status"]) == ("completed", "partial")
     assert "Not analysed" in run["extra"]["missing_coverage"]
+
+
+@pytest.mark.slow
+@pytest.mark.wall_budget(120.0)
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+def test_the_command_names_a_broken_models_file(codeql):
+    status, log, summary = codeql.run(text='{"models": [\n')
+    assert status == 1, log[-3000:]
+    assert "It is not valid JSON: line 2" in summary["not_analysed"][0]["reason"]
+    assert "No language model is available" not in log and "Traceback" not in log, log[-3000:]
 
 
 @pytest.mark.slow

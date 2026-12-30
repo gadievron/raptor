@@ -535,8 +535,9 @@ Duplicate counts are computed even when the analysis limit is zero.
 
 A finding whose analysis fails is shown as `Not analysed` with the reason. It
 has no verdict and may still be exploitable. The cause can be a missing model,
-an error from the model service or a sandbox that cannot start. The same applies
-to a result file of the scan that cannot be read.
+a `models.json` that cannot be used, an error from the model service or a sandbox
+that cannot start. The same applies to a result file of the scan that cannot be
+read. A reason that all these findings share is shown once.
 `autonomous_summary.json` lists these findings under `not_analysed` and sums
 them up in `missing_analysis`; `.raptor-run.json` then records the run as
 `partial`. As in `/agentic`, such a run exits with status 0. If none of the

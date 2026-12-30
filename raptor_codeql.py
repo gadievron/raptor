@@ -54,10 +54,10 @@ NO_MODEL = ("No language model is available. Add one to ~/.config/raptor/models.
 MAX_LISTED = 10
 
 
-def get_llm_client():
+def get_llm_client(on_error=None):
     """Initialize LLM client from existing RAPTOR system."""
     from core.llm.factory import get_client
-    return get_client()
+    return get_client(on_error=on_error)
 
 
 def _will_call_a_model(args: argparse.Namespace) -> bool:
@@ -118,6 +118,20 @@ def _not_analysed(candidate, reason: str) -> dict:
         "line": line if type(line) is int else 0,
         "reason": sanitise_excerpt(redact_secrets(" ".join(reason.split())) or "unknown error", max_len=400),
     }
+
+
+def _why_no_model(errors: list[Exception]) -> str:
+    """Why there is no model client, with what to do about it."""
+    if not errors:
+        return NO_MODEL
+    from core.llm.egress import LLMEgressBringupError
+    from core.llm.models_config_perm import WorldReadableModelsConfigError
+    error = errors[0]
+    cause = str(error) or type(error).__name__
+    # These refusals say themselves what to do, for models.json also in a short form.
+    if isinstance(error, (SystemExit, LLMEgressBringupError, WorldReadableModelsConfigError)):
+        return str(getattr(error, "brief", cause))
+    return f"The language model could not be set up: {cause.rstrip('.')}. Check models.json."
 
 
 def _missing_analysis(not_analysed: list[dict], selected: int) -> str:
@@ -328,10 +342,12 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     autonomous_analyzer: AutonomousCodeQLAnalyzer | None = None
     not_analysed: list[dict] = []
     if candidates:
-        llm_client = get_llm_client()
+        errors: list[Exception] = []
+        llm_client = get_llm_client(on_error=errors.append)
         if not llm_client:
             logger.error("LLM client not available - cannot perform autonomous analysis")
-            not_analysed = [_not_analysed(candidate, NO_MODEL) for candidate in candidates]
+            reason = _why_no_model(errors)
+            not_analysed = [_not_analysed(candidate, reason) for candidate in candidates]
         else:
             exploit_validator = get_exploit_validator(agent.out_dir / "exploits")
             multi_turn = get_multi_turn_analyzer(llm_client)
@@ -481,8 +497,12 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     if not_analysed:
         from core.security.log_sanitisation import sanitise_for_terminal
         print(f"Not analysed: {len(not_analysed)} (no verdict on these)")
+        # A reason that all share is in the closing sentence only.
+        one_reason = len({entry["reason"] for entry in not_analysed}) == 1
         for entry in not_analysed[:MAX_LISTED]:
-            line = f"  ⊘ {entry['rule_id']} {entry['file']}:{entry['line']}: {entry['reason']}"
+            line = f"  ⊘ {entry['rule_id']} {entry['file']}:{entry['line']}"
+            if not one_reason:
+                line += f": {entry['reason']}"
             print(sanitise_for_terminal(line, max_len=1200))
         if len(not_analysed) > MAX_LISTED:
             print(f"  … and {len(not_analysed) - MAX_LISTED} more in autonomous_summary.json")

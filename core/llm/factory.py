@@ -15,6 +15,7 @@ audit's builder adds budget semantics and stays separate.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from core.llm.client import LLMClient
 from core.llm.config import LLMConfig
@@ -28,6 +29,7 @@ def get_client(
     config: LLMConfig | None = None,
     *,
     prefer: str | list[str] | None = None,
+    on_error: Callable[[Exception], None] | None = None,
 ) -> LLMClient | None:
     """Get an LLM client, returning None if no provider is available.
 
@@ -40,6 +42,9 @@ def get_client(
     silently skipped; falls through to the default order for the
     rest. Ignored when ``config`` is explicitly passed (caller has
     already chosen a primary).
+
+    ``on_error`` is called with the cause if the client cannot be built;
+    without it the cause is logged.
 
     Examples:
         get_client()                              # default autodetect
@@ -75,5 +80,8 @@ def get_client(
             return build_llm_client(cfg)
         return LLMClient(cfg)
     except Exception as e:  # noqa: BLE001 — soft-fail factory by contract
-        logger.warning("LLM client not available: %s", e)
+        if on_error is not None:
+            on_error(e)
+        else:
+            logger.warning("LLM client not available: %s", e)
         return None

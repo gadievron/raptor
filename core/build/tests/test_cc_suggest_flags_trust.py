@@ -134,3 +134,16 @@ def test_claude_code_is_not_asked_without_a_cloud_main_model(tmp_path, caplog, m
     assert result is None
     assert not spy.called
     assert reason in caplog.text
+
+
+def test_a_fallback_entry_permits_claude_code_with_a_local_main_model(tmp_path):
+    main = ModelConfig(provider="openai", model_name="local-model", api_key="dummy",
+                       api_base="http://127.0.0.1:8000/v1")
+    entry = {"provider": "claudecode", "role": "fallback"}
+    with _staged_dispatch(), \
+         mock.patch("core.llm.config._get_default_primary_model", return_value=main), \
+         mock.patch("core.llm.config.get_configured_models", return_value=[entry]), \
+         mock.patch("core.build.build_detector._sandbox_run",
+                    side_effect=subprocess.TimeoutExpired(cmd="claude", timeout=1)) as spy:
+        BuildDetector(_target(tmp_path))._cc_suggest_flags(list(_FAILURES), "cpp")
+    assert spy.called
