@@ -598,10 +598,18 @@ class TestJoernServerZGCFlags:
         self._safe_stop(srv)
 
     @pytest.mark.skipif(sys.platform != "linux", reason="Linux guard")
-    def test_guarded_server_does_not_ask_for_zgc(self):
+    def test_guarded_server_does_not_ask_for_zgc(self, tmp_path):
         """The guard refuses the memory file that ZGC needs for its heap."""
+        (tmp_path / "bin").mkdir()
+        (tmp_path / "lib").mkdir()
+        launcher = tmp_path / "bin" / "joern"
+        launcher.write_text("declare -a app_mainclass=('example.Main')\n")
         srv = JoernServer(heap_mb=512, confined=True)
-        with patch("packages.joern.prereqs._java_version", return_value=25):
+        with (
+            patch("packages.joern.prereqs._java_version", return_value=25),
+            patch("packages.joern.prereqs._java_path", return_value="/trusted/java"),
+            patch("packages.joern.server._repl_bridge_path", return_value=str(launcher)),
+        ):
             captured_cmd = self._start_and_capture(srv)
 
         arguments = Path(captured_cmd[-1].removeprefix("@")).read_text()
