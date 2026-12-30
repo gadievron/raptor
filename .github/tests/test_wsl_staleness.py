@@ -11,6 +11,7 @@ import re
 import sys
 
 import pytest
+import yaml
 
 from core.testing.module_registry import fresh_module_tree
 
@@ -91,16 +92,23 @@ def workflow_jobs() -> dict[str, str]:
 
 @pytest.mark.parametrize("job_id", ["report-unavailable", "wsl1-report-unavailable"])
 def test_detected_skip_jobs_run_the_staleness_check(job_id):
-    jobs = workflow_jobs()
-    body = jobs[job_id]
-    assert "check_wsl_staleness.py" in body
-    # The marker name the script counts must be this job's own id —
-    # a rename that misses one side silently disarms the alarm.
-    assert f"--marker-job {job_id}" in body
-    # The history walk needs the actions scope the workflow default
-    # (contents: read only) does not grant.
-    assert "actions: read" in body
-    assert "GH_TOKEN: ${{ github.token }}" in body
+    workflow = ROOT / ".github/workflows/wsl.yml"
+    job = yaml.safe_load(workflow.read_text())["jobs"][job_id]
+    # The history reader matches the displayed job name exactly.
+    assert job.get("name", job_id) == job_id
+    assert job["permissions"]["actions"] == "read"
+
+    command = [
+        "python3", ".github/scripts/check_wsl_staleness.py",
+        "--marker-job", job_id,
+    ]
+    matches = []
+    for step in job["steps"]:
+        run = step.get("run", "").replace("\\\n", "").strip()
+        if "\n" not in run and run.split() == command:
+            matches.append(step)
+    assert len(matches) == 1
+    assert matches[0]["env"]["GH_TOKEN"] == "${{ github.token }}"
 
 
 def test_wsl1_capture_exports_its_setup_outcome():
