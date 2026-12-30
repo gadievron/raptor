@@ -117,11 +117,16 @@ one line on the screen, without their values.
 
 ### `RAPTOR_OUT_DIR` details
 
-Output-directory root override. Validated fail-closed by `RaptorConfig.get_out_dir()`:
-refuses paths under `/etc /usr /bin /sbin /boot /dev /proc /sys` (checked on both the
-literal and symlink-resolved path, component-boundary matched) and refuses paths whose
-parent does not exist (typo guard). Propagates to children via the safe-env allowlist so
-`raptor-run-lifecycle` resolves the same directory.
+Set `RAPTOR_OUT_DIR` to a writable directory for output. Its parent directory
+must already exist. If it is missing, check the path for typing errors
+before creating the parent directory.
+
+RAPTOR refuses the filesystem root (`/`). It also refuses output in or
+below `/etc`, `/usr`, `/bin`,
+`/sbin`, `/boot`, `/dev`, `/proc`, `/sys`, `/lib`, `/lib64`, `/root`, `/srv`,
+`/opt` and `/run`. It checks the path before and after resolving symbolic
+links. RAPTOR passes the setting to its child processes so they use the same
+output directory.
 
 ### `RAPTOR_CONFIG` details
 
