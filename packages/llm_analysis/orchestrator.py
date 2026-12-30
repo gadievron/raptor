@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from core.reporting.formatting import format_elapsed as _format_elapsed
-from core.reporting.outcome import NO_MODEL_NEXT, Gap
+from core.reporting.outcome import NO_MODEL_NEXT, Gap, failed_call
 from core.reporting.steps import RunSteps
 from core.run.finding_status import read_verdict
 from core.sandbox.errors import SandboxSetupError
@@ -1295,6 +1295,7 @@ def orchestrate(
         # claude-opus credited with the override when claude-opus
         # actually probed clean.
         _failed_probe_models: list = []
+        _failed_calls: list[str] = []  # no answer at all, so nothing is known about the defences
 
         def _run_probe(
             _pm: Any,
@@ -1326,6 +1327,8 @@ def orchestrate(
                 defense_telemetry.set_probe_result(_pname, False)
                 _probe_failed = True
                 _failed_probe_models.append((_pname, str(_probe_err)))
+                if _probe_err.__cause__ is not None:
+                    _failed_calls.append(str(_probe_err.__cause__) or type(_probe_err.__cause__).__name__)
                 continue
             defense_telemetry.set_probe_result(_pname, probe_result.compatible)
             if not probe_result.compatible:
@@ -1354,6 +1357,12 @@ def orchestrate(
             _fail_summary = sanitise_for_terminal("; ".join(
                 f"{_m}={_e}" for _m, _e in _failed_probe_models
             ), max_len=512)
+            if not accept_weakened_defenses and len(_failed_calls) == len(_failed_probe_models):
+                gap = failed_call(_failed_calls[0])
+                names = sanitise_for_terminal(", ".join(str(name) for name, _ in _failed_probe_models), max_len=120)
+                print(f"\n  ✗ {names}: {gap.what}", file=sys.stderr)
+                refuse(f"{gap.what.removesuffix('.')}, for {names}.", gap.next_step)
+                return None
             if not accept_weakened_defenses:
                 print(f"\n  ✗ Envelope probe failed for {model_label}: {_fail_summary}", file=sys.stderr)
                 print("  The model cannot honour the defence envelope — aborting.", file=sys.stderr)

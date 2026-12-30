@@ -7,6 +7,7 @@ shown as "Not analysed"; it is never left out and never counted as a verdict.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 from typing import Any
 
 from core.run.finding_status import (
@@ -27,6 +28,11 @@ SCANNER_LEVELS = ("error", "warning", "note")
 NO_MODEL_NEXT = (
     "Set an API key (for example ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY), "
     "or install Claude Code so that the claude command is found. Then run the command again.")
+
+
+_LIMIT_WORDS = re.compile(r"\bquota\b|\binsufficient (?:credit|funds|balance)|\bcredit balance\b|\bbilling\b", re.IGNORECASE)
+_CONNECTION_WORDS = re.compile(
+    r"\bconnection (?:error|refused|reset|aborted)|\bname resolution\b|\bunreachable\b|\bcannot connect\b|\b(?:Connection|Timeout)\w*Error\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -207,6 +213,34 @@ def _of(count: int, total: int) -> str:
     return f"{count} of {total} findings {'was' if count == 1 else 'were'}"
 
 
+def _model_error(error: str) -> str:
+    """What the model service said, without what RAPTOR put around it."""
+    error = error.removeprefix("LLM analysis failed:").strip()
+    for marker in ("Last error:", "Provider message:"):
+        error = error.rpartition(marker)[2].strip() or error
+    return sanitise_for_terminal(" ".join(error.partition("\n→")[0].split()), max_len=160).rstrip(".")
+
+
+def _call_advice(error: str) -> str:
+    """The next step after a failed call to a model. It only chooses the words."""
+    from core.llm.structured_call import RATE_LIMIT_KEYWORDS_RE, TIMEOUT_KEYWORDS_RE, is_auth_status_text
+    if RATE_LIMIT_KEYWORDS_RE.search(error) or _LIMIT_WORDS.search(error):
+        return ("Wait until your limit at the model service allows more calls, or raise the limit there, "
+                "or choose another model with --model. Then run the command again.")
+    if is_auth_status_text(error):
+        return ("Check that the API key for this model is set, valid and allowed to use the model, "
+                "and run the command again.")
+    if TIMEOUT_KEYWORDS_RE.search(error) or _CONNECTION_WORDS.search(error):
+        return ("Check the network connection, a proxy if you use one, and the address of the model service, "
+                "and run the command again.")
+    return "Check that the model can be reached and run the command again."
+
+
+def failed_call(error: str) -> Gap:
+    """A call to a model that gave no answer: what the service said, and the next step."""
+    return Gap(f"the call to the model failed ({_model_error(error)}).", _call_advice(error))
+
+
 def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
                   limit: int | None = None, excluded: bool = False) -> list[Gap]:
     """Why findings were not analysed. *refusal* says that no analysis started."""
@@ -229,18 +263,23 @@ def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
     if failed:
         budget = [row for row in failed if "exceeded" in str(row["error"]) and "udget" in str(row["error"])]
         blocked = [row for row in failed if row.get("error_type") == "blocked"]
-        other = len(failed) - len(budget) - len(blocked)
+        source = [row for row in failed if row.get("error_type") == "source"]
+        calls = [row for row in failed if not any(row is known for known in (*budget, *blocked, *source))]
         if budget:
             gaps.append(Gap(f"{_of(len(budget), total)} not analysed: the spending limit of this run was reached.",
                             "Raise --max-cost-usd (or the limit you set) and run the command again."))
         if blocked:
             gaps.append(Gap(f"{_of(len(blocked), total)} not analysed: the content filter of the model refused.",
                             "Try another model with --model."))
-        if other:
-            first = next(str(row["error"]) for row in failed if row not in budget and row not in blocked)
-            first = sanitise_for_terminal(" ".join(first.split()), max_len=160)
-            gaps.append(Gap(f"{_of(other, total)} not analysed: the call to the model failed ({first}).",
-                            "Check that the model can be reached and run the command again."))
+        if source:
+            gaps.append(Gap(f"{_of(len(source), total)} not analysed: the source file cannot be read.",
+                            "Check that --repo names the folder that was scanned and that you may read its files."))
+        by_advice: dict[str, list[Gap]] = {}
+        for row in calls:
+            gap = failed_call(str(row["error"]))
+            by_advice.setdefault(gap.next_step, []).append(gap)
+        for advice, same in by_advice.items():
+            gaps.append(Gap(f"{_of(len(same), total)} not analysed: {same[0].what}", advice))
     if capped:
         named = f"--max-findings {limit}" if limit is not None else "10 for models in the cloud, unless --max-findings is given"
         gaps.append(Gap(f"{_of(len(capped), total)} not analysed: the limit of findings per run was reached ({named}).",
@@ -259,5 +298,5 @@ def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
 
 
 __all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS",
-           "SETTLED", "analysis_gaps", "count_states",
+           "SETTLED", "analysis_gaps", "count_states", "failed_call",
            "findings_overview", "finding_state", "merge_findings"]

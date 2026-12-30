@@ -338,15 +338,17 @@ def _fail_or_warn_missing_analysis(steps: RunSteps, rc: int, stderr: str) -> Non
                    rc, stderr[:200])
 
 
-def _warn_analysis_rc_with_report(rc: int) -> None:
+def _warn_analysis_rc_with_report(rc: int, analysis: dict | None = None) -> None:
     """Phase 3 wrote its report but the subprocess exited nonzero.
 
     The report existing means the failure hit AFTER the results were
     persisted (post-report teardown), so the run deliberately proceeds
     on the written report and still exits 0 — but the child's rc must
-    be visible, not silently absorbed into "Analysis complete".
+    be visible, not silently absorbed into "Analysis complete". A child that
+    reports that no finding was analysed says so with its exit code as well;
+    the closing text gives the reasons for that.
     """
-    if rc == 0:
+    if rc == 0 or (rc == 1 and (analysis or {}).get("execution_status") == "failed"):
         return
     print(f"⚠️  Analysis subprocess exited {rc} after writing its "
           "report — continuing on the written report",
@@ -5967,15 +5969,15 @@ def main() -> int:
         # Parse analysis results
         analysis_report = autonomous_out / "autonomous_analysis_report.json"
         if analysis_report.exists():
-            _warn_analysis_rc_with_report(rc)
             analysis = load_json(analysis_report)
             if not isinstance(analysis, dict):
                 analysis = {}
+            _warn_analysis_rc_with_report(rc, analysis)
 
             if analysis.get('mode') == 'prep_only':
                 print(f"\n✓ {analysis.get('processed', 0)} findings prepared for analysis")
             else:
-                print("\n✓ Analysis complete:")
+                print("\n✗ No finding was analysed:" if analysis.get("execution_status") == "failed" else "\n✓ Analysis complete:")
                 print(f"  - Analysed: {analysis.get('analyzed', 0)}")
                 print(f"  - Exploitable: {analysis.get('exploitable', 0)}")
                 print(f"  - Exploits generated: {analysis.get('exploits_generated', 0)}")

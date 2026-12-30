@@ -428,13 +428,18 @@ class TestReportWithNonzeroRc:
     def test_zero_rc_stays_silent(self, capsys):
         agentic = _import_agentic()
         agentic._warn_analysis_rc_with_report(0)
+        agentic._warn_analysis_rc_with_report(1, {"execution_status": "failed"})
         assert capsys.readouterr().err == ""
+        agentic._warn_analysis_rc_with_report(3, {"execution_status": "failed"})
+        assert "exited 3" in capsys.readouterr().err
 
     def test_call_site_guards_the_report_branch(self):
         src = (_RAPTOR_ROOT / "raptor_agentic.py").read_text(
             encoding="utf-8")
-        assert ("if analysis_report.exists():\n"
-                "            _warn_analysis_rc_with_report(rc)") in src
+        assert ("            analysis = load_json(analysis_report)\n"
+                "            if not isinstance(analysis, dict):\n"
+                "                analysis = {}\n"
+                "            _warn_analysis_rc_with_report(rc, analysis)") in src
 
 
 # ---------------------------------------------------------------------------

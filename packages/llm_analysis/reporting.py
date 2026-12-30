@@ -149,7 +149,8 @@ def emit(report: dict, output: Path, inputs: list[Path], target: Path, options: 
     try:
         root = prepare(options, output, inputs, target)
         document = build_document(report, orchestration_skipped=orchestration_skipped)
-        state = "partial" if orchestration_skipped or report.get("mode") == "prep_only" or document.extensions["raptor.capture_limited"] else "unknown"
+        said = report.get("execution_status")
+        state = said if said in ("failed", "partial") else "partial" if orchestration_skipped or report.get("mode") == "prep_only" or document.extensions["raptor.capture_limited"] else "unknown"
         context = ReportContext("analysis", "unknown", target=redact_secrets(str(target))[:2000], state=state,
                                 stages=[StageEnvelope("analysis-snapshot", "completed", producer="analysis result adapter", reason="Returned result captured; analysis coverage and whole-job completion not inferred")],
                                 expected_stages=["analysis-snapshot"], diagnostics=list(document.diagnostics),

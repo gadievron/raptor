@@ -200,7 +200,7 @@ def test_real_main_return_paths_export_only_the_selected_snapshot(tmp_path, path
                "packages.llm_analysis.orchestrator": orchestration}
     view = module_function_view(agent, bindings={"AutonomousSecurityAgentV2": CapturedAgent})
     with scoped_function_imports(view, ["main"], imports):
-        assert view.main() is None
+        assert view.main() == 1  # its only finding has no verdict
     context, document, _ = load_committed_report(destination)
     selected = orchestrated if path == "orchestrated" else prep
     assert document.metadata["Native mode"] == selected["mode"]

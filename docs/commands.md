@@ -464,6 +464,24 @@ Analyse existing SARIF findings with LLM without re-scanning.
 | `--aggregate <model>` | Aggregation model |
 | `--deep-validate` / `--no-deep-validate` | Enable or disable deep validation |
 
+A finding without a verdict is never counted as safe. The end of the output,
+`missing_coverage` and `next_steps` in the report say how many findings were not
+analysed, why (for example the key, a limit, the connection, a SARIF file or a
+source file that cannot be read) and what to do. `execution_status` in the
+report and the exit code follow from it:
+
+| Result | `execution_status` | Exit code |
+|--------|--------------------|-----------|
+| Every finding was analysed, or there were none | `ok` | 0 |
+| Some findings were analysed, others were not | `partial` | 0 |
+| No finding was analysed | `failed` | 1 |
+| The findings are prepared for the Claude Code session that started the command | `prepared` | 0 |
+| The sandbox cannot start | | 3 |
+
+The report is `autonomous_analysis_report.json`, or `orchestrated_report.json`
+if a model is named with `--model`, `--consensus`, `--judge` or `--aggregate`.
+`--prep-only` exits with 0 and sets no status.
+
 ### /openant
 
 OpenAnt LLM-powered source-code vulnerability scan: AST analysis plus

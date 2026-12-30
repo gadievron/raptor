@@ -13,6 +13,11 @@ Execute: `python3 raptor.py analyze --repo <path> --sarif <sarif-file>`
 
 Use when you already have SARIF findings and want LLM analysis.
 
+If findings have no verdict, the end of the output says how many, why, and what
+to do. Pass that on to the user; never call these findings safe or not
+exploitable. The command exits with status 1 if there were findings and none was
+analysed, and with 0 if only some are missing.
+
 ## Multi-model support
 
 The same `--model`, `--consensus`, `--judge`, and `--aggregate` flags from `/agentic`

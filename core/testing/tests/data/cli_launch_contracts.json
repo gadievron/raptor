@@ -452,7 +452,7 @@
     "core/recall/tests/test_pinned_clone.py": "f07b2ecb4d226eafa4e44ba16ad3e4122f86d1d6e90976af4bb1308dc8ca5b8a",
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
-    "core/run/tests/test_agentic_entrypoint_hardening.py": "daa52957282d69aedf8815d30d70a9bd0e09ab35f6287efed26edefe227f20d5",
+    "core/run/tests/test_agentic_entrypoint_hardening.py": "52844223eaca3db1a20a592593d100b435a978a1849da7c7193bf76b94717bd6",
     "core/run/tests/test_agentic_final_report.py": "5c164334a2c9ebbc4a916c11a9636650072df02e2a00587368cc0a89f72bb841",
     "core/run/tests/test_agentic_keys.py": "0a70b4a61f1b3936fb65cf975a065945974458c1f6af460e4639a32147599ff9",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
@@ -1077,9 +1077,12 @@
     "packages/codeql/tests/conftest.py": "6ee0307a94c36ce1eb97fe7cf018d2ab05694e3837be102895756a57e00155dd",
     "packages/codeql/tests/test_buildless_mode.py": "04faaf9635c8a8c836678d149618160c0e2a3f50c47984445bad463b1bdc1832",
     "packages/codeql/tests/test_cache_key_after_launch.py": "ca1a84629e83bcc6d638e3a2e6ab9097947b87457b82164d6790fd270db85bc6",
+    "packages/codeql/tests/test_command_keys_before_builds.py": "3dd5db56e1257e91ec4312a38008f6e2d9187edfc89d705ec050fca1318aed63",
     "packages/codeql/tests/test_curated_queries.py": "5de8c4ebce98b526073d42b91d6bbd1da4fef7e475733c0d0f9cb81d36e9f98e",
     "packages/codeql/tests/test_database_manager.py": "31061cfe741e2529d7118b68c00545aa40af0cb7158f6470accbbb77bec86c1f",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
+    "packages/codeql/tests/test_finding_selection.py": "874e773f7c5b581cfaae2e55581af8b9993bdc5d7e59e3f379de2697e1054f6a",
+    "packages/codeql/tests/test_findings_without_a_verdict.py": "88dc4cf33d761397e4ad3fff6481ca0bb45f36d29a62de2e6610a48b2baac5f4",
     "packages/codeql/tests/test_first_use_install.py": "5ab4499f48afeba8b297fdf23298eefdce60e4cdef960ddc556faa5ba5d2e114",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",
     "packages/codeql/tests/test_iris_pack_killswitch.py": "726c3bd7e21cbf15a7400ed68b3343fbd48b1c4c286374024a91961aaa31f23f",
@@ -1241,6 +1244,7 @@
     "packages/llm_analysis/tests/fixtures/iris_e2e/src/false_positive_command.py": "4fbd4c1508546830d61f298e14bf346c2e6d1495ebcb2e0ae3aeae65032d47ad",
     "packages/llm_analysis/tests/fixtures/iris_e2e/src/real_command_injection.py": "d8f72e142d68ed4c64ed4cdac0ff9f88699755608a89e050392b66fb9e7b621d",
     "packages/llm_analysis/tests/test_agentic_dv_reporting.py": "fdd148a8b719cba3c5e3f5f4d4ce1f693bb09dfc630022af31c177ce289d1345",
+    "packages/llm_analysis/tests/test_analyze_conclusion.py": "7f38fa7f77d03dbf3e6daa6564d09f083ec2d52b4e1eb6d86347632d5e423777",
     "packages/llm_analysis/tests/test_cli_help.py": "6a31a23d05055433b93ce28b735aea5da2482235409feb1a3e3aa67e34511a55",
     "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py": "10eef03fd4b6f7cf0ffb8a34020a88de5f3f52362911b16622f60b6f2b5a2721",
     "packages/llm_analysis/tests/test_exploit_verify_execute.py": "6cd21db746db7fcb61f37cb185009c57d381946b154de4d22f600aca9e42e08b",
@@ -1361,10 +1365,7 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "packages/codeql/tests/test_command_keys_before_builds.py": "3dd5db56e1257e91ec4312a38008f6e2d9187edfc89d705ec050fca1318aed63",
-    "packages/codeql/tests/test_findings_without_a_verdict.py": "88dc4cf33d761397e4ad3fff6481ca0bb45f36d29a62de2e6610a48b2baac5f4",
-    "packages/codeql/tests/test_finding_selection.py": "874e773f7c5b581cfaae2e55581af8b9993bdc5d7e59e3f379de2697e1054f6a"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
   },
   "sites": [
     {
@@ -60110,6 +60111,14 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Starts a small stand-in tool in the sandbox from one usual kind of installation, in a temporary home folder, to show that it runs and cannot read private files. Each run has no input and is stopped after 120 seconds."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_analyze_conclusion.py",
+      "scope": "test_the_real_command_tells_that_the_model_cannot_be_reached",
+      "signature": "dc7c0892d6234149bd8d19d065d726b376942147976e962fd0bd7b9e117aad6d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real analyze command with a temporary home, a stand-in account, a key that is not real and a network address where nothing answers. It is stopped after at most 240 seconds."
     },
     {
       "path": "packages/sca/resolvers/tests/test_pip_project_files.py",

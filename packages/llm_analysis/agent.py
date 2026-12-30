@@ -61,6 +61,7 @@ from core.llm.transcript import (
 )
 from core.logging import get_logger
 from core.paths import confine, strip_file_uri
+from core.reporting.outcome import NO_MODEL_NEXT, Gap
 from core.run.finding_status import read_verdict
 from core.run.verdict_mac import verified_manual_override
 from core.source import read_contained_text_capped, split_lines
@@ -534,6 +535,7 @@ class VulnerabilityContext:
     # Class-level default so partially-constructed instances (tests
     # build via ``__new__``) read the no-error state.
     error: str | None = None
+    error_type: str | None = None
 
     def __init__(self, finding: dict[str, Any], repo_path: Path) -> None:
         self.finding = finding
@@ -897,6 +899,8 @@ class VulnerabilityContext:
         if self.error is not None:
             from core.run.finding_status import ERROR, set_status
             result["error"] = self.error
+            if self.error_type:
+                result["error_type"] = self.error_type
             set_status(result, ERROR)
 
         # Surface compile-verification verdict on the finding so
@@ -1207,7 +1211,7 @@ class AutonomousSecurityAgentV2:
             self.llm_config = None
             self.llm = ClaudeCodeProvider()
             logger.debug("Prep mode: %s → %s", repo_path, out_dir)
-        elif availability.external_llm or transcript_replay_active():
+        elif (config := self._usable_llm_config(llm_config, availability)) is not None:
             # External LLM configured — use LLMClient. Transcript
             # replay (core.llm.transcript) also takes this branch:
             # recorded responses need no external provider, so a
@@ -1217,7 +1221,7 @@ class AutonomousSecurityAgentV2:
             # active; in replay it substitutes an inert placeholder
             # primary when none is configured, so the banner below
             # keeps working.
-            self.llm = build_llm_client(llm_config or LLMConfig())  # type: ignore[assignment]
+            self.llm = build_llm_client(config)  # type: ignore[assignment]
             self.llm_config = self.llm.config  # type: ignore[attr-defined]
 
             logger.info("RAPTOR Autonomous Security Agent initialised")
@@ -1282,6 +1286,19 @@ class AutonomousSecurityAgentV2:
                     file=sys.stderr,
                 )
             print()
+
+    @staticmethod
+    def _usable_llm_config(given: LLMConfig | None, availability: Any) -> LLMConfig | None:
+        """The configuration to analyse with, or None if it names no model.
+
+        A program that RAPTOR starts reaches the models through its parent, and
+        so counts as having one even if none is set up.
+        """
+        replay = transcript_replay_active()
+        if not (availability.external_llm or replay):
+            return None
+        config = given or LLMConfig()
+        return config if replay or config.primary_model is not None else None
 
     def _prompt_budget(self) -> int:
         try:
@@ -1553,6 +1570,8 @@ class AutonomousSecurityAgentV2:
         # Read the actual vulnerable code
         if not vuln.read_vulnerable_code():
             logger.error("✗ Cannot read code for %s", vuln.finding_id)
+            if not is_prep:
+                vuln.error, vuln.error_type = "The source file cannot be read", "source"
             return False
 
         if not is_prep:
@@ -1992,7 +2011,7 @@ class AutonomousSecurityAgentV2:
             # it); `to_dict` stamps the explicit `status` too.
             vuln.exploitable = False
             vuln.exploitability_score = 0.0
-            vuln.error = f"LLM analysis failed: {e}"
+            vuln.error = f"LLM analysis failed: {str(e) or type(e).__name__}"
             return False
 
     def _expand_context_and_rerun(
@@ -3680,6 +3699,7 @@ class AutonomousSecurityAgentV2:
         # findings whose file_path matches any glob before any of the
         # prioritisation/cap steps. Applied first so excluded paths
         # never compete for slots in the captured set.
+        found = len(unique_findings)
         if exclude_globs:
             before = len(unique_findings)
             unique_findings = apply_exclude_dir_globs(
@@ -3690,6 +3710,8 @@ class AutonomousSecurityAgentV2:
                 logger.info(
                     "--exclude-dir filtered %s of %s findings (%s)", dropped, before, exclude_globs
                 )
+
+        selection = {"found": found, "excluded": found - len(unique_findings), "over_limit": 0}
 
         # Prioritize findings with dataflow paths (for better validation coverage)
         findings_with_dataflow = [f for f in unique_findings if f.get('has_dataflow')]
@@ -3758,6 +3780,8 @@ class AutonomousSecurityAgentV2:
             # enforces the cap. ``max_findings`` was resolved to a concrete
             # int at the top of this method; <= 0 means "no cap".
             if max_findings > 0:
+                selection["over_limit"] = max(0, len(prioritized_findings) - max_findings)
+                selection["limit"] = max_findings
                 prioritized_findings = prioritized_findings[:max_findings]
 
         if is_prep_only:
@@ -4531,6 +4555,7 @@ class AutonomousSecurityAgentV2:
 
         report = {
             "mode": "prep_only" if is_prep_only else "full",
+            "selection": selection,
             "processed": len(unique_findings),
             "prepped": len(results),
             "analyzed": analyzed,
@@ -4844,7 +4869,9 @@ def find_validation_artifacts(workdir: Path | None = None) -> Path | None:
     return None
 
 
-def main() -> None:
+def main() -> int:
+    from core.reporting.steps import RunSteps
+    from packages.llm_analysis import conclusion
     from packages.llm_analysis.cli import build_parser
 
     ap = build_parser()
@@ -4857,6 +4884,15 @@ def main() -> None:
 
     if not args.sarif and not args.findings:
         ap.error("Either --sarif or --findings is required")
+    if args.findings:
+        if not Path(args.findings).is_file():
+            ap.error(f"The file given with --findings does not exist: {args.findings}")
+        try:
+            known = load_json(args.findings, strict=True)
+        except (OSError, ValueError) as exc:
+            ap.error(f"The file given with --findings cannot be read ({type(exc).__name__}): {args.findings}")
+        if not isinstance(known, dict) or not isinstance(known.get("findings", []), list):
+            ap.error(f"The file given with --findings holds no list of findings: {args.findings}")
 
     _has_role_flags = any([
         getattr(args, "model", []),
@@ -4988,6 +5024,19 @@ def main() -> None:
             exclude_globs=args.exclude_dir,
         )
 
+    unreadable = [] if args.findings else conclusion.unreadable_inputs(args.sarif)
+    refusal: list[Gap] = []
+    steps = RunSteps()
+
+    def _finish(final: dict[str, Any], name: str, **emit_options: Any) -> int:
+        """Write why findings have no answer into the report and tell the user."""
+        outcome = conclusion.conclude(final.get("results") or [], report.get("selection") or {},
+                                      refusal=refusal[0] if refusal else None, steps=steps.gaps, unreadable=unreadable)
+        final.update(conclusion.record(outcome))
+        save_json(out_dir / name, final)
+        emit_report(final, out_dir, report_inputs, repo_path, report_options, **emit_options)
+        return conclusion.finish(outcome, steps.first, steps.final)
+
     # Orchestrated path: role flags → prep then parallel dispatch
     if _has_role_flags and report.get("mode") == "prep_only":
         prep_report_path = out_dir / "autonomous_analysis_report.json"
@@ -5016,13 +5065,14 @@ def main() -> None:
                     deep_validate=getattr(args, "deep_validate", False),
                     deep_validate_disabled=getattr(args, "no_deep_validate", False),
                     checklist=checklist,
+                    refusal=refusal,
+                    steps=steps,
                 )
                 if result:
-                    emit_report(result, out_dir, report_inputs, repo_path, report_options)
-                    return
-        print("\n  Orchestration skipped — check model/API key configuration")
-        emit_report(report, out_dir, report_inputs, repo_path, report_options, orchestration_skipped=True)
-        return
+                    return _finish(result, "orchestrated_report.json")
+            else:
+                refusal.append(Gap("no model could be set up from the names given.", NO_MODEL_NEXT))
+        return _finish(report, prep_report_path.name, orchestration_skipped=True)
 
     if report.get('mode') != 'prep_only':
         print("\n" + "=" * 70)
@@ -5068,12 +5118,17 @@ def main() -> None:
         print(f"Output: {out_dir}")
         print("=" * 70)
 
-    emit_report(report, out_dir, report_inputs, repo_path, report_options)
+    if args.prep_only:
+        emit_report(report, out_dir, report_inputs, repo_path, report_options)
+        return 0
+    if report.get("mode") == "prep_only":
+        refusal.append(conclusion.no_model(out_dir / "autonomous_analysis_report.json"))
+    return _finish(report, "autonomous_analysis_report.json")
 
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except SandboxSetupError as e:
         # Emit the dedicated exit code so the /agentic parent translates it
         # into a fail-loud abort instead of treating an empty report as a
