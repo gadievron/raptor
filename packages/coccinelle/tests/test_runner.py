@@ -71,6 +71,15 @@ def _isolate_probe_patch_targets(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _forget_probe_answers():
+    """A remembered answer belongs to one test."""
+    from core.run.toolprobe import _reset_probe_cache
+    _reset_probe_cache()
+    yield
+    _reset_probe_cache()
+
+
+@pytest.fixture(autouse=True)
 def _isolated_spatch_resolution(monkeypatch):
     from core.testing.module_state import isolated_module_state
 

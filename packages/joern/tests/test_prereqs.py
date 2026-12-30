@@ -270,7 +270,7 @@ def test_java_version_probe_uses_the_selected_runtime(monkeypatch):
     from unittest.mock import Mock
     monkeypatch.setattr(prereqs, "_java_path", lambda: "/selected/jdk/bin/java")
     run = Mock(return_value=SimpleNamespace(stdout="", stderr='openjdk version "25.0.1"'))
-    monkeypatch.setattr(prereqs, "probe", run)
+    monkeypatch.setattr(prereqs, "probe_patiently", run)
     assert prereqs._java_version() == 25
     assert run.call_args.args == ("/selected/jdk/bin/java",)
 

@@ -159,7 +159,7 @@ def test_snapshot_shape_never_starts_ambient_tools(finish, monkeypatch, tmp_path
     launches = Mock(return_value=SimpleNamespace(stdout='', stderr='', returncode=0))
     sdk = Mock(return_value=True)
     solver = Mock(return_value=True)
-    monkeypatch.setattr(prereqs, 'probe', launches)
+    monkeypatch.setattr(prereqs, 'probe_patiently', launches)
     monkeypatch.setattr(capabilities, '_can_import', sdk)
     monkeypatch.setattr(capabilities, '_angr_available', solver)
     patch = pytest.MonkeyPatch()

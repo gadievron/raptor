@@ -38,7 +38,7 @@ def test_only_successful_unambiguous_spatch_versions_are_accepted(binary, monkey
                                                                  returncode, expected):
     probe = Mock(return_value=ToolInfo('spatch', str(binary), stdout=stdout, stderr=stderr,
                                      returncode=returncode))
-    monkeypatch.setattr(runner, 'probe', probe)
+    monkeypatch.setattr(runner, 'probe_patiently', probe)
     assert runner.version() == expected
     probe.assert_called_once_with(str(binary))
 

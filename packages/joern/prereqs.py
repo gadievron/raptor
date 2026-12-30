@@ -13,7 +13,7 @@ import sys
 import threading
 from pathlib import Path
 
-from core.run.toolprobe import probe
+from core.run.toolprobe import probe_patiently
 
 _JOERN_NAMES = ("joern", "joern-cli")
 _JOERN_PARSE_BIN = "joern-parse"
@@ -492,7 +492,8 @@ def _java_version() -> int | None:
     java = _java_path()
     if java is None:
         return None
-    info = probe(java, args=("-version",), timeout=10)
+    # The answer decides whether Joern runs at all.
+    info = probe_patiently(java, args=("-version",))
     if info is None:
         return None
     combined = info.stdout + info.stderr
@@ -515,8 +516,13 @@ def check_prereqs() -> list[str]:
         missing.append("joern-parse not found on PATH")
 
     java_ver = _java_version()
-    if java_ver is None:
+    if java_ver is None and _java_path() is None:
         missing.append("java not found on PATH (JVM required)")
+    elif java_ver is None:
+        missing.append(
+            "java gave no usable answer to its version check; "
+            "the machine may be busy, run again"
+        )
     elif java_ver < MIN_JAVA_VERSION:
         missing.append(
             f"java {java_ver} < required {MIN_JAVA_VERSION}"

@@ -39,7 +39,7 @@ from core.analysis.coccinelle_metadata import (
 from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal, version_tuple as _release_version
 from core.config import RaptorConfig
 from core.run.scratch import scratch_dir
-from core.run.toolprobe import probe
+from core.run.toolprobe import probe_patiently
 from core.security.log_sanitisation import escape_nonprintable, sanitise_for_terminal
 from core.source import ReadBudgetExceededError, read_text_gated
 from core.source.lines import iter_splitlines
@@ -545,11 +545,12 @@ _MAX_VERSION_TEXT_CHARS = 64 * 1024
 
 
 def version() -> str | None:
-    """Probe the pinned executable freshly; accept only stable spatch banners."""
+    """Ask the pinned executable; accept only stable spatch banners."""
     binary = _spatch_path()
     if binary is None:
         return None
-    info = probe(binary)
+    # The answer decides which rules run.
+    info = probe_patiently(binary)
     if info is None or info.returncode != 0:
         return None
     versions: dict[tuple[int, int, int], str] = {}

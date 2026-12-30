@@ -15,7 +15,7 @@ def test_spatch_version_refuses_potentially_truncated_streams(monkeypatch, chann
     payload = prefix + 'x' * (size - len(prefix))
     info = ToolInfo(name='owned', path='owned', returncode=0, **{channel: payload})
     monkeypatch.setattr(runner, '_spatch_path', lambda: 'owned-inert')
-    monkeypatch.setattr(runner, 'probe', lambda binary: info)
+    monkeypatch.setattr(runner, 'probe_patiently', lambda binary: info)
     answer = runner.version()
     refusal = rule_version_refusal('// raptor-min-version: 2.0.0\n@rule@', runner.version)
     if offset < 0:
