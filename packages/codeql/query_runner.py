@@ -673,6 +673,21 @@ class QueryRunner:
             self.notes = (*self.notes, text)
         logger.warning("%s", text)
 
+    def _readable_suite(self, suite: str, stderr: str | None) -> str | None:
+        """The same suite of an older pack, if CodeQL failed on one that is too new for it."""
+        from packages.codeql.pack_release import instead_of_too_new
+
+        pack, separator, path = suite.partition(":")
+        if not separator or not _SCOPED_PACK_RE.fullmatch(pack):
+            return None
+        found = instead_of_too_new(
+            pack, self._codeql_version(), stderr or "", packages=Path.home() / ".codeql" / "packages",
+            ask_registry=not RaptorConfig.CODEQL_OFFLINE)
+        if found is None:
+            return None
+        self._note(found.notice)
+        return f"{pack}@{found.release}:{path}" if found.release else None
+
     def run_suite(
         self,
         database_path: Path,
@@ -835,17 +850,28 @@ class QueryRunner:
         # Execute analysis in sandbox (network blocked — packs pre-fetched)
         try:
             from core.sandbox import run as sandbox_run
-            _preserve_previous_sarif(sarif_path)
-            result = sandbox_run(
-                temporary_command(cmd, scoped=True),
-                block_network=True,
-                **self._analysis_scope(cmd, database_path, out_dir, actual_suite_path),
-                audit_run_dir=str(out_dir),
-                capture_output=True,
-                text=True,
-                timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
-                limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
-            )
+            def analyse() -> subprocess.CompletedProcess:
+                _preserve_previous_sarif(sarif_path)
+                return sandbox_run(
+                    temporary_command(cmd, scoped=True),
+                    block_network=True,
+                    **self._analysis_scope(cmd, database_path, out_dir, actual_suite_path),
+                    audit_run_dir=str(out_dir),
+                    capture_output=True,
+                    text=True,
+                    timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
+                    limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
+                )
+
+            result = analyse()
+            first_error = ""
+            if result.returncode != 0:
+                readable = self._readable_suite(actual_suite_path, result.stderr)
+                if readable:
+                    first_error = error_text(result.stderr)
+                    logger.info("The first analysis failed: %s", first_error)
+                    cmd[cmd.index(actual_suite_path)] = actual_suite_path = readable
+                    result = analyse()
 
             success = result.returncode == 0
             download_error = ""
@@ -900,7 +926,7 @@ class QueryRunner:
 
                     # The newest release of a pack can be too new for this CLI.
                     pack_spec = pack_for_cli(pack_name, self._codeql_version())
-                    if pack_spec != pack_name:
+                    if pack_spec != pack_name and not first_error:
                         self._note(older_queries_notice(
                             self._codeql_version() or "", pack_name, pack_spec.partition("@")[2]))
 
@@ -960,15 +986,7 @@ class QueryRunner:
                     )
                     if dl.returncode == 0:
                         logger.info("✓ Downloaded %s — retrying analysis", pack_spec)
-                        _preserve_previous_sarif(sarif_path)
-                        result = sandbox_run(
-                            temporary_command(cmd, scoped=True), block_network=True,
-                            **self._analysis_scope(cmd, database_path, out_dir, actual_suite_path),
-                            audit_run_dir=str(out_dir),
-                            capture_output=True, text=True,
-                            timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
-                            limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
-                        )
+                        result = analyse()
                         success = result.returncode == 0
                     else:
                         reason = error_text(dl.stderr) or f"exit code {dl.returncode}"
@@ -981,6 +999,8 @@ class QueryRunner:
 
             if not success:
                 errors.append(f"Analysis failed with exit code {result.returncode}")
+                if first_error:
+                    errors.append(f"With the newer query pack: {first_error}")
                 if RaptorConfig.CODEQL_OFFLINE:
                     errors.append('Offline CodeQL: run engine/codeql/tools/offline.py check for the selected language and modes')
                 # After a failed download, CodeQL can only repeat that the pack is missing.

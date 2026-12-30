@@ -1,5 +1,6 @@
 """The release of a query pack that fits the installed CodeQL CLI."""
 import socket
+import subprocess
 import threading
 import time
 from types import SimpleNamespace
@@ -115,3 +116,94 @@ def test_no_login_of_the_user_is_looked_up(monkeypatch):
     client = pack_release._registry_client()
     assert client.http._http == ["ghcr.io"]
     assert client._lookup("ghcr.io") is None
+
+
+PACK = "codeql/python-queries"
+FAILED_ON_NEWEST = f"error (/home/user/.codeql/packages/{PACK}/1.9.2/.codeql/ext/filter.json:9,13-13)\nA fatal error occurred"
+
+
+def _download(packages, **releases):
+    for release, cli in releases.items():
+        folder = packages / PACK / release.removeprefix("v").replace("_", ".")
+        folder.mkdir(parents=True)
+        (folder / "qlpack.yml").write_text(f"name: {PACK}\nbuildMetadata:\n  sha: abc\n  cliVersion: {cli}\n")
+
+
+def _instead(packages, *, cli="2.23.8", stderr=FAILED_ON_NEWEST, ask_registry=False):
+    return pack_release.instead_of_too_new(PACK, cli, stderr, packages=packages, ask_registry=ask_registry)
+
+
+def test_a_downloaded_release_that_fits_replaces_one_that_is_too_new(tmp_path):
+    _download(tmp_path, v1_6_0="2.22.1", v1_7_3="2.23.8", v1_9_2="2.27.6")
+    _download(tmp_path, **{"1.7.3 x;y": "2.23.8"})
+    found = _instead(tmp_path)
+    assert found.release == "1.7.3"
+    assert "2.23.8 failed with the newer codeql/python-queries 1.9.2. RAPTOR uses 1.7.3 instead" in found.notice
+
+
+def test_the_registry_names_the_release_if_none_that_fits_is_downloaded(tmp_path, registry):
+    registry()
+    _download(tmp_path, v1_9_2="2.27.6")
+    assert _instead(tmp_path, ask_registry=True).release == "1.7.3"
+
+
+def test_without_another_release_the_user_still_learns_the_reason(tmp_path):
+    _download(tmp_path, v1_9_2="2.27.6")
+    found = _instead(tmp_path)
+    assert found.release is None
+    assert found.notice.endswith("1.9.2. Update CodeQL to use the newer queries")
+
+
+@pytest.mark.parametrize("change", [{"cli": "2.27.6"}, {"cli": None}, {"stderr": "A fatal error occurred: out of memory"}])
+def test_another_failure_changes_nothing(tmp_path, change):
+    _download(tmp_path, v1_7_3="2.23.8", v1_9_2="2.27.6")
+    assert _instead(tmp_path, **change) is None
+
+
+def test_the_scan_is_repeated_with_the_release_that_fits(monkeypatch, tmp_path):
+    from packages.codeql.query_runner import QueryRunner
+
+    suites = []
+
+    def run(command, **_options):
+        suites.append(next(str(part) for part in command if str(part).startswith("codeql/")))
+        return subprocess.CompletedProcess(command, 2, "", FAILED_ON_NEWEST if len(suites) == 1 else "out of memory")
+
+    _download(tmp_path / ".codeql" / "packages", v1_7_3="2.23.8", v1_9_2="2.27.6")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("core.sandbox.run", run)
+    monkeypatch.setattr(QueryRunner, "_codeql_version", lambda _self: "2.23.8")
+    monkeypatch.setattr(QueryRunner, "_analysis_scope", lambda *_args, **_options: {})
+    (tmp_path / "db").mkdir()
+    runner = QueryRunner(codeql_cli="/opt/codeql/codeql")
+    result = runner.run_suite(tmp_path / "db", "python", tmp_path / "out")
+    path = "codeql-suites/python-security-and-quality.qls"
+    assert suites == [f"{PACK}:{path}", f"{PACK}@1.7.3:{path}"]
+    assert len(runner.notes) == 1
+    assert any("1.9.2" in error for error in result.errors) and "out of memory" in result.errors
+
+
+def test_a_replacement_that_must_be_downloaded_is_explained_once(monkeypatch, tmp_path):
+    from packages.codeql.query_runner import QueryRunner
+
+    answers = [(2, FAILED_ON_NEWEST), (2, f"Query pack {PACK}@1.7.3:codeql-suites/a.qls cannot be found."), (0, ""), (0, "")]
+    commands = []
+
+    def run(command, **_options):
+        commands.append([str(part) for part in command])
+        code, stderr = answers[len(commands) - 1]
+        return subprocess.CompletedProcess(command, code, "", stderr)
+
+    _download(tmp_path / ".codeql" / "packages", v1_9_2="2.27.6")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("core.sandbox.run", run)
+    monkeypatch.setattr("packages.codeql.codeql_proxy_hosts.proxy_hosts_for_codeql", lambda _cli: ["ghcr.io"])
+    monkeypatch.setattr(pack_release, "pack_for_cli", lambda pack, _version: f"{pack}@1.7.3")
+    monkeypatch.setattr(QueryRunner, "_codeql_version", lambda _self: "2.23.8")
+    for scope in ("_filesystem_scope", "_analysis_scope"):
+        monkeypatch.setattr(QueryRunner, scope, lambda *_args, **_options: {})
+    (tmp_path / "db").mkdir()
+    runner = QueryRunner(codeql_cli="/opt/codeql/codeql")
+    runner.run_suite(tmp_path / "db", "python", tmp_path / "out")
+    assert len(commands) == 4 and commands[2][-1] == f"{PACK}@1.7.3"
+    assert len(runner.notes) == 1 and "RAPTOR uses 1.7.3 instead" in runner.notes[0]

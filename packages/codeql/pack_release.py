@@ -8,10 +8,15 @@ can be looked up.
 """
 from __future__ import annotations
 
+import re
 import time
+from pathlib import Path
+from typing import NamedTuple
 
 from core.analysis.rule_versions import version_tuple
 from core.logging import get_logger
+from core.run.waiting_notice import too_new_queries_notice
+from core.security.capped_read import read_capped_text
 
 logger = get_logger()
 
@@ -87,3 +92,53 @@ def pack_for_cli(pack: str, cli_version: str | None) -> str:
         logger.debug("no release of %s looked up for CodeQL %s: %s", pack, cli_version, exc)
         return pack
     return f"{pack}@{release}" if release else pack
+
+
+_PUBLISHED_BY = re.compile(r"^  cliVersion: *([0-9]{1,6}(?:\.[0-9]{1,6}){1,2}) *$", re.MULTILINE)
+
+_RELEASE_NAME = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,2}")
+
+
+class Replacement(NamedTuple):
+    release: str | None
+    notice: str
+
+
+def _downloaded(pack: str, packages: Path) -> list[tuple[tuple[int, int, int], str, str]]:
+    """Version, folder name and publishing CLI of each downloaded release, oldest first."""
+    found = []
+    try:
+        folders = list((packages / pack).iterdir())
+    except OSError:
+        return []
+    for folder in folders:
+        version = version_tuple(folder.name) if _RELEASE_NAME.fullmatch(folder.name) else None
+        try:
+            text = read_capped_text(folder / "qlpack.yml", max_bytes=64 * 1024)
+        except OSError:
+            continue
+        made_by = _PUBLISHED_BY.search(text or "")
+        if version is not None and made_by:
+            found.append((version, folder.name, made_by.group(1)))
+    return sorted(found)
+
+
+def instead_of_too_new(pack: str, cli_version: str | None, stderr: str, *, packages: Path,
+                       ask_registry: bool) -> Replacement | None:
+    """An older release of *pack*, if the CLI failed on a downloaded one from a later CLI.
+
+    CodeQL takes the newest downloaded release, also when it fails on it
+    and one that fits lies beside it.
+    """
+    cli = version_tuple(cli_version) if cli_version else None
+    downloaded = _downloaded(pack, packages) if cli else []
+    if not cli or not cli_version or not downloaded:
+        return None
+    _, newest, made_by = downloaded[-1]
+    if (version_tuple(made_by) or cli) <= cli or f"/{pack}/{newest}/" not in stderr:
+        return None
+    fitting = [name for _, name, publisher in downloaded if (version_tuple(publisher) or cli) <= cli]
+    release = fitting[-1] if fitting else None
+    if release is None and ask_registry:
+        release = pack_for_cli(pack, cli_version).partition("@")[2] or None
+    return Replacement(release, too_new_queries_notice(cli_version, pack, newest, release))

@@ -2,12 +2,14 @@
 import pytest
 
 from core.run import waiting_notice
-from core.run.waiting_notice import older_queries_notice, own_queries_notice, relay_waiting_notice
+from core.run.waiting_notice import older_queries_notice, own_queries_notice, relay_waiting_notice, too_new_queries_notice
 
 OLDER = older_queries_notice("2.23.8", "codeql/python-queries", "1.7.3")
 
 
-@pytest.mark.parametrize("notice", [own_queries_notice("python"), own_queries_notice("java", 12), OLDER])
+@pytest.mark.parametrize("notice", [own_queries_notice("python"), own_queries_notice("java", 12), OLDER,
+                                    too_new_queries_notice("2.23.8", "codeql/python-queries", "1.9.2", "1.7.3"),
+                                    too_new_queries_notice("2.23.8", "codeql/python-queries", "1.9.2", None)])
 def test_a_notice_is_passed_on(monkeypatch, notice):
     shown = []
     monkeypatch.setattr(waiting_notice.logger, "warning", lambda message, *args: shown.append(message % args))

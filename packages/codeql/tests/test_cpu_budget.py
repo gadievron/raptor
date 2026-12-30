@@ -36,7 +36,7 @@ def _limits(tree, call):
 
 
 @pytest.mark.parametrize(("name", "timeout", "count"), [
-    ("query_runner.py", "RaptorConfig.CODEQL_ANALYZE_TIMEOUT", 4),
+    ("query_runner.py", "RaptorConfig.CODEQL_ANALYZE_TIMEOUT", 3),
     ("database_manager.py", "RaptorConfig.CODEQL_TIMEOUT", 1),
 ])
 def test_every_long_codeql_run_gets_that_budget(name, timeout, count):

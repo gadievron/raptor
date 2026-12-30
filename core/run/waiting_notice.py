@@ -22,7 +22,9 @@ _OTHER_NOTICES = re.compile(
     r"(?:are starting; the first run prepares them and can take several minutes"
     r"|are still running \([0-9]{1,4} min\))"
     rf"|The installed CodeQL is {_RELEASE}\. RAPTOR uses (codeql/(?:{_LANGUAGE})-queries) {_RELEASE}, "
-    r"which was published for it\. For newer queries, update CodeQL and then run: codeql pack download \1)\s*$")
+    r"which was published for it\. For newer queries, update CodeQL and then run: codeql pack download \1"
+    rf"|The installed CodeQL {_RELEASE} failed with the newer codeql/(?:{_LANGUAGE})-queries {_RELEASE}\. "
+    rf"(?:RAPTOR uses {_RELEASE} instead\. )?Update CodeQL to use the newer queries)\s*$")
 #: How long to wait for the last output of a child that has ended.
 _READER_JOIN_S = 10.0
 
@@ -41,6 +43,12 @@ def own_queries_notice(language: str, minutes: int = 0) -> str:
 def older_queries_notice(cli_version: str, pack: str, release: str) -> str:
     return (f"The installed CodeQL is {cli_version}. RAPTOR uses {pack} {release}, "
             f"which was published for it. For newer queries, update CodeQL and then run: codeql pack download {pack}")
+
+
+def too_new_queries_notice(cli_version: str, pack: str, downloaded: str, release: str | None) -> str:
+    instead = f"RAPTOR uses {release} instead. " if release else ""
+    return (f"The installed CodeQL {cli_version} failed with the newer {pack} {downloaded}. "
+            f"{instead}Update CodeQL to use the newer queries")
 
 
 def relay_waiting_notice(line: str) -> None:

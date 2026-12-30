@@ -372,6 +372,10 @@ To get newer queries, update the CodeQL CLI and then run
 `codeql pack download codeql/<language>-queries`; an update of the CLI
 alone does not replace a pack that is already downloaded.
 
+If CodeQL fails on a downloaded pack that is newer than the installed
+CLI, for example after a return to an older CLI, RAPTOR repeats the scan
+with an older release of the pack and says so.
+
 **IRIS LocalFlowSource pass:** After the standard suite, RAPTOR runs
 bundled query packs that extend source coverage to CLI arguments,
 environment variables, stdin, file reads, and database inputs. IRIS
