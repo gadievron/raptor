@@ -30,6 +30,8 @@ class OperatorSummary:
     security_severities: dict[str, int] = field(default_factory=dict)
     tools: dict[str, int] = field(default_factory=dict)
     findings_available: bool = True
+    #: What the run left out: {"what", "next_step"} each, shown first.
+    gaps: list[dict] = field(default_factory=list)
     metrics: dict = field(default_factory=dict)
     run_id: str = ""
     pass_id: str = ""
@@ -72,6 +74,7 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
 
     accounting = metadata_object("raptor.accounting", "accounting")
     metrics = metadata_object("raptor.metrics", "metrics")
+    gaps = metadata_object("raptor.outcome", "outcome").get("gaps", [])
     known = {s.stage_id for s in context.stages}
     for stage in context.expected_stages:
         if stage not in known:
@@ -111,6 +114,8 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
                                          for f in context.findings if f.get("severity") is not None)),
         tools=dict(Counter(str(f.get("tool") or "unknown") for f in context.findings)),
         findings_available=context.extensions.get("raptor.findings_available") is not False,
+        gaps=[{"what": str(gap.get("what") or ""), "next_step": str(gap.get("next_step") or "")}
+              for gap in gaps[:20] if isinstance(gap, dict)] if isinstance(gaps, list) else [],
         metrics={k: v for k, v in metrics.items()
                  if v is None or isinstance(v, (str, int, float, bool))},
         run_id=context.run_id, pass_id=context.pass_id, attempt_id=context.attempt_id, captured_at=context.generated_at,
@@ -122,9 +127,14 @@ def render_operator_summary(summary: OperatorSummary, *, markdown: bool = False,
     width = max(40, min(width or shutil.get_terminal_size((100, 24)).columns, 180))
     safe = md_inline if markdown else lambda x: sanitise_for_terminal(str(x), max_len=500)
     lines = [("## " if markdown else "") + safe(summary.title), "",
-             f"Outcome: {safe(summary.state)}", f"Target: {safe(summary.target or 'not recorded')}"]
+             f"Outcome: {safe(summary.state)}"]
+    for gap in summary.gaps:
+        lines.append("Not done: " + safe(gap["what"]))
+        if gap["next_step"]:
+            lines.append("What to do: " + safe(gap["next_step"]))
+    lines.append(f"Target: {safe(summary.target or 'not recorded')}")
     if summary.findings_available:
-        lines.append(f"Captured findings: {summary.total}; " + "; ".join(f"{safe(k)}: {v}" for k, v in sorted(summary.counts.items())[:20]))
+        lines.append(f"Captured findings: {summary.total}" + ("; " if summary.counts else "") + "; ".join(f"{safe(k)}: {v}" for k, v in sorted(summary.counts.items())[:20]))
     else:
         lines.append("Structured command result captured; this command does not supply a finding population.")
     if len(summary.counts) > 20:

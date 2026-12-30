@@ -284,6 +284,11 @@ dedup, prep, dataflow -- no analysis).  In that mode the findings sit in
 `autonomous_analysis_report.json` with code and dataflow attached, ready for
 manual analysis.
 
+Every finding stays in the report, the summary and the console table; one
+without a verdict is shown as **Not analysed**. The report, the closing text
+and the run record say why and what to do about it. Inside a Claude Code
+session this is the normal course: the findings are prepared for the session.
+
 ### Persona injection
 
 Expert persona content from `tiers/personas/` is injected into analysis
@@ -418,6 +423,19 @@ The report carries one of three modes:
 
 Analysed findings include `is_exploitable`, `reasoning`, `exploit_code`, and
 `patch_code`.
+
+### When something was left out
+
+A run can finish without having done everything: no model was set up, the limit
+of findings or money was reached, a scanner failed, or rules could not be
+loaded. The headline then says "finished, but not complete", followed by each
+reason with the next step. The same list stands at the top of
+`agentic-report.md` and `summary.md`, and under `outcome` in
+`raptor_agentic_report.json` (`state`: `ok`, `prepared` or `partial`). The
+`extra` part of `.raptor-run.json` has `execution_status`, `missing_coverage`,
+`next_steps` and the counts (`findings_count` counts all findings;
+`analysed_count`, `not_analysed_count` and `failed_count` divide them).
+`/project status` shows such a run as "completed (partial)".
 
 
 ## Flag reference

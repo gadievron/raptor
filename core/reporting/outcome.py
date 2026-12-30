@@ -1,0 +1,253 @@
+"""What a run did, and what it did not do, in the same words for every reader.
+
+The console, the report files, the run record and the closing summary all take
+their counts and their reasons from here. A finding that nobody analysed is
+shown as "Not analysed"; it is never left out and never counted as a verdict.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from core.run.finding_status import (
+    SKIPPED, SKIPPED_DEAD_CODE, SKIPPED_DUPLICATE, SKIPPED_FILTERED, SKIPPED_OVER_BUDGET,
+    get_status, is_skipped, read_verdict,
+)
+from core.security.log_sanitisation import sanitise_for_terminal
+
+ANALYSED, SETTLED, FAILED, NOT_ANALYSED = "analysed", "settled", "failed", "not_analysed"
+
+#: How severe the scanner itself calls a finding. The words are the scanner's.
+SCANNER_LEVELS = ("error", "warning", "note")
+
+NO_MODEL_NEXT = (
+    "Set an API key (for example ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY), "
+    "or install Claude Code so that the claude command is found. Then run the command again.")
+
+
+@dataclass(frozen=True)
+class Gap:
+    """One thing the run did not do: what and why, and what to do about it."""
+
+    what: str
+    next_step: str = ""
+    #: Part of the normal course of events, not a fault: the findings are
+    #: prepared for the agent session that started the run.
+    expected: bool = False
+
+
+@dataclass
+class RunOutcome:
+    counts: dict[str, int] = field(default_factory=dict)
+    gaps: list[Gap] = field(default_factory=list)
+
+    @property
+    def state(self) -> str:
+        """``ok``, ``prepared`` (for this session) or ``partial``."""
+        if any(not gap.expected for gap in self.gaps):
+            return "partial"
+        return "prepared" if self.gaps else "ok"
+
+    def reasons(self) -> str:
+        return " ".join(gap.what for gap in self.gaps)
+
+    def run_record(self) -> dict[str, Any]:
+        """The entries for .raptor-run.json; the names /codeql uses, too."""
+        if not self.gaps:
+            return {}
+        return {"execution_status": self.state, "missing_coverage": self.reasons(),
+                "next_steps": self.next_steps()}
+
+    def next_steps(self) -> list[str]:
+        return list(dict.fromkeys(gap.next_step for gap in self.gaps if gap.next_step))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"state": self.state, "counts": dict(self.counts),
+                "gaps": [{"what": gap.what, "next_step": gap.next_step} for gap in self.gaps]}
+
+
+def finding_state(finding: dict[str, Any]) -> str:
+    """Whether a finding of /agentic was analysed, settled, failed or left."""
+    if finding.get("error") is not None:
+        return FAILED
+    analysis = finding.get("analysis")
+    # "Not exploitable" alone, without "real" or "not real", is no usable answer.
+    decided = any(read_verdict(record, "is_true_positive") is not None
+                  or read_verdict(record, "is_exploitable") is True
+                  for record in (finding, analysis))
+    if is_skipped(finding) and finding.get("status"):
+        # A check that needs no model may have decided before the analysis.
+        by_check = get_status(finding) in (
+            SKIPPED_DEAD_CODE, SKIPPED_DUPLICATE, SKIPPED_FILTERED)
+        return SETTLED if decided or by_check else NOT_ANALYSED
+    return ANALYSED if decided else NOT_ANALYSED
+
+
+def count_states(findings: list[dict[str, Any]]) -> dict[str, int]:
+    counts = {"total": len(findings), ANALYSED: 0, SETTLED: 0, FAILED: 0, NOT_ANALYSED: 0}
+    for finding in findings:
+        counts[finding_state(finding)] += 1
+    return counts
+
+
+def _first(row: dict[str, Any], *keys: str) -> Any:
+    return next((row[key] for key in keys if row.get(key) not in (None, "")), None)
+
+
+def _site(row: dict[str, Any]) -> tuple:
+    return (str(_first(row, "file_path", "file") or ""),
+            _first(row, "start_line", "startLine", "line"), row.get("rule_id"))
+
+
+def _flatten(row: dict[str, Any]) -> dict[str, Any]:
+    """The sequential analysis keeps its answer in ``analysis``; the parallel
+    one writes the same fields next to the finding. Show both the same way."""
+    analysis = row.get("analysis")
+    if not isinstance(analysis, dict):
+        return dict(row)
+    flat = {**{key: value for key, value in analysis.items() if key not in row}, **row}
+    if read_verdict(analysis, "is_exploitable") is not None and isinstance(row.get("exploitable"), bool):
+        flat["is_exploitable"] = row["exploitable"]  # after a later validation
+    return flat
+
+
+def merge_findings(scanned: list[dict[str, Any]], *results: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """One row for every finding: what the scanners found, with the answer of
+    the analysis where there is one. Later *results* win over earlier ones.
+    """
+    rows: list[dict[str, Any]] = []
+    by_id: dict[Any, int] = {}
+    by_site: dict[tuple, int] = {}
+    answered: list[int] = []  # place in the order of the analysis, per row
+    for raw in scanned:
+        if not isinstance(raw, dict):
+            continue
+        level = str(_first(raw, "level", "severity") or "").lower()
+        row = {
+            "finding_id": _first(raw, "finding_id", "id"),
+            "file_path": _first(raw, "file_path", "file"),
+            "start_line": _first(raw, "start_line", "startLine", "line"),
+            **{key: raw[key] for key in ("rule_id", "message", "tool", "cwe_id", "vuln_type",
+                                         "end_line", "source_type") if raw.get(key) is not None},
+        }
+        if level in SCANNER_LEVELS:
+            row["level"] = level
+        elif level:
+            row["severity"] = level  # dependency findings carry a security severity
+        by_id.setdefault(row["finding_id"], len(rows))
+        by_site.setdefault(_site(row), len(rows))
+        rows.append(row)
+        answered.append(0)
+    for batch in results:
+        for position, raw in enumerate(batch or []):
+            if not isinstance(raw, dict):
+                continue
+            answer = _flatten(raw)
+            fid = _first(answer, "finding_id", "id")
+            index = by_id.get(fid) if fid is not None else None
+            if index is None:
+                index = by_site.get(_site(answer))
+            if index is None:
+                by_id.setdefault(fid, len(rows))
+                by_site.setdefault(_site(answer), len(rows))
+                rows.append(answer)
+                answered.append(position)
+                continue
+            known = rows[index]
+            merged = {**known, **{key: value for key, value in answer.items() if value is not None}}
+            for key in ("level", "finding_id"):  # what the scanner said stands
+                if known.get(key) is not None:
+                    merged[key] = known[key]
+            answered[index] = position
+            rows[index] = merged
+    # Verdicts first, in the order of the analysis (best evidence first), then
+    # the open ones, the worst scanner level first.
+    for row in rows:
+        if finding_state(row) == NOT_ANALYSED:
+            # The preparation writes these with a default, not with an answer.
+            for key in ("exploitable", "exploitability_score"):
+                row.pop(key, None)
+            row.setdefault("status", SKIPPED)
+    order = {ANALYSED: 0, SETTLED: 2}
+    rank = {level: position for position, level in enumerate(SCANNER_LEVELS)}
+
+    def place(index: int) -> tuple[int, int]:
+        state = finding_state(rows[index])
+        return order.get(state, 1), (answered[index] if state == ANALYSED
+                                     else rank.get(str(rows[index].get("level")), len(rank)))
+
+    return [rows[index] for index in sorted(range(len(rows)), key=place)]
+
+
+def findings_overview(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The findings for a machine reader: where they are and what became of them."""
+    from .formatting import get_display_status
+
+    return [{
+        "finding_id": _first(row, "finding_id", "id"), "rule_id": row.get("rule_id"),
+        "file": _first(row, "file_path", "file"), "line": _first(row, "start_line", "line"),
+        "tool": row.get("tool"), "cwe_id": row.get("cwe_id"), "scanner_level": row.get("level"),
+        "state": finding_state(row), "status": get_display_status(row),
+    } for row in findings]
+
+
+def _of(count: int, total: int) -> str:
+    if count == total == 1:
+        return "The only finding was"
+    return f"{count} of {total} findings {'was' if count == 1 else 'were'}"
+
+
+def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
+                  limit: int | None = None, excluded: bool = False) -> list[Gap]:
+    """Why findings were not analysed. *refusal* says that no analysis started."""
+    counts = count_states(findings)
+    total = counts["total"]
+    missing = counts[NOT_ANALYSED] + counts[FAILED]
+    if not missing:
+        return []
+    if refusal is not None:
+        if refusal.expected:
+            return [Gap(f"{missing} finding{'s are' if missing != 1 else ' is'} {refusal.what}",
+                        refusal.next_step, expected=True)]
+        return [Gap(f"{_of(missing, total)} not analysed: {refusal.what}", refusal.next_step)]
+    gaps = []
+    failed = [row for row in findings if finding_state(row) == FAILED]
+    open_rows = [row for row in findings if finding_state(row) == NOT_ANALYSED]
+    capped = [row for row in open_rows if row.get("status") == SKIPPED_OVER_BUDGET]
+    unanswered = [row for row in open_rows if row.get("status") and not is_skipped(row)]
+    never_sent = len(open_rows) - len(capped) - len(unanswered)
+    if failed:
+        budget = [row for row in failed if "exceeded" in str(row["error"]) and "udget" in str(row["error"])]
+        blocked = [row for row in failed if row.get("error_type") == "blocked"]
+        other = len(failed) - len(budget) - len(blocked)
+        if budget:
+            gaps.append(Gap(f"{_of(len(budget), total)} not analysed: the spending limit of this run was reached.",
+                            "Raise --max-cost-usd (or the limit you set) and run the command again."))
+        if blocked:
+            gaps.append(Gap(f"{_of(len(blocked), total)} not analysed: the content filter of the model refused.",
+                            "Try another model with --model."))
+        if other:
+            first = next(str(row["error"]) for row in failed if row not in budget and row not in blocked)
+            first = sanitise_for_terminal(" ".join(first.split()), max_len=160)
+            gaps.append(Gap(f"{_of(other, total)} not analysed: the call to the model failed ({first}).",
+                            "Check that the model can be reached and run the command again."))
+    if capped:
+        named = f"--max-findings {limit}" if limit is not None else "10 for models in the cloud, unless --max-findings is given"
+        gaps.append(Gap(f"{_of(len(capped), total)} not analysed: the limit of findings per run was reached ({named}).",
+                        "Add --max-findings 0 to analyse all of them."))
+    if unanswered:
+        gaps.append(Gap(f"{_of(len(unanswered), total)} not analysed: the model gave no usable answer.",
+                        "Run the command again or try another model with --model."))
+    if never_sent:
+        gaps.append(Gap(
+            f"{_of(never_sent, total)} not analysed: " + (
+                "left out by --exclude-dir or --max-findings." if excluded
+                else "not handed to a model in this run."),
+            "Run the command again without --exclude-dir and with --max-findings 0." if excluded
+            else "Run the command again; add --max-findings 0 to analyse all of them."))
+    return gaps
+
+
+__all__ = ["ANALYSED", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS",
+           "SETTLED", "analysis_gaps", "count_states",
+           "findings_overview", "finding_state", "merge_findings"]

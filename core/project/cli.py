@@ -2788,6 +2788,7 @@ def _print_disk_usage(project):
 def _print_status(project) -> None:
     """Print project status."""
     from core.run import load_run_metadata
+    from core.run.metadata import run_status_label
     from core.threat_model import (
         _project_threat_model_json_path,
         load_model,
@@ -2865,7 +2866,8 @@ def _print_status(project) -> None:
             findings_str = sanitise_for_terminal(
                 str(_get_output_summary(d, meta)), max_len=64)
             if status == "completed":
-                status_str = _green(status)
+                label = run_status_label(meta)
+                status_str = _green(status) if label == status else _yellow(label)
             elif status == "failed":
                 status_str = _red(status)
             elif status == "running":
@@ -2948,6 +2950,7 @@ def _print_run_provenance(project, run_query) -> None:
     """Print one run's provenance detail. ``run_query`` matches a run dir by
     exact name, else by unique substring."""
     from core.run import load_run_metadata
+    from core.run.metadata import run_status_label
     from core.run.provenance import format_manifest_block
 
     runs = project.get_run_dirs(sweep=False)
@@ -2974,7 +2977,10 @@ def _print_run_provenance(project, run_query) -> None:
     if ts:
         print(f"  When: {sanitise_for_terminal(ts, max_len=32)}")
     print(f"  Status: "
-          f"{sanitise_for_terminal(str(meta.get('status', '?')), max_len=32)}")
+          f"{sanitise_for_terminal(run_status_label(meta), max_len=64)}")
+    missing = (meta.get("extra") or {}).get("missing_coverage") if isinstance(meta.get("extra"), dict) else None
+    if missing:
+        print(f"  Not complete: {sanitise_for_terminal(str(missing), max_len=600)}")
     block = format_manifest_block(meta.get("manifest"))
     print(block or "  (no provenance manifest)")
 

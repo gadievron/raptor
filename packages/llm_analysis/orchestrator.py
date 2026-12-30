@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from core.reporting.formatting import format_elapsed as _format_elapsed
+from core.reporting.outcome import NO_MODEL_NEXT, Gap
 from core.run.finding_status import read_verdict
 from core.security.log_sanitisation import sanitise_for_terminal
 from packages.llm_analysis.cc_dispatch import invoke_cc_simple
@@ -774,6 +775,7 @@ def orchestrate(
     allow_unreachable: bool = False,
     checklist: dict[str, Any] | None = None,
     rank_findings: bool = False,
+    refusal: list[Gap] | None = None,
 ) -> dict[str, Any] | None:
     """Orchestrate vulnerability analysis via external LLM or Claude Code.
 
@@ -836,6 +838,8 @@ def orchestrate(
             a cap then truncates, ordering decides what the cap cuts,
             which is why the ranking prompt envelope treats finding
             text as untrusted (see core/llm/ranking.py).
+        refusal: Receives the reason and the next step when no analysis
+            could start, for the report of the caller.
 
     Returns:
         Orchestrated report dict, or None if orchestration was skipped.
@@ -869,6 +873,10 @@ def orchestrate(
     if report.get("mode") != "prep_only":
         logger.info("Phase 3 ran full analysis — orchestration not needed")
         return None
+
+    def refuse(what: str, next_step: str, *, expected: bool = False) -> None:
+        if refusal is not None:
+            refusal.append(Gap(what, next_step, expected=expected))
 
     findings = report.get("results", [])
     # Chokepoint-suppressed prep records are RETAINED in the report
@@ -1177,13 +1185,26 @@ def orchestrate(
         if block_cc_dispatch:
             print("\n  ✗ CC dispatch blocked — target repo contains credential helpers in .claude/settings.json", file=sys.stderr)
             print("  Use an external LLM (GEMINI_API_KEY, OPENAI_API_KEY) or remove the helpers to enable CC dispatch", file=sys.stderr)
+            refuse("the project contains credential helpers in .claude/settings.json, "
+                   "so Claude Code was not started in it.",
+                   "Use a model with an API key (for example OPENAI_API_KEY), or remove the helpers "
+                   "from the project, and run the command again.")
             return None
 
         from core.llm.cc_adapter import resolve_claude_cli
         claude_bin = resolve_claude_cli()
         if not claude_bin:
-            print("\n  ✗ claude not found on PATH — cannot dispatch sub-agents", file=sys.stderr)
-            print("  Install Claude Code: npm install -g @anthropic-ai/claude-code", file=sys.stderr)
+            if os.getenv("CLAUDECODE"):
+                # The session that started this run is the model: it reads the
+                # prepared findings itself.
+                print("\n  Findings are prepared for analysis in this Claude Code session.")
+                refuse("prepared for analysis in this Claude Code session.",
+                       f"Ask Claude to analyse the findings in {prep_report_path}.", expected=True)
+                return None
+            print("\n  ✗ No usable model is set up, and claude was not found on PATH: "
+                  "the findings are not analysed", file=sys.stderr)
+            print(f"  {NO_MODEL_NEXT}", file=sys.stderr)
+            refuse("no usable model is set up.", NO_MODEL_NEXT)
             return None
 
         def dispatch_fn(prompt, schema, system_prompt, temperature, model):
@@ -1315,6 +1336,10 @@ def orchestrate(
                 print(f"\n  ✗ Envelope probe failed for {model_label}: {_fail_summary}", file=sys.stderr)
                 print("  The model cannot honour the defence envelope — aborting.", file=sys.stderr)
                 print("  To proceed with weakened defences, re-run with --accept-weakened-defenses", file=sys.stderr)
+                refuse(f"the model {sanitise_for_terminal(model_label, max_len=120)} failed the check "
+                       f"that it keeps project text apart from instructions ({_fail_summary[:200]}).",
+                       "Try another model with --model. If the message names a connection or key fault, "
+                       "correct that first.")
                 return None
             from core.security.rule_of_two import (
                 NonInteractiveError,
@@ -1324,6 +1349,7 @@ def orchestrate(
                 require_interactive_for_weakened_defenses()
             except NonInteractiveError as e:
                 print(f"\n  ✗ {e}", file=sys.stderr)
+                refuse(f"{e}.", "Run the command in a terminal, or try another model with --model.")
                 return None
             profile = PASSTHROUGH
             # Record the override against EACH failing model with

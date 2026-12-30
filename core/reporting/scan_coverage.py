@@ -131,6 +131,70 @@ def render_scan_execution(metrics: dict) -> str | None:
     return f"Scan execution: {status}{suffix}"
 
 
+def _names(value, limit: int = 4) -> str:
+    names = [sanitise_excerpt(str(name)) for name in value if isinstance(name, str)]
+    more = len(names) - limit
+    return ", ".join(names[:limit]) + (f" and {more} more" if more > 0 else "")
+
+
+def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
+    """What a scan missed, as (sentence, next step); empty for a full scan.
+
+    Covers the same records as :func:`scan_execution_status`, so a scan that is
+    ``partial`` always has a reason to show.
+    """
+    gaps: list[tuple[str, str]] = []
+
+    def count(key: str) -> int:
+        value = metrics.get(key)
+        return value if type(value) is int and value > 0 else 0
+
+    def add(what: str, next_step: str = "") -> None:
+        gaps.append((what, next_step))
+
+    stated = metrics.get("missing_coverage")
+    if isinstance(stated, str) and stated.strip():
+        add(sanitise_excerpt(" ".join(stated.split()), max_len=300))
+    dropped = metrics.get("dropped_registry_packs")
+    if isinstance(dropped, list) and dropped:
+        add(f"{len(dropped)} Semgrep rule pack(s) were not used, because semgrep.dev could not be reached "
+            f"and they are not stored on this machine: {_names(dropped)}.",
+            "Run the scan again with a network connection.")
+    failed = metrics.get("semgrep_failed_packs")
+    if isinstance(failed, list) and failed:
+        add(f"{len(failed)} Semgrep rule pack(s) failed: {_names(failed)}.",
+            "See the messages of the scan above, then run it again.")
+    for key, what in (
+        ("semgrep_dropped_files", "file(s) were not analysed by Semgrep, because a rule ran out of time or memory."),
+        ("semgrep_partial_files", "file(s) were analysed only in part by Semgrep."),
+        ("semgrep_skipped_rules", "Semgrep rule(s) do not fit the installed version and were left out."),
+        ("semgrep_metadata_errors", "result file(s) of Semgrep could not be read."),
+        ("sarif_input_errors", "report(s) of a scanner had errors."),
+    ):
+        number = count(key)
+        if key == "semgrep_partial_files":
+            number -= count("semgrep_dropped_files")
+        if number > 0:
+            add(f"{number} {what}")
+    abandoned = metrics.get("analysis_gaps")
+    if isinstance(abandoned, dict) and abandoned:
+        total = sum(value for value in abandoned.values() if type(value) is int)
+        add(f"{total} file(s) could not be analysed; see analysis-gaps.jsonl.")
+    if metrics.get("codeql_no_output"):
+        add("CodeQL gave no results.", "See the messages of CodeQL above.")
+    if metrics.get("sarif_merge_failed"):
+        add("The results of the scanners could not be merged into one file; the separate files are kept.")
+    for key, what in (("tool_execution_failures", "failed"), ("tool_coverage_limitations", "did not cover everything")):
+        tools = metrics.get(key)
+        if isinstance(tools, dict) and tools and not (key == "tool_coverage_limitations" and stated):
+            named = [name for name in tools if not (name == "codeql" and metrics.get("codeql_no_output"))]
+            if named:
+                add(f"{_names(named)} {what} in this scan.", "See the messages of the scan above.")
+    if not gaps and scan_execution_status(metrics) != "ok":
+        add("The scan did not report a complete result.", "See the messages of the scan above.")
+    return gaps
+
+
 def summarize_tool_coverage(record: dict) -> dict:
     """Keep only counts needed for a saved, invocation-local tool summary."""
     summary = {}
@@ -236,4 +300,5 @@ __all__ = [
     "render_scan_coverage",
     "render_scan_execution",
     "scan_execution_status",
+    "scan_gaps",
 ]

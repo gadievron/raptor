@@ -8,7 +8,8 @@ from typing import Any
 
 from core.security.prompt_output_sanitise import sanitise_code, sanitise_string
 
-from .formatting import get_display_status, title_case_type, truncate_path
+from .formatting import display_rule_id, get_display_status, title_case_type, truncate_path
+from .outcome import SCANNER_LEVELS
 from .spec import ReportSection, ReportSpec
 
 
@@ -24,6 +25,8 @@ def build_findings_rows(findings: list[dict[str, Any]], filename_only: bool = Fa
     rows = []
     for i, f in enumerate(findings, 1):
         vtype = title_case_type(f.get("vuln_type", ""))
+        if vtype == "—" and f.get("rule_id"):
+            vtype = display_rule_id(str(f["rule_id"]))
         cwe = f.get("cwe_id") or "—"
 
         fpath = f.get("file") or f.get("file_path") or ""
@@ -40,6 +43,8 @@ def build_findings_rows(findings: list[dict[str, Any]], filename_only: bool = Fa
             severity = "Informational"
         elif severity and len(severity) <= 15:
             severity = severity.title()
+        elif str(f.get("level")) in SCANNER_LEVELS:
+            severity = f"{f['level']} (scanner)"  # the scanner's word, not a rating of the bug
         else:
             severity = "—"
 
@@ -122,7 +127,7 @@ def build_findings_summary(findings: list[dict[str, Any]]) -> dict[str, int]:
               "not_disproven": 0,
               "false_positive": 0,
               "ruled_out": 0, "ruled_out_unverified": 0,
-              "error": 0, "other": 0}
+              "error": 0, "not_analysed": 0, "other": 0}
     for f in findings:
         status = get_display_status(f)
         if status == "Exploitable":
@@ -165,6 +170,8 @@ def build_findings_summary(findings: list[dict[str, Any]]) -> dict[str, int]:
             counts["ruled_out_unverified"] += 1
         elif status.startswith("Error"):
             counts["error"] += 1
+        elif status == "Not analysed":
+            counts["not_analysed"] += 1
         else:
             counts["other"] += 1
     return counts
@@ -206,6 +213,8 @@ def findings_summary_line(counts: dict[str, int], vuln_count: int | None = None)
         parts.append(f"{counts['ruled_out_unverified']} Ruled Out (Unverified)")
     if counts["error"]:
         parts.append(f"{counts['error']} Error")
+    if counts.get("not_analysed"):
+        parts.append(f"{counts['not_analysed']} Not analysed")
     if counts.get("other"):
         parts.append(f"{counts['other']} Uncategorised")
     # Denominator clarity: when a `vuln_count` is passed AND it

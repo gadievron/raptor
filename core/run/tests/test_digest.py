@@ -582,3 +582,24 @@ class TestFuzzHarnessLine:
         doc = json.loads(json.dumps(read_run_digest(run).to_dict()))
         assert doc["fuzz_harness_counts"]["cargo-fuzz"] == 1
         assert doc["target_path"] == str(target)
+
+
+def test_a_run_that_left_something_out_never_reads_as_clean(tmp_path):
+    from core.run.digest import render_run_digest, render_run_status
+    from core.run.metadata import load_run_metadata, run_status_label
+
+    run = tmp_path / "agentic_1"
+    run.mkdir()
+    _meta(run, status="completed", extra={
+        "findings_count": 5, "execution_status": "partial",
+        "missing_coverage": "5 of 5 findings were not analysed: no usable model is set up.",
+        "next_steps": ["Set an API key."]})
+    digest = read_run_digest(run)
+    for text in (render_run_digest(digest), render_run_status(digest)):
+        assert "(partial)" in text
+        assert "no usable model is set up" in text
+    closing = render_run_digest(digest)
+    assert "Set an API key." in closing
+    assert "does not mean clean code" in closing
+    assert run_status_label(load_run_metadata(run)) == "completed (partial)"
+    assert run_status_label({"status": "completed"}) == "completed"

@@ -201,6 +201,12 @@ def get_display_status(finding: dict[str, Any]) -> str:
         "dead_code": "Ruled Out",
         "mitigated": "Ruled Out",
         "unreachable": "Ruled Out",
+        # No verdict: /agentic did not get to this finding, or the model gave
+        # no usable answer. Never a statement about the code.
+        "skipped": "Not analysed",
+        "skipped_over_budget": "Not analysed",
+        "skipped_tool_absent": "Not analysed",
+        "analysed": "Not analysed",
     }
     mapped = status_map.get(status)
     if mapped is not None:

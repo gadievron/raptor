@@ -86,7 +86,7 @@ def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
     assert report(tmp_path, _COUNTS, None) is None
 
 
-def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options):
+def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None):
     """(closing list, report, output folder) of the real main(), with imported
     findings and a stand-in for the models."""
     module = _import_agentic()
@@ -111,10 +111,15 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options):
                else {"error": "no answer", "error_type": "blocked"})
     monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
         external_llm=True, claude_code=False, llm_available=True))
-    monkeypatch.setattr("packages.llm_analysis.orchestrator.orchestrate", lambda **_: {
-        "results": [row],
-        "orchestration": {"mode": "external_llm", "analysis_model": "stand-in",
-                          "findings_analysed": analysed, "findings_failed": 1 - analysed}})
+    def orchestrate(**given):
+        if refusal:  # no analysis could start
+            given["refusal"].append(refusal)
+            return None
+        return {"results": [row],
+                "orchestration": {"mode": "external_llm", "analysis_model": "stand-in",
+                                  "findings_analysed": analysed, "findings_failed": 1 - analysed}}
+
+    monkeypatch.setattr("packages.llm_analysis.orchestrator.orchestrate", orchestrate)
     monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
     monkeypatch.setattr(module, "run_command_streaming", agent)
     monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out),
@@ -164,3 +169,30 @@ def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, caps
     assert report["tools_used"]["sca"] is True
     assert (report["phases"]["sca"]["enabled"], report["phases"]["sca"]["completed"]) == (True, True)
     assert report["outputs"]["sca_report"] == str(out / ("sca_deep" if deep else "sca") / "report.md")
+
+
+def test_findings_nobody_analysed_stay_in_every_output(tmp_path, monkeypatch, capsys):
+    from core.reporting.outcome import Gap
+
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    record = {}
+    monkeypatch.setattr("core.run.complete_run", lambda _out, extra=None, **_: record.update(extra))
+
+    closing, report, out = _whole_run(
+        tmp_path, monkeypatch, capsys, 0, "--no-joern-scan",
+        refusal=Gap("no usable model is set up.", "Set an API key."))
+
+    assert "Vulnerabilities were not analysed" in closing
+    assert report["outcome"]["state"] == "partial"
+    assert report["outcome"]["counts"] == {
+        "total": 1, "analysed": 0, "settled": 0, "failed": 0, "not_analysed": 1}
+    assert [row["status"] for row in report["findings"]] == ["Not analysed"]
+    assert report["phases"]["autonomous_analysis"]["completed"] is False
+    markdown = (out / "agentic-report.md").read_text()
+    assert markdown.index("no usable model is set up. Set an API key.") < markdown.index("## Summary")
+    assert "| Not analysed |" in markdown
+    summary = (out / "summary.md").read_text()
+    assert "Captured findings: 1; Not analysed: 1" in summary
+    assert summary.index("Set an API key.") < summary.index("Target:")
+    assert (record["findings_count"], record["not_analysed_count"], record["execution_status"]) == (1, 1, "partial")
+    assert "no usable model" in record["missing_coverage"]

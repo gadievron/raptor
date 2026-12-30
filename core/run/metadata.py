@@ -2191,6 +2191,20 @@ def ensure_run_command(output_dir: Path,
         raise RunOwnershipError(msg)
 
 
+def run_status_label(metadata: dict[str, Any] | None) -> str:
+    """The status of a run for people: a run that left something out says so."""
+    if not isinstance(metadata, dict):
+        return "?"
+    status = str(metadata.get("status", "?"))
+    extra = metadata.get("extra")
+    if status == STATUS_COMPLETED and isinstance(extra, dict):
+        if extra.get("execution_status") == "partial":
+            return f"{status} (partial)"
+        if extra.get("execution_status") == "prepared":
+            return f"{status} (findings not analysed yet)"
+    return status
+
+
 def complete_run(output_dir: Path, extra: dict[str, Any] | None = None,
                  manifest: dict[str, Any] | None = None,
                  expected_command: str | None = None) -> None:

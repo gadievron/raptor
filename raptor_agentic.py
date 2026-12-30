@@ -40,6 +40,16 @@ if __name__ == "__main__":
 from core.config import RaptorConfig
 from core.json import load_json, save_json
 from core.logging import CONSOLE_LOG_LEVELS, configure_run_logging, get_logger
+from core.reporting.outcome import (
+    NO_MODEL_NEXT,
+    Gap,
+    RunOutcome,
+    analysis_gaps,
+    count_states,
+    findings_overview,
+    merge_findings,
+)
+from core.reporting.scan_coverage import scan_gaps
 from core.run.safe_io import safe_run_mkdir
 from core.run.waiting_notice import relay_waiting_notice
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig
@@ -98,6 +108,8 @@ class _AgenticReport(TypedDict, total=False):
     duration_seconds: float
     tools_used: dict[str, bool]
     phases: dict
+    outcome: dict
+    findings: list
     outputs: dict
 
 
@@ -333,6 +345,14 @@ def _warn_analysis_rc_with_report(rc: int) -> None:
     )
 
 
+#: Findings shown in the closing table if fewer were analysed.
+_CONSOLE_FINDINGS = 25
+
+#: Exit code of a run that finished but left something out (see RunOutcome).
+#: The run record, the report and the closing text say so in any case.
+EXIT_CODE_INCOMPLETE = 0
+
+
 def _codeql_missing(metrics: dict) -> str:
     return sanitise_for_terminal(str(metrics.get("missing_coverage") or "unknown"), max_len=300)
 
@@ -393,7 +413,7 @@ def _sca_phase(ran: bool, metrics: dict, result) -> dict:
     }
 
 
-def _analysis_tick(analysis: dict, orchestration: dict | None) -> str:
+def _analysis_tick(analysis: dict, orchestration: dict | None, state: str = "") -> str:
     """The closing line about the analysis; a tick only if something was analysed."""
     settled = sum(block.get("skipped_llm_calls") or 0
                   for block in analysis.values() if isinstance(block, dict))
@@ -406,7 +426,69 @@ def _analysis_tick(analysis: dict, orchestration: dict | None) -> str:
         return "   ✓ No findings to analyse"
     if settled and settled >= (analysis.get("processed") or 0):
         return "   ✓ Settled all findings by mechanical checks, without a model"
+    if state == "prepared":
+        return "   ✓ Prepared the findings for analysis in this session"
     return "   ⚠ Vulnerabilities were not analysed; see the messages above"
+
+
+def _analysis_phase(analysis: dict, counts: dict, gaps: list[Gap], *, llm_available: bool,
+                    show_dataflow: bool) -> dict:
+    """The analysis part of the final report. Prepared findings are not analysed ones."""
+    done = counts["analysed"] + counts["settled"]
+    faults = [gap.what for gap in gaps if not gap.expected]
+    prepared = [gap.what for gap in gaps if gap.expected]
+    phase = {
+        "completed": bool(done or not counts["total"]) and not prepared,
+        "skipped": not llm_available,
+        "analysed": counts["analysed"],
+        "not_analysed": counts["not_analysed"],
+        "failed": counts["failed"],
+        **{key: analysis.get(key, 0) for key in
+           ("exploitable", "exploits_generated", "patches_generated")},
+        "dataflow_validated": analysis.get("dataflow_validated", 0) if show_dataflow else 0,
+    }
+    if faults:
+        phase["error"] = " ".join(faults)
+    elif prepared:
+        phase["skipped_reason"] = " ".join(prepared)
+    return phase
+
+
+def _orchestration_phase(orchestration: dict | None, gaps: list[Gap]) -> dict:
+    if orchestration:
+        return {**orchestration.get("orchestration", {}), "completed": True}
+    return {"completed": False, "mode": "none", "skipped": True,
+            "skipped_reason": " ".join(gap.what for gap in gaps)
+            or "The parallel analysis was not needed."}
+
+
+def _run_gaps(*, analysis: list[Gap], semgrep: dict | None, codeql_problem: str, joern: dict,
+              sca_problem: str, openant_error: str, taint_error: str, audit: dict) -> list[Gap]:
+    """Everything this run left out, the analysis first."""
+    gaps = [*analysis, *(Gap(what, step) for what, step in scan_gaps(semgrep or {}))]
+    again = "See the messages above, then run the command again."
+    if codeql_problem:
+        gaps.append(Gap(codeql_problem.rstrip(".") + ".", again))
+    if joern.get("degraded"):
+        gaps.append(Gap("The Joern scan is incomplete.", again))
+    for name, problem in (("The dependency check (SCA)", sca_problem), ("The OpenAnt scan", openant_error),
+                          ("The cross-file taint analysis", taint_error)):
+        if problem:
+            gaps.append(Gap(f"{name} failed: {problem.rstrip('.')}.", again))
+    if audit.get("enabled") and not audit.get("completed"):
+        reason = sanitise_for_terminal(str(audit.get("skipped_reason") or "unknown reason"), max_len=300)
+        gaps.append(Gap(f"The gap audit (--gap-audit) did not complete: {reason.rstrip('.')}.",
+                        audit.get("resume_command", "")))
+    return gaps
+
+
+def _outcome_lines(outcome: RunOutcome, indent: str = "  ") -> list[str]:
+    lines = []
+    for gap in outcome.gaps:
+        lines.append(f"{indent}{'•' if gap.expected else '⚠'} {gap.what}")
+        if gap.next_step:
+            lines.append(f"{indent}  What to do: {gap.next_step}")
+    return lines
 
 
 def _sca_report(out_dir: Path, metrics: dict, result) -> str | None:
@@ -4864,6 +4946,7 @@ def main() -> int:
     # lane-launch site above (run_mechanical_sca / sca_agent / sca_out /
     # _sca_bg); this block is the collection point.
     sca_metrics = {}
+    sca_problem = ""
     if sca_agent and not run_mechanical_sca:
         # Deferred: the opt-in deep SCA phase (PHASE 1b below) analyses
         # the same dependency set with LLM review + triage. Running the
@@ -4953,10 +5036,12 @@ def main() -> int:
                     if safe_stderr.strip()
                     else "no stderr"
                 )
+                sca_problem = sanitise_for_terminal(detail, max_len=200)
                 logger.warning("SCA stderr: %s", detail)
                 logger.warning("SCA failed (rc=%d) — continuing without dep findings", rc)
                 sca_findings_count = 0
         except Exception as e:  # noqa: BLE001
+            sca_problem = sanitise_for_terminal(str(e), max_len=200) or type(e).__name__
             print(f"⚠️  SCA failed: {sanitise_for_terminal(str(e), max_len=300)}", file=sys.stderr)
             logger.warning("SCA failed — continuing without dep findings: %s", e)
             sca_findings_count = 0
@@ -5419,9 +5504,11 @@ def main() -> int:
             sca_deep_count = sca_result.vuln_findings + sca_result.supply_chain_findings
             total_findings += sca_deep_count
         except ImportError:
+            sca_problem = "packages/sca is not installed"
             print("⚠️  SCA package not available — skipping dependency analysis", file=sys.stderr)
             logger.warning("SCA import failed — packages/sca not installed")
         except Exception as e:
+            sca_problem = sanitise_for_terminal(str(e), max_len=200) or type(e).__name__
             print(f"⚠️  SCA failed: {sanitise_for_terminal(str(e), max_len=300)}", file=sys.stderr)
             logger.exception("SCA phase failed: %s", e)  # noqa: TRY401
 
@@ -5524,9 +5611,11 @@ def main() -> int:
     analysis = {}
     autonomous_out = None
     analysis_report = None
+    analysis_refusal: list[Gap] = []  # why no analysis started, if none did
     if not llm_env.llm_available:
-        print("\n⚠️  Phase 3 skipped - No LLM provider available")
-        print("    To enable autonomous analysis, either:")
+        analysis_refusal.append(Gap("no usable model is set up.", NO_MODEL_NEXT))
+        print("\n⚠️  The findings are not analysed: no usable model is set up")
+        print("    To have them analysed, either:")
         print("    1. Set ANTHROPIC_API_KEY environment variable, OR")
         print("    2. Set OPENAI_API_KEY / GEMINI_API_KEY / MISTRAL_API_KEY, OR")
         print("    3. Run Ollama locally (https://ollama.ai), OR")
@@ -5703,6 +5792,9 @@ def main() -> int:
             # rc != 0 → failed phase: run marked failed, nonzero exit.
             # rc == 0 with no report keeps the warn-and-degrade path.
             _fail_or_warn_missing_analysis(out_dir, rc, stderr or "")
+            analysis_refusal.append(Gap(
+                "the analysis step gave no report.",
+                "See the messages above, then run the command again."))
             analysis = {}
 
     # ========================================================================
@@ -5772,6 +5864,7 @@ def main() -> int:
                 allow_unreachable=getattr(args, "allow_unreachable", False),
                 checklist=scan_inventory,
                 rank_findings=getattr(args, "rank", False),
+                refusal=analysis_refusal,
             )
 
             # Journal the orchestrated per-finding analyses. The
@@ -5796,8 +5889,7 @@ def main() -> int:
         else:
             print("\n  No analysis report from Phase 3 — skipping orchestration")
     elif not llm_env.llm_available:
-        print("\n  No LLM available. Findings prepared for manual review.")
-        print("  For automated analysis, set an API key or install Claude Code.")
+        print("\n  No usable model is set up: the findings are listed, but not analysed.")
 
     # ========================================================================
     # POST-PASS: /audit (opt-in via --gap-audit)
@@ -5897,9 +5989,32 @@ def main() -> int:
     # ========================================================================
     workflow_duration = time.time() - workflow_start
 
+    def _all_findings() -> list[dict]:
+        """Every finding of this run, with its answer where there is one."""
+        scanned = ((validation_result or {}).get("findings") or {}).get("findings") or []
+        analysed = analysis.get("results") or []
+        if not scanned and not analysed and sarif_files:
+            from core.sarif.parser import parse_sarif_findings
+            scanned = [row for path in sarif_files for row in parse_sarif_findings(Path(path))]
+        return merge_findings(scanned, analysed, (orchestration_result or {}).get("results"))
+
+    all_findings = _all_findings()
+    analysis_missing = analysis_gaps(
+        all_findings, refusal=analysis_refusal[0] if analysis_refusal else None,
+        limit=args.max_findings, excluded=bool(args.exclude_dir or args.sequential))
+    outcome = RunOutcome(count_states(all_findings), _run_gaps(
+        analysis=analysis_missing, semgrep=semgrep_metrics,
+        codeql_problem=_codeql_problem(codeql_metrics) if run_codeql else "",
+        joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
+        taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass))
+
     print("\n" + "=" * 70)
-    print("🎉 RAPTOR AGENTIC WORKFLOW COMPLETE")
+    print({"ok": "🎉 RAPTOR AGENTIC WORKFLOW COMPLETE",
+           "prepared": "RAPTOR AGENTIC WORKFLOW COMPLETE — findings prepared for this session",
+           "partial": "⚠️  RAPTOR AGENTIC WORKFLOW FINISHED, BUT NOT COMPLETE"}[outcome.state])
     print("=" * 70)
+    if outcome.gaps:
+        print("\n" + "\n".join(_outcome_lines(outcome)))
 
     # Coverage nudge: /agentic reviews what the scanners flag; make the
     # size of what it DIDN'T review visible instead of implying
@@ -5917,6 +6032,8 @@ def main() -> int:
             )
 
     sca_phase = _sca_phase(args.sca or run_mechanical_sca, sca_metrics, sca_result)
+    if sca_problem:
+        sca_phase["error"] = sca_problem
     final_report = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "repository": str(original_repo_path),
@@ -5929,6 +6046,7 @@ def main() -> int:
         "phases": {
             "scanning": {
                 "completed": not skip_scan,
+                "skipped": skip_scan,
                 "total_findings": scan_metrics.get('total_findings', 0),
                 "files_scanned": scan_metrics.get('total_files_scanned', 0),
                 "threat_model_candidates": threat_model_findings_count,
@@ -5948,20 +6066,13 @@ def main() -> int:
                 "validated_findings": validated_findings,
                 "noise_reduction_percent": ((total_findings - validated_findings) / total_findings * 100) if total_findings > 0 else 0,
             },
-            "autonomous_analysis": {
-                "completed": bool(analysis),
-                "skipped": not llm_env.llm_available,
-                "exploitable": analysis.get('exploitable', 0),
-                "exploits_generated": analysis.get('exploits_generated', 0),
-                "patches_generated": analysis.get('patches_generated', 0),
-                "dataflow_validated": analysis.get('dataflow_validated', 0) if (args.codeql or args.codeql_only) else 0,
-            },
-            "orchestration": orchestration_result.get("orchestration", {}) if orchestration_result else {
-                "completed": False,
-                "mode": "none",
-            },
+            "autonomous_analysis": _analysis_phase(
+                analysis, outcome.counts, analysis_missing, llm_available=llm_env.llm_available,
+                show_dataflow=args.codeql or args.codeql_only),
+            "orchestration": _orchestration_phase(orchestration_result, analysis_missing),
             "audit": audit_postpass,
         },
+        "outcome": outcome.to_dict(),
         "outputs": {
             "sarif_files": [str(f) for f in sarif_files],
             "threat_model_json": threat_model_phase.get("threat_model_json"),
@@ -5994,6 +6105,11 @@ def main() -> int:
             "enriched_sarif": None,  # populated after --sarif-out write
         }
     }
+
+    scan_faults = [final_report["phases"]["scanning"].get("error", ""),
+                   *(what for what, _step in scan_gaps(semgrep_metrics or {}))]
+    if any(scan_faults):
+        final_report["phases"]["scanning"]["error"] = " ".join(filter(None, scan_faults))
 
     report_file = out_dir / "raptor_agentic_report.json"
     save_json(report_file, final_report)
@@ -6142,7 +6258,7 @@ def main() -> int:
     if codeql_metrics:
         print(f"     CodeQL: {codeql_metrics.get('total_findings', 0)}")
     # Build findings funnel from orchestration results
-    analysed_count = 0
+    analysed_count = outcome.counts["analysed"]
     true_positives = 0
     false_positives = 0
     unverdicted = 0
@@ -6157,7 +6273,6 @@ def main() -> int:
 
     if orchestration_result:
         orch = orchestration_result.get("orchestration", {})
-        analysed_count = orch.get("findings_analysed", 0)
         exploits_count = max(exploits_count, orchestration_result.get('exploits_generated', 0))
         patches_count = max(patches_count, orchestration_result.get('patches_generated', 0))
         # gh #549: distinguish is_true_positive=None (q<0.5 empty
@@ -6175,7 +6290,6 @@ def main() -> int:
         blocked_count = _buckets["blocked"]
         severity_mismatches = _buckets["severity_mismatches"]
     else:
-        analysed_count = analysis.get('analyzed', 0)
         exploitable_count = analysis.get('exploitable', 0)
 
     # Post-process orchestration results: compute CVSS, infer CWE, fix severity
@@ -6185,25 +6299,24 @@ def main() -> int:
         orch_report_path = out_dir / "orchestrated_report.json"
         if orch_report_path.exists():
             save_json(orch_report_path, orchestration_result)
+    all_findings = _all_findings()
+    final_report["findings"] = findings_overview(all_findings)
+    save_json(report_file, final_report)
 
     # Enriched SARIF output
     sarif_out_path = getattr(args, "sarif_out", None)
     if sarif_out_path:
         from core.sarif.enriched_writer import write_enriched_sarif
-        analysed_results = (
-            orchestration_result.get("results", [])
-            if orchestration_result else []
-        )
-        if analysed_results:
+        if all_findings:
             sarif_out_resolved = Path(sarif_out_path)
             if not sarif_out_resolved.is_absolute():
                 sarif_out_resolved = out_dir / sarif_out_resolved
-            n = write_enriched_sarif(analysed_results, sarif_out_resolved)
+            n = write_enriched_sarif(all_findings, sarif_out_resolved)
             print(f"\n✓ Enriched SARIF written: {sarif_out_resolved} ({n} findings)")
             final_report["outputs"]["enriched_sarif"] = str(sarif_out_resolved)
             save_json(report_file, final_report)
         else:
-            logger.warning("--sarif-out: no analysed findings to write")
+            logger.warning("--sarif-out: no findings to write")
 
     # Findings funnel
     if validation_result:
@@ -6211,17 +6324,11 @@ def main() -> int:
         if total_findings > validated_findings:
             reduction = ((total_findings - validated_findings) / total_findings) * 100
             print(f"   Duplicates removed: {reduction:.0f}%")
-    if analysed_count > 0 and analysed_count < validated_findings:
-        skipped = validated_findings - analysed_count
-        print(f"   Analysed: {analysed_count} of {validated_findings}")
-        _cap_note = (
-            f"--max-findings {args.max_findings}"
-            if args.max_findings is not None
-            else "provider default cap; pass --max-findings 0 for all, or set a higher value"
-        )
-        print(f"   ⚠️  {skipped} finding{'s' if skipped != 1 else ''} skipped ({_cap_note})")
-    elif analysed_count > 0:
-        print(f"   Analysed: {analysed_count}")
+    print(f"   Analysed: {analysed_count} of {outcome.counts['total']}")
+    if outcome.counts["settled"]:
+        print(f"   Settled without a model: {outcome.counts['settled']}")
+    if outcome.counts["not_analysed"]:
+        print(f"   {'' if outcome.state == 'prepared' else '⚠️  '}Not analysed: {outcome.counts['not_analysed']}")
     if failed_count > 0 or blocked_count > 0:
         parts = []
         if blocked_count > 0:
@@ -6307,7 +6414,8 @@ def main() -> int:
             f"   ⚠️  Analysis gaps: {_gap_total} record(s) — files NOT "
             f"analysed ({_gap_desc}); see analysis-gaps.jsonl"
         )
-    print(f"   Exploitable: {exploitable_count}")
+    if analysed_count or not all_findings:  # without a verdict, 0 would say too much
+        print(f"   Exploitable: {exploitable_count}")
     if inconsistent_count > 0:
         # Findings the LLM marked exploitable but whose own reasoning
         # was internally contradictory (post-Stage-F retry). Excluded
@@ -6415,18 +6523,16 @@ def main() -> int:
     if patches_count > 0 and autonomous_out:
         print(f"   Patches: {autonomous_out / 'patches'}/")
 
-    # Filter to analysed results (used by both console table and report)
-    results = orchestration_result.get("results", []) if orchestration_result else []
-    analysed_results = [r for r in results if "is_true_positive" in r or "error" in r]
-
-    # Results at a Glance table (matches /validate console output)
-    if orchestration_result:  # noqa: SIM102
-        if analysed_results:
-            rows = build_findings_rows(analysed_results, filename_only=True)
-            columns = FINDINGS_COLUMNS
-            counts = build_findings_summary(analysed_results)
-            footer = findings_summary_line(counts) + "\n\n  CVSS scores reflect inherent vulnerability impact — not binary mitigations."
-            print(render_console_table(columns, rows, max_widths={3: 28, 4: 25}, footer=footer))
+    # Results at a Glance: every finding, those without an answer included.
+    if all_findings:
+        shown = all_findings[:max(_CONSOLE_FINDINGS, analysed_count + outcome.counts["failed"])]
+        footer = findings_summary_line(build_findings_summary(all_findings))
+        if len(shown) < len(all_findings):
+            footer += f"\n  {len(all_findings) - len(shown)} more findings are in the report."
+        if analysed_count:
+            footer += "\n\n  CVSS scores reflect inherent vulnerability impact — not binary mitigations."
+        print(render_console_table(FINDINGS_COLUMNS, build_findings_rows(shown, filename_only=True),
+                                   max_widths={3: 28, 4: 25}, footer=footer))
 
     print("\n" + "=" * 70)
     print("RAPTOR has autonomously:")
@@ -6454,7 +6560,7 @@ def main() -> int:
         print(f"   ✓ Analysed {sca_phase['deps_analysed']} dependencies (SCA)")
     if validation_result:
         print("   ✓ Deduplicated findings")
-    print(_analysis_tick(analysis, orchestration_result))
+    print(_analysis_tick(analysis, orchestration_result, outcome.state))
     if exploits_count > 0:
         print(f"   ✓ Generated {exploits_count} exploit{'s' if exploits_count != 1 else ''}")
     if patches_count > 0:
@@ -6470,12 +6576,13 @@ def main() -> int:
             via = "Claude Code (fallback)"
         else:
             via = mode
-        n = orch.get('findings_analysed', 0)
+        n = analysed_count
         if n:
             print(f"   ✓ Analysed {n} finding{'s' if n != 1 else ''} via {via}")
         if orch.get("aggregated"):
             print("   ✓ Aggregated multi-model findings")
-    print("\nReview the outputs and apply patches as needed.")
+    if patches_count > 0:
+        print("\nReview the outputs and apply patches as needed.")
 
     # Generate markdown report
 
@@ -6510,6 +6617,9 @@ def main() -> int:
         pipeline_parts.append("Patch")
 
     metadata = {
+        "Outcome": "Complete" if outcome.state == "ok" else
+                   ("Not complete. " if outcome.state == "partial" else "Complete. ")
+                   + " ".join(f"{gap.what} {gap.next_step}".strip() for gap in outcome.gaps),
         "Target": f"`{final_report.get('repository', 'unknown')}`",
         "Date": final_report.get("timestamp", "unknown")[:10],
         "Pipeline": f"{' → '.join(pipeline_parts)} ({format_elapsed(duration)})",
@@ -6533,8 +6643,11 @@ def main() -> int:
         extra_summary["SCA"] = sca_findings_count
     if validation.get("completed"):
         extra_summary["After deduplication"] = validation.get("validated_findings", 0)
-    if analysed_count > 0:
-        extra_summary["Analysed"] = analysed_count
+    extra_summary["Analysed"] = analysed_count
+    if outcome.counts["settled"]:
+        extra_summary["Settled without a model"] = outcome.counts["settled"]
+    if outcome.counts["not_analysed"]:
+        extra_summary["Not analysed"] = outcome.counts["not_analysed"]
     if failed_count > 0:
         extra_summary["Failed"] = failed_count
     if blocked_count > 0:
@@ -6649,7 +6762,7 @@ def main() -> int:
             section.source_data = source
 
     spec = build_findings_spec(
-        analysed_results,
+        all_findings,
         title="RAPTOR Agentic Security Report",
         metadata=metadata,
         extra_summary=extra_summary,
@@ -6665,8 +6778,9 @@ def main() -> int:
     from core.reporting.service import complete_reporting
     report_context = ReportContext(
         "agentic", out_dir.name, target=str(repo_path), state="unknown",
-        findings=native_findings(analysed_results, run_id=out_dir.name, producer="agentic", legacy_occurrence_refs=True),
+        findings=native_findings(all_findings, run_id=out_dir.name, producer="agentic", legacy_occurrence_refs=True),
         diagnostics=list(warnings), extensions={"raptor.metadata": metadata, "raptor.metrics": extra_summary,
+                                               "raptor.outcome": outcome.to_dict(),
                                                "raptor.agentic": final_report,
                                                "raptor.phase_enrichment": [s.source_data for s in extra_sections]},
         artifacts=[{"uri": str(out_dir / "raptor_agentic_report.json")},
@@ -6679,13 +6793,15 @@ def main() -> int:
     apply_input_selection(report_context, out_dir)
     if report_context.stages:
         report_context.state = "completed" if all(s.state in {"completed", "skipped"} for s in report_context.stages) else "partial"
+    if outcome.state == "partial":
+        report_context.state = "partial"
     from packages.diagram.reporting import build_report_blocks, capture_directory_blocks
     captured_diagrams = capture_directory_blocks(out_dir)
     from dataclasses import asdict
     report_context.extensions["raptor.captured_diagrams"] = [asdict(b) for b in captured_diagrams]
     def report_document_factory(context):
         document = document_from_spec(spec, context)
-        document.blocks.extend(build_report_blocks({"findings": analysed_results}, snapshot_id=context.snapshot_id))
+        document.blocks.extend(build_report_blocks({"findings": all_findings}, snapshot_id=context.snapshot_id))
         document.blocks.extend(captured_diagrams)
         return document
     reporting = complete_reporting(report_context, out_dir, stem="agentic-report", options=report_options,
@@ -6703,7 +6819,11 @@ def main() -> int:
         from core.run import complete_run
         orch_meta = (orchestration_result or {}).get("orchestration", {})
         completion_extra = {
-            "findings_count": analysed_count,
+            "findings_count": outcome.counts["total"],
+            "analysed_count": outcome.counts["analysed"],
+            "not_analysed_count": outcome.counts["not_analysed"],
+            "failed_count": outcome.counts["failed"],
+            **outcome.run_record(),
             "exploitable_count": exploitable_count,
             "duration_seconds": round(workflow_duration, 1),
             "analysis_model": orch_meta.get("analysis_model"),
@@ -6774,6 +6894,8 @@ def main() -> int:
     # above, in-band hard failures already called sys.exit(1)/return 2.
     # ``main`` feeds ``sys.exit(main())`` — the exit code must be an
     # explicit int, not an implicit-None fallthrough.
+    if outcome.state == "partial":
+        return EXIT_CODE_INCOMPLETE
     return 0
 
 

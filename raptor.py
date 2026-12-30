@@ -70,7 +70,13 @@ import core.startup.process_init  # noqa: F401
 # for backward compatibility with anything in this module that
 # still references _safe_cache_name.
 from core.archive import safe_cache_name as _safe_cache_name
-from core.run.metadata import complete_run, fail_run, start_run
+from core.run.metadata import (
+    STATUS_COMPLETED,
+    complete_run,
+    fail_run,
+    load_run_metadata,
+    start_run,
+)
 from core.run.output import (
     TargetMismatchError,
     get_output_dir,
@@ -643,6 +649,22 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
             "missing_coverage": str(report.get("missing_coverage") or "unknown")}
 
 
+def _scan_run_status(out_dir: Path) -> dict | None:
+    """The same for /scan, which also exits 0 when some of its work failed."""
+    from core.json import load_json
+    from core.reporting.scan_coverage import scan_gaps
+    try:
+        metrics = load_json(out_dir / "scan_metrics.json")
+    except (OSError, ValueError):
+        return None
+    gaps = scan_gaps(metrics) if isinstance(metrics, dict) else []
+    if not gaps:
+        return None
+    return {"execution_status": "partial",
+            "missing_coverage": " ".join(what for what, _step in gaps),
+            "next_steps": list(dict.fromkeys(step for _what, step in gaps if step))}
+
+
 def _run_with_lifecycle(command: str, script_path: Path, args: list,
                         label: str) -> int:
     """Run a script with lifecycle start/complete/fail wrapping.
@@ -890,7 +912,11 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
         # Engine versions + deterministically_reproducible are filled by the
         # lifecycle itself now (core.run.complete_run), uniformly for every
         # command — no per-command manifest wiring here.
-        complete_run(out_dir, extra=_codeql_run_status(out_dir) if command == "codeql" else None)
+        # /agentic has already completed its own run, with its own record.
+        recorded = load_run_metadata(out_dir) if command == "agentic" else None
+        if not (isinstance(recorded, dict) and recorded.get("status") == STATUS_COMPLETED):
+            status_of = {"codeql": _codeql_run_status, "scan": _scan_run_status}.get(command)
+            complete_run(out_dir, extra=status_of(out_dir) if status_of else None)
         # Print a coverage summary at the end of /agentic (after complete_run,
         # so the scanner + codeql + llm-read records are all materialised).
         # /scan and /validate print their own; this closes the agentic gap.

@@ -94,9 +94,11 @@ def _show_project(project_dir: Path, raw: bool) -> None:
         spend = f"${d.spend_usd:.2f}" if d.spend_usd is not None else "-"
         status = " ".join(
             w.capitalize() for w in str(d.status).split("_"))
+        if d.status == "completed" and d.completeness:
+            status += f" ({d.completeness})"
         line = (f"  {_sft(d.run_dir.name, max_len=60):<40} "
                 f"{_sft(d.command, max_len=20):<10} "
-                f"{_sft(status, max_len=20):<12} {spend}")
+                f"{_sft(status, max_len=24):<12} {spend}")
         if d.status == "running" and d.heartbeat_age_s is not None:
             line += f"  heartbeat {int(d.heartbeat_age_s)}s ago"
         print(line)

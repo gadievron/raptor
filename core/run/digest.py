@@ -80,6 +80,10 @@ class RunDigest:
     duration_seconds: float | None = None
     error: str | None = None
     heartbeat_age_s: float | None = None
+    # what the run left out (extra.execution_status and its reasons)
+    completeness: str = ""
+    missing: str = ""
+    missing_steps: list[str] = field(default_factory=list)
     # spend
     spend_usd: float | None = None
     spend_note: str = ""
@@ -194,6 +198,12 @@ def _read_lifecycle(digest: RunDigest) -> None:
         err = extra.get("error")
         if isinstance(err, str) and err:
             digest.error = err
+        if extra.get("execution_status") in ("partial", "prepared"):
+            digest.completeness = extra["execution_status"]
+            digest.missing = str(extra.get("missing_coverage") or "")
+            steps = extra.get("next_steps")
+            if isinstance(steps, list):
+                digest.missing_steps = [step for step in steps if isinstance(step, str)]
         fc = extra.get("findings_count")
         if isinstance(fc, int) and not isinstance(fc, bool):
             digest.findings_total = fc
@@ -686,6 +696,16 @@ def _title(status: str) -> str:
         or _TERMINAL_NONE.capitalize()
 
 
+def _status_text(digest: RunDigest) -> str:
+    """The run status; "Completed" alone is only for a run without gaps."""
+    text = _title(digest.status)
+    if digest.status == "completed" and digest.completeness == "partial":
+        return f"{text} (partial)"
+    if digest.status == "completed" and digest.completeness == "prepared":
+        return f"{text} (findings not analysed yet)"
+    return text
+
+
 def _coverage_text(digest: RunDigest) -> str | None:
     """The coverage statement both renderers print (single seam).
 
@@ -729,7 +749,7 @@ def render_run_status(digest: RunDigest) -> str:
     lines: list[str] = []
     lines.append(f"Run:       {_line(digest.run_dir, max_len=200)}")
     lines.append(f"Command:   {_line(digest.command, max_len=60)}")
-    status_line = f"Status:    {_line(_title(digest.status), max_len=60)}"
+    status_line = f"Status:    {_line(_status_text(digest), max_len=60)}"
     if digest.status == "running":
         status_line += f"  (heartbeat {_age(digest.heartbeat_age_s)} ago)"
     elif digest.duration_seconds is not None:
@@ -737,6 +757,8 @@ def render_run_status(digest: RunDigest) -> str:
     lines.append(status_line)
     if digest.error:
         lines.append(f"Error:     {_line(digest.error, max_len=300)}")
+    if digest.missing:
+        lines.append(f"Missing:   {_line(digest.missing, max_len=600)}")
 
     if digest.spend_usd is not None:
         spend = f"Spend:     ${digest.spend_usd:.2f}"
@@ -791,10 +813,17 @@ def render_run_digest(digest: RunDigest) -> str:
     """The ranked end-of-run "what matters" summary."""
     lines: list[str] = []
     header = (f"What matters — {_line(digest.command, max_len=60)} run, "
-              f"{_line(_title(digest.status), max_len=40)}")
+              f"{_line(_status_text(digest), max_len=60)}")
     if digest.spend_usd is not None:
         header += f", ${digest.spend_usd:.2f}"
     lines.append(header)
+
+    if digest.missing:
+        lines.append("")
+        lines.append(("  Not complete: " if digest.completeness == "partial" else "  Still to do: ")
+                     + _line(digest.missing, max_len=1000))
+        lines.extend(f"    What to do: {_line(step, max_len=400)}"
+                     for step in digest.missing_steps[:_MAX_LISTED])
 
     if digest.verified:
         lines.append("")
@@ -842,6 +871,10 @@ def render_run_digest(digest: RunDigest) -> str:
                          "findings — but the review journal is "
                          "present and unreadable (cannot confirm "
                          "all-clear).")
+        elif digest.missing:
+            lines.append("  No verified or exploitable-unverified "
+                         "findings so far — the run is not complete, "
+                         "so this does not mean clean code.")
         else:
             lines.append("  No verified or exploitable-unverified "
                          "findings.")

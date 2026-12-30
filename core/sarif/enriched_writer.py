@@ -40,7 +40,10 @@ def _verdict_from_analysis(finding: dict[str, Any]) -> str:
     # producers are bool-typed, so `is True` costs nothing.
     if finding.get("exploitable") is True:
         return "exploitable"
-    tp = analysis.get("is_true_positive")
+    # The parallel analysis writes its answer next to the finding.
+    tp = read_verdict(analysis, "is_true_positive")
+    if tp is None:
+        tp = read_verdict(finding, "is_true_positive")
     if tp is True:
         return "confirmed"
     if tp is False:
@@ -86,6 +89,8 @@ def _build_raptor_properties(
     if isinstance(validation_status, str) and validation_status:
         props["validation_status"] = validation_status
     _exploitable = read_verdict(analysis, "is_exploitable")
+    if _exploitable is None:
+        _exploitable = read_verdict(finding, "is_exploitable")
     if _exploitable is not None:
         props["is_exploitable"] = _exploitable
     if analysis.get("reasoning"):

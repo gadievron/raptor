@@ -1,0 +1,90 @@
+"""Findings without an answer stay visible, with the reason and the next step."""
+import json
+
+import pytest
+
+from core.reporting.findings import build_findings_rows, build_findings_summary, findings_summary_line
+from core.reporting.outcome import (
+    Gap, RunOutcome, analysis_gaps, count_states, finding_state, merge_findings,
+)
+from core.reporting.scan_coverage import scan_execution_status, scan_gaps
+
+SCANNED = [
+    {"id": "A", "file": "a.c", "line": 1, "rule_id": "r1", "severity": "note", "tool": "semgrep"},
+    {"id": "B", "file": "b.c", "line": 2, "rule_id": "r2", "severity": "error", "tool": "semgrep",
+     "status": "confirmed", "ruling": {"status": "confirmed"}},
+]
+
+
+def test_every_scanned_finding_is_kept_without_a_borrowed_verdict():
+    rows = merge_findings(SCANNED, [{"finding_id": "A", "exploitable": False, "analysis": None}])
+    assert [row["finding_id"] for row in rows] == ["B", "A"]  # worst scanner level first
+    assert {finding_state(row) for row in rows} == {"not_analysed"}
+    assert all("exploitable" not in row and "ruling" not in row for row in rows)
+    assert [row[4] for row in build_findings_rows(rows)] == ["Not analysed"] * 2
+    assert findings_summary_line(build_findings_summary(rows)) .startswith("**2 Not analysed**")
+
+
+@pytest.mark.parametrize(("answer", "state"), [
+    ({"is_true_positive": True, "is_exploitable": False}, "analysed"),
+    ({"is_true_positive": False}, "analysed"),
+    ({"analysis": {"is_true_positive": True}}, "analysed"),
+    ({"status": "analysed", "is_true_positive": None}, "not_analysed"),
+    ({"error": "no connection"}, "failed"),
+    ({"status": "skipped", "skip_reason": "x", "is_true_positive": False}, "settled"),
+    ({"status": "skipped_dead_code"}, "settled"),
+    ({"status": "skipped_over_budget"}, "not_analysed"),
+    ({}, "not_analysed"),
+])
+def test_states(answer, state):
+    rows = merge_findings(SCANNED[:1], [{"finding_id": "A", **answer}])
+    assert (len(rows), finding_state(rows[0])) == (1, state)
+    assert count_states(rows)[state] == 1
+
+
+def test_reasons_for_a_mixed_run():
+    rows = [{"is_true_positive": True}, {"status": "skipped_over_budget"},
+            {"error": "Budget exceeded"}, {"error": "connection refused"}, {"status": "analysed"}]
+    text = " ".join(f"{gap.what} {gap.next_step}" for gap in analysis_gaps(rows, limit=2))
+    for part in ("--max-findings 2", "--max-findings 0", "spending limit", "connection refused", "no usable answer"):
+        assert part in text
+    assert text.count("1 of 5 findings was not analysed") == 4
+    assert analysis_gaps(rows[:1]) == []
+    [hostile] = analysis_gaps([{"error": "\x1b]0;x\x07 failed"}])
+    assert "\x1b" not in hostile.what
+
+
+def test_findings_prepared_for_the_session_are_no_failure():
+    gaps = analysis_gaps([{}], refusal=Gap("prepared for this session.", "Ask.", expected=True))
+    assert RunOutcome({}, gaps).state == "prepared"
+    assert RunOutcome({}, []).state == "ok"
+    assert RunOutcome({}, [*gaps, Gap("x")]).state == "partial"
+
+
+@pytest.mark.parametrize("metrics", [
+    {"dropped_registry_packs": ["p"]}, {"semgrep_failed_packs": ["p"]}, {"semgrep_partial_files": 1},
+    {"semgrep_dropped_files": 1, "semgrep_partial_files": 1}, {"codeql_no_output": True},
+    {"sarif_merge_failed": True}, {"analysis_gaps": {"x": 2}}, {"tool_execution_failures": {"cocci": 1}},
+    {"tool_coverage_limitations": {"cocci": 1}}, {"semgrep_skipped_rules": 1}, {"sarif_input_errors": 1},
+    {"semgrep_metadata_errors": 1},
+])
+def test_a_partial_scan_always_has_a_reason(metrics):
+    assert scan_execution_status(metrics) == "partial"
+    assert len(scan_gaps(metrics)) == 1, json.dumps(scan_gaps(metrics))
+
+
+def test_a_full_scan_has_no_gap():
+    assert scan_execution_status({}) == "ok"
+    assert scan_gaps({}) == []
+
+
+def test_the_run_record_of_a_partial_scan_names_the_reason(tmp_path):
+    from raptor import _scan_run_status
+
+    assert _scan_run_status(tmp_path) is None
+    (tmp_path / "scan_metrics.json").write_text(json.dumps({"dropped_registry_packs": ["p/x"]}))
+    record = _scan_run_status(tmp_path)
+    assert record["execution_status"] == "partial"
+    assert "p/x" in record["missing_coverage"]
+    (tmp_path / "scan_metrics.json").write_text("{}")
+    assert _scan_run_status(tmp_path) is None
