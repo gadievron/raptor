@@ -4382,7 +4382,7 @@ def run_sandboxed(
              # derived via is_model_traffic_redirect_shaped in the
              # image sweep above — only the members the vocabulary
              # deliberately does not model stay hand-listed here.
-             "OLLAMA_HOST",
+             "OLLAMA_HOST", "SAGE_URL", "SAGE_OLLAMA_URL",
              "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
              "http_proxy", "https_proxy", "all_proxy"}))
 

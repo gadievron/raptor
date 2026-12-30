@@ -381,6 +381,10 @@ sends such requests directly to the address in `SAGE_URL` or `SAGE_OLLAMA_URL`
 and through no proxy, also if `HTTP_PROXY` is set. A server on this computer is
 never reached through a proxy.
 
+`SAGE_URL` and `SAGE_OLLAMA_URL` can hold a password. With
+`RAPTOR_LLM_WORKER_KEYLESS=1`, the programs that raptor.py starts get these
+addresses without it, so a server that asks for a password does not answer them.
+
 ### What goes to SAGE and what comes back
 
 SAGE never gets whole source files. It gets the texts below, and the questions

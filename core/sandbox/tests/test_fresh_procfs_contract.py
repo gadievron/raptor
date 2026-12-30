@@ -1479,7 +1479,10 @@ def test_agent_credentials_scrubbed_from_chain_environ(tmp_path):
         name: f"{name.lower()}-decoy-{run_tag}"
         # GITHUB_TOKEN pins the name-SHAPE sweep: it is in no
         # consumed exact-name set, only the shape grammar covers it.
-        for name in ("CLAUDE_CODE_OAUTH_TOKEN",
+        # The SAGE addresses can hold a password.
+        for name in ("SAGE_URL",
+                     "SAGE_OLLAMA_URL",
+                     "CLAUDE_CODE_OAUTH_TOKEN",
                      "ANTHROPIC_AUTH_TOKEN",
                      "ANTHROPIC_CUSTOM_HEADERS",
                      "GITHUB_TOKEN")

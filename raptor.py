@@ -1318,7 +1318,7 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
                     preserve_proxy=True,
                     include_python_user_base=True,
                 )
-                worker_env.update(RaptorConfig.llm_routing_env())
+                worker_env.update(RaptorConfig.llm_routing_env(keyless=True))
             else:
                 worker_env = RaptorConfig.get_llm_env(
                     include_python_user_base=True,

@@ -89,7 +89,7 @@ def spawn_worker(
         # Names and flags only: credential isolation is preserved
         # (the dispatcher still injects the actual secrets at request
         # time from its in-memory store).
-        base_env.update(RaptorConfig.llm_routing_env())
+        base_env.update(RaptorConfig.llm_routing_env(keyless=True))
     from core.llm.model_brokers import MODEL_BROKERS
     for broker in MODEL_BROKERS:
         base_env.pop(broker.api_key_env, None)

@@ -111,6 +111,8 @@ _PASS = Setting("pass")
 _USER = Setting("user")
 _DIRECT = Setting("direct")
 _SWITCH = Setting("protect", rule=Rule(_switch, False, "1 or 0"))
+#: Addresses that can hold a password.
+WITH_PASSWORD = ("SAGE_OLLAMA_URL", "SAGE_URL")
 #: On by default. Switched off, more is checked.
 _NO_SHORTCUT = Setting("protect", rule=Rule(lambda text: not _switch(text), False))
 _ANY_VALUE = Setting("protect", rule=Rule(bool, False, "any value"))
@@ -384,8 +386,23 @@ def sage_is_set_up() -> bool:
 def _unproven(asked: Mapping[str, str], started: Mapping[str, str] | None) -> list[str]:
     """Those settings in *asked* that the session was not started with."""
     return [name for name, value in asked.items()
-            if (started or {}).get(name) != value
+            if value not in _accepted(name, (started or {}).get(name))
             and not (name == "SAGE_ENABLED" and _sage_may_be(value))]
+
+
+def _accepted(name: str, started: str | None) -> tuple[str | None, ...]:
+    """The user's value, and what a program without keys gets instead of it."""
+    if started and name in WITH_PASSWORD:
+        return started, without_password(started)
+    return (started,)
+
+
+def without_password(address: str) -> str | None:
+    """*address* without the name and password in it, None if one may be left."""
+    scheme, mark, rest = address.partition("://")
+    host, slash, path = rest.partition("/")
+    short = scheme + mark + host.rpartition("@")[2] + slash + path
+    return None if "@" in short else short
 
 
 def _sage_may_be(value: str) -> bool:

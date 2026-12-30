@@ -121,6 +121,48 @@ def test_plain_http_and_this_computer_are_reached_without_a_proxy(monkeypatch, a
         assert proxied("http://evilsage.example:8090")
 
 
+_WITH_PASSWORD = {"SAGE_URL": "http://user:hidden-word@sage.example.invalid:8090",
+                  "SAGE_OLLAMA_URL": "http://user:hidden-word@sage.example.invalid:11435"}
+
+
+@pytest.mark.parametrize("keyless", [True, False])
+def test_a_worker_without_keys_gets_the_address_without_the_password(
+        monkeypatch, tmp_path, capsys, session, keyless):
+    import raptor
+    session(_WITH_PASSWORD | {"RAPTOR_LLM_WORKER_KEYLESS": "1" if keyless else ""})
+    for name, value in _WITH_PASSWORD.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("RAPTOR_LLM_WORKER_KEYLESS", "1" if keyless else "0")
+    script, seen = tmp_path / "child.py", tmp_path / "seen.json"
+    script.write_text(
+        "import json, os, pathlib, sys\n"
+        "pathlib.Path(sys.argv[1]).write_text(json.dumps("
+        "{name: value for name, value in os.environ.items() if name.startswith('SAGE_')}))\n")
+    assert raptor._run_script(script, [str(seen)]) == 0
+    given = json.loads(seen.read_text())
+    assert given == ({name: value.replace("user:hidden-word@", "")
+                      for name, value in _WITH_PASSWORD.items()} if keyless else _WITH_PASSWORD)
+    # The worker, in the same session, knows it as the user's address.
+    monkeypatch.setattr(sys, "argv", ["raptor_agentic.py"])
+    for name, value in given.items():
+        monkeypatch.setenv(name, value)
+    keep_protections()
+    assert SageConfig.from_env().url == given["SAGE_URL"]
+    assert "SAGE_" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("address, passed", [
+    ("http://localhost:8090", "http://localhost:8090"),
+    ("https://host/path?x=1", "https://host/path?x=1"),
+    ("http://hidden-word@host/p", "http://host/p"),
+    ("http://user:hidden@word@[::1]:8090", "http://[::1]:8090"),
+    ("http://user:hidden/word@host", None), ("user:hidden-word@host", None)])
+def test_no_part_of_a_password_is_left(monkeypatch, address, passed):
+    monkeypatch.setenv("SAGE_URL", address)
+    assert RaptorConfig.llm_routing_env(keyless=True).get("SAGE_URL") == passed
+    assert RaptorConfig.llm_routing_env()["SAGE_URL"] == address
+
+
 def test_a_scanned_project_cannot_switch_it_on_or_choose_the_server(
         monkeypatch, capsys, session):
     session({})

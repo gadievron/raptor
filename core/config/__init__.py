@@ -1472,12 +1472,14 @@ class RaptorConfig:
     )
 
     @staticmethod
-    def llm_routing_env() -> dict:
+    def llm_routing_env(*, keyless: bool = False) -> dict:
         """The LLM routing family present in the real environment, and the
         user's settings (``core.startup.operator_settings``).
 
         Names and selection flags only — no credentials (those are
         ``LLM_API_KEY_VARS``, layered separately by ``get_llm_env``).
+        A SAGE address can hold a password; *keyless* leaves it out, for
+        a child that is meant to hold no secret.
         Overlay this onto a sanitised base env at every seam that
         spawns one of RAPTOR's OWN LLM-calling children
         (``get_llm_env`` does it automatically; ``spawn_worker``
@@ -1498,6 +1500,12 @@ class RaptorConfig:
         if models_config:
             env["RAPTOR_CONFIG"] = os.path.abspath(models_config)
         env.update(RaptorConfig.operator_settings_env())
+        if keyless:
+            from core.startup.operator_settings import WITH_PASSWORD, without_password
+            for name in WITH_PASSWORD:
+                address = without_password(env.pop(name, ""))
+                if address:
+                    env[name] = address
         return env
 
     @staticmethod
