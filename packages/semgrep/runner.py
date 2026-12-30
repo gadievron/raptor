@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING
 from core.atomic_fs import rmtree_hardened
 from core.run.scratch import keepalive_register, keepalive_unregister, write_temp_text
 from core.run.toolprobe import (
-    NO_ANSWER_KEPT_S, PATIENT_ATTEMPTS, PATIENT_TIMEOUT_S, ask_patiently, probe,
+    NO_ANSWER_KEPT_S, PATIENT_ATTEMPTS, PATIENT_TIMEOUT_S, announced_wait, ask_patiently, probe,
 )
 
 if TYPE_CHECKING:
@@ -154,6 +154,11 @@ def _version_probe(semgrep_bin: str | None = None):
 
 def _ask(semgrep_bin: str | None, args: tuple[str, ...]):
     """Run Semgrep for a question that reads no source; ``None`` if it cannot start."""
+    with announced_wait(semgrep_bin or _SEMGREP_BIN):
+        return _ask_now(semgrep_bin, args)
+
+
+def _ask_now(semgrep_bin: str | None, args: tuple[str, ...]):
     from core.config import RaptorConfig
     selected = shutil.which(semgrep_bin or _SEMGREP_BIN)
     if selected is not None:

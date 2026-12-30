@@ -1,5 +1,6 @@
 """A Semgrep that does not tell its version is asked whether it knows the scope option."""
 
+import logging
 import sys
 
 import pytest
@@ -61,6 +62,32 @@ def test_without_a_version_semgrep_itself_decides(semgrep, old):
     # Later packs do not wait again: two version calls and one about the option.
     assert len(log.read_text().splitlines()) == 3
     assert any("--x-ignore-semgrepignore-files --version" in line for line in log.read_text().splitlines())
+
+
+@pytest.mark.parametrize("hangs", ["version", "everything"])
+def test_a_wait_is_announced_during_the_first_question(semgrep, monkeypatch, hangs):
+    log = semgrep(delay=600, old=hangs == "version", limit=3.0)
+    if hangs == "everything":
+        path = log.with_name("semgrep")
+        path.write_text(path.read_text().replace('if args[0] == "--version":', "if True:"))
+    monkeypatch.setattr(toolprobe, "WAITING_NOTICE_AFTER_S", 1.0)
+    announced = []
+
+    class Seen(logging.Handler):
+        def emit(self, record):
+            if "Waiting for" in record.getMessage():
+                asked = log.read_text().splitlines() if log.exists() else []
+                announced.append((record.getMessage(), len(asked)))
+    handler = Seen()
+    toolprobe.logger.addHandler(handler)
+    try:
+        assert runner.scope_isolation_available() is (hangs == "everything")
+    finally:
+        toolprobe.logger.removeHandler(handler)
+    [(line, questions_so_far)] = announced
+    assert line == "Waiting for Semgrep to answer; this machine seems busy"
+    assert questions_so_far <= 1
+    assert len(log.read_text().splitlines()) == 3
 
 
 def test_a_verified_old_version_stays_as_before(semgrep):

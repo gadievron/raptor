@@ -59,7 +59,7 @@ from core.run.scratch import scratch_dir
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["ToolInfo", "ask_patiently", "executable_identity", "probe",
+__all__ = ["ToolInfo", "announced_wait", "ask_patiently", "executable_identity", "probe",
            "probe_patiently", "reported_version"]
 
 # (?<!\d) pins the match to the start of its digit run (a bare
@@ -79,6 +79,10 @@ PATIENT_ATTEMPTS = 2
 #: A missing answer holds only this long: the parts of a run do not each wait
 #: for a tool that hangs, and a later part asks again.
 NO_ANSWER_KEPT_S = 300.0
+#: After this long without an answer the user is told what RAPTOR waits for.
+WAITING_NOTICE_AFTER_S = 10.0
+_DISPLAY_NAMES = {"codeql": "CodeQL", "java": "Java", "semgrep": "Semgrep", "spatch": "Coccinelle"}
+_WAITING_SAID: set[str] = set()
 
 _PATIENT_LOCK = threading.Lock()
 _PATIENT_PENDING: "dict[tuple[object, ...], Future[ToolInfo | None]]" = {}
@@ -255,6 +259,37 @@ def _succeeded(info: ToolInfo) -> bool:
     return info.returncode == 0
 
 
+def _why_unanswered(info: ToolInfo) -> str:
+    if info.returncode is not None:
+        return f"exit code {info.returncode}"
+    if info.error.startswith(subprocess.TimeoutExpired.__name__):
+        return "no answer in time"  # the full text repeats the whole command
+    return info.error
+
+
+def _say_waiting(executable: str) -> None:
+    """Tell the user once for each tool."""
+    name = os.path.basename(executable)
+    with _PATIENT_LOCK:
+        if name in _WAITING_SAID:
+            return
+        _WAITING_SAID.add(name)
+    logger.warning("Waiting for %s to answer; this machine seems busy",
+                   _DISPLAY_NAMES.get(name, name))
+
+
+@contextmanager
+def announced_wait(executable: str):
+    """Tell the user if the block takes longer than ``WAITING_NOTICE_AFTER_S``."""
+    notice = threading.Timer(WAITING_NOTICE_AFTER_S, _say_waiting, (executable,))
+    notice.daemon = True
+    notice.start()
+    try:
+        yield
+    finally:
+        notice.cancel()
+
+
 def ask_patiently(
     executable: str,
     question: tuple[object, ...],
@@ -269,8 +304,13 @@ def ask_patiently(
     file behind *executable*; a missing answer only for ``NO_ANSWER_KEPT_S``.
     Parallel callers share one call and its result. *answered* says whether a result answers the
     question: a tool that ran out of memory, for example, has not answered.
+    A wait of more than ``WAITING_NOTICE_AFTER_S`` is announced to the user.
     """
     def attempt() -> ToolInfo | None:
+        with announced_wait(executable):
+            return ask_until_answered()
+
+    def ask_until_answered() -> ToolInfo | None:
         info = None
         for number in range(1, attempts + 1):
             info = ask(PATIENT_TIMEOUT_S)
@@ -278,7 +318,7 @@ def ask_patiently(
                 return info
             logger.info("%s did not answer a question about its version or options (attempt %d of %d): %s",
                         os.path.basename(executable), number, attempts,
-                        info.error or f"exit code {info.returncode}")
+                        _why_unanswered(info))
         return info
 
     identity = executable_identity(executable)
@@ -339,6 +379,7 @@ def _forget_patient_answers() -> None:
     _PATIENT_LOCK = threading.Lock()
     _PATIENT_PENDING.clear()
     _PATIENT_ANSWERS.clear()
+    _WAITING_SAID.clear()
 
 
 if hasattr(os, "register_at_fork"):

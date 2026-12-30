@@ -87,3 +87,39 @@ def test_a_timeout_is_asked_again(tool, monkeypatch):
     patch_module_attribute(monkeypatch, toolprobe, "subprocess", "run", run)
     assert probe_patiently(str(tool)).stdout == "1.2.3\n"
     assert limits == [toolprobe.PATIENT_TIMEOUT_S] * 2
+
+
+def test_a_long_wait_is_announced_once(tool, monkeypatch, caplog):
+    monkeypatch.setattr(toolprobe, "WAITING_NOTICE_AFTER_S", 0.05)
+    said = Event()
+    announce = toolprobe._say_waiting
+
+    def say(executable):
+        announce(executable)
+        said.set()
+
+    monkeypatch.setattr(toolprobe, "_say_waiting", say)
+
+    def slow(_limit):
+        said.clear()
+        assert said.wait(20)
+        return ToolInfo(name="tool", path="tool", returncode=0)
+
+    for question in ("version", "option"):
+        ask_patiently(str(tool), (question,), slow)
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == [
+        "Waiting for tool to answer; this machine seems busy"]
+
+
+def test_a_quick_answer_is_not_announced(tool, monkeypatch, caplog):
+    ask_patiently(str(tool), ("version",), Asked(0))
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("info,words", [
+    ({"error": "TimeoutExpired: Command '['tool', 'long text']' timed out"}, "no answer in time"),
+    ({"error": "OSError: not started"}, "OSError: not started"),
+    ({"returncode": 3}, "exit code 3"),
+])
+def test_the_log_says_briefly_why_there_is_no_answer(info, words):
+    assert toolprobe._why_unanswered(ToolInfo(name="tool", path="tool", **info)) == words
