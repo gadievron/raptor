@@ -37,7 +37,13 @@ from core.container.lifecycle import (
     remove_labeled_images,
     remove_labeled_networks,
 )
-from core.env.handle import DockerHandle, RuntimeHandle, SandboxHandle
+from core.env.handle import (
+    ROOTFS_NOT_BESIDE_A_KEY,
+    USE_DOCKER_RUNTIME,
+    DockerHandle,
+    RuntimeHandle,
+    SandboxHandle,
+)
 from core.env.store import save_run_spec
 from core.env.verify import VerifyHooks, verify_plan
 from core.run.scratch import keepalive_register, keepalive_unregister
@@ -225,6 +231,14 @@ def provision(
                 "explicitly if the environment genuinely needs egress"
             ),
         )
+
+    if runtime == "sandbox":
+        from core.security.operator_folders import nothing_to_guard
+        if not nothing_to_guard():
+            return ProvisionOutcome(
+                ok=False, reason="unsupported_runtime", reason_class="unknown",
+                detail=f"{ROOTFS_NOT_BESIDE_A_KEY}. {USE_DOCKER_RUNTIME}",
+            )
 
     provision_id = uuid.uuid4().hex[:12]
     labels = {OWNER_LABEL: provision_id}

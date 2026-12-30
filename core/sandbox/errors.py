@@ -99,6 +99,10 @@ class SandboxSetupError(BaseException):
             msg = f"{reason}\n  → {instructions}"
         super().__init__(msg)
 
+    def in_one_line(self) -> str:
+        """Reason and next step, for a report field that holds one line."""
+        return ". ".join(part.strip().rstrip(".") for part in (self.reason, self.instructions) if part.strip())
+
 
 class PathDivergenceRefused(SandboxSetupError):
     """The bare command name means another program inside the sandbox than

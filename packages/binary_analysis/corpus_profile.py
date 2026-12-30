@@ -1182,24 +1182,26 @@ def _run_bpf_objdump(tool: str, code: bytes) -> str | None:
     The candidate bytes ride inside a RAPTOR-composed object file and
     the decoder runs under the full sandbox (network denied, safe env,
     list-based argv) — a disassembler parsing hostile bytes is attack
-    surface like any other tool.
+    surface like any other tool. It can read the object file, the
+    system folders and its own installation, nothing else.
+    ``SandboxSetupError`` goes to the caller: no further run can start.
     """
+    from core.binary._inspection_policy import inspection_command, inspection_options
     from core.sandbox import run as _sandbox_run
     try:
         with tempfile.TemporaryDirectory(prefix="raptor-ebpf-xcheck-") as tmp_dir:
             obj_path = Path(tmp_dir) / "candidate.o"
             obj_path.write_bytes(_wrap_bpf_object(code))
             result = _sandbox_run(
-                [tool, "-d", "--triple=bpfel", str(obj_path)],
-                target=tmp_dir, output=tmp_dir,
+                inspection_command([tool, "-d", "--triple=bpfel", str(obj_path)], tmp_dir),
+                **inspection_options(None, tool, tmp_dir),
                 capture_output=True, text=True,
                 timeout=_EBPF_OBJDUMP_TIMEOUT_S,
             )
     except Exception:
         # Cross-check degrades to "unavailable", never aborts the
-        # profiler: the sandbox raises its own setup errors and the
-        # subprocess layer raises timeouts — all of them mean the same
-        # thing here (no external witness for this record).
+        # profiler: a timeout or a tool that is gone means the same
+        # here (no external witness for this record).
         return None
     if result.returncode != 0:
         return None
@@ -1243,8 +1245,15 @@ def _ebpf_external_agreement(
     if not candidates:
         receipt["detail"] = "no classified records to cross-check"
         return receipt
+    from core.sandbox.errors import SandboxSetupError
+    refusal = ""
     for value, insn_count in candidates:
-        stdout = _run_bpf_objdump(tool, value)
+        try:
+            stdout = _run_bpf_objdump(tool, value)
+        except SandboxSetupError as error:
+            refusal = f"decoder was not started: {error.in_one_line()}"
+            receipt["execution_failed"] += 1
+            break
         if stdout is None:
             receipt["execution_failed"] += 1
             continue
@@ -1254,7 +1263,9 @@ def _ebpf_external_agreement(
         else:
             receipt["disagreed"] += 1
     receipt["checked"] = receipt["agreed"] + receipt["disagreed"]
-    if receipt["checked"] == 0:
+    if refusal:
+        receipt["detail"] = refusal
+    elif receipt["checked"] == 0:
         receipt["detail"] = "decoder execution failed"
     elif receipt["disagreed"]:
         receipt["status"] = "disagree"

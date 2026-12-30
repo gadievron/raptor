@@ -62,6 +62,10 @@ _PROBE_RULE = Path(__file__).resolve().parent / "data" / \
     "conformance-probe.yaml"
 
 
+#: Room for a refusal of the sandbox together with the way out.
+_REASON_CHARS = 800
+
+
 def _esc(text: object, limit: int = 300) -> str:
     from core.security.log_sanitisation import sanitise_for_terminal
     return sanitise_for_terminal(str(text or ""), max_len=limit, marker="…")
@@ -83,7 +87,9 @@ def _sandboxed_ts_scan(tree_root: Path) -> dict:
     no-sandbox-means-no-execution posture).
     """
     try:
+        from core.run.scratch import scratch_dir
         from core.sandbox.context import run as sandbox_run
+        from core.sandbox.errors import SandboxSetupError
         from core.sandbox.python_paths import python_runtime_tool_paths
     except ImportError:
         return {
@@ -101,23 +107,29 @@ def _sandboxed_ts_scan(tree_root: Path) -> dict:
         # tool_paths: a python-spawning sandbox call must grant the
         # interpreter's runtime roots (venv/pyenv/conda installs live
         # outside the mount-ns baseline, and the child execs the
-        # ORIGINAL argv path) plus the RAPTOR tree root, where the
-        # child script lives and self-anchors its core.* imports —
-        # neither is under target. Without these the mount-ns backend
-        # cannot see the interpreter and every call demotes to the
-        # mountless lane.
-        proc = sandbox_run(
-            [sys.executable, "-B", child, str(tree_root)],
-            target=str(tree_root),
-            block_network=True,
-            caller_label="decomp-conformance",
-            tool_paths=(python_runtime_tool_paths()
-                        + [str(Path(child).parents[2])]),
-            capture_output=True,
-            text=True,
-            timeout=TS_CHILD_TIMEOUT_S,
-        )
-    except Exception as exc:  # noqa: BLE001 — SandboxSetupError, timeout, OSError
+        # ORIGINAL argv path) plus the child script and the core package
+        # it imports — neither is under target. The rest of the RAPTOR
+        # folder can hold other runs and stays out of the child's view.
+        with scratch_dir("raptor-decomp-check-") as scratch:
+            proc = sandbox_run(
+                [sys.executable, "-B", child, str(tree_root)],
+                target=str(tree_root),
+                output=str(scratch),
+                restrict_reads=True,
+                fake_home=True,
+                block_network=True,
+                caller_label="decomp-conformance",
+                tool_paths=(python_runtime_tool_paths()
+                            + [str(Path(child).parents[2] / "core"), child]),
+                capture_output=True,
+                text=True,
+                timeout=TS_CHILD_TIMEOUT_S,
+            )
+    except SandboxSetupError as exc:
+        return {"available": False,
+                "reason": f"tree-sitter was not started: {_esc(exc.in_one_line(), _REASON_CHARS)}",
+                "files": {}}
+    except Exception as exc:  # noqa: BLE001 — timeout, OSError
         return {"available": False,
                 "reason": f"sandboxed tree-sitter child failed: "
                           f"{_esc(exc)}",
@@ -167,6 +179,7 @@ def _semgrep_leg(
     if not _PROBE_RULE.is_file():
         return {"available": False,
                 "reason": "conformance probe rule missing"}
+    from core.sandbox.errors import SandboxSetupError
     try:
         # Default-sandboxed runner path — the trusted-input opt-out
         # is never passed (decomp-tree content is target-derived).
@@ -174,6 +187,9 @@ def _semgrep_leg(
             tree_root, str(_PROBE_RULE),
             timeout=SEMGREP_PROBE_TIMEOUT_S,
         )
+    except SandboxSetupError as exc:
+        return {"available": False,
+                "reason": f"semgrep was not started: {_esc(exc.in_one_line(), _REASON_CHARS)}"}
     except Exception as exc:  # noqa: BLE001 — a probe crash = leg unavailable
         return {"available": False,
                 "reason": f"probe scan failed: {_esc(exc)}"}
@@ -221,7 +237,7 @@ def _leg_summary(leg: dict, names: list[str]) -> dict:
         else None,
     }
     if leg.get("reason"):
-        summary["reason"] = _esc(leg["reason"], 500)
+        summary["reason"] = _esc(leg["reason"], _REASON_CHARS + 100)
     return summary
 
 

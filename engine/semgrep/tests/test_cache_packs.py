@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -518,6 +519,44 @@ def test_check_is_strict_local_scan_with_network_denied(tmp_path, monkeypatch):
     assert 'p/secrets' not in cmd
     assert policy['block_network'] is True
     assert policy['fake_home'] is True
+    assert policy['restrict_reads'] is True
+    assert str(mod.CACHE_DIR) in policy['tool_paths']
+
+
+@pytest.mark.fresh_process
+def test_check_starts_semgrep_beside_a_models_config(tmp_path, monkeypatch):
+    """A stand-in for Semgrep reads the cached rules in the real sandbox."""
+    assert Path(os.environ['RAPTOR_CONFIG']).is_file()
+    tool = tmp_path / 'semgrep-dist' / 'semgrep'
+    tool.parent.mkdir()
+    tool.write_text('#!/bin/sh\nfor a in "$@"; do case $a in *.json) cat "$a" >/dev/null || exit 9;; esac; done\n'
+                    f'if [ -r "{os.environ["RAPTOR_CONFIG"]}" ]; then exit 8; fi\n'
+                    'echo \'{"errors":[]}\'\n')
+    tool.chmod(0o755)
+    monkeypatch.setenv('PATH', f'{tool.parent}{os.pathsep}/usr/bin{os.pathsep}/bin')
+    mod = _load_tool()
+    mod.CACHE_DIR = tmp_path / 'cache'
+    mod.CACHE_DIR.mkdir()
+    (mod.CACHE_DIR / mod.cache_filename('secrets')).write_text('{"rules":[{"id":"r"}]}')
+    with patch.object(sys, "path", sys.path.copy()):
+        mod.cmd_check(argparse.Namespace(packs='secrets'))
+
+
+def test_check_says_why_semgrep_was_not_started(tmp_path, monkeypatch):
+    import shutil
+
+    from core import sandbox
+    monkeypatch.setattr(shutil, 'which', lambda name: '/usr/bin/semgrep')
+    mod = _load_tool()
+    mod.CACHE_DIR = tmp_path
+    (tmp_path / mod.cache_filename('secrets')).write_text('{"rules":[{"id":"r"}]}')
+
+    def refuse(*args, **kwargs):
+        raise sandbox.SandboxSetupError('no private view here')
+    monkeypatch.setattr(sandbox, 'run', refuse)
+    with pytest.raises(SystemExit, match='could not be started.*no private view here'):
+        with patch.object(sys, "path", sys.path.copy()):
+            mod.cmd_check(argparse.Namespace(packs='secrets'))
 
 
 def test_check_refuses_rule_errors_even_with_zero_exit(tmp_path, monkeypatch):

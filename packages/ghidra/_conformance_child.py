@@ -17,9 +17,10 @@ stdout — ``{"available": bool, "reason": str, "files": {name:
 the sandbox deliberately strips ``RAPTOR_DIR`` from every child env
 (a framework-identity tell to the target), so parent and child are
 tied to the same tree by construction instead. ``sys.path[0]`` is
-REPLACED so this package directory can never shadow stdlib modules.
+removed so this package directory can never shadow stdlib modules.
 """
 
+import importlib.util
 import json
 import sys
 from pathlib import Path as _Path
@@ -95,8 +96,21 @@ def scan_tree(root_path: str) -> dict:
     return out
 
 
+def _load_core() -> None:
+    """Load the core package alone: the sandbox does not show the folder above it."""
+    folder = _Path(__file__).resolve().parents[2] / "core"
+    spec = importlib.util.spec_from_file_location(
+        "core", folder / "__init__.py", submodule_search_locations=[str(folder)])
+    if spec is None or spec.loader is None:
+        raise SystemExit("RAPTOR's core package cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["core"] = module
+    spec.loader.exec_module(module)
+
+
 def main() -> None:
-    sys.path[:1] = [str(_Path(__file__).resolve().parents[2])]
+    del sys.path[:1]
+    _load_core()
     sys.stdout.write(json.dumps(scan_tree(sys.argv[1]), default=str))
 
 

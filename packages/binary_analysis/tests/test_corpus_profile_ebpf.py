@@ -502,6 +502,23 @@ class TestExternalDecoder:
         assert receipt["execution_failed"] == 1
         assert receipt["detail"] == "decoder execution failed"
 
+    def test_a_refused_launch_is_named_and_not_repeated(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from core.sandbox.errors import SandboxSetupError
+        calls = []
+
+        def refuse(tool: str, code: bytes) -> str:
+            calls.append(tool)
+            raise SandboxSetupError("no private view here", "Allow user namespaces.")
+
+        monkeypatch.setattr(corpus_profile, "_find_bpf_objdump", lambda: "/usr/bin/llvm-objdump")
+        monkeypatch.setattr(corpus_profile, "_run_bpf_objdump", refuse)
+        receipt = _ebpf_external_agreement([(_valid_program(), 8)] * 3)
+        assert receipt["status"] == "unavailable"
+        assert receipt["detail"] == "decoder was not started: no private view here. Allow user namespaces"
+        assert len(calls) == 1
+
     def test_no_tool_is_unavailable_without_execution(
         self, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -551,6 +568,7 @@ class TestExternalDecoder:
         not any(shutil.which(name) for name in _EBPF_OBJDUMP_CANDIDATES),
         reason="no llvm-objdump on this host",
     )
+    @pytest.mark.fresh_process
     def test_real_decoder_agrees_on_hand_assembled_program(self) -> None:
         program = (
             _insn(0x18, dst=2, imm=0x55667788)

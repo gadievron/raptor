@@ -179,6 +179,7 @@ _DIR_PREFIXES = (
     # ebpf_probe.py TemporaryDirectory); cleaned up in the probe's
     # finally, so survival past the floor means the process died
     # mid-probe (SIGKILL/OOM skip the cleanup).
+    "raptor-decomp-check-",
     "raptor-ebpf-probe-",
     # eBPF TLV cross-check decode scratch (packages/binary_analysis/
     # corpus_profile.py TemporaryDirectory); cleaned by the context

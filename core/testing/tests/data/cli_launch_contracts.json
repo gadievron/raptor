@@ -1007,7 +1007,7 @@
     "engine/semgrep/tests/test_block_mode_python_precision.py": "e450c788ccdc0a46488239e5314efa8e261c94b650c88fe86ff3421e5ea916e4",
     "engine/semgrep/tests/test_cache_manifest_shape.py": "c03115b6645c3df1541106209829618b16ab58cedf6a3c280077dc2ae14d3b29",
     "engine/semgrep/tests/test_cache_member_budget.py": "25d7184dd127dc1981986cc360b0333bddda9a249036abd52743f052eea6c461",
-    "engine/semgrep/tests/test_cache_packs.py": "100e777ba5785c24d3d528475e58ed98f7394d1c13b7da076d1eabf6a764bb19",
+    "engine/semgrep/tests/test_cache_packs.py": "d7fc41749bcc6b2efed89b1e9d5898b61ab2c7d4dbfb522c44522e1a142c48a9",
     "engine/semgrep/tests/test_command_sanitizer_precision.py": "6f0fe21fe983981b05437c46e0b600bcc12e699de06b18963eb70be656b2517e",
     "engine/semgrep/tests/test_go_command_argument_precision.py": "8b950daa6f474e1c512fb99293db5627dada0ff0ccba5e65190b7abe7f40206e",
     "engine/semgrep/tests/test_go_narrowing_precision.py": "f79e22cff7f75e59b6a39af6398b98864e0e00ade9f67e0a85d570c12aa752d1",
@@ -1194,7 +1194,7 @@
     "packages/ghidra/tests/test_binary_study_cli.py": "9bc48a5db35e379c69c5c643a85165843dce564d9cef53f801e04ca080226649",
     "packages/ghidra/tests/test_binary_study_oneshot_cli.py": "3cf8c36a926e561092fe2c21982c11c28c6d926be7bd9881c08f8f3a87ebc870",
     "packages/ghidra/tests/test_cli_exception_relays.py": "1a21d9c25ee5f26b411d876cdb62bdeb9ec3eda72a6903bc9db46921ae8dacd5",
-    "packages/ghidra/tests/test_decomp_conformance.py": "f20cd8bfbe3d7220a60019f6ead763e526979bc7af6e5a453f98e05456ac1c88",
+    "packages/ghidra/tests/test_decomp_conformance.py": "836883e5efd1de5aa72dbad96be7f76d898243a097cf5751fd856c8f219731db",
     "packages/ghidra/tests/test_ghidra_cli_fallback_write.py": "02a67d5660e226927aaf42d50d55a0c56f408f9217c77c56421ef930d598fcf3",
     "packages/ghidra/tests/test_java_scripts_comment_api.py": "9d07be9f3300868819bd2516e176f1d1f1ce177f84c44be3d5926554621a4d12",
     "packages/ghidra/tests/test_original_raw_binary_pipeline.py": "c329a75e0ec5c53c052f0c552f6847ca911a48dfa7e72f10da8968dbd8d468f9",
@@ -40218,6 +40218,22 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Give the verified importer an invalid bundle and check that it refuses it before writing any files."
+    },
+    {
+      "path": "engine/semgrep/tests/test_cache_packs.py",
+      "scope": "test_check_says_why_semgrep_was_not_started",
+      "signature": "b7234bbe4e96a51ce3a5c57b3f9376b335c10d20e5889bb14a7599d6161cef1a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Run the cache check while the sandbox refuses to start Semgrep, and check that the reason is shown."
+    },
+    {
+      "path": "engine/semgrep/tests/test_cache_packs.py",
+      "scope": "test_check_starts_semgrep_beside_a_models_config",
+      "signature": "b7234bbe4e96a51ce3a5c57b3f9376b335c10d20e5889bb14a7599d6161cef1a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Run the cache check with a stand-in for Semgrep in the real sandbox while a test models config is present."
     },
     {
       "path": "engine/semgrep/tests/test_command_sanitizer_precision.py",

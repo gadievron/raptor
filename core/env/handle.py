@@ -165,6 +165,14 @@ def sandbox_rootfs_supported() -> bool:
 _EXEC_CAPTURE_CAP_BYTES: int = 1024 * 1024
 
 
+#: Such a run cannot limit what it reads, so the sandbox refuses it there.
+#: Doubt about a config or key counts as one.
+ROOTFS_NOT_BESIDE_A_KEY = (
+    "an unpacked container image can run in RAPTOR's sandbox only when it is "
+    "certain that there is no models config and no signing key in use")
+USE_DOCKER_RUNTIME = "Use the docker runtime for this environment."
+
+
 class SandboxHandle(RuntimeHandle):
     """Witness-tier handle: an unpacked image rootfs run under the
     RAPTOR sandbox (namespace isolation, fail-closed rootfs mode).
@@ -250,6 +258,7 @@ class SandboxHandle(RuntimeHandle):
     ) -> ExecOutcome:
         from core.container.exec import MAX_TIMEOUT_SECONDS
         from core.sandbox import run as sandbox_run
+        from core.sandbox.errors import LiveKeyModeRefused
 
         # Same clamp as the docker tier (core.container.exec): a
         # plan-authored timeout must mean the same thing on every
@@ -300,6 +309,8 @@ class SandboxHandle(RuntimeHandle):
                 # the list misses.
                 strict_env=True,
             )
+        except LiveKeyModeRefused as refusal:
+            raise LiveKeyModeRefused(ROOTFS_NOT_BESIDE_A_KEY, USE_DOCKER_RUNTIME) from refusal
         except Exception as exc:  # noqa: BLE001 — outcome shape, not raise
             # SandboxSetupError is a BaseException and deliberately NOT
             # caught here: "isolation could not engage" must propagate.

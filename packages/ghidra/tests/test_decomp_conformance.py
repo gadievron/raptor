@@ -9,11 +9,13 @@ direct test gated on tree-sitter availability.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 
 from packages.ghidra.decomp_conformance import (
+    _sandboxed_ts_scan,
     CONFORMANCE_NAME,
     measure_conformance,
 )
@@ -245,7 +247,6 @@ class TestSandboxPins:
 
         import core.sandbox.context as sandbox_ctx
 
-        from packages.ghidra.decomp_conformance import _sandboxed_ts_scan
 
         root = _tree(tmp_path, {"g1.c": "int f(void) { return 0; }\n"})
         calls: list = []
@@ -272,23 +273,53 @@ class TestSandboxPins:
         assert any("_conformance_child.py" in str(a)
                    for a in call["cmd"])
 
-    def test_production_ts_leg_grants_python_runtime_and_repo_root(
+    @pytest.mark.fresh_process
+    def test_production_ts_leg_reads_a_real_tree_beside_a_models_config(
+            self, tmp_path):
+        """The tests' own models config is present, so a launch without a
+        read limit would be refused."""
+        assert Path(os.environ["RAPTOR_CONFIG"]).is_file()
+        root = _tree(tmp_path, {"g1.c": "int f(void) { return 0; }\n",
+                                "g2.c": "int f(void) { return\n"})
+
+        out = _sandboxed_ts_scan(root)
+
+        assert out["available"] is True, out["reason"]
+        assert {name: entry["ok"] for name, entry in out["files"].items()} == {
+            "g1.c": True, "g2.c": False}
+
+    def test_a_refused_launch_is_reported_as_unavailable(
+            self, tmp_path, monkeypatch):
+        import core.sandbox.context as sandbox_ctx
+        from core.sandbox.errors import LiveKeyModeRefused
+
+        def refuse(*args, **kwargs):
+            raise LiveKeyModeRefused("no private view here", "Allow user namespaces.")
+
+        monkeypatch.setattr(sandbox_ctx, "run", refuse)
+        record = measure_conformance(
+            _tree(tmp_path, {"g1.c": "int x;\n"}), run_rule_fn=refuse)
+        for tool in ("tree_sitter", "semgrep"):
+            leg = record[tool]
+            assert leg["available"] is False
+            assert leg["reason"].endswith(
+                "was not started: no private view here. Allow user namespaces"), tool
+        assert record["quarantine"] == []
+
+    def test_production_ts_leg_grants_python_runtime_and_its_own_code(
             self, tmp_path, monkeypatch):
         """A python-spawning sandbox call must grant the interpreter's
         runtime roots (venv installs live outside the mount-ns
         baseline, and the sandboxed child execs the ORIGINAL argv
-        path) plus the RAPTOR tree root the child self-anchors its
-        core.* imports on — neither is under target. Without the
-        grants every conformance scan pays a doomed mount-ns spawn
-        and demotes the whole process to the mountless backend for
-        the interpreter."""
+        path) plus the child script and the core package it imports —
+        neither is under target. The rest of the RAPTOR folder can
+        hold other runs and must stay hidden."""
         import json as _json
 
         import core.sandbox.context as sandbox_ctx
         from core.sandbox.python_paths import python_runtime_tool_paths
 
         import packages.ghidra.decomp_conformance as dc
-        from packages.ghidra.decomp_conformance import _sandboxed_ts_scan
 
         root = _tree(tmp_path, {"g1.c": "int f(void) { return 0; }\n"})
         calls: list = []
@@ -312,9 +343,11 @@ class TestSandboxPins:
         # host — the helper excludes baseline prefixes).
         for p in python_runtime_tool_paths():
             assert p in tool_paths
-        # The tree root the child's sys.path anchor resolves to.
         repo_root = Path(dc.__file__).resolve().parents[2]
-        assert str(repo_root) in tool_paths
+        assert str(repo_root / "core") in tool_paths
+        assert str(Path(dc.__file__).with_name("_conformance_child.py")) in tool_paths
+        assert str(repo_root) not in tool_paths
+        assert calls[0]["kwargs"]["restrict_reads"] is True
 
 
 class TestBuildSeam:

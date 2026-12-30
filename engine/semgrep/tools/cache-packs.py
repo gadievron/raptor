@@ -448,8 +448,8 @@ def cmd_check(args: argparse.Namespace) -> None:
     sys.path.insert(0, str(SEMGREP_ENGINE_DIR.parents[1]))
     from core.config import RaptorConfig, pin_raptor_dir_in_environ
     from core.security.capped_read import read_capped
-    from core.sandbox import run
-    from core.sandbox.python_paths import python_runtime_tool_paths
+    from core.sandbox import SandboxSetupError, run
+    from core.sandbox.python_paths import python_tool_paths
     pin_raptor_dir_in_environ()
     packs = parse_pack_ids(args.packs) if args.packs else DEFAULT_PACKS
     binary = shutil.which("semgrep")
@@ -467,14 +467,18 @@ def cmd_check(args: argparse.Namespace) -> None:
         target = Path(tmp) / "probe"
         target.mkdir()
         (target / "probe.py").write_text("pass\n")
-        result = run(
-            [str(Path(binary).resolve()), "scan", "--strict", "--json", "--metrics", "off",
-             "--disable-version-check", "--no-git-ignore", *configs, str(target)],
-            block_network=True, output=tmp, fake_home=True,
-            tool_paths=[str(CACHE_DIR), str(Path(binary).resolve().parent), *python_runtime_tool_paths()],
-            env=RaptorConfig.get_safe_env(), env_caller_filtered=True, timeout=300,
-            capture_output=True, text=True,
-        )
+        command = str(Path(binary).resolve())
+        try:
+            result = run(
+                [command, "scan", "--strict", "--json", "--metrics", "off",
+                 "--disable-version-check", "--no-git-ignore", *configs, str(target)],
+                block_network=True, restrict_reads=True, target=str(target), output=tmp, fake_home=True,
+                tool_paths=[str(CACHE_DIR), *python_tool_paths(command)],
+                env=RaptorConfig.get_safe_env(), env_caller_filtered=True, timeout=300,
+                capture_output=True, text=True,
+            )
+        except SandboxSetupError as error:
+            raise SystemExit(f"Semgrep could not be started to check the cache: {error}") from None
         if result.returncode:
             raise SystemExit(f"Offline Semgrep validation failed ({result.returncode}): {result.stderr[-4000:]}")
         report = json.loads(result.stdout)

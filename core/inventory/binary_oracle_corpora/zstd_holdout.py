@@ -156,6 +156,7 @@ def _build_fresh(tag_dir: Path, build_o0: Path, build_o2: Path) -> None:
                     [str(_zstd_bin), *argv],
                     target=str(_build_dir), output=str(_tmp),
                     writable_paths=[str(_build_dir)],
+                    restrict_reads=True, fake_home=True,
                     block_network=True, check=True, timeout=120,
                 )
 
