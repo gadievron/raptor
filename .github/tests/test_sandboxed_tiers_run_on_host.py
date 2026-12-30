@@ -32,3 +32,13 @@ def test_runner_path_enables_namespaces_before_running_tests():
     tests = [i for i, step in enumerate(steps) if step.get("id") == "test_profiles"]
     assert len(enable) == len(tests) == 1 and enable[0] < tests[0]
     assert "if" not in steps[enable[0]]
+
+
+@pytest.mark.parametrize("name", [
+    "slow-integration", "semgrep-regressions", "cpp-query-regressions", "intentional-crashes"])
+def test_nightly_jobs_that_start_real_tools_enable_namespaces_first(name):
+    steps = _load("nightly.yml")["jobs"][name]["steps"]
+    enable = [i for i, step in enumerate(steps)
+              if step.get("uses") == "./.github/actions/enable-userns"]
+    tests = [i for i, step in enumerate(steps) if "pytest " in step.get("run", "")]
+    assert len(enable) == 1 and tests and enable[0] < tests[0]
