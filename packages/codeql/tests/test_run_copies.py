@@ -179,6 +179,16 @@ def test_a_copy_of_an_owner_that_cannot_be_checked_stays_for_a_week(cache, take,
     assert run_copies.remove_leftovers(cache.parent.parent) == [str(folder)]
 
 
+def test_without_a_machine_id_another_boot_may_be_another_computer(cache, take):
+    with patch("core.project.sessions.machine_id", return_value=None):
+        folder = take().parent
+        save_json(folder / "owner.json", {**load_json(folder / "owner.json"), "boot": "another"})
+        _make_old(folder, 6 * DAY)
+        assert run_copies.remove_leftovers(cache.parent.parent) == []
+        _make_old(folder, 8 * DAY)
+        assert run_copies.remove_leftovers(cache.parent.parent) == [str(folder)]
+
+
 def test_a_command_removes_only_its_own_copies(cache, take):
     own, other = take().parent, take().parent
     save_json(other / "owner.json", {**load_json(other / "owner.json"), "pid": os.getppid()})

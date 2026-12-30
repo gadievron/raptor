@@ -70,7 +70,8 @@ def owner_is_alive(record: Any, age: float) -> bool:
     if record.get("machine") != machine_id():
         return age < _UNKNOWN_OWNER_SECONDS
     if record.get("boot") != boot_id():
-        return False
+        # Without a machine id this may be another computer, not an earlier start.
+        return machine_id() is None and age < _UNKNOWN_OWNER_SECONDS
     if record.get("pid_namespace") != pidns_id():
         return age < _UNKNOWN_OWNER_SECONDS
     return _tool_pid_alive(record.get("pid"), record.get("start"))
@@ -128,7 +129,7 @@ def is_saved_state(name: str) -> bool:
     """Whether an entry of a database folder belongs to the database as built.
 
     Everything else was left by an analysis, for example results, logs and
-    compiled queries. No check covers those, so they are never used again.
+    compiled queries, and is never used again.
     """
     return name.startswith("db-") or name in (
         "codeql-database.yml", "src.zip", "baseline-info.json")
