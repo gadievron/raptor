@@ -428,10 +428,14 @@ def test_output_that_is_cut_short_is_no_clean_result(
     other = by_url["https://example.test/b"]
     assert found["status"] == "matched"
     assert found["matches"][0]["template_id"] == "sqli-error"
-    assert other["status"] == ("incomplete" if cut else "no_match")
-    assert ("reason" in other["run"]) is cut
+    assert other["status"] == ("incomplete" if cut or timed_out else "no_match")
+    assert found.get("reason") == other.get("reason")
     if cut:
-        assert "--nuclei-severity" in other["run"]["reason"]
+        assert "--nuclei-severity" in other["reason"]
+    elif timed_out:
+        assert "time limit" in other["reason"]
+    else:
+        assert "reason" not in other
 
 
 def test_non_external_adapter_is_skipped(tmp_path, templates_dir):

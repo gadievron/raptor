@@ -425,21 +425,21 @@ class ExternalValidatorRunner:
             "output_file": str(output_file),
             "stderr": self._redact(stderr.strip()),
         }
-        unmatched = "no_match"
+        incomplete = "nuclei was stopped at its time limit" if timed_out else None
         if output_cut:
-            unmatched = "incomplete"
-            run_meta["reason"] = (
+            incomplete = (
                 "nuclei printed more than RAPTOR can keep, so matches may be "
                 "missing; limit the scan with --nuclei-severity"
             )
-            logger.warning("%s", run_meta["reason"])
+            logger.warning("%s", incomplete)
         results = []
         for target_url in targets:
             matches = matches_by_target.get(target_url, [])
             results.append({
                 "tool": "nuclei",
                 "target_url": self._redact(target_url),
-                "status": "matched" if matches else unmatched,
+                "status": "matched" if matches else "incomplete" if incomplete else "no_match",
+                **({"reason": incomplete} if incomplete else {}),
                 "evidence_kind": "template_match",
                 "matches": matches,
                 "run": run_meta,
