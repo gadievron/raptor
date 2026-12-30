@@ -194,6 +194,28 @@ class TestGitTrackedProvenanceGate:
         assert locally_built == []
         assert repo_committed == [binary]
 
+    @pytest.mark.parametrize("list_is_cut", [True, False])
+    def test_no_binary_passes_when_the_list_is_cut_short(
+        self, tmp_path, monkeypatch, caplog, list_is_cut,
+    ):
+        import subprocess
+        from core.sandbox import context
+        from core.sandbox._capture import record_truncation
+        tmp_path = self._git_init(tmp_path)
+        binary = tmp_path / "prebuilt"
+        binary.write_bytes(b"\x7fELF")
+
+        def listing(command, **_options):
+            done = subprocess.CompletedProcess(command, 0, b"", b"")
+            if list_is_cut:
+                record_truncation(done, stdout=True)
+            return done
+
+        monkeypatch.setattr(context, "run", listing)
+        assert _filter_locally_built(tmp_path, [binary]) == (
+            ([], [binary]) if list_is_cut else ([binary], []))
+        assert ("--binary <path>" in caplog.text) is list_is_cut
+
     def test_mixed_set_splits_correctly(self, tmp_path):
         import subprocess
         tmp_path = self._git_init(tmp_path)
@@ -489,6 +511,26 @@ class TestHostileNamesSanitisedOnTerminal:
         # production; drive the wrapper directly for the log shape.
         joined = " ".join(r.getMessage() for r in caplog.records)
         assert "\x1b" not in joined
+
+    @pytest.mark.parametrize("explicit", [False, True])
+    def test_a_binary_that_was_left_out_is_not_called_missing(
+            self, monkeypatch, tmp_path, capsys, explicit):
+        import core.analysis.binary_oracle_cli as cli
+        found = [tmp_path / "build" / "app"]
+        monkeypatch.setattr(
+            "core.analysis.binary_oracle_autodetect.detect_binaries",
+            lambda repo, kind, path_filter=None: path_filter(found),
+        )
+        for untracked, left_out in (([], found), ([], [])):
+            monkeypatch.setattr(
+                cli, "_filter_locally_built",
+                lambda repo, paths, answer=(untracked, left_out): answer,
+            )
+            assert cli._autodetect_binaries(
+                tmp_path, "auto", explicit=explicit) == []
+            text = capsys.readouterr().out
+            assert ("See the warning above" in text) is bool(left_out)
+            assert ("no locally-built debug binaries" in text) is (not left_out)
 
 
 class TestDeclaredOut:

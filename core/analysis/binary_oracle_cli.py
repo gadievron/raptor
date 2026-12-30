@@ -174,6 +174,7 @@ def _filter_locally_built(
         if not git:
             return [], candidates
         try:
+            from core.sandbox._capture import capture_truncated
             from core.sandbox.context import run as sandbox_run
             from core.sandbox.errors import SandboxSetupError
         except ImportError:
@@ -249,6 +250,14 @@ def _filter_locally_built(
                 escape_nonprintable(sanitise_for_terminal(detail[:2048])),
             )
             return [], candidates
+        if capture_truncated(proc)[0]:
+            # A binary past the cut would look locally built.
+            logger.warning(
+                "binary-oracle: the list of files in Git is too long to read "
+                "in full; auto-detected candidates remain unverified. Pass "
+                "--binary <path> for one that you built yourself",
+            )
+            return [], candidates
         # -z output is raw filesystem bytes; decode with
         # surrogateescape so entries compare equal to Path-derived
         # strings for non-UTF-8 paths (os.fsdecode convention).
@@ -314,12 +323,16 @@ def _autodetect_binaries(
         detect_binaries,
     )
 
+    left_out = False
+
     def _drop_repo_committed(paths: list[Path]) -> list[Path]:
+        nonlocal left_out
         kept, dropped = _filter_locally_built(repo, paths)
         if dropped:
+            left_out = True
             logger.warning(
-                "binary-oracle: %d repo-committed binary(s) ignored "
-                "(provenance unverified — could be planted or stale): %s. "
+                "binary-oracle: %d binary(s) ignored, repo-committed or of "
+                "unknown origin (they could be planted or stale): %s. "
                 "Pass --binary <path> to use them anyway when you know "
                 "they were built fresh.",
                 len(dropped),
@@ -358,6 +371,12 @@ def _autodetect_binaries(
                 "beyond the cap.",
                 DEFAULT_MAX_RESULTS,
             )
+    elif left_out:
+        print(
+            "binary-oracle: no binary that was found is known to be built "
+            "here; running unfiltered. See the warning above, or pass "
+            "--binary <path>.",
+        )
     elif explicit:
         print(
             "binary-oracle: no locally-built debug binaries found "

@@ -105,7 +105,7 @@
     "conftest.py": "4aa439d4060c4b497bfae8a91ced89b37419591dbc6a3bf01bc932cb3bbb37d9",
     "core/analysis/tests/test_binary_oracle.py": "85f357a974b3fbf738de31701cba6460439643447275596206cce6de484726e4",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "eb3b05a1bf4d490a29b99178088277020804e1e8db072c9ad6831db10dbd7cd7",
-    "core/analysis/tests/test_binary_oracle_cli.py": "56a0bc3f1f565219533f8121dc8b2e381d4b5ed033da21fea1aaeb93a09a5917",
+    "core/analysis/tests/test_binary_oracle_cli.py": "a37b5a491ae07a4b3665cb30706673794a5b25414b1b50c942d287223d3aa23c",
     "core/analysis/tests/test_binary_oracle_e2e.py": "ec4ac6b67f96e88a5a41dba864e6bf7f1bd5495e2aaefc90f1ebd84a0fa4b28b",
     "core/analysis/tests/test_binary_oracle_edges.py": "2e38ead66379b060da22ad62a43cf25d3c201e5b0c729d418d73fa9725aa9d5b",
     "core/analysis/tests/test_binary_oracle_floor.py": "9a9320810c2f2184edfc0686398706ae219922c17e3757071bea10c0a6f80133",
@@ -7654,6 +7654,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Initialize a repository for a simulated refusal to inspect Git history. Check that the file stays out of the local build list and a warning retains the error."
+    },
+    {
+      "path": "core/analysis/tests/test_binary_oracle_cli.py",
+      "scope": "TestGitTrackedProvenanceGate.test_no_binary_passes_when_the_list_is_cut_short",
+      "signature": "c5ae183946db9051baf8db5c8082432fde4b6c94a1bf4aad6a5c380a66dee9fb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a small Git repository with an untracked program, so that the test can check whether RAPTOR accepts the program when the list of files is complete and when it is cut short."
     },
     {
       "path": "core/analysis/tests/test_binary_oracle_e2e.py",

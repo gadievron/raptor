@@ -403,7 +403,9 @@ auto-detection. This defends against:
   source would produce incorrect verdicts.
 
 The operator can bypass this via explicit `--binary <path>` when they
-have verified provenance.
+have verified provenance. In a repository with so many files that RAPTOR
+cannot read the whole list, no auto-detected binary is used; name yours
+with `--binary <path>`.
 
 The gate runs *before* any parsing: tracked binaries are filtered out
 ahead of the DWARF probe, non-ELF candidates are rejected on the magic
