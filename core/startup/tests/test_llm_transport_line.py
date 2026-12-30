@@ -297,3 +297,30 @@ def test_check_llm_escapes_hostile_config_values(
     assert "\x1b" not in banner
     assert "\r" not in banner
     assert "\\x1b" in banner  # escaped literal, value still visible
+
+
+@pytest.mark.parametrize("own_key", ["", "own"])
+def test_the_start_check_keeps_an_environment_key_from_a_local_server(
+    isolated_home, monkeypatch, own_key,
+) -> None:
+    cfg = isolated_home / ".config" / "raptor" / "models.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(
+        '{"models": [{"provider": "openai", "model": "main", "api_key": "k",'
+        ' "api_base": "https://gateway.example.com/v1", "role": "code"},'
+        '{"provider": "mistral", "model": "near", "role": "fallback",'
+        f' "api_key": "{own_key}", "api_base": "http://127.0.0.1:9/v1"}}]}}\n',
+        encoding="utf-8",
+    )
+    cfg.chmod(0o600)
+    monkeypatch.setenv("MISTRAL_API_KEY", "from-the-environment")
+    monkeypatch.setattr(startup_init, "_resolve_primary_transport",
+                        lambda: ("openai", "main", "via models.json"))
+    tested = []
+    monkeypatch.setattr(startup_init, "_test_key",
+                        lambda provider, key, _base: tested.append((provider, key)) or True)
+    monkeypatch.setattr(startup_init, "_validator_available", lambda: True)
+    lines, warnings = startup_init.check_llm()
+    assert sorted(tested) == [("mistral", own_key)][:bool(own_key)] + [("openai", "k")]
+    assert "        mistral/near (fallback, local)" in lines
+    assert warnings == []

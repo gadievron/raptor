@@ -490,10 +490,9 @@ or patch is correct.
 5. Otherwise the first entry whose `api_base` is this machine or a private
    address, and which has no auxiliary role, is the main model. Its name does
    not matter and it needs no key. A cloud key in the environment does not
-   change that. Set `api_key` in the entry of such a server, any text if it
-   wants no key: if RAPTOR knows the model name, or the entry is not the main
-   model, an entry without `api_key` is called with the key of its provider
-   from the environment.
+   change that, and RAPTOR does not send such a key to a server with a local
+   `api_base` in `models.json`. If the server wants a key, set `api_key` in
+   its entry.
 6. Provider auto-detect: first configured provider in the default order
    wins. For Ollama with no primary-eligible entry, this falls through
    to the probe's own preference order (see [Ollama](#ollama-offline--airgapped)).

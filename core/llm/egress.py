@@ -504,6 +504,21 @@ def why_not_moved(main: ModelConfig, kept_back: list[ModelConfig]) -> str:
             f"To permit that, models.json needs this entry: {json.dumps(entry)}")
 
 
+# What the SDK gets as the key of a local server without api_key in models.json.
+NO_KEY = "unused"
+
+
+def missing_key_note(model: ModelConfig, error: Exception) -> str:
+    """What to do if a local server without a key refused a request, else an empty string."""
+    from .client import is_auth_refusal
+
+    if model.api_key != NO_KEY or not is_local_main_model(model) or not is_auth_refusal(error):
+        return ""
+    return (f"\nThe entry for {model.provider}/{model.model_name} in models.json has no "
+            "api_key. RAPTOR no longer sends a key from the environment to a local server. "
+            "If this server wants a key, set it as api_key in that entry.")
+
+
 def loopback_safe_get(url: str, timeout: float):
     """``requests.get`` that bypasses proxy env for loopback targets.
 

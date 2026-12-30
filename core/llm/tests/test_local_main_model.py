@@ -56,6 +56,31 @@ def test_which_ollama_models_are_local(name, address, local):
     assert egress.is_local_model(_model(name, "ollama", address)) is local
 
 
+@pytest.mark.parametrize("model", ["gpt-5.4", "qwen-coder", ""])
+@pytest.mark.parametrize("role", [None, "fallback"])
+def test_a_key_from_the_environment_stays_with_its_provider(monkeypatch, model, role):
+    from core.llm import config
+
+    monkeypatch.setenv("OPENAI_API_KEY", "from-the-environment")
+    monkeypatch.setattr(config, "_operator_primary_override", None)
+    entry = {"provider": "openai", "model": model, "role": role}
+
+    def keys(**more):
+        monkeypatch.setattr(config, "_get_configured_models", lambda: [{**entry, **more}])
+        monkeypatch.setattr(config, "_cached_thinking_model", None)
+        monkeypatch.setattr(config, "_thinking_model_checked", False)
+        found = {config._model_config_from_entry({**entry, **more}).api_key}
+        if role is None:
+            main = config._get_default_primary_model(offline=True)
+            found.add(main.api_key)
+        return found
+
+    assert keys(api_base=_LOCAL) == {"unused"}
+    assert keys(api_base=_LOCAL, api_key="own") == {"own"}
+    assert keys() == {"from-the-environment"}
+    assert keys(api_base="https://gateway.example.com/v1") == {"from-the-environment"}
+
+
 def test_a_main_model_with_an_unreadable_address_counts_as_local():
     main, spare = _model(api_base="http://[bad/v1"), _model("spare", "anthropic")
     assert egress.is_local_main_model(main) and not egress.may_take_over(spare, main, main)
@@ -279,6 +304,35 @@ def test_a_local_main_model_also_does_the_short_tasks(servers, task, structured)
     assert (answer.model, local.requests, cloud.requests) == ("qwen", 1, 0)
     public = replace(client.config.primary_model, api_base="https://gateway.example.com/v1")
     assert LLMConfig(primary_model=public, fallback_models=[]).specialized_models
+
+
+_NO_KEY_NOTE = ("The entry for openai/qwen in models.json has no api_key. RAPTOR no longer "
+                "sends a key from the environment to a local server.")
+
+
+@pytest.mark.parametrize("structured", [False, True])
+@pytest.mark.parametrize("key, status, told", [
+    ("unused", 401, True), ("unused", 403, True), ("own", 401, False), ("unused", 400, False)])
+def test_a_refusal_for_want_of_a_key_says_what_to_do(
+        servers, monkeypatch, caplog, structured, key, status, told):
+    from core.llm.tool_use.types import Message, TextBlock
+
+    client, local, cloud = servers
+    local.mode = f"status:{status}"
+    client.config.primary_model.api_key = key
+    with pytest.raises(RuntimeError) as failure:
+        _ask(client, structured)
+    assert (_NO_KEY_NOTE in str(failure.value)) == told
+    assert (_NO_KEY_NOTE in caplog.text) == told
+    assert cloud.requests == 0
+    turn = client._get_provider(client.config.primary_model).turn(
+        [Message("user", [TextBlock("question")])], [])
+    assert (_NO_KEY_NOTE in turn.error_message) == told
+    # Another model answers: the reason is in the log.
+    client.config.fallback_models[0].role = "fallback"
+    caplog.clear()
+    assert _ask(client, structured).model == "claude-opus-4-6"
+    assert (_NO_KEY_NOTE in caplog.text) == told
 
 
 @pytest.mark.parametrize("fault, structured", [

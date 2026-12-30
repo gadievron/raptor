@@ -794,7 +794,7 @@
     "core/testing/sockets.py": "3c2866121070de8d5a7d469401ca8b4961faf1da7164613bbae3e47d56164c77",
     "core/testing/spawn_kwargs.py": "016f9282bb9a81cde38e7b5eb1d57bf832ad2ec6f00627d746d36a1b330fe451",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
-    "core/testing/stand_in_model.py": "08c12f3f08cc8984d9ffc781473645dd84c28d73e8c4f2092fb90afd70e0a202",
+    "core/testing/stand_in_model.py": "edcaf98e11f57f2298944f93e9fecee07babb59444a7a7445c8ae08632af181d",
     "core/testing/standalone_cli.py": "a00ff0c938adac88d0d0f2402abc7a121963ab69006b0a032efdcc503448c6c3",
     "core/testing/state_isolation.py": "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493",
     "core/testing/streams.py": "19b6db0179c7f81141e53626e5f0a825277f032aad8827498bcf9615281de03e",

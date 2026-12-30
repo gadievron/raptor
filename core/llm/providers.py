@@ -2447,6 +2447,9 @@ class OpenAICompatibleProvider(LLMProvider):
                         f"{kind} error after {attempt + 1} attempt(s): "
                         f"{escape_nonprintable(redact_secrets(_redact_endpoint(str(exc), self.config.api_base)))}"
                     )
+                    from core.llm.egress import missing_key_note
+                    note = missing_key_note(self.config, exc)
+                    err_msg += escape_nonprintable(note.replace("\n", " "))
                     logger.warning("OpenAICompatibleProvider.turn: %s", err_msg)
                     return TurnResponse(
                         content=[],

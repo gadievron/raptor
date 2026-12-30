@@ -2,7 +2,8 @@
 
 It answers every request with the smallest JSON that fits the requested
 schema, reporting a NULL dereference. ``mode`` can be changed at any time:
-``ok``, ``http`` (server error), ``key`` (rejected API key), ``junk``
+``ok``, ``http`` (server error), ``status:<code>`` (that error without a
+reason), ``key`` (rejected API key), ``junk``
 (answers that fit no schema), or ``junk:<function>`` for such answers only to
 reviews of that function. ``clean`` names functions that it judges clean; they
 state that they rely on ``callee``. ``reviews`` lists the reviewed functions.
@@ -91,6 +92,8 @@ class StandInModel:
                 if mode == "key":
                     return self.send({"error": {"message": "invalid key", "type":
                                                 "invalid_request_error", "code": "invalid_api_key"}}, 401)
+                if mode.startswith("status:"):
+                    return self.send({"error": {"message": "stand-in refusal"}}, int(mode[7:]))
                 if mode == "http":
                     return self.send({"error": {"message": "stand-in failure"}}, 400)
                 request = json.loads(raw)

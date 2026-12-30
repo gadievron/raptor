@@ -13,7 +13,7 @@ import contextlib
 import math
 import os
 import threading as _threading
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Optional
 
@@ -226,9 +226,7 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                             # Resolve API key: entry-level, then env var
                             api_key = model_entry.get('api_key')
                             if not api_key:
-                                env_key = PROVIDER_ENV_KEYS.get(entry_provider)
-                                if env_key:
-                                    api_key = os.getenv(env_key)
+                                api_key = _key_without_entry_key(model_entry, entry_provider)
 
                             # Determine cost/limits via the canonical
                             # resolver chain — the same one
@@ -838,12 +836,26 @@ def _config_claudecode_primary() -> Optional['ModelConfig']:
     return None
 
 
+def _key_without_entry_key(entry: dict, provider: str) -> str | None:
+    """The key for a models.json entry that has none of its own.
+
+    A key in the environment belongs to the provider's own address. A local
+    server gets a placeholder instead, which the SDK needs.
+    """
+    from .egress import NO_KEY, names_local_server
+
+    if provider not in ("bedrock", "claudecode", "claudecode-resumable") \
+            and names_local_server(entry):
+        return NO_KEY
+    env_key = PROVIDER_ENV_KEYS.get(provider)
+    return os.getenv(env_key) if env_key else None
+
+
 def _config_local_primary(prefer: set[str] | None) -> Optional['ModelConfig']:
     """The first models.json entry for a local server that may be the main model.
 
-    It needs no key. A key in the environment belongs to the provider's own
-    address, so this server does not get it. If its SDK is missing, the first
-    request says so; the code goes to no other provider instead.
+    It needs no key. If its SDK is missing, the first request says so; the
+    code goes to no other provider instead.
     """
     from .egress import names_local_server
 
@@ -852,7 +864,7 @@ def _config_local_primary(prefer: set[str] | None) -> Optional['ModelConfig']:
             continue
         mc = _model_config_from_entry(entry)
         if prefer is None or mc.provider in prefer:
-            return mc if entry.get("api_key") else replace(mc, api_key="unused")
+            return mc
     return None
 
 
@@ -1124,9 +1136,7 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
     broker = model_broker(provider)
     api_key = entry.get("api_key")
     if not api_key:
-        env_key = PROVIDER_ENV_KEYS.get(provider)
-        if env_key:
-            api_key = os.getenv(env_key)
+        api_key = _key_without_entry_key(entry, provider)
     if not api_key and broker:
         api_key = read_broker_key(broker)
     # Bedrock-routed entries pick up the bearer (when present) the

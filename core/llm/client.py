@@ -34,7 +34,13 @@ from core.logging import get_logger
 
 from .config import DEFAULT_CACHE_MAX_ENTRIES, LLMConfig, ModelConfig
 from .catalog import PublicCatalog, model_config_from_catalog
-from .egress import is_local_main_model, is_local_model, may_take_over, why_not_moved
+from .egress import (
+    is_local_main_model,
+    is_local_model,
+    may_take_over,
+    missing_key_note,
+    why_not_moved,
+)
 from .providers import LLMProvider, LLMResponse, StructuredResponse, create_provider
 from .response_validation import SchemaUnknownFieldError, unknown_response_fields
 from .budget_errors import (
@@ -4282,6 +4288,7 @@ class LLMClient:
             models_to_try, kept_back = self._models_to_try(model_config, exclude_fallback_to)
 
             last_error = None
+            key_notes: dict[str, None] = {}
             attempts_count = 0
             for model_idx, model in enumerate(models_to_try):
                 if not model.enabled:
@@ -4537,6 +4544,9 @@ class LLMClient:
                         prepared_hold["outer_error"] = e
                         attempt_response_started = prepared_hold.get("response_started", attempt_response_started)
                         last_error = e
+                        key_note = _sanitize_log_message(missing_key_note(model, e))
+                        if key_note:
+                            key_notes[key_note] = None
 
                         if getattr(e, "status_code", None) == 429:
                             from core.llm.throttle import broadcast_rate_limit
@@ -4724,9 +4734,9 @@ class LLMClient:
 
                 logger.warning(
                     "%s/%s: giving up after %d failed attempt(s), "
-                    "trying next model. Last error: %s",
+                    "trying next model. Last error: %s%s",
                     model.provider, model.model_name, attempt + 1,
-                    last_safe_e or "(not recorded)",
+                    last_safe_e or "(not recorded)", "".join(key_notes),
                 )
 
             # All models in tier failed
@@ -4770,6 +4780,7 @@ class LLMClient:
                 else:
                     error_msg += "\n→ Inspect the reported cause and selected model configuration"
 
+            error_msg += "".join(key_notes)
             error_msg += self._local_only_note(models_to_try, kept_back)
 
             logger.error(error_msg)
@@ -5015,6 +5026,7 @@ class LLMClient:
             models_to_try, kept_back = self._models_to_try(model_config, exclude_fallback_to)
 
             last_error = None
+            key_notes: dict[str, None] = {}
             attempts_count = 0
             for model_idx, model in enumerate(models_to_try):
                 if not model.enabled:
@@ -5372,6 +5384,9 @@ class LLMClient:
                         prepared_hold["outer_error"] = e
                         attempt_response_started = prepared_hold.get("response_started", attempt_response_started)
                         last_error = e
+                        key_note = _sanitize_log_message(missing_key_note(model, e))
+                        if key_note:
+                            key_notes[key_note] = None
                         # Schema reliability signal — only record the model as
                         # schema-failing when the error class points at a
                         # response-shape problem (parse / schema-mismatch /
@@ -5555,9 +5570,9 @@ class LLMClient:
                 logger.warning(
                     "%s/%s: structured generation giving up after %d "
                     "failed attempt(s), trying next model. "
-                    "Last error: %s",
+                    "Last error: %s%s",
                     model.provider, model.model_name, attempt + 1,
-                    last_safe_e or "(not recorded)",
+                    last_safe_e or "(not recorded)", "".join(key_notes),
                 )
 
             # All models in tier failed
@@ -5600,6 +5615,7 @@ class LLMClient:
                 else:
                     error_msg += "\n→ Inspect the reported cause and selected model configuration"
 
+            error_msg += "".join(key_notes)
             error_msg += self._local_only_note(models_to_try, kept_back)
 
             logger.error(error_msg)

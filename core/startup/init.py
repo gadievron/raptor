@@ -617,6 +617,7 @@ def check_llm() -> tuple[list, list]:
 
             key_status = {}
             if validator_available:
+                from core.llm.egress import names_local_server
                 # Validate keys in parallel. No `with` block: the
                 # context manager's shutdown(wait=True) would JOIN a
                 # hung probe thread, re-creating the very hang the
@@ -627,7 +628,9 @@ def check_llm() -> tuple[list, list]:
                     seen = set()
                     for m in models:
                         provider = m.get("provider", "unknown")
-                        api_key = m.get("api_key") or os.getenv(env_keys.get(provider, ""))
+                        api_key = m.get("api_key")
+                        if not api_key and not names_local_server(m):
+                            api_key = os.getenv(env_keys.get(provider, ""))
                         if not api_key or provider in seen:
                             continue
                         seen.add(provider)
@@ -823,7 +826,9 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
 
 
 def _key_source(provider: str, model_entry: dict | None = None) -> str:
-    if provider == "ollama":
+    from core.llm.egress import names_local_server
+
+    if provider == "ollama" or names_local_server(model_entry):
         return "local"
     env_keys = _PROVIDER_ENV_KEYS
     if model_entry and model_entry.get("_from_env"):
