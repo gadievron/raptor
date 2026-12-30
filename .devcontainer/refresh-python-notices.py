@@ -46,7 +46,7 @@ def fetch(url):
     return data
 
 
-def name_key(value):
+def _name_key(value):
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
@@ -166,13 +166,13 @@ def refresh_entry(entry, version):
     wheel = min(preferred, key=lambda x: x["filename"])
     data, directory = wheel_metadata(wheel)
     values, header = identity(data)
-    if name_key(values["Name"]) != name_key(entry["name"]) or values["Version"] != version:
+    if _name_key(values["Name"]) != _name_key(entry["name"]) or values["Version"] != version:
         raise ValueError("release identity mismatch")
     source = checked_download(sdists[0]); source_root = sdists[0]["filename"][:-7]
     pkginfo = tar_files(source, {source_root + "/PKG-INFO"})[source_root + "/PKG-INFO"]
     source_values, source_header = identity(pkginfo)
-    if (name_key(source_values["Name"]), source_values["Version"], source_values[source_header]) != (
-        name_key(entry["name"]), version, values[header],
+    if (_name_key(source_values["Name"]), source_values["Version"], source_values[source_header]) != (
+        _name_key(entry["name"]), version, values[header],
     ):
         raise ValueError("wheel and source metadata disagree")
     updated = dict(entry)
@@ -213,7 +213,7 @@ def plan_refresh(root, package, version):
         if manifest.get("schema_version") != 1:
             continue
         for index, entry in enumerate(manifest.get("packages", [])):
-            if "metadata_directory" in entry and name_key(entry["name"]) == name_key(package):
+            if "metadata_directory" in entry and _name_key(entry["name"]) == _name_key(package):
                 matches.append((path, manifest, index, entry))
     if len(matches) != 1:
         raise ValueError("expected one reviewed Python notice recipe for this package")
@@ -249,15 +249,15 @@ def installed_versions(root, site):
     for path in root.glob("*-notices/provenance.json"):
         for entry in json.loads(path.read_text()).get("packages", []):
             if "metadata_directory" in entry:
-                recipes[name_key(entry["name"])] = entry["name"]
+                recipes[_name_key(entry["name"])] = entry["name"]
     found = {}
     for path in site.glob("*.dist-info/METADATA"):
         metadata = BytesParser().parsebytes(path.read_bytes())
         names = metadata.get_all("Name", [])
-        if len(names) != 1 or name_key(names[0]) not in recipes:
+        if len(names) != 1 or _name_key(names[0]) not in recipes:
             continue
         values, _ = identity(path.read_bytes())
-        name = recipes[name_key(values["Name"])]
+        name = recipes[_name_key(values["Name"])]
         if name in found:
             raise ValueError("ambiguous installed distribution")
         found[name] = values["Version"]
@@ -287,7 +287,7 @@ def main():
             if args.if_version_changed:
                 current = [entry for path in args.evidence_root.glob("*-notices/provenance.json")
                            for entry in json.loads(path.read_text()).get("packages", [])
-                           if "metadata_directory" in entry and name_key(entry["name"]) == name_key(package)]
+                           if "metadata_directory" in entry and _name_key(entry["name"]) == _name_key(package)]
                 if len(current) == 1 and current[0]["version"] == version:
                     continue
             plans.append(plan_refresh(args.evidence_root, package, version))
