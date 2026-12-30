@@ -83,6 +83,7 @@ _KEY_LEN = 32
 
 _warned_paths: set[str] = set()
 _warned_findings: set[str] = set()
+_warned_unchecked: set[str] = set()
 
 #: Finding key holding the claim token (64-hex HMAC). Sits BESIDE
 #: ``manual_override`` on the finding dict; the /validate ``Finding``
@@ -214,18 +215,24 @@ def stamp_manual_override(finding: dict[str, Any]) -> bool:
 def verify_manual_override(finding: Mapping[str, Any]) -> bool:
     """Whether the finding's :data:`TOKEN_KEY` token is a valid MAC
     over its current override claim under this install's key.
-    Constant-time; any failure is the demote path. Only a busy key
-    raises: it says nothing about the claim."""
+    Constant-time; any failure is the demote path. A key that the
+    launch guard refuses raises instead: that says nothing about the
+    claim."""
+    return bool(_check_manual_override(finding))
+
+
+def _check_manual_override(finding: Mapping[str, Any]) -> bool | None:
+    """:func:`verify_manual_override`, with None if no key can check the token."""
     token = finding.get(TOKEN_KEY)
     if not token or not isinstance(token, str):
         return False
     try:
         expected = mint_override_token(finding)
         if expected is None:
-            return False
+            return None
         return hmac.compare_digest(expected, token.strip().lower())
-    except mac_key.KeyBusyRefused:
-        raise  # Not checked, which is not the same as not valid.
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused):
+        raise  # The key was not consulted, which is not the same as not valid.
     except Exception:  # noqa: BLE001 — verification failure is the demote path, never an error
         return False
 
@@ -237,7 +244,9 @@ def verified_manual_override(finding: Mapping[str, Any]) -> bool:
     A truthy flag that does NOT verify (planted, spliced, tampered
     rationale, legacy pre-MAC, or a hand-edit outside the verdict
     CLI) demotes to absent with one warning per finding id per
-    process — the gates it would have bypassed apply normally.
+    process — the gates it would have bypassed apply normally. A claim
+    that could not be checked is not applied either, but it is reported
+    as unchecked, never as planted.
     Falsy / absent flags return False silently (string-False
     coercion via ``core.analysis.reach_chokepoint.
     coerce_manual_override`` so ``"false"`` never reads truthy).
@@ -249,11 +258,17 @@ def verified_manual_override(finding: Mapping[str, Any]) -> bool:
     if not coerce_manual_override(finding.get("manual_override")):
         return False
     busy = False
+    unchecked = ""
     try:
-        if verify_manual_override(finding):
+        verified = _check_manual_override(finding)
+        if verified:
             return True
+        if verified is None:
+            unchecked = "its signing key cannot be used"
     except mac_key.KeyBusyRefused:
         busy = True
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused) as refused:
+        unchecked = f"its signing key is refused for the rest of this run: {refused}"
     from core.project.findings_utils import get_finding_id
     from core.run.verdicts import finding_coords
 
@@ -272,6 +287,14 @@ def verified_manual_override(finding: Mapping[str, Any]) -> bool:
             f"verdict integrity: manual_override on finding {fid} could not "
             f"be checked, because its key is unavailable while a sandboxed "
             f"launch is running. The override is not applied to this step.")
+        return False
+    if unchecked:
+        if fid not in _warned_unchecked:
+            _warned_unchecked.add(fid)
+            logger.warning(
+                f"verdict integrity: manual_override on finding {fid} could not "
+                f"be checked ({unchecked}). This says nothing about the override. "
+                f"It is not applied in this run and stays stored.")
         return False
     if fid not in _warned_findings:
         _warned_findings.add(fid)

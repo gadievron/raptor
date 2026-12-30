@@ -90,9 +90,10 @@ _warned_paths: set[str] = set()
 #: ignore it; the extractor dataclasses never round-trip marked items.
 TOKEN_MAP_KEY = "checked_by_mac"
 
-#: Tri-state provenance of a loaded claim.
+#: Provenance of a loaded claim.
 CLAIM_VERIFIED = "verified"
 CLAIM_TAMPERED = "tampered"
+CLAIM_UNCHECKED = "unchecked"
 CLAIM_UNSTAMPED = "unstamped"
 
 # Domain separation: a token minted for any other artifact class can
@@ -209,10 +210,15 @@ def mint_checked_claim(
     """Hex HMAC-SHA256 token over the claim's canonical payload, or
     None when no usable key is available. Writers treat None as
     "persist unstamped" — consumers then apply unstamped-tier
-    semantics (hint-tier import, no review credit)."""
+    semantics (hint-tier import, no review credit). That includes a key
+    the launch guard refuses: the review itself must not be lost."""
     try:
         key = _load_or_create_key()
     except OSError:
+        return None
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused) as refused:
+        _warn_once_suspect_key(
+            _key_path(), f"it is refused in this run ({refused})", "start RAPTOR again")
         return None
     if not key:
         return None
@@ -230,12 +236,17 @@ def verify_checked_claim(
     """Whether *token* is a valid MAC over the ``(item, label)`` claim
     under this install's key. Constant-time; never raises — any
     failure is the caller's demote path."""
-    if not token:
-        return False
+    return bool(token) and _check_claim(file_entry, item, label, token) is True
+
+
+def _check_claim(
+    file_entry: dict[str, Any], item: dict[str, Any], label: str, token: str | None,
+) -> bool | None:
+    """Whether *token* is valid, or None when there is no key to check it."""
     try:
         expected = mint_checked_claim(file_entry, item, label)
         if expected is None:
-            return False
+            return None
         return hmac.compare_digest(expected, str(token).strip().lower())
     except Exception:  # noqa: BLE001 — verification failure is the demote path, never an error
         return False
@@ -244,7 +255,7 @@ def verify_checked_claim(
 def claim_provenance(
     file_entry: dict[str, Any], item: dict[str, Any], label: str,
 ) -> str:
-    """Tri-state provenance of one ``(item, label)`` claim.
+    """Provenance of one ``(item, label)`` claim.
 
     * ``verified`` — token present and valid for the claim's content.
     * ``tampered`` — token present but invalid: content edited, a
@@ -253,6 +264,8 @@ def claim_provenance(
       same authority as ``unstamped`` (the token is strippable, so
       "tampered" is attribution, not a security boundary) but log
       them distinctly.
+    * ``unchecked`` — token present, but this process cannot use the key
+      now. No review credit, like ``unstamped``, and no word of tampering.
     * ``unstamped`` — no token (pre-MAC legacy or forged-unstamped):
       hint-tier import only, never review credit.
     """
@@ -260,13 +273,15 @@ def claim_provenance(
     token = token_map.get(label) if isinstance(token_map, dict) else None
     if not token or not isinstance(token, str):
         return CLAIM_UNSTAMPED
-    return (CLAIM_VERIFIED
-            if verify_checked_claim(file_entry, item, label, token)
-            else CLAIM_TAMPERED)
+    valid = _check_claim(file_entry, item, label, token)
+    if valid is None:
+        return CLAIM_UNCHECKED
+    return CLAIM_VERIFIED if valid else CLAIM_TAMPERED
 
 
 __all__ = [
     "CLAIM_TAMPERED",
+    "CLAIM_UNCHECKED",
     "CLAIM_UNSTAMPED",
     "CLAIM_VERIFIED",
     "TOKEN_MAP_KEY",

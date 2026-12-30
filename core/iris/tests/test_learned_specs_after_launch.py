@@ -129,6 +129,7 @@ def test_a_key_not_loaded_in_time_is_named_and_harms_nothing_else(learned):
     assert "Refused" in str(seen["saved"])
     assert log.count("not loaded before the first sandboxed command") == 1, log
     assert (learned / "project" / "iris-specs" / "specs.json").read_bytes() == before
+    assert "could not be checked" in log and "failed provenance verification" not in log, log
 
 
 def test_a_key_that_cannot_be_protected_is_named_and_the_store_is_kept(learned):

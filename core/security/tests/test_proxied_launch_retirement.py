@@ -363,6 +363,30 @@ def test_parser_workers_start_again_after_a_key_that_failed_to_load(fresh):  # n
     assert seen["loaded"] != "True" and seen["parsed"] == "a.example", seen
 
 
+@one_key
+@pytest.mark.parametrize("how", ["loader", "own-reader"])
+def test_a_key_beside_a_launch_that_cannot_be_proven_is_refused_for_good(fresh, how):  # noqa: F811
+    # The launch is already uncertain, although nothing before it was.
+    seen = _run(fresh, f"""
+        def refuse(*_):
+            raise _helper_proof.HelperProofUnavailable("not here")
+        _helper_proof.prepare = refuse
+        def ask():
+            path = Path(os.environ["XDG_DATA_HOME"], "raptor", "another.key")
+            return dict(asked=attempt(load if {how!r} == "loader" else lambda: mac.load_or_create_key(
+                            path, key_len=32, warn=lambda *_: None)),
+                        lost=retirement._UNKNOWN_HISTORY, failed=mac._NORMAL_DENIAL_FAILURE)
+        code, seen = during(ask, "up_until_told()")
+        report(code=code, **seen)
+    """)
+    assert (seen["code"], seen["lost"], seen["failed"], seen["size"]) == (0, False, False, None), seen
+    if how == "loader":
+        assert seen["asked"].startswith("ParentDataExclusionRefused: "), seen
+        assert "Start RAPTOR again" in seen["asked"], seen
+    else:
+        assert seen["asked"].startswith("ExistingKeyRefused: "), seen
+
+
 _UNPROVEN = {
     "unsupported": '''
         def refuse(*_):

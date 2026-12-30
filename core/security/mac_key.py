@@ -178,9 +178,8 @@ def _serialize_normal_key_operation(execute, *, creates=False):
     """Keep key FD acquisition/publication apart from launches that lack it.
 
     A registered key is already excluded from every live child, so it may be
-    used beside them. A new one needs all launches finished: outside original
-    custody this waits for them; inside, where the lock is held, it refuses
-    before touching the key, and nothing becomes uncertain.
+    used beside them. A new one needs all launches finished: beside a live one
+    it refuses before touching the key, and nothing becomes uncertain.
     """
     from functools import wraps
 
@@ -192,17 +191,29 @@ def _serialize_normal_key_operation(execute, *, creates=False):
         _normal_denial_process()
         subject = args[0] if args else kwargs.get("path")
         path = getattr(subject, "_path", subject)
-        with _key_operation_turn(path, creates):
+        with _NORMAL_DENIAL_LOCK:
             if _own_normal_launch() is not None or _NORMAL_DENIAL_IMPORT_PENDING:
                 _NORMAL_DENIAL_FAILURE = True
                 raise ExistingKeyRefused("key operation during protected child lifetime")
+            if _NORMAL_DENIAL_ACTIVE is not None and _key_path_is_new(path, creates):
+                # Waiting could not help: a launch has sealed this process, and only
+                # the custody, which holds the lock, may add a key after that.
+                _refuse_new_key_beside_launch()
             if _NORMAL_DENIAL_SEALED and _NORMAL_DENIAL_FAILURE:
                 raise ExistingKeyRefused("sealed key publication is uncertain")
-            if _NORMAL_DENIAL_ACTIVE is not None and _key_path_is_new(path, creates):
-                raise ExistingKeyRefused(
-                    "a key not used before cannot be loaded while sandboxed commands run")
             return execute(*args, **kwargs)
     return serialized
+
+
+def _refuse_new_key_beside_launch():
+    """Refuse at once and mark nothing. A later try cannot help in either case.
+
+    The caller holds the lock, so no launch begins or ends meanwhile.
+    """
+    from core.security import _normal_launch_retirement as retirement
+    if _NORMAL_DENIAL_FAILURE or retirement._history_is_lost():
+        raise ExistingKeyRefused("new key identity requires verified child retirement")
+    raise NewKeyBusyRefused()
 
 
 def _key_path_is_new(path, creates):
@@ -237,19 +248,6 @@ def _launches_finished():
         yield
     finally:
         turn.__exit__(None, None, None)
-
-
-@_contextmanager
-def _key_operation_turn(path, creates):
-    if not _NORMAL_DENIAL_LOCK._is_owned() and _own_normal_launch() is None:
-        with _NORMAL_DENIAL_LOCK:
-            wait = _NORMAL_DENIAL_ACTIVE is not None and _key_path_is_new(path, creates)
-        if wait:
-            with _launches_finished():
-                yield
-            return
-    with _NORMAL_DENIAL_LOCK:
-        yield
 
 
 def _serialize_retained_acquisition(execute):
@@ -519,6 +517,20 @@ def _legacy_load_or_create_key(
 # A trusted caller must separately exclude hostile mutation for its lifetime.
 class ExistingKeyRefused(RuntimeError):
     """Existing-only custody is absent, changed, unsupported or uncertain."""
+
+
+class NewKeyBusyRefused(ExistingKeyRefused):
+    """A key that only loads before the first launch was asked for beside one.
+
+    Nothing was opened, created or marked: later launches go on. No later try in
+    this process can succeed. An uncertain history, a failed state and the
+    launch's own thread never raise it.
+    """
+
+    def __init__(self):
+        super().__init__(
+            "this key can only be loaded before the first sandboxed command, and one is "
+            "running; no later try in this process can succeed. Start RAPTOR again to use it")
 
 
 _RETAINED_SEAL = object()
@@ -2115,7 +2127,9 @@ def _normal_call_original_reader(path, reader):
         # Prior successful participation is not proof of a callback's future
         # branches. Once descendants may exist, do not invoke opaque readers.
         if _NORMAL_DENIAL_SEALED:
-            raise ExistingKeyRefused("custom key reader requires verified child retirement")
+            raise ExistingKeyRefused(
+                "custom key reader requires verified child retirement: this key can only be "
+                "loaded before the first sandboxed command. Start RAPTOR again to use it")
         if (_NORMAL_DENIAL_ACTIVE is not None
                 or _NORMAL_DENIAL_IMPORT_PENDING
                 or _NORMAL_DENIAL_CALLBACK is not None):
@@ -2351,7 +2365,9 @@ class ParentDataExclusionRefused(_ParentProtectionRefused):
 class KeyBusyRefused(ParentDataExclusionRefused):
     """A tracked launch is live or being prepared; no key file was touched.
 
-    The only refusal a caller may report as "unavailable for now". Failed or
+    The only refusal a caller may report as "unavailable for now". A later try
+    succeeds only in the thread that launched last, after a launch that ran
+    beside no other; in any other thread it is refused for good. Failed or
     uncertain state, a wrong owner and a surviving child never raise it.
     """
 
@@ -2535,14 +2551,22 @@ class _original_normal_custody:
 def _refuse_beside_tracked_launch():
     """Refuse while a launch is live or being prepared, saying which kind.
 
-    Failure is read last: a launch whose preparation failed marks it before
-    it stops counting as "being prepared".
+    Failure is read after that: a launch whose preparation failed marks it
+    before it stops counting as "being prepared". A lost history never
+    becomes known again, so no later try can help: that is no busy state. Hold
+    the lock for a final answer. No key file is touched, and the process is not
+    marked, in any of these cases.
     """
     if _NORMAL_DENIAL_ACTIVE is None and not _NORMAL_DENIAL_PREPARING:
         return
     if _NORMAL_DENIAL_FAILURE:
         raise ParentDataExclusionRefused("live or uncertain launch cannot supply material custody")
-    raise KeyBusyRefused("a sandboxed launch is running; the key is unavailable until it ends")
+    from core.security import _normal_launch_retirement as retirement
+    if retirement._history_is_lost():
+        raise ParentDataExclusionRefused(
+            "a sandboxed command is not proven gone, so a key not used before is "
+            "refused for the rest of this run. Start RAPTOR again to use it")
+    raise KeyBusyRefused("a sandboxed launch is running; a key not used before is unavailable beside it")
 
 
 @_contextmanager
@@ -2551,19 +2575,18 @@ def _original_late_key_custody():
 
     A launch holds the NORMAL mutex only while it is admitted and while it is
     completed; in between, its record says that it is live. Either way a new
-    key cannot be admitted, so the mutex is polled, never waited for, and a
-    launch found before or after taking it is reported as busy. Once the mutex
+    key cannot be admitted. The mutex is taken to judge which it is, but beside
+    a launch that keeps it for half a second the answer is busy. Once the mutex
     is held no launch can start until this ends. After a guarded launch the
     complete original custody is required as well; all its refusals propagate
     unchanged.
     """
     _normal_denial_process()  # Never touch an inherited mutex first.
-    _refuse_beside_tracked_launch()
     depth = _NORMAL_DENIAL_LOCK._recursion_count()
     custody = None
     try:
         try:
-            while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.02):
+            while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.5):
                 _refuse_beside_tracked_launch()
             _refuse_beside_tracked_launch()
             if _NORMAL_DENIAL_SEALED:

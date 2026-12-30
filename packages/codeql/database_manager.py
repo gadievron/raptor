@@ -105,11 +105,12 @@ from core.json import JsonBudgetExceededError, load_json, load_json_bounded, sav
 from core.logging import get_logger
 from core.sandbox import SandboxSetupError
 from core.source import open_regular_gated
-from core.security.mac_key import KeyBusyRefused
+from core.security.mac_key import ExistingKeyRefused, ParentDataExclusionRefused
 from core.security.credential_env import (
     CREDENTIAL_ENV_FAMILY,
     is_credential_redirect_shaped,
 )
+from packages.codeql.cache_integrity import EntryUnchecked
 from packages.codeql.tunables import CodeQLTunables
 
 logger = get_logger()
@@ -980,21 +981,22 @@ class DatabaseManager:
         exactly as they do for missing metadata, and legacy unstamped
         sidecars rebuild once and re-stamp.
 
-        A busy key is a miss too, but says nothing about the entry:
-        :meth:`_read_metadata` raises instead, for callers that would
-        delete the database.
+        An entry that could not be checked, because its key is busy,
+        refused or switched off, is a miss too, but nothing is known
+        about it: :meth:`_read_metadata` raises instead, for callers
+        that would delete the database.
         """
         try:
             return self._read_metadata(repo_hash, language)
-        except KeyBusyRefused as busy:
+        except EntryUnchecked as unchecked:
             logger.warning(
                 "Cached %s metadata for %s could not be checked (%s) — not "
-                "using the cached database for this request",
-                language, repo_hash, busy)
+                "using the cached database for this request; it is kept",
+                language, repo_hash, unchecked)
             return None
 
     def _read_metadata(self, repo_hash: str, language: str) -> DatabaseMetadata | None:
-        """:meth:`load_metadata`, raising ``KeyBusyRefused`` when unchecked."""
+        """:meth:`load_metadata`, raising ``EntryUnchecked`` when unchecked."""
         metadata_path = self.get_metadata_path(repo_hash, language)
         if not metadata_path.exists():
             return None
@@ -1033,12 +1035,13 @@ class DatabaseManager:
         entry = metadata.to_dict()
         try:
             entry = cache_integrity.stamp(f"{metadata.repo_hash}/{metadata.language}", entry)
-        except KeyBusyRefused as busy:
+        except (ExistingKeyRefused, ParentDataExclusionRefused) as refused:
+            # The finished database must not be lost for want of a signature.
             entry.pop(cache_integrity.TOKEN_KEY, None)
             logger.warning(
                 "%s database metadata saved unsigned (%s) — the database is "
                 "usable now but will be rebuilt instead of reused",
-                metadata.language, busy)
+                metadata.language, refused)
         try:
             save_json(metadata_path, entry)
         except Exception as e:  # noqa: BLE001 — best-effort; never fail the run
@@ -1661,7 +1664,7 @@ class DatabaseManager:
             return  # nothing to evict; short-circuit before load_metadata
         try:
             metadata = self._read_metadata(repo_hash, language)
-        except KeyBusyRefused:
+        except EntryUnchecked:
             return  # Unchecked is not missing: never evict on it.
         # Evict if metadata is malformed, stale-by-age, or missing-for-long-
         # enough-to-rule-out-an-in-flight-writer. The grace period on the

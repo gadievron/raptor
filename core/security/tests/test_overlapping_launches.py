@@ -120,7 +120,7 @@ def test_first_key_use_beside_a_live_launch_changes_nothing(tmp_path, config):
         print(json.dumps([outcome, live, Path(journal_mac._key_path()).exists(),
                           attempt("/bin/true")]))
     ''', tmp_path, config)
-    assert seen == ["ExistingKeyRefused", True, False, 0]
+    assert seen == ["NewKeyBusyRefused", True, False, 0]
 
 
 def test_new_key_needs_a_launch_with_nothing_beside_it(tmp_path, config):

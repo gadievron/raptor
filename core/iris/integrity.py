@@ -159,6 +159,15 @@ def key_usable() -> bool:
         return False
 
 
+def key_available() -> bool:
+    """:func:`key_usable`, also False when the launch guard refuses the key.
+    Then a store cannot be checked, which does not make it a bad one."""
+    try:
+        return key_usable()
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused):
+        return False
+
+
 def payload_sha256(data: dict) -> str:
     """sha256 over the envelope's canonical JSON (token key excluded).
 
@@ -243,6 +252,7 @@ def verify_envelope(data: dict) -> bool:
 __all__ = [
     "TOKEN_KEY",
     "extract_token",
+    "key_available",
     "key_usable",
     "mint",
     "payload_sha256",

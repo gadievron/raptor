@@ -242,12 +242,12 @@ def test_a_new_key_never_slips_into_a_launch_being_prepared(tmp_path, secrets):
     '''), tmp_path, config, key)
     early, result, asked, later = seen
     assert early[0] is False and result == 0 and later == 0, seen
-    assert asked[1] is False and asked[0] in ("ParentDataExclusionRefused", "ExistingKeyRefused"), seen
+    assert asked[1] is False and asked[0] in ("ParentDataExclusionRefused", "NewKeyBusyRefused"), seen
 
 
-def test_a_loader_without_the_custody_waits_for_the_launch_and_is_refused(tmp_path, secrets):
-    # Most loaders do not take the launch custody. After any launch such a
-    # loader is refused for good, as before launches overlapped.
+def test_a_loader_without_the_custody_is_refused_at_once(tmp_path, secrets):
+    # Most loaders do not take the launch custody. A launch has sealed the
+    # process, so waiting for it could only end in a lasting refusal.
     config, key = secrets
     seen = _run('''
         path = Path(os.environ["XDG_DATA_HOME"]) / "raptor" / "another.key"
@@ -256,12 +256,35 @@ def test_a_loader_without_the_custody_waits_for_the_launch_and_is_refused(tmp_pa
             try:
                 return bool(mac.load_or_create_key(path, key_len=32, warn=print))
             except mac.ExistingKeyRefused as error:
-                return [str(error), len(mac._NORMAL_LIVE_LAUNCHES)]
+                return [type(error).__name__, len(mac._NORMAL_LIVE_LAUNCHES),
+                        "no later try" in str(error) and "Start RAPTOR again" in str(error)]
         asked = direct()
-        print(json.dumps([asked, path.exists(), finish([child])[0], mac._NORMAL_DENIAL_FAILURE]))
+        beside = attempt("/bin/true")
+        # With a history that is not known, no later try can help either.
+        retirement.note_non_native_execution()
+        never = direct()
+        print(json.dumps([asked, never, path.exists(), beside, finish([child])[0],
+                          mac._NORMAL_DENIAL_FAILURE, attempt("/bin/true")]))
     ''', tmp_path, config, key)
-    assert seen == [["new key identity requires verified child retirement", 0], False,
-                    [0, ["done"]], True], seen
+    assert seen == [["NewKeyBusyRefused", 1, True], ["ExistingKeyRefused", 1, False],
+                    False, 0, [0, ["done"]], False, 0], seen
+
+
+def test_a_failed_process_is_not_called_busy(tmp_path, secrets):
+    # No later try can help, so the refusal must not invite one.
+    config, key = secrets
+    seen = _run('''
+        path = Path(os.environ["XDG_DATA_HOME"]) / "raptor" / "another.key"
+        child = thief(3)
+        mac._NORMAL_DENIAL_FAILURE = True  # For good, as after any lost key state.
+        try:
+            refused = bool(mac.load_or_create_key(path, key_len=32, warn=print))
+        except mac.ExistingKeyRefused as error:
+            refused = type(error).__name__
+        finish([child])  # Refused as well, in whatever step it was.
+        print(json.dumps([refused, path.exists(), mac._NORMAL_DENIAL_FAILURE]))
+    ''', tmp_path, config, key)
+    assert seen == ["ExistingKeyRefused", False, True], seen
 
 
 def test_launches_that_start_during_an_admission_all_run(tmp_path, secrets):

@@ -176,6 +176,8 @@ def _tier_floor_reason(data: dict, *, target_path: "Path | None") -> str:
     may be honoured (provenance verified, target binding present)."""
     from . import integrity as _integrity
     if not _integrity.verify_envelope(data):
+        if _integrity.extract_token(data) and not _integrity.key_available():
+            return "could not be checked, because its signing key cannot be used in this run"
         return "failed provenance verification"
     if target_path is not None and not data.get("target_path"):
         # A verified envelope with no target binding cannot prove it

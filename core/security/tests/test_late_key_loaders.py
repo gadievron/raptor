@@ -25,7 +25,6 @@ LOADERS = {
     "verdict": ("core.run.verdict_mac", "_key_path", "_load_or_create_key"),
     "codeql": ("packages.codeql.cache_integrity", "_key_path", "_load_or_create_key"),
 }
-
 _COMMON = '''
 import importlib, json, os, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -282,8 +281,8 @@ def test_surviving_descendant_still_refuses(fresh):
             disabled=True, capture_output=True)
         survivor = int(pid_file.read_text())
         try:
-            # Beside an expected child: busy. Once that has ended, the survivor
-            # is still there, and that is no temporary state.
+            # The survivor is no temporary state, so the answer is not "busy", also
+            # beside an expected child. That early answer marks nothing.
             beside = while_live(load)[0]
             healthy = not mac._NORMAL_DENIAL_FAILURE
             outcome = attempt(load)
@@ -292,7 +291,8 @@ def test_surviving_descendant_still_refuses(fresh):
         report(beside=beside, healthy=healthy, outcome=outcome, failed=mac._NORMAL_DENIAL_FAILURE,
                later=attempt(lambda: launch("/bin/true").returncode))
     ''', config=False)
-    assert seen["beside"].startswith("KeyBusyRefused: ") and seen["healthy"], seen
+    assert "Refused: " in seen["beside"] and "KeyBusyRefused" not in seen["beside"], seen
+    assert seen["healthy"], seen
     assert "Refused: " in str(seen["outcome"]) and seen["size"] is None, seen
     assert "KeyBusyRefused" not in seen["outcome"], seen
     assert seen["failed"] is True and seen["later"] != 0, seen
@@ -398,6 +398,22 @@ def test_a_launch_that_is_just_starting_is_busy(fresh, line, earlier):
     '''))
     assert seen["outcome"].startswith("KeyBusyRefused: ") and seen["touched"] == 0, seen
     assert (seen["first"], seen["failed"], seen["later"], seen["after"]) == (0, False, 0, True)
+
+
+@KEYS
+def test_an_unknown_history_is_not_busy_beside_a_live_child(fresh, key):
+    seen = fresh('''
+        from core.security import _normal_launch_retirement as retirement
+        calls = count_loads()
+        launch("/bin/true")
+        retirement.note_non_native_execution()
+        outcome, waited = while_live(load)
+        report(outcome=outcome, waited=waited, touched=len(calls),
+               failed=mac._NORMAL_DENIAL_FAILURE, later=launch("/bin/true").returncode)
+    ''', key=key)
+    assert "Refused: " in seen["outcome"] and "KeyBusyRefused" not in seen["outcome"], seen
+    assert (seen["waited"], seen["touched"], seen["failed"], seen["later"]) == (False, 0, False, 0), seen
+    assert seen["size"] == (None if key is None else 32)
 
 
 def test_a_failed_process_is_not_busy_beside_a_live_child(fresh):

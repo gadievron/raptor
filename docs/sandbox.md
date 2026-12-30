@@ -269,13 +269,24 @@ extra loopback bridges is never proven. The proof covers children started throug
 the sandbox, not plain subprocesses or other RAPTOR processes.
 
 While a sandboxed launch is starting or running, a new one of these keys is
-reported as busy: no key file is opened, nothing is signed or accepted, and the
-request may succeed after the launch has ended. An override counts as not set
-for that step, the scorecard grants no trust, and cached CodeQL databases are not
-reused, but also not deleted. Every other refusal is final for the process.
+reported as busy: no key file is opened, and nothing is signed or accepted. A
+later request succeeds only under the rule above, so the asking thread must first
+finish a launch of its own that ran beside no other. Asked for earlier, the key
+is refused for good. If an earlier or running launch cannot be proven gone, the
+refusal is final at once. Every refusal that is not busy is final for the
+process: start RAPTOR again to use the key.
+
+Data whose key is refused or switched off is reported as unchecked, not as
+invalid. An override counts as not set, the scorecard grants no trust and is not
+changed, and cached CodeQL databases are not reused, but also not deleted.
 
 The witness signing key follows the same rule: beside a live launch a record is
 refused as not recorded. `/fuzz` loads this key before it starts the campaign.
+
+Every other signing key can only be loaded before the first launch. Beside a
+running launch it is refused at once, before any key file is opened, and later
+launches go on. No later try in the same process can succeed: start RAPTOR again
+to use the key.
 
 ## Isolation layers
 

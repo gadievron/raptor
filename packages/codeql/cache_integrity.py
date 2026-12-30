@@ -197,19 +197,30 @@ def mint(name: str, data: dict) -> str | None:
     ).hexdigest()
 
 
+class EntryUnchecked(Exception):
+    """The key was not consulted, so nothing is known about the entry.
+
+    It is refused by the launch guard, for now or for good, or this process
+    does without it. Such an entry is a miss, never a reason to delete.
+    """
+
+
 def verify(name: str, data: dict, token: str | None) -> bool:
     """Whether *token* is a valid MAC over *data* for cache slot
     *name* under this install's key. Constant-time; any failure is the
-    caller's miss path. Only a busy key raises: it says nothing about *data*."""
+    caller's miss path. Without a key to check with, :class:`EntryUnchecked`
+    is raised: that says nothing about *data*."""
     if not token:
         return False
     try:
         expected = mint(name, data)
         if expected is None:
-            return False
+            raise EntryUnchecked("its signing key cannot be used")
         return hmac.compare_digest(expected, str(token).strip().lower())
-    except mac_key.KeyBusyRefused:
-        raise  # Not checked, which is not the same as not valid.
+    except EntryUnchecked:
+        raise
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused) as refused:
+        raise EntryUnchecked(str(refused)) from refused
     except Exception:  # noqa: BLE001 — verification failure is the miss path, never an error
         return False
 
@@ -247,6 +258,7 @@ def verify_entry(name: str, data: dict) -> bool:
 
 __all__ = [
     "TOKEN_KEY",
+    "EntryUnchecked",
     "extract_token",
     "key_usable",
     "mint",

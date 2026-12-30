@@ -82,6 +82,7 @@ logger = get_logger()
 # read-heavy workloads (CLI table renders, estimator sweeps) would
 # otherwise repeat it on every lock cycle.
 _unverified_warned_paths: set = set()
+_unchecked_warned_paths: set[str] = set()
 
 # Same once-per-process discipline for the malformed-shape refusal
 # below — a read-heavy workload over a junk-shaped sidecar must not
@@ -1730,6 +1731,9 @@ class ModelScorecard:
             # identity — compared again at write-back to detect a
             # racing unserialised update (see __exit__).
             self.read_generation: tuple[int, int, int] | None = None
+            # The file is signed, but no key is there to check it.
+            self.unchecked = False
+            self.signed = False  # The file is signed and was checked.
 
         @staticmethod
         def _file_generation(path: Path) -> tuple[int, int, int] | None:
@@ -1952,11 +1956,13 @@ class ModelScorecard:
             token = integrity.extract_token(self.data)
             if integrity.verify(self.data, token):
                 self.data.pop(integrity.TOKEN_KEY, None)
+                self.signed = True
                 self.scorecard._last_read_trusted = True
                 return
             if not integrity.key_usable():
                 # Can't verify anything on this install — keep the
                 # data for introspection, clamp the trust surface.
+                self.unchecked = token is not None
                 self.data.pop(integrity.TOKEN_KEY, None)
                 self.scorecard._last_read_trusted = False
                 return
@@ -1991,12 +1997,26 @@ class ModelScorecard:
 
         def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> Literal[False]:
             try:
-                if exc_type is None and self.write:
+                stamped = None
+                if exc_type is None and self.write and not self.unchecked:
                     # Run auto-GC inside the write lock so concurrent
                     # processes serialise and at most one walks per
                     # configured interval. See
                     # ``ModelScorecard._maybe_auto_gc``.
                     self.scorecard._maybe_auto_gc(self.data)
+                    stamped = integrity.stamp(self.data)
+                    # The key can be lost between the check and here.
+                    self.unchecked = self.signed and integrity.TOKEN_KEY not in stamped
+                if exc_type is None and self.write and self.unchecked:
+                    # An unsigned copy would replace genuine history, and the
+                    # next run with the key would set it aside as tampered.
+                    if str(self.scorecard.path) not in _unchecked_warned_paths:
+                        _unchecked_warned_paths.add(str(self.scorecard.path))
+                        logger.warning(
+                            "scorecard: %s could not be checked or signed, because its signing key cannot be "
+                            "used in this run — it is left unchanged and updates are not saved",
+                            self.scorecard.path)
+                elif stamped is not None:
                     # Atomic write via save_json (tempfile + rename).
                     # We're under flock on the sibling ``.lock``
                     # file, which stays stable across this rename;
@@ -2035,7 +2055,7 @@ class ModelScorecard:
                         )
                     save_json(
                         self.scorecard.path,
-                        integrity.stamp(self.data),
+                        stamped,
                         mode=0o600,
                     )
             finally:

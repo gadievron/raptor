@@ -173,7 +173,7 @@ def test_opaque_reader_override_cannot_claim_original_participation(preparation_
 
     monkeypatch.setattr(cm, "_read_existing_key", opaque)
     with pytest.raises(mac.ExistingKeyRefused,
-                       match="custom key reader requires verified child retirement"):
+                       match="custom key reader requires verified child retirement: .*Start RAPTOR again"):
         cm.mint_frame({"files": []}, "synthetic-slot", cm.FORM_SINGLE)
     assert calls == []
     assert mac._NORMAL_DENIAL_CALLBACK is None

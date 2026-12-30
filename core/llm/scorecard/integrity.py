@@ -44,7 +44,8 @@ Demotion semantics (enforced in ``scorecard.py``)
   * unusable key (symlinked / foreign-owned / unwritable data dir)
     — an operator-side condition, not target tampering: content
     stays readable for introspection but the trust surface clamps
-    (no SHORT_CIRCUIT, ``force_short_circuit`` pins not honoured).
+    (no SHORT_CIRCUIT, ``force_short_circuit`` pins not honoured). A
+    signed file is then left unchanged: updates of that run are not saved.
 
 Replay note: a valid token proves "this install's writer produced
 these exact bytes at some point", not freshness — an attacker who
@@ -203,8 +204,8 @@ def mint(data: dict) -> str | None:
 def verify(data: dict, token: str | None) -> bool:
     """Whether *token* is a valid MAC over *data*'s canonical payload
     under this install's key. Constant-time; any failure is the
-    caller's demote path. Only a busy key raises: it says nothing
-    about *data*."""
+    caller's demote path. A key that the launch guard refuses
+    raises instead: that says nothing about *data*."""
     if not token:
         return False
     try:
@@ -212,8 +213,8 @@ def verify(data: dict, token: str | None) -> bool:
         if expected is None:
             return False
         return hmac.compare_digest(expected, str(token).strip().lower())
-    except mac_key.KeyBusyRefused:
-        raise  # Not checked, which is not the same as not valid.
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused):
+        raise  # The key was not consulted, which is not the same as not valid.
     except Exception:  # noqa: BLE001 — verification failure is the demote path, never an error
         return False
 

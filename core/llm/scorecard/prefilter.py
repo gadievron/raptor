@@ -37,12 +37,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.security.mac_key import KeyBusyRefused
+from core.security.mac_key import ExistingKeyRefused, ParentDataExclusionRefused
 
 from . import _MAX_REASONING_CHARS
 from .scorecard import EventType, ModelScorecard, Policy
 
 _logger = logging.getLogger(__name__)
+
+# The key guard refuses the scorecard's key, for now or for the rest of the run.
+_KEY_REFUSED = (ExistingKeyRefused, ParentDataExclusionRefused)
 
 
 @dataclass
@@ -110,10 +113,10 @@ def prefilter_decision(
         )
     try:
         policy = scorecard.should_short_circuit(decision_class, model, repo=repo)
-    except KeyBusyRefused as busy:
-        # History that cannot be checked now earns no trust: analyse in full.
+    except _KEY_REFUSED as refused:
+        # History that cannot be checked earns no trust: analyse in full.
         logging.getLogger(__name__).info(
-            "scorecard unavailable for this decision (%s) — running the full analysis", busy)
+            "scorecard unavailable for this decision (%s) — running the full analysis", refused)
         policy = Policy.LEARNING
     return PrefilterDecision(
         short_circuit=(policy == Policy.SHORT_CIRCUIT),
@@ -182,9 +185,9 @@ def record_prefilter_outcome(
             sample=sample,
             repo=repo,
         )
-    except KeyBusyRefused as busy:
+    except _KEY_REFUSED as refused:
         # The analysis is finished and valid; only this statistic is lost.
-        logging.getLogger(__name__).info("scorecard outcome not recorded (%s)", busy)
+        logging.getLogger(__name__).info("scorecard outcome not recorded (%s)", refused)
 
 
 def fast_tier_model_name(config: Any) -> str:

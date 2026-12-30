@@ -230,6 +230,7 @@ def import_checked_by(store: CoverageStore, checklist: dict[str, Any]) -> int:
 
     marks = 0
     tampered = 0
+    unchecked = 0
     unstamped = 0
     stale = 0
     review_claims = 0
@@ -258,6 +259,8 @@ def import_checked_by(store: CoverageStore, checklist: dict[str, Any]) -> int:
                         effective = f"{tool}:machine"
                         if provenance == checklist_mac.CLAIM_TAMPERED:
                             tampered += 1
+                        elif provenance == checklist_mac.CLAIM_UNCHECKED:
+                            unchecked += 1
                         else:
                             unstamped += 1
                     elif not _fe_current(path, fe):
@@ -269,16 +272,17 @@ def import_checked_by(store: CoverageStore, checklist: dict[str, Any]) -> int:
                         stale += 1
                 store.mark(path, lo, hi, effective)
                 marks += 1
-    if tampered or unstamped or stale:
+    if tampered or unchecked or unstamped or stale:
         logger.warning(
             "coverage import: %d of %d review-grade checked_by "
             "claim(s) imported at machine tier (%d tampered token(s), "
+            "%d not checked — the signing key cannot be used now, "
             "%d unstamped — pre-MAC legacy or unauthenticated, "
             "%d stale — genuinely stamped but not matching the "
             "current source content) — examination evidence kept, "
             "review credit withheld",
-            tampered + unstamped + stale, review_claims,
-            tampered, unstamped, stale)
+            tampered + unchecked + unstamped + stale, review_claims,
+            tampered, unchecked, unstamped, stale)
     return marks
 
 

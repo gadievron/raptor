@@ -756,6 +756,13 @@ def _finish_original_dispatch(entry, primary, cleanup):
                     _LAST_CLOSED_FACTS["uncertain"] = True
 
 
+def _history_is_lost():
+    """Whether some launch can never be proven gone. That includes a live one
+    that is already uncertain: when it ends, the history is unknown for good."""
+    return _UNKNOWN_HISTORY or any(
+        live.uncertain or not live.history_known for live in tuple(_DISPATCHES))
+
+
 def _publication_custody():
     """Require authentic current NORMAL custody, never a caller flag."""
     identity = _identity()
