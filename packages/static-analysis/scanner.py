@@ -22,7 +22,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, TYPE_CHECKING, TypedDict, cast
@@ -614,89 +614,42 @@ def _format_pack_applicability(
 
 
 def _resolve_rules_applied(
-    groups: list[str],
     resolved_baseline: list[tuple[str, str]],
     rules_dirs: list[str],
+    not_run: Collection[str] = (),
 ) -> list[str]:
-    """Compute the ``rules_applied`` list stored on the semgrep
-    coverage record.
+    """The rule groups that ran, for the Semgrep coverage record.
 
-    Captures every policy group whose registry pack actually ran,
-    so the coverage report's "policy group(s) not used" check
-    (``POLICY_GROUP_TO_SEMGREP_PACK.keys() - rules_applied``)
-    doesn't falsely flag groups whose pack was added via the
-    catalog, via a rule-dir-name match, or as a shared pack id
-    across multiple policy groups.
+    A policy group ran if its registry pack ran, under whichever group or
+    baseline name the pack was started: ``flows`` and ``best-practices`` share
+    ``p/default``. A local rule folder ran under its own name, also when it
+    has no registry pack (``crypto``).
 
-    Pre-fix: ``rules_applied=['all']`` (literal) or local rule
-    directory names; both lacked the canonical policy-group keys,
-    so EVERY policy group showed as ''not used'' — the
-    operator-facing inconsistency the c.userspace-daemon scan
-    surfaced.
-
-    Honest semantic: pack-id-driven. A policy group is ''applied''
-    iff its registry pack id is in the set of pack ids semgrep
-    actually ran. That set is the union of:
-
-    * Catalog-resolved baseline packs (``resolved_baseline``).
-    * Pack ids that ``semgrep_scan_parallel`` adds because a
-      rule dir's name matched a key in ``POLICY_GROUP_TO_SEMGREP_PACK``
-      (see scanner.py:``Add corresponding standard pack if available``).
-
-    Operator-passed specific policy groups (``--policy-groups
-    auth,injection``) drive ``rules_dirs`` membership, which feeds
-    back through the same rule-dir → pack-id mapping — so the
-    set inclusion is automatic; no special branch needed.
-
-    Two correctness wins over the pre-fix design:
-
-    1. Shared pack ids — ``flows`` and ``best-practices`` both
-       map to ``p/default``; running ``flows/`` exercises both,
-       and both correctly land in ``applied`` here.
-    2. No-local-rule-dir groups — ``best-practices`` has no
-       local rule dir; ``--policy-groups all`` doesn't trigger
-       its registry pack via the rule-dir loop, so it's NOT in
-       ``applied`` unless something else added ``p/default``
-       (which ``flows/`` does in practice).
-
-    * ``groups`` — accepted for API symmetry / future extension;
-      currently unused (rule-dir membership is the actual signal).
-    * ``resolved_baseline`` — the catalog-resolved baseline pack
-      set (``[(display_name, pack_id), ...]``).
-    * ``rules_dirs`` — local rule directory paths the scanner
-      passed to semgrep_scan_parallel. Used to derive which
-      registry packs got auto-added via the rule-dir → pack-id
-      mapping, AND as the fallback identity when nothing else
-      populated the applied set.
+    * ``resolved_baseline`` — the baseline packs as ``(name, pack id)``.
+    * ``rules_dirs`` — the local rule folders and files of this scan. A folder
+      named like a policy group also starts that group's registry pack.
+    * ``not_run`` — names of the packs that were left out or failed.
     """
-    # Compute the set of pack ids semgrep ACTUALLY ran — the
-    # union of catalog baseline + auto-added registry packs (via
-    # rule-dir name match).
-    ran_pack_ids: set = {pid for _, pid in resolved_baseline}
-    for rd in rules_dirs:
-        dir_name = Path(rd).name
-        mapping = RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK.get(dir_name)
-        if mapping is not None:
-            ran_pack_ids.add(mapping[1])
-
-    # Reverse-map every policy group whose pack id ran.
-    applied = {
-        group
-        for group, (_name, pack_id)
-        in RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK.items()
-        if pack_id in ran_pack_ids
-    }
-    if applied:
-        return sorted(applied)
-    # Fallback: no policy groups exercised → record rule-dir
-    # names so the coverage record still has SOME identity
-    # (preserves pre-fix shape for the genuinely-empty case).
-    _ = groups  # accepted for API symmetry; unused — see docstring.
-    # Single-file groups record by stem ("ssrf"), dirs by name.
-    return [
-        Path(r).stem if Path(r).is_file() else Path(r).name
-        for r in rules_dirs
-    ]
+    packs: dict[str, str] = {}
+    local = []
+    for rules in map(Path, rules_dirs):
+        if not rules.exists():
+            continue
+        # Single-file groups are named by stem ("ssrf"), folders by name.
+        group = rules.stem if rules.is_file() else rules.name
+        if f"category_{group}" not in not_run:
+            local.append(group)
+        if group in RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK:
+            name, pack_id = RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK[group]
+            packs.setdefault(pack_id, name)
+    # The dispatcher starts each pack id once, under the first name.
+    for name, pack_id in resolved_baseline:
+        packs.setdefault(pack_id, name)
+    ran = {pack_id for pack_id, name in packs.items() if name not in not_run}
+    return sorted({
+        group for group, (_name, pack_id)
+        in RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK.items() if pack_id in ran
+    }.union(local))
 
 
 def _sanitize_pack_name(name: str) -> str:
@@ -4620,8 +4573,9 @@ def main() -> None:
             # Semgrep coverage — find JSON outputs alongside SARIFs.
             # See ``_resolve_rules_applied`` for why this isn't just
             # ``groups`` or rule-dir names.
+            _packs_not_run = {*_dropped_registry_packs, *semgrep_failed}
             _rules_applied = _resolve_rules_applied(
-                groups, resolved_baseline, rules_dirs,
+                resolved_baseline, rules_dirs, _packs_not_run,
             )
             _all_semgrep_jsons = [
                 Path(sp).with_suffix(".json") for sp in semgrep_sarifs
@@ -4632,8 +4586,10 @@ def main() -> None:
             semgrep_summary = python_sql_summary or read_semgrep_outputs(
                 _all_semgrep_jsons, rules_applied=_rules_applied,
             )
-            if semgrep_summary.record and _rules_applied:
+            if semgrep_summary.record:
                 semgrep_summary.record["rules_applied"] = _rules_applied
+                if _packs_not_run:
+                    semgrep_summary.record["packs_not_run"] = sorted(_packs_not_run)
             metrics["semgrep_skipped_rules"] = semgrep_summary.skipped_rules
             if semgrep_summary.skipped_rules:
                 print(f"⚠️  semgrep: {semgrep_summary.skipped_rules} incompatible-rule notice(s); "
