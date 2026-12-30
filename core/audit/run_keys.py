@@ -69,6 +69,10 @@ def load_run_keys(out_dir: Path, checklist: Any) -> None:
     from core.iris.api import prepare_for_run
     prepare_for_run(out_dir, writes=_refines_specs(checklist))
 
+    # What the audit learns is stored in SAGE, and earlier entries are checked.
+    from core.sage import rowmac
+    rowmac.prepare_for_run()
+
     # Confirmed findings are added to the signed list of verified outcomes.
     from core.labeled_attempts import trail_provenance
     trail_provenance.prepare_for_run()

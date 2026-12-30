@@ -523,6 +523,10 @@ class CodeQLAgent:
             from core.iris.api import prepare_for_run as prepare_learned_models
             prepare_learned_models(self.out_dir)
 
+        # How the builds went is stored in SAGE after them.
+        from core.sage import rowmac
+        rowmac.prepare_for_run()
+
         errors = []
         lost_language_reasons: dict[str, str] = {}
         build_cleanup_paths: list[Path] = []

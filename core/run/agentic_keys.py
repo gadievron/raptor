@@ -24,6 +24,7 @@ def prepare_main(*, analysis: bool, models: bool, sequential: bool, sca_review: 
     own process, which prepares its own keys; the deep dependency stage
     (*sca_review*) still calls the model here.
     """
+    _memory_key()
     if analysis and journal:
         # Signs the entry of each analysed finding; with *sequential* it checks
         # the agent's entries for the coverage in the closing summary.
@@ -42,6 +43,7 @@ def prepare_agent(*, exploits: bool, journal: bool) -> None:
 
     It runs Coccinelle in the sandbox before its first model call.
     """
+    _memory_key()
     prepare_models()
     if journal:
         # Signs the entry of each analysed finding.
@@ -61,6 +63,13 @@ def prepare_models() -> None:
     scorecard.prepare_for_run()
     # Every cached answer is signed, and checked before reuse (if caching is on).
     cache_integrity.prepare_for_run()
+
+
+def _memory_key() -> None:
+    """Checks and signs the entries of SAGE; nothing is loaded if it is off."""
+    from core.sage import rowmac
+
+    rowmac.prepare_for_run()
 
 
 def _journal_key() -> None:

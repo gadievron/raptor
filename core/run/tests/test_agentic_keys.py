@@ -18,9 +18,9 @@ from core.run import agentic_keys
 from core.run.tests.test_agentic_entrypoint_hardening import _import_agentic
 
 REPO = Path(__file__).resolve().parents[3]
-SCORECARD, CACHE, WITNESS, JOURNAL = KEYS = (
+SCORECARD, CACHE, WITNESS, JOURNAL, MEMORY = KEYS = (
     "core.llm.scorecard.integrity", "core.llm.cache_integrity", "core.witness.provenance",
-    "core.coverage.journal_mac")
+    "core.coverage.journal_mac", "core.sage.rowmac")
 linux = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
 
 _COMMON = """
@@ -50,8 +50,9 @@ def launch_elsewhere():
     return done[0]
 
 def usable(name):
+    module = keys(name)
     try:
-        return keys(name).key_usable()
+        return getattr(module, "key_usable", lambda: bool(module._load_or_create_key()))()
     except Exception as error:
         return type(error).__name__
 
@@ -65,7 +66,7 @@ def _fresh(code, root, data=None):
         (root / name).mkdir(mode=0o700, exist_ok=True)
     env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "CASE_ROOT": str(root),
            "XDG_DATA_HOME": str(data or root / "data"), "TMPDIR": str(root),
-           "RAPTOR_CONFIG": str(root / "none.json"), "RAPTOR_DIR": str(REPO),
+           "RAPTOR_CONFIG": str(root / "none.json"), "RAPTOR_DIR": str(REPO), "SAGE_ENABLED": "true",
            "PYTHONDONTWRITEBYTECODE": "1"}
     done = subprocess.run([sys.executable, "-c", _COMMON + textwrap.dedent(code)], cwd=REPO, env=env,
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
@@ -83,16 +84,16 @@ def _prepared(monkeypatch, call, **options):
 
 
 @pytest.mark.parametrize(("options", "expected"), [
-    ({}, [JOURNAL, SCORECARD, CACHE]),
-    ({"exploits": False}, [JOURNAL, SCORECARD, CACHE]),
-    ({"journal": False}, [SCORECARD, CACHE]),
+    ({}, [MEMORY, JOURNAL, SCORECARD, CACHE]),
+    ({"exploits": False}, [MEMORY, JOURNAL, SCORECARD, CACHE]),
+    ({"journal": False}, [MEMORY, SCORECARD, CACHE]),
     # Claude Code analyses: no model call, no cache, but journal entries.
-    ({"models": False}, [JOURNAL]),
-    ({"analysis": False, "models": False}, []),
+    ({"models": False}, [MEMORY, JOURNAL]),
+    ({"analysis": False, "models": False}, [MEMORY]),
     # The agent's own process analyses; only its evidence is verified here.
-    ({"sequential": True}, [JOURNAL, WITNESS]),
-    ({"sequential": True, "exploits": False}, [JOURNAL]),
-    ({"sequential": True, "exploits": False, "sca_review": True}, [JOURNAL, SCORECARD, CACHE]),
+    ({"sequential": True}, [MEMORY, JOURNAL, WITNESS]),
+    ({"sequential": True, "exploits": False}, [MEMORY, JOURNAL]),
+    ({"sequential": True, "exploits": False, "sca_review": True}, [MEMORY, JOURNAL, SCORECARD, CACHE]),
 ])
 def test_main_process_prepares_only_what_the_run_uses(monkeypatch, options, expected):
     chosen = {"analysis": True, "models": True, "sequential": False, "sca_review": False,
@@ -101,7 +102,7 @@ def test_main_process_prepares_only_what_the_run_uses(monkeypatch, options, expe
 
 
 @pytest.mark.parametrize(("exploits", "journal", "expected"), [
-    (True, True, [SCORECARD, CACHE, JOURNAL, WITNESS]), (False, False, [SCORECARD, CACHE])])
+    (True, True, [MEMORY, SCORECARD, CACHE, JOURNAL, WITNESS]), (False, False, [MEMORY, SCORECARD, CACHE])])
 def test_agent_prepares_only_what_the_run_uses(monkeypatch, exploits, journal, expected):
     assert _prepared(monkeypatch, agentic_keys.prepare_agent,
                      exploits=exploits, journal=journal) == expected
@@ -164,7 +165,7 @@ def test_prepared_keys_serve_after_a_launch_in_another_thread(tmp_path):
         report(first=first, keys=[usable(name) for name in %r], later=launch())
     """ % (list(KEYS),)
     prepared, _ = _fresh(code.format(prepare="agentic_keys.prepare_agent(exploits=True, journal=True)"), tmp_path)
-    assert prepared == {"first": 0, "keys": [True] * 4, "later": 0, "failed": False}
+    assert prepared == {"first": 0, "keys": [True] * len(KEYS), "later": 0, "failed": False}
     without, _ = _fresh(code.format(prepare=""), tmp_path)
     assert (without["first"], True in without["keys"]) == (0, False), without
 
@@ -282,3 +283,31 @@ def test_a_journal_key_another_process_holds_ends_its_feature_and_no_launch(tmp_
     """, tmp_path)
     assert seen == {"ready": False, "first": 0, "after": False, "later": 0, "failed": False}, log
     assert log.count("refusing key") == 1, log
+
+
+@linux
+@pytest.mark.parametrize("enabled", ["true", "false"])
+def test_the_memory_key_is_loaded_only_with_sage_and_signs_after_a_launch(tmp_path, enabled):
+    facts, _stderr = _fresh(f"""
+        os.environ["SAGE_ENABLED"] = {enabled!r}
+        from core.sage import rowmac
+        agentic_keys._memory_key()
+        existed = rowmac._key_path().exists()
+        launched = launch()
+        if existed:
+            text = rowmac.stamp("row", {{"a": "b"}})
+            existed = rowmac.verify({{"a": "b"}}, rowmac.strip(text)[1])
+        report(launched=launched, signed=existed)
+    """, tmp_path)
+    assert facts == {"launched": 0, "signed": enabled == "true", "failed": False}
+
+
+@linux
+def test_a_memory_key_first_needed_after_a_launch_is_named(tmp_path):
+    facts, stderr = _fresh("""
+        launched = launch()
+        from core.sage import hooks
+        report(launched=launched, row=hooks._stamp_row("test", "row", {"a": "b"}))
+    """, tmp_path)
+    assert facts == {"launched": 0, "row": "row", "failed": False}
+    assert "rowmac: refusing key" in stderr and "start the command again" in stderr
