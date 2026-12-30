@@ -76,6 +76,9 @@ CI semantics:
     FAILS; document it rather than maintain a repository exception catalogue;
   * a variable documented in ``docs/environment.md`` that no longer
     exists in the inventory FAILS (stale docs);
+  * a documented ``operator`` variable FAILS when neither a list in
+    ``core.config`` nor ``core/startup/operator_settings.py`` says whether
+    the programs that RAPTOR starts get it;
   * undocumented ``internal`` / ``external-standard`` / ``test-only``
     variables warn only.
 
@@ -1002,6 +1005,48 @@ def documented_vars(root: Path, inventory: Inventory | None = None) -> tuple[set
 # --- explicit external baseline compatibility --------------------------------
 
 
+SETTINGS_FILE = "core/startup/operator_settings.py"
+# Lists in core/config whose variables reach the programs RAPTOR starts.
+_PASSED_LISTS = frozenset(f"declared:{name}" for name in (
+    "SAFE_ENV_ALLOWLIST", "LLM_ROUTING_ENV_VARS", "LLM_API_KEY_VARS", "PROXY_ENV_VARS"))
+
+
+def settings_table(root: Path) -> set[str] | None:
+    """The names in ``SETTINGS``. ``None`` when the tree has no such file."""
+    path = root / SETTINGS_FILE
+    if not path.is_file():
+        return None
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                and node.target.id == "SETTINGS" and isinstance(node.value, ast.Dict)):
+            return {key.value for key in node.value.keys
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str)}
+    return set()
+
+
+def settings_failures(root: Path, inv: Inventory, documented: set[str]) -> list[str]:
+    """Each documented setting has to say whether started programs get it."""
+    table = settings_table(root)
+    if table is None:
+        return []
+    passed_prefixes = tuple(
+        prefix for prefix, occs in inv.prefixes.items()
+        if any(occ.kind == "declared:LLM_ROUTING_ENV_PREFIXES" for occ in occs))
+    failures = [
+        f"{name} is documented, but {SETTINGS_FILE} does not say whether the "
+        "programs that RAPTOR starts get it"
+        for name in sorted(documented - table)
+        if name in inv.vars and classify(name, inv.vars[name]) == "operator"
+        and not name.startswith(passed_prefixes)
+        and not any(occ.kind in _PASSED_LISTS for occ in inv.vars[name])
+    ]
+    failures += [
+        f"{SETTINGS_FILE} lists a variable that no longer exists in code: {name}"
+        for name in sorted(table - set(inv.vars))
+    ]
+    return failures
+
+
 def load_baseline(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -1113,6 +1158,8 @@ def main() -> int:
             f"remove or fix its entry in {DOC_PATH}"
         )
 
+    failures += settings_failures(args.root, inv, doc_names)
+
     stale_baseline = sorted(
         k for k in baseline
         if k not in known or is_documented(k) or classes.get(k) != "operator"
@@ -1126,8 +1173,8 @@ def main() -> int:
             print(f"[env-docs] FAIL {f}")
         print(
             f"[env-docs] {len(failures)} finding(s). Operator-facing "
-            f"variables must be documented in {DOC_PATH}; stale doc "
-            "entries must be removed.",
+            f"variables must be documented in {DOC_PATH} and listed in "
+            f"{SETTINGS_FILE}; stale entries must be removed.",
         )
         return 1
 

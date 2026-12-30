@@ -55,7 +55,8 @@ Conventions used below:
 
 RAPTOR starts its own programs with a cleaned environment. Which settings
 they get is decided in one place, `core/startup/operator_settings.py`. External
-tools and scanned code get none of them.
+tools and scanned code get none of them. The CI check fails when a setting
+documented here is missing there.
 
 - Most settings are passed on as they are.
 - A setting that adds protection always counts, whoever set it, for example
@@ -656,7 +657,11 @@ the registry demands credentials, the env pair
 `~/.docker/config.json` inline `auths`. The host is uppercased with
 `.` and `-` replaced by `_`: `ghcr.io` → `RAPTOR_OCI_GHCR_IO_USER`,
 `registry-1.docker.io` → `RAPTOR_OCI_REGISTRY_1_DOCKER_IO_USER`. Both
-halves of the pair must be set or it is skipped. `credsStore` /
+halves of the pair must be set or it is skipped.
+`RAPTOR_OCI_<HOST>_HOST` pins the pair to one exact hostname. It is
+required when that hostname contains a `-`, because another host could
+then have the same variable names. `raptor.py sca` does not pass these
+variables on; there, log in with `docker login`. `credsStore` /
 `credHelpers` in the Docker config are deliberately ignored (honouring
 them means shelling out to a helper binary); credential-helper users
 use the env pair instead. See `DOCKER_CONFIG` in the external-standard

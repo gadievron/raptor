@@ -194,7 +194,64 @@ SETTINGS: dict[str, Setting] = {
     "RAPTOR_ORIGIN_VERIFY_FILE": _DIRECT,
     "RAPTOR_WEB_BROWSER_EXECUTABLE": _DIRECT,
     "RAPTOR_WEB_REQUIRED_HOSTS": _DIRECT,
+    # Dealt with elsewhere: core.config, the sandbox, Claude Code itself.
+    "ANTHROPIC_API_KEY": _DIRECT,
+    "CLAUDE_CONFIG_DIR": _DIRECT,
+    "RAPTOR_ALLOW_UNSANDBOXED_TOOLS": _DIRECT,
+    # Only read by a program that the user or a skill starts directly.
+    "CVE_DIFF_DISABLE_RULES": _DIRECT,
+    "CVE_DIFF_MIN_CLASSES_FOR_SURRENDER": _DIRECT,
+    "CVE_DIFF_SURRENDER_COST_FLOOR_USD": _DIRECT,
+    "CVE_ENV_ALLOW_DEVICES": _DIRECT,
+    "CVE_ENV_CONFIG_FILE": _DIRECT,
+    "CVE_ENV_DENY_REGISTRY": _DIRECT,
+    "CVE_ENV_DOCKER_RUN_TIMEOUT_S": _DIRECT,
+    "CVE_ENV_EXTRA_PROMPT_PREFIX": _DIRECT,
+    "CVE_ENV_IMAGE_RESOLVE_BUDGET_S": _DIRECT,
+    "CVE_ENV_RECOVERY_ELIGIBLE_STAGES": _DIRECT,
+    "CVE_ENV_RECOVERY_GAP_TURNS": _DIRECT,
+    "CVE_ENV_REPO_ROOT": _DIRECT,
+    "DBUS_SESSION_BUS_ADDRESS": _DIRECT,
+    "NIX_SSL_CERT_FILE": _DIRECT,
+    "NO_COLOR": _DIRECT,
+    "NVD_API_KEY": _DIRECT,
+    "RAPTOR_CORPUS_HISTORY": _DIRECT,
+    "RAPTOR_EF_CONFIG": _DIRECT,
+    "RAPTOR_REGISTRY_ALLOW": _DIRECT,
+    "RAPTOR_SANDBOX_TIMEOUT": _DIRECT,
+    "RAPTOR_SCA_STRESS_EPHEMERAL": _DIRECT,
+    "RAPTOR_SELFTEST_MODEL": _DIRECT,
+    # Read by the launchers, before any Python program starts.
+    "RAPTOR_ALLOW_UNSAFE_PATH": _DIRECT,
+    "RAPTOR_NO_LAUNCHER_HARDENING": _DIRECT,
+    "RAPTOR_TEST_INTEROP_ROOT": _DIRECT,
+    "RAPTOR_TEST_PROC_VERSION": _DIRECT,
+    "RAPTOR_WORK_DIR": _DIRECT,
+    # Test runs.
+    "RAPTOR_LLM_BREAKER_TEST": _DIRECT,
+    "RAPTOR_MATRIX_APT_MIRROR": _DIRECT,
+    "RAPTOR_MATRIX_RESULTS": _DIRECT,
+    "RAPTOR_PYTEST_FRESH_ABSENT_CONFIG": _DIRECT,
+    "RAPTOR_PYTEST_FRESH_REPORTS": _DIRECT,
+    "RAPTOR_PYTEST_PROGRESS": _DIRECT,
+    "RAPTOR_SCORECARD_TEST_FLUSH": _DIRECT,
+    "RAPTOR_TEST_LIVE_LLM": _DIRECT,
+    # SAGE.
+    "RAPTOR_SAGE_AFL_PRIOR": _DIRECT,
+    "RAPTOR_SAGE_CVE_PRIOR": _DIRECT,
+    "RAPTOR_SAGE_FP_SUPPRESS": _DIRECT,
+    "SAGE_ENABLED": _DIRECT,
+    "SAGE_FORCE_CPU": _DIRECT,
+    "SAGE_OLLAMA_URL": _DIRECT,
+    "SAGE_PROPOSE_DELAY_MS": _DIRECT,
+    "SAGE_RECALL_WORKERS": _DIRECT,
+    "SAGE_SERVER_TRUSTED": _DIRECT,
+    "SAGE_TIMEOUT": _DIRECT,
+    "SAGE_URL": _DIRECT,
 }
+
+#: Names with a part that the user chooses. None is passed on so far.
+_COMPOSED = {"RAPTOR_OCI_": Setting("no", ("sca",))}
 
 _said = False
 #: The protections that ``keep_protections`` corrected in this process.
@@ -320,13 +377,17 @@ def for_own_programs(environment: Mapping[str, str] | None = None) -> dict[str, 
         if value:
             passed[name] = value
     command = _command()
-    refused = [name for name in given if SETTINGS[name].kind == "no"
-               and (not SETTINGS[name].commands or command in SETTINGS[name].commands)]
+    composed = {name: setting for start, setting in _COMPOSED.items()
+                for name in sorted(now) if name.startswith(start)}
+    refused = {name: setting.instead for name, setting in {
+                   **{name: SETTINGS[name] for name in given}, **composed}.items()
+               if setting.kind == "no"
+               and (not setting.commands or command in setting.commands)}
     _say(unproven, refused, start_known=started is not None)
     return passed
 
 
-def _say(unproven: list[str], refused: list[str], *, start_known: bool) -> None:
+def _say(unproven: list[str], refused: dict[str, str], *, start_known: bool) -> None:
     global _said
     unproven = [*_corrected, *(name for name in unproven if name not in _corrected)]
     if _said or not (unproven or refused):
@@ -338,8 +399,7 @@ def _say(unproven: list[str], refused: list[str], *, start_known: bool) -> None:
                else "it cannot be seen here who set them")
         parts.append(f"{', '.join(unproven)} ({why}; to use them, run the command "
                      "in your own terminal)")
-    for name in refused:
-        instead = SETTINGS[name].instead
+    for name, instead in refused.items():
         parts.append(f"{name} (use {instead})" if instead else name)
     try:
         sys.stderr.write(f"RAPTOR: These settings are not used in this run: {'; '.join(parts)}\n")

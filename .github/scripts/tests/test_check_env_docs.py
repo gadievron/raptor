@@ -439,6 +439,23 @@ class TestDocsComparison:
                                    "--baseline", str(baseline)])
         assert rc == 0
 
+    @pytest.mark.parametrize("table, passed, message", [
+        ('{"RAPTOR_A": 1}', "", None),
+        ("{}", "", "does not say whether"),
+        ("{}", 'SAFE_ENV_ALLOWLIST = frozenset({"RAPTOR_A"})\n', None),
+        ('{"RAPTOR_A": 1, "RAPTOR_GONE": 1}', "", "RAPTOR_GONE"),
+    ])
+    def test_a_documented_setting_says_who_gets_it(
+            self, det, tmp_path, capsys, table, passed, message):
+        root = _tree(tmp_path, {
+            "docs/environment.md": "| Variable |\n|---|\n| `RAPTOR_A` | x |\n",
+            "core/a.py": "import os\na = os.environ.get('RAPTOR_A')\n",
+            "core/config/__init__.py": passed,
+            "core/startup/operator_settings.py": f"SETTINGS: dict = {table}\n",
+        })
+        assert self._run(det, root, ["--root", str(root)]) == (0 if message is None else 1)
+        assert message is None or message in capsys.readouterr().out
+
     @pytest.mark.slow
     def test_repo_tree_is_clean(self, det):
         """The checked-in tree itself must pass (docs complete).

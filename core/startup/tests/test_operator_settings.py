@@ -102,6 +102,14 @@ def test_a_setting_of_another_command_is_not_mentioned(monkeypatch, capsys):
     assert "DT_API_KEY" in capsys.readouterr().err
 
 
+def test_the_access_data_of_a_registry_is_named(monkeypatch, capsys):
+    monkeypatch.setenv("RAPTOR_OCI_GHCR_IO_PASSWORD", "secret-a")
+    monkeypatch.setattr(sys, "argv", ["raptor.py", "sca"])
+    assert for_own_programs() == {}
+    text = capsys.readouterr().err
+    assert "RAPTOR_OCI_GHCR_IO_PASSWORD" in text and "secret-a" not in text
+
+
 def test_an_empty_value_is_not_a_setting(monkeypatch, capsys):
     monkeypatch.setenv("OPENAI_BASE_URL", "")
     monkeypatch.setenv(_PASSED, "")
@@ -305,11 +313,13 @@ def start(tmp_path):
     return run
 
 
+@pytest.mark.slow
 def test_without_the_setting_claude_is_started(start):
     done, started = start()
     assert started, done.stderr
 
 
+@pytest.mark.slow
 def test_no_claude_reaches_the_analysis(start):
     done, started = start(RAPTOR_NO_CLAUDE="1")
     assert not started
@@ -318,6 +328,7 @@ def test_no_claude_reaches_the_analysis(start):
     assert "Traceback" not in done.stderr
 
 
+@pytest.mark.slow
 def test_strict_egress_reaches_the_analysis_and_stops_it(start):
     """The proxy for model requests cannot start behind this wrong address."""
     done, started = start(model=True, HTTPS_PROXY="http://127.0.0.1:no-port", **{_STRICT: "1"})
