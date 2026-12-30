@@ -326,7 +326,7 @@ def test_no_claude_reaches_the_analysis(start):
     done, started = start(RAPTOR_NO_CLAUDE="1")
     assert not started
     assert done.returncode == 1
-    assert "no model is configured, and RAPTOR_NO_CLAUDE excludes Claude Code" in done.stderr
+    assert "no usable model is set up, and RAPTOR_NO_CLAUDE excludes Claude Code" in done.stdout
     assert "Traceback" not in done.stderr
 
 

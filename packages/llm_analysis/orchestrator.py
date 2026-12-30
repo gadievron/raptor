@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from core.reporting.formatting import format_elapsed as _format_elapsed
-from core.reporting.outcome import NO_MODEL_NEXT, Gap, failed_call
+from core.reporting.outcome import Gap, failed_call, no_model_gap
 from core.reporting.steps import RunSteps
 from core.run.finding_status import read_verdict
 from core.sandbox.errors import SandboxSetupError
@@ -1214,23 +1214,18 @@ def orchestrate(
             return None
 
         from core.llm.cc_adapter import no_claude, resolve_claude_cli
-        if no_claude():
-            print("\n  ✗ RAPTOR_NO_CLAUDE is set and no other model is configured: "
-                  "nothing can be analysed", file=sys.stderr)
-            return None
         claude_bin = resolve_claude_cli()
         if not claude_bin:
-            if os.getenv("CLAUDECODE"):
+            if os.getenv("CLAUDECODE") and not no_claude():
                 # The session that started this run is the model: it reads the
                 # prepared findings itself.
                 print("\n  Findings are prepared for analysis in this Claude Code session.")
                 refuse("prepared for analysis in this Claude Code session.",
                        f"Ask Claude to analyse the findings in {prep_report_path}.", expected=True)
                 return None
-            print("\n  ✗ No usable model is set up, and claude was not found on PATH: "
-                  "the findings are not analysed", file=sys.stderr)
-            print(f"  {NO_MODEL_NEXT}", file=sys.stderr)
-            refuse("no usable model is set up.", NO_MODEL_NEXT)
+            gap = no_model_gap()
+            print(f"\n  ✗ The findings are not analysed: {gap.what}\n  {gap.next_step}", file=sys.stderr)
+            refuse(gap.what, gap.next_step)
             return None
 
         def dispatch_fn(prompt, schema, system_prompt, temperature, model):

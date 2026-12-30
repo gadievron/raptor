@@ -42,7 +42,6 @@ from core.json import load_json, save_json
 from core.logging import CONSOLE_LOG_LEVELS, configure_run_logging, get_logger
 from core.reporting.outcome import (
     EXIT_CODE_INCOMPLETE,
-    NO_MODEL_NEXT,
     Gap,
     RunOutcome,
     analysis_gaps,
@@ -52,6 +51,7 @@ from core.reporting.outcome import (
     left_out_text,
     mark_left_out,
     merge_findings,
+    no_model_gap,
 )
 from core.reporting.scan_coverage import scan_gaps
 from core.reporting.unscanned import nothing_scanned, sentences, with_other_scanner, without_build
@@ -5744,13 +5744,13 @@ def main() -> int:
     analysis_report = None
     analysis_refusal: list[Gap] = []  # why no analysis started, if none did
     if not llm_env.llm_available:
-        analysis_refusal.append(Gap("no usable model is set up.", NO_MODEL_NEXT))
-        print("\n⚠️  The findings are not analysed: no usable model is set up")
+        analysis_refusal.append(no_model_gap())
+        print(f"\n⚠️  The findings are not analysed: {analysis_refusal[0].what}")
         print("    To have them analysed, either:")
         print("    1. Set ANTHROPIC_API_KEY environment variable, OR")
         print("    2. Set OPENAI_API_KEY / GEMINI_API_KEY / MISTRAL_API_KEY, OR")
         print("    3. Run Ollama locally (https://ollama.ai), OR")
-        print("    4. Run inside Claude Code (claude)")
+        print("    4. " + ("Unset RAPTOR_NO_CLAUDE" if os.getenv("RAPTOR_NO_CLAUDE") else "Run inside Claude Code (claude)"))
         logger.warning("Phase 3 skipped - No LLM provider configured")
     else:
         autonomous_out = out_dir / "autonomous"

@@ -6,8 +6,9 @@ import os
 from pathlib import Path
 from typing import Any
 
+from core.llm.cc_adapter import no_claude
 from core.reporting.outcome import (
-    ANALYSED, EXIT_CODE_INCOMPLETE, NO_MODEL_NEXT, Gap, RunOutcome, analysis_gaps, count_states, left_out)
+    ANALYSED, EXIT_CODE_INCOMPLETE, Gap, RunOutcome, analysis_gaps, count_states, left_out, no_model_gap)
 from core.run.finding_status import SKIPPED_FILTERED, SKIPPED_OVER_BUDGET
 from core.sandbox.errors import SandboxSetupError
 from core.security.log_sanitisation import sanitise_excerpt, sanitise_for_terminal
@@ -15,10 +16,10 @@ from core.security.log_sanitisation import sanitise_excerpt, sanitise_for_termin
 
 def no_model(report_path: Path) -> Gap:
     """Why nothing was analysed if no model is set up."""
-    if os.getenv("CLAUDECODE"):  # the session that started the command is the model
+    if os.getenv("CLAUDECODE") and not no_claude():  # the session that started the command is the model
         return Gap("prepared for analysis in this Claude Code session.",
                    f"Ask Claude to analyse the findings in {report_path}.", expected=True)
-    return Gap("no usable model is set up.", NO_MODEL_NEXT)
+    return no_model_gap()
 
 
 def unreadable_inputs(paths: Iterable[str]) -> list[Path]:

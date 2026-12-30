@@ -241,6 +241,16 @@ def _call_advice(error: str) -> str:
     return "Check that the model can be reached and run the command again."
 
 
+def no_model_gap() -> Gap:
+    """No model can be asked, and whether a setting of the user is the reason."""
+    from core.llm.cc_adapter import no_claude
+    if no_claude():
+        return Gap("no usable model is set up, and RAPTOR_NO_CLAUDE excludes Claude Code.",
+                   "Set an API key (for example ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY), "
+                   "or unset RAPTOR_NO_CLAUDE. Then run the command again.")
+    return Gap("no usable model is set up.", NO_MODEL_NEXT)
+
+
 def failed_call(error: str) -> Gap:
     """A call to a model that gave no answer: what the service said, and the next step."""
     return Gap(f"the call to the model failed ({_model_error(error)}).", _call_advice(error))
@@ -361,5 +371,5 @@ def left_out_text(left_out: dict[str, int]) -> str:
 
 
 __all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "LEFT_OUT_REASONS", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS", "LEFT_OUT",
-           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "left_out_text", "mark_left_out",
+           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "left_out_text", "mark_left_out", "no_model_gap",
            "findings_overview", "finding_state", "merge_findings"]
