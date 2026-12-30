@@ -246,7 +246,7 @@ def test_startup_checks_a_key_at_its_own_endpoint(models, servers, monkeypatch, 
 def test_startup_does_not_send_a_gemini_gateway_key_to_google(monkeypatch):
     requests = pytest.importorskip("requests")
     from core.startup import init
-    monkeypatch.setattr(requests, "get", lambda *_, **__: pytest.fail("request"))
+    monkeypatch.setattr(requests.Session, "get", lambda *_, **__: pytest.fail("request"))
     assert init._test_key("gemini", _GATEWAY_KEY, _GATEWAY)
 
 

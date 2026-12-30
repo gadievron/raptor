@@ -806,11 +806,9 @@ def _key_request(url: str, headers: dict[str, str] | None, timeout: float):
     offline setting a redirect is not followed, because it could lead to
     another machine.
     """
-    import requests
+    from core.llm.egress import session_without_netrc, url_is_loopback
 
-    from core.llm.egress import url_is_loopback
-
-    with requests.Session() as session:
+    with session_without_netrc() as session:
         session.trust_env = not url_is_loopback(url)
         return session.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
             url, headers=headers, timeout=timeout,
@@ -840,15 +838,15 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
             #     hooks, anything that re-renders the request line).
             # The TLS encryption protects the bytes in transit; the
             # logging exposure is at endpoints.
-            # All ``requests.get`` calls in this block target
+            # All requests in this block target
             # hardcoded provider hostnames (or operator-supplied
             # ``api_base`` override for OpenAI / Ollama). Not SSRF
             # — RAPTOR owns the URL prefix; ``api_base`` is the
             # operator's own config.
-            r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            r = _key_request(
                 "https://generativelanguage.googleapis.com/v1beta/models",
-                headers={"x-goog-api-key": api_key},
-                timeout=timeout,
+                {"x-goog-api-key": api_key},
+                timeout,
             )
             return r.status_code == 200
         if provider == "openai":
@@ -860,10 +858,10 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
             )
             return r.status_code == 200
         if provider == "anthropic":
-            r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            r = _key_request(
                 "https://api.anthropic.com/v1/models",
-                headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
-                timeout=timeout,
+                {"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+                timeout,
             )
             return r.status_code == 200
         if provider == "mistral":

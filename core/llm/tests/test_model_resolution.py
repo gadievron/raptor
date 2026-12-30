@@ -168,14 +168,14 @@ class TestFetchInventory:
                 {"id": "claude-sonnet-4-6-20251015", "type": "model"},
             ],
         }
-        with patch("requests.get", return_value=self._mock_response(200, body)):
+        with patch("requests.Session.get", return_value=self._mock_response(200, body)):
             assert _fetch_inventory("k") == [
                 "claude-haiku-4-5-20251001",
                 "claude-sonnet-4-6-20251015",
             ]
 
     def test_non_200_returns_empty(self):
-        with patch("requests.get", return_value=self._mock_response(401)):
+        with patch("requests.Session.get", return_value=self._mock_response(401)):
             assert _fetch_inventory("bad-key") == []
 
     def test_malformed_entries_are_skipped(self):
@@ -187,7 +187,7 @@ class TestFetchInventory:
                 {"id": 12345},  # non-string id
             ],
         }
-        with patch("requests.get", return_value=self._mock_response(200, body)):
+        with patch("requests.Session.get", return_value=self._mock_response(200, body)):
             assert _fetch_inventory("k") == ["claude-haiku-4-5-20251001"]
 
 

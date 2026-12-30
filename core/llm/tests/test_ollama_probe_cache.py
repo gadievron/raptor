@@ -61,18 +61,6 @@ def _patch_http(monkeypatch, side_effect=None, response=None, handler=None):
 
     import requests
     monkeypatch.setattr(requests, "Session", _Session)
-    monkeypatch.setattr(
-        requests, "get",
-        lambda url, timeout=None, **kwargs: request(
-            "GET", url, timeout, **kwargs,
-        ),
-    )
-    monkeypatch.setattr(
-        requests, "post",
-        lambda url, timeout=None, **kwargs: request(
-            "POST", url, timeout, **kwargs,
-        ),
-    )
     return calls
 
 

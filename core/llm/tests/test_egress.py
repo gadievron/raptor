@@ -435,11 +435,12 @@ class TestLoopbackSafeGet:
         captured = {}
 
         import requests
-        def _fake_get(url, timeout=None):
+        def _fake_get(self, url, timeout=None):
             captured["url"] = url
+            assert self.trust_env
             return "get-response"
 
-        monkeypatch.setattr(requests, "get", _fake_get)
+        monkeypatch.setattr(requests.Session, "get", _fake_get)
         out = egress.loopback_safe_get("https://ollama.corp/api/tags",
                                        timeout=2)
         assert out == "get-response"

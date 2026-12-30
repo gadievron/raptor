@@ -158,15 +158,16 @@ def _fetch_inventory(api_key: str) -> list[str]:
     Returns an empty list on non-200 responses. Raises on transport
     errors — :func:`_get_inventory` absorbs those.
     """
-    import requests
+    from core.llm.egress import session_without_netrc
 
     # Hardcoded Anthropic API hostname — not SSRF.
-    r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
-        "https://api.anthropic.com/v1/models",
-        headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
-        params={"limit": 1000},
-        timeout=5,
-    )
+    with session_without_netrc() as session:
+        r = session.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
+            "https://api.anthropic.com/v1/models",
+            headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+            params={"limit": 1000},
+            timeout=5,
+        )
     if r.status_code != 200:
         return []
     data = r.json().get("data", [])

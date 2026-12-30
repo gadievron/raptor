@@ -528,6 +528,32 @@ def missing_key_note(model: ModelConfig, error: Exception) -> str:
             "If this server wants a key, set it as api_key in that entry.")
 
 
+def session_without_netrc():
+    """A ``requests`` session that sends no password from a .netrc file.
+
+    ``requests`` looks into that file by itself, and what it finds replaces
+    the key. A login in the address itself still counts, and proxies, their
+    logins and certificates work as usual.
+    """
+    import requests
+
+    session = requests.Session()
+
+    def login_of_the_address(request):
+        login = requests.utils.get_auth_from_url(request.url)
+        return requests.auth.HTTPBasicAuth(*login)(request) if any(login) else request
+
+    session.auth = login_of_the_address
+
+    def after_a_redirect(request, response):
+        if ("Authorization" in request.headers
+                and session.should_strip_auth(response.request.url, request.url)):
+            del request.headers["Authorization"]
+
+    session.rebuild_auth = after_a_redirect
+    return session
+
+
 def loopback_safe_get(url: str, timeout: float):
     """``requests.get`` that bypasses proxy env for loopback targets.
 
@@ -542,7 +568,8 @@ def loopback_safe_get(url: str, timeout: float):
         with requests.Session() as s:
             s.trust_env = False
             return s.get(url, timeout=timeout)
-    return requests.get(url, timeout=timeout)
+    with session_without_netrc() as s:
+        return s.get(url, timeout=timeout)
 
 
 def loopback_safe_post(url: str, *, json: dict, timeout: float):
@@ -552,7 +579,8 @@ def loopback_safe_post(url: str, *, json: dict, timeout: float):
         with requests.Session() as s:
             s.trust_env = False
             return s.post(url, json=json, timeout=timeout)
-    return requests.post(url, json=json, timeout=timeout)
+    with session_without_netrc() as s:
+        return s.post(url, json=json, timeout=timeout)
 
 
 def _max_model_timeout(config: LLMConfig) -> float:
