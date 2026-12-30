@@ -92,11 +92,13 @@ os.environ["RAPTOR_DIR"] = _conftest_dir
 # Tests that exercise config parsing set their own path afterwards, and
 # an explicitly exported RAPTOR_CONFIG remains untouched, even if empty.
 _pytest_models_missing = str(Path(_conftest_dir) / ".pytest-no-operator-models.json")
-# An xdist worker inherits its controller's default config, which it does not
-# own. It makes its own instead, but only when its direct parent is the process
-# that published exactly this path: any other RAPTOR_CONFIG was someone's choice.
+# An xdist worker, or the child of a fresh_process test, inherits its parent's
+# default config, which it does not own. It makes its own instead, but only when
+# its direct parent is the process that published exactly this path: any other
+# RAPTOR_CONFIG was someone's choice.
 _PYTEST_MODELS_HANDOFF = "RAPTOR_PYTEST_DEFAULT_MODELS"
-if ("PYTEST_XDIST_WORKER" in os.environ and os.environ.get(_PYTEST_MODELS_HANDOFF)
+if (("PYTEST_XDIST_WORKER" in os.environ or "RAPTOR_PYTEST_FRESH_REPORTS" in os.environ)
+        and os.environ.get(_PYTEST_MODELS_HANDOFF)
         == f"{os.getppid()}:{os.environ.get('RAPTOR_CONFIG')}"):
     del os.environ["RAPTOR_CONFIG"]
 # Never pass on a handoff that this process did not publish itself.

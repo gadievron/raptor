@@ -9,6 +9,13 @@ The root conftest registers this module, so the marker works in every tier,
 with or without xdist. A child that dies, hangs, runs a different test, or
 fails one of its session guards is reported as a failure of the marked test.
 
+``fresh_process(whole_file=True)`` runs all tests of a file that carry it in one
+child, where one worker owns the whole file. It is for files that pass in one
+process but must not share it with other files, and costs one pytest start per
+file. Each test keeps its own reports; one that the child did not report, for
+instance because it died earlier, fails. A test marked without the argument
+still gets a process of its own.
+
 ``@pytest.mark.credential_free_process`` is a separate, reviewed marker for
 tests whose subject is a launch mode that a models config rightly refuses:
 unrestricted reads, the disabled, fallback and mountless lanes, image rootfs,
@@ -188,6 +195,28 @@ def _owns_whole_files(config: pytest.Config) -> bool:
     return worker is None or worker.get(_DIST_KEY) == "loadfile"
 
 
+def _shares_file(item: pytest.Item) -> bool:
+    """Whether the closest marker, a test's own before its file's, asks for one
+    process for the file."""
+    marker = item.get_closest_marker(MARKER)
+    return marker is not None and marker.kwargs.get("whole_file") is True and not _is_free(item)
+
+
+def _run_fresh(item: pytest.Item) -> list:
+    marker = item.get_closest_marker(MARKER)
+    if marker is not None and (marker.args or marker.kwargs not in ({}, {"whole_file": True})):
+        return [_failure(item, f"{MARKER} takes no argument but whole_file=True")]
+    if not _shares_file(item) or not _owns_whole_files(item.config):
+        return _run([item])[item.nodeid]
+    batched = item.config.stash.setdefault(_BATCHED_KEY, {})
+    if item.nodeid not in batched:
+        batched.update(_run([item, *(
+            other for other in item.session.items
+            if other is not item and other.path == item.path
+            and other.nodeid not in batched and _shares_file(other))]))
+    return batched[item.nodeid]
+
+
 def _run_credential_free(item: pytest.Item) -> list:
     batched = item.config.stash.setdefault(_BATCHED_KEY, {})
     if item.nodeid not in batched:
@@ -232,7 +261,7 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
         return None
     hook = item.ihook
     hook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
-    reports = _run_credential_free(item) if free else _run([item])[item.nodeid]
+    reports = _run_credential_free(item) if free else _run_fresh(item)
     for report in reports:
         hook.pytest_runtest_logreport(report=report)
     # This process set nothing up for the item, but still owes the teardown of

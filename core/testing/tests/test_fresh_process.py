@@ -101,6 +101,83 @@ def test_child_faults_fail_the_marked_test(tmp_path, body, evidence):
     assert evidence in result.stdout
 
 
+FILE_CASES = '''
+import os
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+SEEN = []
+
+def test_first():
+    assert os.getpid() != int(os.environ["OWNED_PARENT"])
+    SEEN.append(os.getpid())
+
+@pytest.mark.parametrize("value", ["a b", "x::y"])
+def test_shares_the_process(value):
+    assert SEEN == [os.getpid()]
+
+@pytest.mark.fresh_process
+def test_own_process():
+    assert SEEN == []
+
+def test_skips():
+    pytest.skip("owned reason")
+'''
+
+
+@pytest.mark.wall_budget(30.0)
+def test_a_file_shares_one_child_and_every_case_keeps_its_outcome(tmp_path):
+    report = tmp_path / "report.xml"
+    result = _run(tmp_path, FILE_CASES, f"--junitxml={report}")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "4 passed, 1 skipped" in result.stdout
+    assert report.read_text(encoding="utf-8").count("<testcase ") == 5
+    assert len(list((tmp_path / "base").glob("fresh-*.jsonl"))) == 2
+
+
+@pytest.mark.wall_budget(30.0)
+def test_xdist_without_whole_files_gives_every_case_its_own_child(tmp_path):
+    body = FILE_CASES.replace("assert SEEN == [os.getpid()]", "assert SEEN == []")
+    result = _run(tmp_path, body, workers=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "4 passed, 1 skipped" in result.stdout
+
+
+@pytest.mark.wall_budget(30.0)
+@pytest.mark.parametrize("body, counts, evidence", [
+    ("def test_a():\n    pass\n\ndef test_b():\n    os._exit(0)\n\ndef test_c():\n    pass\n",
+     "2 failed, 1 passed", "fresh process ended early (status 0"),
+    ("def test_a():\n    pass\n\ndef test_b():\n    assert 0, 'owned'\n\ndef test_c():\n    pass\n",
+     "1 failed, 2 passed", "owned"),
+], ids=["dies", "one-fails"])
+def test_a_shared_child_hides_no_case(tmp_path, body, counts, evidence):
+    result = _run(tmp_path, "import os\nimport pytest\n\n"
+                  "pytestmark = pytest.mark.fresh_process(whole_file=True)\n\n" + body)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert counts in result.stdout and evidence in result.stdout
+
+
+@pytest.mark.wall_budget(30.0)
+def test_a_case_missing_from_the_child_fails(tmp_path):
+    """The child collects one case fewer than its parent."""
+    body = ("import os\nimport pytest\n\n"
+            "pytestmark = pytest.mark.fresh_process(whole_file=True)\n\n"
+            "def test_a():\n    pass\n\n"
+            "if str(os.getpid()) == os.environ['OWNED_PARENT']:\n    def test_b():\n        pass\n")
+    result = _run(tmp_path, body)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "FAILED test_owned_cases.py::test_b" in result.stdout
+    assert "fresh process ended early" in result.stdout
+
+
+@pytest.mark.wall_budget(30.0)
+@pytest.mark.parametrize("arguments", ["'file'", "whole_file=False", "scope='file'"])
+def test_an_unknown_marker_argument_fails(tmp_path, arguments):
+    result = _run(tmp_path, f"import pytest\n\n@pytest.mark.fresh_process({arguments})\n"
+                  "def test_x():\n    pass\n")
+    assert result.returncode == 1 and "takes no argument but whole_file=True" in result.stdout
+
+
 @pytest.mark.wall_budget(30.0)
 def test_wider_fixture_is_torn_down_before_the_next_module(tmp_path):
     (tmp_path / "test_owned_later.py").write_text("def test_later():\n    pass\n", encoding="utf-8")
