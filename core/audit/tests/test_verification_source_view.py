@@ -5,6 +5,7 @@ import pytest
 from core.audit import orchestrator as orch
 from core.audit.probe_function_scope import source_for_function
 from core.audit.findings_export import export_findings, write_graded_findings
+from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.shared_state import SharedState
 from core.audit.sweep import SweepResult
 from core.json import load_json
@@ -61,6 +62,14 @@ def test_review_loop_dispatches_only_bound_raw_source(tmp_path, monkeypatch, has
                            rule_id="check-overflow", details={"reason": "owned dispatch control"})
 
     monkeypatch.setattr(orch, "run_smt_verb_direct", checker)
+    if mutation == "stale":
+        # The caller defers the review before a verdict can reach verification.
+        with pytest.raises(KnowledgeCallRefused) as refused:
+            orch.review_one_function(gap, shared, config, review, orch.OrchestratorResult())
+        assert refused.value.reason == "source_written_during_review"
+        assert len(seen) == 1
+        assert checked == []
+        return
     final = orch.review_one_function(gap, shared, config, review, orch.OrchestratorResult())
     assert len(seen) == 1
     assert checked == ([RAW_SOURCE] if mutation == "none" else [])
