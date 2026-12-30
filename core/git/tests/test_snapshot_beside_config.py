@@ -35,8 +35,8 @@ def test_snapshot_beside_config(tmp_path):
     if not (check_mount_available() and check_landlock_available()):
         pytest.skip("requires mount namespaces and Landlock")
     beside, without = reports_with_and_without_config(_WORKER, tmp_path, str(tmp_path))
-    # The second commit has nothing to record, which git reports as 1.
-    assert beside == without == [0, [".gitattributes", "a.c"], 1]
+    # An empty folder gets a commit, too.
+    assert beside == without == [0, [".gitattributes", "a.c"], 0]
 
 
 @pytest.mark.parametrize(("codes", "expected"), [((0, 0, 0), 3), ((0, 7, 0), 2)])

@@ -84,6 +84,7 @@ class RunDigest:
     completeness: str = ""
     missing: str = ""
     missing_steps: list[str] = field(default_factory=list)
+    left_out: list[str] = field(default_factory=list)
     # spend
     spend_usd: float | None = None
     spend_note: str = ""
@@ -198,6 +199,9 @@ def _read_lifecycle(digest: RunDigest) -> None:
         err = extra.get("error")
         if isinstance(err, str) and err:
             digest.error = err
+        left_out = extra.get("left_out")
+        if isinstance(left_out, list):
+            digest.left_out = [text for text in left_out if isinstance(text, str)]
         if extra.get("execution_status") in ("partial", "prepared"):
             digest.completeness = extra["execution_status"]
             digest.missing = str(extra.get("missing_coverage") or "")
@@ -759,6 +763,7 @@ def render_run_status(digest: RunDigest) -> str:
         lines.append(f"Error:     {_line(digest.error, max_len=300)}")
     if digest.missing:
         lines.append(f"Missing:   {_line(digest.missing, max_len=600)}")
+    lines.extend(f"Left out:  {_line(text, max_len=400)}" for text in digest.left_out[:_MAX_LISTED])
 
     if digest.spend_usd is not None:
         spend = f"Spend:     ${digest.spend_usd:.2f}"
@@ -824,6 +829,9 @@ def render_run_digest(digest: RunDigest) -> str:
                      + _line(digest.missing, max_len=1000))
         lines.extend(f"    What to do: {_line(step, max_len=400)}"
                      for step in digest.missing_steps[:_MAX_LISTED])
+    if digest.left_out:
+        lines.append("")
+        lines.extend(f"  Left out: {_line(text, max_len=400)}" for text in digest.left_out[:_MAX_LISTED])
 
     if digest.verified:
         lines.append("")

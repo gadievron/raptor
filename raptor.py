@@ -648,6 +648,7 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
     not cover.
     """
     from core.json import load_json
+    from core.reporting.unscanned import sentences
     report = load_json(out_dir / "codeql_report.json")
     not_analysed = _codeql_missing_analysis(out_dir)
     if not isinstance(report, dict):
@@ -658,24 +659,28 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
     gaps = [str(report.get("missing_coverage") or "unknown")] if report.get("execution_status") == "partial" else []
     if not_analysed:
         gaps.append(not_analysed)
-    if not gaps:
-        return None
-    return {"execution_status": "partial", "missing_coverage": " ".join(gaps)}
+    left_out = sentences(report)[1]
+    record: dict = {"left_out": left_out} if left_out else {}
+    if gaps:
+        record.update(execution_status="partial", missing_coverage=" ".join(gaps))
+    return record or None
 
 
 def _scan_run_status(out_dir: Path) -> dict | None:
     """The same for /scan, which also exits 0 when some of its work failed."""
     from core.json import load_json
+    from core.reporting.outcome import Gap, RunOutcome
     from core.reporting.scan_coverage import scan_gaps
+    from core.reporting.unscanned import sentences
     metrics = load_json(out_dir / "scan_metrics.json")
-    gaps = scan_gaps(metrics) if isinstance(metrics, dict) else [
-        ("The record of the scan (scan_metrics.json) is missing or cannot be read, so findings may be missing.",
-         "Run the scan again.")]
-    if not gaps:
-        return None
-    return {"execution_status": "partial",
-            "missing_coverage": " ".join(what for what, _step in gaps),
-            "next_steps": list(dict.fromkeys(step for _what, step in gaps if step))}
+    if not isinstance(metrics, dict):
+        outcome = RunOutcome(gaps=[Gap(
+            "The record of the scan (scan_metrics.json) is missing or cannot be read, so findings may be missing.",
+            "Run the scan again.")])
+    else:
+        outcome = RunOutcome(gaps=[Gap(what, step) for what, step in scan_gaps(metrics)],
+                             left_out=sentences(metrics)[1])
+    return outcome.run_record() or None
 
 
 #: The result files by which a scan command tells what happened; an earlier

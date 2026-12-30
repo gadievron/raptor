@@ -10,6 +10,8 @@ from core.sarif.parser import (
 )
 from .document import MAX_FINDINGS, ReportContext, StageEnvelope, digest, json_value
 from core.run.finding_status import read_verdict
+from .scan_coverage import scan_gaps
+from .unscanned import sentences
 from .formatting import get_display_status
 
 MAX_INPUT_BYTES = 128 * 1024 * 1024
@@ -56,7 +58,12 @@ def apply_scan_metrics(context: ReportContext, metrics: dict) -> None:
         "semgrep_metadata_errors", "semgrep_partial_files", "semgrep_skipped_rules",
     )
     recorded = captured.get("execution_status")
-    limited = any(captured.get(key) for key in failures)
+    missed, left_out = sentences(captured)
+    limited = bool(missed) or any(captured.get(key) for key in failures)
+    if "execution_status" in captured or limited:
+        context.extensions.setdefault("raptor.outcome", {
+            "gaps": [{"what": what, "next_step": step} for what, step in scan_gaps(captured)],
+            "left_out": left_out})
     if "execution_status" in captured or limited:
         status = "error" if recorded == "error" else "partial" if limited or recorded != "ok" else "ok"
         context.extensions.setdefault("raptor.metrics", {})["Scan execution"] = status

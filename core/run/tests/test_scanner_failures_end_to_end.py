@@ -34,10 +34,13 @@ _NOTED = ('{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"e
 
 _SEMGREP = """#!/bin/sh
 case "$*" in *--version*) echo 1.150.0; exit 0;; esac
-for a in "$@"; do
-  [ "$before" = --json-output ] && echo '{"version":"1.150.0","results":[],"errors":[],"paths":{"scanned":[]}}' > "$a"
-  before=$a
-done
+for a in "$@"; do [ "$before" = --json-output ] && json=$a; before=$a; done
+names() { find "$a" -type f "$@" | sed 's/.*/"&"/' | paste -s -d ,; }
+left_out() { find "$a" -type f "$1" "$2" | sed 's/.*/{"path":"&","reason":"'$3'"}/'; }
+if [ -n "$json" ]; then
+  skipped=$( (left_out -size +1000k exceeded_size_limit; left_out -path '*/vendor/*' cli_exclude_flags_match) | paste -s -d ,)
+  echo '{"version":"1.150.0","results":[],"errors":[],"paths":{"scanned":['"$(names -size -1001k ! -path '*/vendor/*')"'],"skipped":['"$skipped"']}}' > "$json"
+fi
 %s
 """
 _SEMGREPS = {
@@ -74,6 +77,10 @@ def _writes(text, others=None):
 _CLEAN = _FOUND % ("CodeQL", _GOOD, "")
 _CODEQLS = {
     "clean": _writes(_CLEAN),
+    "read it": _writes(_CLEAN.replace(_GOOD, _GOOD[:-1] + ',"toolExecutionNotifications":[' + ','.join(
+        '{"level":"none","message":{"text":""},"descriptor":{"id":"py/diagnostics/successfully-extracted-files"},'
+        '"locations":[{"physicalLocation":{"artifactLocation":{"uri":"%s"}}}]}' % name
+        for name in ("app.py", "big.py")) + "]}")),
     "found": _writes(_FOUND % ("CodeQL", _GOOD, _ROW % "app.py"), _CLEAN),
     "declared failed": _writes(_FOUND % ("CodeQL", _BAD, "")),
     "declared errors": _writes(_FOUND % ("CodeQL", _NOTED, _ROW % "app.py"), _CLEAN),
@@ -529,3 +536,67 @@ def _runs(folder, program):
 def _session_family(folder):
     """What the stopped command has left; every one names the test's own folder."""
     return [pid for pid, args in _command_lines() if folder in args and pid != os.getpid()]
+
+
+@pytest.mark.slow
+def test_scan_names_the_files_it_did_not_look_at(lab):
+    lab.install()
+    (lab.target / "big.py").write_text("x = 1\n" * 200_000)
+    (lab.target / "vendor" / "pay").mkdir(parents=True)
+    (lab.target / "vendor" / "pay" / "api.py").write_text("import os\n")
+    code, out, err = lab.run("scan")
+    assert code == 0, err[-3000:]
+    large = "1 source file was not scanned, because it is larger than Semgrep's limit of 1 MB: big.py."
+    folder = "1 source file in folders for dependencies or build results was not scanned: vendor/ (1)."
+    for text in (out, (lab.out / "summary.md").read_text(), (lab.out / "scan-report.md").read_text()):
+        assert large in text
+        assert folder in text
+        assert "files-not-scanned.txt" in text
+    listed = (lab.out / "files-not-scanned.txt").read_text()
+    assert "\tbig.py\n" in listed
+    assert "\tvendor/pay/api.py\n" in listed
+    assert lab.json("scan_metrics.json")["not_scanned"]["groups"]["too_large"] == {"files": 1, "names": ["big.py"]}
+    extra = lab.record["extra"]
+    assert extra["execution_status"] == "partial"
+    assert large in extra["missing_coverage"]
+    assert extra["left_out"][0].startswith(folder)
+
+
+@pytest.mark.slow
+def test_a_left_out_folder_alone_does_not_make_a_scan_incomplete(lab):
+    lab.install()
+    (lab.target / "vendor").mkdir()
+    (lab.target / "vendor" / "api.py").write_text("import os\n")
+    code, out, err = lab.run("scan")
+    assert code == 0, err[-3000:]
+    assert "Outcome: completed" in out
+    assert "vendor/ (1)" in out
+    assert lab.json("scan_metrics.json")["execution_status"] == "ok"
+    assert "execution_status" not in lab.record["extra"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("codeql", ["clean", "read it"])
+def test_agentic_names_a_large_file_only_if_codeql_has_not_read_it(lab, codeql):
+    lab.install(codeql=codeql)
+    (lab.target / "big.py").write_text("x = 1\n" * 200_000)
+    code, out, err = lab.agentic()
+    assert code == 0, err[-3000:]
+    missed = codeql == "clean"
+    assert ("larger than Semgrep's limit of 1 MB: big.py" in out) == missed
+    assert ("scan/files-not-scanned.txt" in out) == missed
+    assert (lab.out / "scan" / "files-not-scanned.txt").exists() == missed
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("command", "options", "folder"), [
+    ("codeql", (), ""), ("agentic", ("--codeql-only", "--no-joern-scan"), "codeql/")])
+def test_codeql_alone_names_the_files_it_has_not_read(lab, command, options, folder):
+    lab.install(codeql="read it")
+    (lab.target / "late.py").write_text("x = 1\n")
+    code, out, err = lab.run(command, *options)
+    assert code == 0, err[-3000:]
+    assert "1 source file was not read by CodeQL: late.py." in out
+    assert f"The full list is in the output folder: {folder}files-not-scanned.txt." in out
+    assert "\tlate.py\n" in (lab.out / folder / "files-not-scanned.txt").read_text()
+    assert "late.py" in " ".join(lab.record["extra"]["left_out"])

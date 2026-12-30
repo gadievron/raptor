@@ -15,6 +15,9 @@ def build_document(context: ReportContext, *, title: str | None = None,
     if "Captured findings" in status_counts:
         status_counts = {f"Status: {label}": count for label, count in status_counts.items()}
     sections = [Block("paragraph", text=f"Outcome: {summary.state}." + (f" Captured findings: {summary.total}." if summary.findings_available else " Structured command result captured."))]
+    not_covered = [f"{gap['what']} {gap['next_step']}".strip() for gap in summary.gaps] + summary.left_out
+    if not_covered:
+        sections.append(Block("list", title="Not covered by this run", items=not_covered))
     if context.findings:
         sections.append(Block("table", title="Findings", columns=["Ref", "Tool", "Rule", "Location", "Status", "Scanner level", "Security severity", "Scanner security score", "Suppressed"], rows=[
             [f"F{i:05d}", f.get("tool"), f.get("rule_id"), f"{f.get('file') or 'unknown'}" + (f":{f['line']}" if f.get("line") else ""),

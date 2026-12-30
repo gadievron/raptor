@@ -666,6 +666,7 @@ class TestJoinCodeQLStage:
     (False, [], 0, False, {}, False, 'multi', None),
     (False, [], 0, False, {}, False, 'configuration', None),
     (False, [], 0, False, {}, False, 'cocci', None),
+    (False, [], 0, False, {}, False, 'cocci', 'too-large'),
     (False, [], 0, False, {}, False, 'old-semgrep', None),
     (False, [], 0, False, {}, False, False, 'missing'),
     (False, [], 0, False, {}, False, False, 'partial'),
@@ -709,6 +710,9 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
                 if metadata_state == 'incompatible-path':
                     notice['path'] = 'rules/custom.yml'
                 metadata = {'paths': {'scanned': [f'pack-{index}.py']}, 'errors': [notice]}
+            if metadata_state == 'too-large':
+                metadata = {'paths': {'scanned': [], 'skipped': [
+                    {'path': 'source.py', 'reason': 'exceeded_size_limit'}]}}
             path.with_suffix('.json').write_text(json.dumps(metadata))
         inputs.append(str(path))
     codeql_reports = []
@@ -813,11 +817,15 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
     expected_exit = 4 if failed_count == 2 or (offline and failed_count) else 0
     assert exit_info.value.code == expected_exit
     metrics = json.loads((out / 'scan_metrics.json').read_text())
-    status = 'error' if expected_exit else 'partial' if merge_fails or failed_count or dropped or gaps or stage_mode in ('empty', 'configuration', 'config-error', 'config-write-refused', 'old-semgrep') or metadata_state else 'ok'
+    # The result files name no files here, unless another tool or a stage does.
+    unknown_files = stage_mode in (False, 'cocci') and metadata_state is None
+    status = 'error' if expected_exit else 'partial' if unknown_files or merge_fails or failed_count or dropped or gaps or stage_mode in ('empty', 'configuration', 'config-error', 'config-write-refused', 'old-semgrep') or metadata_state else 'ok'
     assert metrics['execution_status'] == status
     stdout = capsys.readouterr().out
     result = json.loads(stdout[stdout.rfind('\n{') + 1:])
     assert result['status'] == result['metrics']['execution_status'] == status
+    if metadata_state == 'too-large':
+        assert metrics['not_scanned']['groups']['too_large']['names'] == ['source.py']
     assert metrics['sarif_merge_failed'] is merge_fails
     assert metrics.get('missing_coverage', '') == limitation
     assert metrics['analysis_gaps'] == gaps

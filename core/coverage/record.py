@@ -5,7 +5,7 @@ Built from the reads manifest (populated by the PostToolUse hook),
 Semgrep JSON output, CodeQL SARIF, and findings.json.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
@@ -305,6 +305,8 @@ class SemgrepOutputSummary:
     result_locations: frozenset[tuple[str, str, int, int, int, int]] = frozenset()
     location_rows_rejected: int = 0
     locations_truncated: bool = False
+    skipped_files: dict[str, str] = field(default_factory=dict)  # file or folder -> Semgrep's reason
+    file_lists: int = 0  # reports that say which files were scanned, also if none were
 
 
 def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None = None,
@@ -331,12 +333,13 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
     version = ""
     input_errors = 0
     skipped_rules = 0
+    file_lists = 0
     result_locations: set[tuple[str, str, int, int, int, int]] = set()
     location_rows_rejected = 0
     locations_truncated = False
 
     def consume(path: Path) -> None:
-        nonlocal version, input_errors, skipped_rules, location_rows_rejected, locations_truncated
+        nonlocal version, input_errors, skipped_rules, location_rows_rejected, locations_truncated, file_lists
         data = load_json(path, max_bytes=max_bytes)
         if not isinstance(data, dict):
             input_errors += 1
@@ -381,6 +384,7 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
             damaged = True
             paths = {}
         examined = paths.get("scanned", [])
+        file_lists += "scanned" in paths and isinstance(examined, list)
         if not isinstance(examined, list):
             damaged = True
             examined = []
@@ -465,6 +469,10 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
         {reason: len(files) for reason, files in skipped.items()}, input_errors, failed_rows,
         skipped_rules=skipped_rules, result_locations=frozenset(result_locations),
         location_rows_rejected=location_rows_rejected, locations_truncated=locations_truncated,
+        # A pack for another language names a file too; the more telling reason wins.
+        skipped_files={file: reason for reason in sorted(skipped, key=lambda why: why != "wrong_language")
+                       for file in skipped[reason]},
+        file_lists=file_lists,
     )
 
 

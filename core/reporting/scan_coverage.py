@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from core.json import load_json
 from core.reporting.scanner_failures import INSTALL_SEMGREP, semgrep_failure_reason
+from core.reporting.unscanned import failed_names, sentences
 from core.security.log_sanitisation import sanitise_excerpt
 
 if TYPE_CHECKING:
@@ -107,7 +108,8 @@ def scan_execution_status(metrics: dict) -> str:
         return "error"
     if "execution_status" in metrics and recorded not in ("ok", "partial"):
         return "partial"
-    if recorded == "partial" or any(metrics.get(key) for key in _EXECUTION_FAILURE_FIELDS):
+    if (recorded == "partial" or any(metrics.get(key) for key in _EXECUTION_FAILURE_FIELDS)
+            or sentences(metrics)[0] or failed_names(metrics)):
         return "partial"
     return "ok"
 
@@ -157,6 +159,7 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
     def add(what: str, next_step: str = "") -> None:
         gaps.append((what, next_step))
 
+    gaps.extend(sentences(metrics)[0])
     stated = metrics.get("missing_coverage")
     if isinstance(stated, str) and stated.strip():
         add(sanitise_excerpt(" ".join(stated.split()), max_len=300))
@@ -173,6 +176,7 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
         add(f"{_some(len(failed), 'Semgrep rule pack')} failed: {_names(failed)}. "
             f"{semgrep_failure_reason(metrics)}".rstrip(),
             "See the messages of the scan above, then run it again.")
+    affected = failed_names(metrics)
     for key, what in (
         ("semgrep_dropped_files", ("file", "not analysed by Semgrep, because a rule ran out of time or memory.")),
         ("semgrep_partial_files", ("file", "analysed only in part by Semgrep.")),
@@ -185,6 +189,11 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
             number -= count("semgrep_dropped_files")
         if number > 0:
             add(f"{_some(number, what[0])} {what[1]}")
+            if affected and key in ("semgrep_partial_files", "semgrep_dropped_files"):
+                gaps[-1] = (f"{gaps[-1][0]} Affected: {affected}.", "")
+                affected = ""
+    if affected:
+        add(f"Not analysed completely by Semgrep: {affected}.")
     abandoned = metrics.get("analysis_gaps")
     if isinstance(abandoned, dict) and abandoned:
         total = sum(value for value in abandoned.values() if type(value) is int)

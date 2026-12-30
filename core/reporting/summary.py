@@ -32,6 +32,7 @@ class OperatorSummary:
     findings_available: bool = True
     #: What the run left out: {"what", "next_step"} each, shown first.
     gaps: list[dict] = field(default_factory=list)
+    left_out: list[str] = field(default_factory=list)
     metrics: dict = field(default_factory=dict)
     run_id: str = ""
     pass_id: str = ""
@@ -115,7 +116,9 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
 
     accounting = metadata_object("raptor.accounting", "accounting")
     metrics = metadata_object("raptor.metrics", "metrics")
-    gaps = metadata_object("raptor.outcome", "outcome").get("gaps", [])
+    outcome = metadata_object("raptor.outcome", "outcome")
+    gaps = outcome.get("gaps", [])
+    left_out = outcome.get("left_out", [])
     known = {s.stage_id for s in context.stages}
     for stage in context.expected_stages:
         if stage not in known:
@@ -157,6 +160,7 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
         findings_available=context.extensions.get("raptor.findings_available") is not False,
         gaps=[{"what": str(gap.get("what") or ""), "next_step": str(gap.get("next_step") or "")}
               for gap in gaps[:20] if isinstance(gap, dict)] if isinstance(gaps, list) else [],
+        left_out=[str(text) for text in left_out[:20]] if isinstance(left_out, list) else [],
         metrics={k: v for k, v in metrics.items()
                  if v is None or isinstance(v, (str, int, float, bool))},
         run_id=context.run_id, pass_id=context.pass_id, attempt_id=context.attempt_id, captured_at=context.generated_at,
@@ -173,6 +177,7 @@ def render_operator_summary(summary: OperatorSummary, *, markdown: bool = False,
         lines.append("Not done: " + safe(gap["what"]))
         if gap["next_step"]:
             lines.append("What to do: " + safe(gap["next_step"]))
+    lines.extend("Left out: " + safe(text) for text in summary.left_out)
     lines.append(f"Target: {safe(summary.target or 'not recorded')}")
     if summary.findings_available:
         lines.append(f"Captured findings: {summary.total}" + ("; " if summary.counts else "") + "; ".join(f"{safe(k)}: {v}" for k, v in sorted(summary.counts.items())[:20]))

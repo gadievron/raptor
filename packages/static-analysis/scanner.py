@@ -838,6 +838,18 @@ def _semgrep_dropped_files(json_paths: list) -> dict:
     return read_semgrep_outputs(json_paths, max_bytes=_MAX_TOOL_JSON_BYTES).dropped_files
 
 
+def _not_scanned(repo_path: Path, out_dir: Path, examined: set[str], coccinelle: set[str],
+                 semgrep: SemgrepOutputSummary) -> dict:
+    """The entry ``not_scanned`` of the metrics; the full list goes into a file of its own."""
+    from core.reporting.unscanned import survey, write_list
+    entry, rows = survey(
+        repo_path, examined, semgrep.skipped_files,
+        {*semgrep.dropped_files, *(failure["path"] for failure in semgrep.files_failed)},
+        semgrep_pkg.SCOPE_EXCLUDE_BASELINE, few_rules=coccinelle)
+    entry["list"] = write_list(out_dir, rows)
+    return entry
+
+
 def _semgrep_skipped_paths(json_paths: list) -> dict:
     """Compatibility wrapper for callers requesting only unique skip counts."""
     from core.coverage.record import read_semgrep_outputs
@@ -4671,6 +4683,10 @@ def main() -> None:
         metrics["semgrep_partial_files"] = 0
         metrics["semgrep_skipped_rules"] = 0
 
+        # A scan without any result of Semgrep has failed; there every file would be listed.
+        if not all_semgrep_failed:
+            metrics["not_scanned"] = {"unknown": True}  # until the files have been compared below
+
         # Write coverage records and derive total_files_scanned from them
         try:
             from core.coverage.record import (
@@ -4738,33 +4754,6 @@ def main() -> None:
                     + ". Full list in coverage-record files_failed.",
                     file=sys.stderr,
                 )
-            # Scope visibility: what the scan deliberately or
-            # incidentally never examined, said out loud once per run.
-            # Reason NAMES only on this line (bounded, escaped) —
-            # skipped paths are target-chosen strings and stay in the
-            # per-pack JSONs.
-            _skipped_by_reason = semgrep_summary.skipped_paths
-            if _skipped_by_reason:
-                from core.security.log_sanitisation import (
-                    sanitise_for_terminal,
-                )
-                _ordered = sorted(
-                    _skipped_by_reason.items(),
-                    key=lambda kv: (-kv[1], kv[0]),
-                )
-                _shown = sanitise_for_terminal(
-                    ", ".join(f"{r}={n}" for r, n in _ordered[:6]),
-                    max_len=400,
-                )
-                _rest = len(_ordered) - min(6, len(_ordered))
-                _n_skipped = sum(_skipped_by_reason.values())
-                print(
-                    f"semgrep: {_n_skipped} path(s) skipped, not "
-                    f"scanned — {_shown}"
-                    + (f" (+{_rest} more reason(s))" if _rest else "")
-                    + ". Paths in semgrep_<pack>.json paths.skipped.",
-                    file=sys.stderr,
-                )
             if semgrep_summary.record:
                 persist_current_coverage(semgrep_summary.record, "semgrep")
 
@@ -4778,7 +4767,8 @@ def main() -> None:
             # Derive file totals only from this invocation's coverage facts.
             # Reusing --out must not import old top-level or nested records.
             from core.paths import to_repo_relative
-            all_covered = set()
+            by_coccinelle = set()
+            by_others = set()
             has_file_coverage = False
             for rec in current_coverage_records:
                 examined = rec.get("files_examined")
@@ -4791,11 +4781,15 @@ def main() -> None:
                     relative = to_repo_relative(file, repo_path, outside_root="relative")
                     normal = to_repo_relative(relative, repo_path) if relative is not None else None
                     if normal is not None:
-                        all_covered.add(file if normal == file else normal)
+                        (by_coccinelle if rec.get("tool") == "coccinelle" else by_others).add(
+                            file if normal == file else normal)
+            all_covered = by_coccinelle | by_others
             if has_file_coverage:
                 metrics["total_files_scanned"] = len(all_covered)
+            if not all_semgrep_failed and (by_others or semgrep_summary.file_lists):
+                metrics["not_scanned"] = _not_scanned(repo_path, out_dir, by_others, by_coccinelle, semgrep_summary)
         except Exception as e:  # noqa: BLE001
-            logger.debug("Coverage record write failed (non-fatal): %s", e)
+            logger.warning("The record of the scanned files is not complete: %s", e)
 
         from core.reporting.scan_coverage import summarize_tool_coverage
         metrics["tool_coverage"] = {

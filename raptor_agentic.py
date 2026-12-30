@@ -51,6 +51,7 @@ from core.reporting.outcome import (
     merge_findings,
 )
 from core.reporting.scan_coverage import scan_gaps
+from core.reporting.unscanned import sentences, with_other_scanner
 from core.reporting.scanner_failures import (
     INSTALL_SEMGREP,
     NO_CODEQL_LANGUAGE,
@@ -470,6 +471,23 @@ def _scanner_count(metrics: dict | None, *, complete: bool) -> int | str:
     return f"at least {found} (not complete)" if found else "not complete"
 
 
+def _note_unscanned(semgrep: dict, codeql: dict, results: list[Path], out_dir: Path, target: Path) -> None:
+    """Bring the record of files that were not scanned up to date with what CodeQL has read."""
+    alone = codeql.get("not_scanned")
+    if isinstance(alone, dict) and alone.get("list"):
+        codeql["not_scanned"] = {**alone, "list": f"codeql/{alone['list']}"}
+    entry = semgrep.get("not_scanned")
+    if not isinstance(entry, dict) or entry.get("unknown"):
+        return
+    if results:
+        from core.coverage.record import build_from_codeql
+        from packages.semgrep.runner import SCOPE_EXCLUDE_BASELINE
+        record = build_from_codeql(results[0], extra_sarif_paths=results[1:], repo_root=target)
+        if record:
+            entry = with_other_scanner(entry, out_dir / "scan", record["files_examined"], SCOPE_EXCLUDE_BASELINE)
+    semgrep["not_scanned"] = {**entry, "list": f"scan/{entry['list']}"} if entry.get("list") else entry
+
+
 def _codeql_missing(metrics: dict) -> str:
     return sanitise_for_terminal(str(metrics.get("missing_coverage") or "unknown"), max_len=300)
 
@@ -638,6 +656,7 @@ def _outcome_lines(outcome: RunOutcome, indent: str = "  ") -> list[str]:
         lines.append(f"{indent}{'•' if gap.expected else '⚠'} {gap.what}")
         if gap.next_step:
             lines.append(f"{indent}  What to do: {gap.next_step}")
+    lines.extend(f"{indent}• {text}" for text in outcome.left_out)
     return lines
 
 
@@ -4952,6 +4971,7 @@ def main() -> int:
 
     # ---- Collect CodeQL results ----
     codeql_reason = codeql_next = ""
+    codeql_sarifs: list[Path] = []
     if codeql_proc:
         codeql_stderr = ""
         try:
@@ -5029,6 +5049,7 @@ def main() -> int:
                 codeql_reason = "its record codeql_report.json is missing or cannot be read"
             elif not codeql_sarifs:
                 codeql_reason = _codeql_missing(codeql_metrics)
+    _note_unscanned(semgrep_metrics, codeql_metrics, codeql_sarifs, out_dir, Path(repo_path))
 
     # ========================================================================
     # PHASE 1a: JOERN CPG SCAN (taint sweep + structural C/C++ queries)
@@ -6218,7 +6239,8 @@ def main() -> int:
         codeql_problem=_codeql_problem(codeql_metrics, codeql_reason) if run_codeql else "",
         semgrep_next=semgrep_next, codeql_next=codeql_next,
         joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
-        taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass, steps=steps.gaps))
+        taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass, steps=steps.gaps),
+        left_out=sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1])
 
     print("\n" + "=" * 70)
     if outcome.state == "partial":
@@ -6228,7 +6250,7 @@ def main() -> int:
     else:
         print("🎉 RAPTOR AGENTIC WORKFLOW COMPLETE")
     print("=" * 70)
-    if outcome.gaps:
+    if outcome.gaps or outcome.left_out:
         print()
         for text in _outcome_lines(outcome):
             print(sanitise_for_terminal(text, max_len=1000))

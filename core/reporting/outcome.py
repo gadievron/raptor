@@ -44,6 +44,8 @@ class Gap:
 class RunOutcome:
     counts: dict[str, int] = field(default_factory=dict)
     gaps: list[Gap] = field(default_factory=list)
+    #: What the scan leaves out as a rule, such as folders for dependencies.
+    left_out: list[str] = field(default_factory=list)
 
     @property
     def state(self) -> str:
@@ -57,17 +59,18 @@ class RunOutcome:
 
     def run_record(self) -> dict[str, Any]:
         """The entries for .raptor-run.json; the names /codeql uses, too."""
-        if not self.gaps:
-            return {}
-        return {"execution_status": self.state, "missing_coverage": self.reasons(),
-                "next_steps": self.next_steps()}
+        record: dict[str, Any] = {"left_out": list(self.left_out)} if self.left_out else {}
+        if self.gaps:
+            record.update(execution_status=self.state, missing_coverage=self.reasons(), next_steps=self.next_steps())
+        return record
 
     def next_steps(self) -> list[str]:
         return list(dict.fromkeys(gap.next_step for gap in self.gaps if gap.next_step))
 
     def to_dict(self) -> dict[str, Any]:
         return {"state": self.state, "counts": dict(self.counts),
-                "gaps": [{"what": gap.what, "next_step": gap.next_step} for gap in self.gaps]}
+                "gaps": [{"what": gap.what, "next_step": gap.next_step} for gap in self.gaps],
+                "left_out": list(self.left_out)}
 
 
 def finding_state(finding: dict[str, Any]) -> str:

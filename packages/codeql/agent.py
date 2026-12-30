@@ -31,6 +31,7 @@ from core.config import RaptorConfig
 from core.json import load_json_bounded, save_json
 from core.logging import get_logger
 from core.reporting.scanner_failures import NO_CODEQL_LANGUAGE, NOT_APPLICABLE, NOT_INSTALLED, telling_line
+from core.reporting.unscanned import NOT_READ, sentences, survey, write_list
 from core.run.output import unique_run_suffix as _unique_run_suffix
 from core.run.safe_io import safe_run_mkdir
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
@@ -188,6 +189,9 @@ class CodeQLWorkflowResult:
     # The project has no language that CodeQL supports: nothing failed, and
     # there was nothing to analyse.
     not_applicable: bool = False
+
+    # The source files that CodeQL has not read, as in the metrics of /scan.
+    not_scanned: dict | None = None
 
     @property
     def lost_languages(self) -> list[str]:
@@ -435,6 +439,7 @@ class CodeQLAgent:
             force_db_creation=force_db_creation, use_extended=use_extended,
             min_files=min_files, traced_build=traced_build,
         )
+        result.not_scanned = self._not_scanned(result)
         # Also for a run that failed early: it must not leave an older
         # report in a reused output directory.
         self._save_report(result)
@@ -450,6 +455,7 @@ class CodeQLAgent:
                                       diagnostics=[*result.errors, *result.notes], duration_seconds=result.duration_seconds)],
             )
             context.generated_at = result.timestamp
+            context.extensions["raptor.outcome"] = {"left_out": sentences({"not_scanned": result.not_scanned})[1]}
             from core.reporting.lifecycle import apply_lifecycle
             apply_lifecycle(context, self.out_dir, scope={"mode": "scanner-invocation", "target": str(self.repo_path)})
             self._reporting_result = complete_reporting(context, self.out_dir, stem="codeql-report",
@@ -459,6 +465,25 @@ class CodeQLAgent:
         except (OSError, ValueError, TypeError) as exc:
             logger.warning("CodeQL triage reporting failed (%s); SARIF retained", type(exc).__name__)
         return result
+
+    def _not_scanned(self, result: CodeQLWorkflowResult) -> dict | None:
+        """Which source files CodeQL has not read; None if its reports do not say."""
+        from core.coverage.record import build_from_codeql
+        from packages.semgrep.runner import SCOPE_EXCLUDE_BASELINE
+        paths = [Path(path) for path in result.sarif_files]
+        try:
+            record = (build_from_codeql(paths[0], extra_sarif_paths=paths[1:], repo_root=self.repo_path)
+                      if paths else None)
+            if not record:
+                write_list(self.out_dir, [])
+                return None
+            entry, rows = survey(
+                self.repo_path, record["files_examined"], {}, [row["path"] for row in record.get("files_failed", [])],
+                SCOPE_EXCLUDE_BASELINE, otherwise=NOT_READ)
+            return {**entry, "scanner": "CodeQL", "list": write_list(self.out_dir, rows)}
+        except (OSError, ValueError) as error:
+            logger.warning("Could not list the files that CodeQL has not read: %s", error)
+            return None
 
     def _run_autonomous_analysis(
         self,
