@@ -666,10 +666,10 @@ def _outcome_lines(outcome: RunOutcome, indent: str = "  ") -> list[str]:
     return lines
 
 
-def _sca_report(out_dir: Path, metrics: dict, result) -> str | None:
-    """The report of the SCA phase that completed in THIS run, or None."""
+def _sca_file(name: str, out_dir: Path, metrics: dict, result) -> str | None:
+    """A file of the SCA phase that completed in THIS run, or None."""
     folder = "sca_deep" if result else "sca" if metrics else None
-    path = out_dir / folder / "report.md" if folder else None
+    path = out_dir / folder / name if folder else None
     return str(path) if path and path.is_file() else None
 
 
@@ -5597,6 +5597,7 @@ def main() -> int:
     # PHASE 1b: SCA — DEPENDENCY ANALYSIS (opt-in via --sca)
     # ========================================================================
     sca_result = None
+    # Of this phase only: validation gets the default agent's findings as SARIF.
     sca_findings_path = None
     if _sca_deep_bg is not None:
         print("\n" + "=" * 70)
@@ -6233,8 +6234,8 @@ def main() -> int:
             "threats": threat_model_phase.get("threats"),
             "threat_model_summary": str(out_dir / "threat-model-summary.json") if threat_model_phase.get("completed") else None,
             "threat_model_candidates": threat_model_phase.get("candidate_sarif"),
-            "sca_findings": str(sca_findings_path) if sca_findings_path and sca_findings_path.exists() else None,
-            "sca_report": _sca_report(out_dir, sca_metrics, sca_result),
+            "sca_findings": _sca_file("findings.json", out_dir, sca_metrics, sca_result),
+            "sca_report": _sca_file("report.md", out_dir, sca_metrics, sca_result),
             "validation_report": str(out_dir / "validation" / "findings.json") if validation_result else None,
             "autonomous_report": str(analysis_report) if analysis_report and analysis_report.exists() else None,
             "orchestrated_report": str(out_dir / "orchestrated_report.json") if orchestration_result else None,

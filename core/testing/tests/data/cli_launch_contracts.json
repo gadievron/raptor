@@ -454,7 +454,7 @@
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "52844223eaca3db1a20a592593d100b435a978a1849da7c7193bf76b94717bd6",
-    "core/run/tests/test_agentic_final_report.py": "15c169405da87aefa4dc804fcd88cd609ec854e828be029fcb54063c2bc85e54",
+    "core/run/tests/test_agentic_final_report.py": "34b6b1fc402c471c6970732058dda8e5a5dbcdb2c4f43e73f62664c494fa74b4",
     "core/run/tests/test_agentic_keys.py": "635affc9ea28102ce16f9b3365d0f77960ee828e2ad37e356793fc7dd77cfc99",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",

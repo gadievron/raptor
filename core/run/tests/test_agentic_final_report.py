@@ -2,6 +2,7 @@
 
 import json
 import sys
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -77,17 +78,18 @@ def test_tick_needs_an_analysed_finding(analysis, orchestration, line):
     assert _import_agentic()._analysis_tick(analysis, orchestration).strip().startswith(line)
 
 
-def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
-    """--out may be reused, and a failed phase may leave its report behind."""
-    report = _import_agentic()._sca_report
-    for name in ("sca", "sca_deep"):
-        (tmp_path / name).mkdir()
-        (tmp_path / name / "report.md").write_text("old")
-    assert report(tmp_path, {}, None) is None
-    assert report(tmp_path, _COUNTS, None) == str(tmp_path / "sca" / "report.md")
-    assert report(tmp_path, {}, object()) == str(tmp_path / "sca_deep" / "report.md")
-    (tmp_path / "sca" / "report.md").unlink()
-    assert report(tmp_path, _COUNTS, None) is None
+@pytest.mark.parametrize("name", ["report.md", "findings.json"])
+def test_only_the_files_of_the_completed_phase_are_named(tmp_path, name):
+    """--out may be reused, and a failed phase may leave its files behind."""
+    named = partial(_import_agentic()._sca_file, name, tmp_path)
+    for folder in ("sca", "sca_deep"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / name).write_text("old")
+    assert named({}, None) is None
+    assert named(_COUNTS, None) == str(tmp_path / "sca" / name)
+    assert named({}, object()) == str(tmp_path / "sca_deep" / name)
+    (tmp_path / "sca" / name).unlink()
+    assert named(_COUNTS, None) is None
 
 
 # These tests go through the whole of /agentic, with the inventory and the report
@@ -254,11 +256,15 @@ def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, caps
     agent = tmp_path / "agent.py"
     agent.write_text("")
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None if deep else agent)
-    monkeypatch.setattr("packages.sca.agent.run_sca_subprocess",
-                        lambda *_args, **_options: (0, json.dumps(counts), ""))
+    def sca_subprocess(_agent, _target, output_dir, **_options):
+        (output_dir / "findings.json").write_text("[]")
+        return 0, json.dumps(counts), ""
+
+    monkeypatch.setattr("packages.sca.agent.run_sca_subprocess", sca_subprocess)
 
     def run_sca(*, output_dir, **_options):
         (output_dir / "report.md").write_text("deep")
+        (output_dir / "findings.json").write_text("[]")
         return SimpleNamespace(**counts, llm_reviews_run=0, triage_run=False,
                                findings_path=output_dir / "findings.json")
 
@@ -274,7 +280,9 @@ def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, caps
     assert "\u26a0 Joern scan incomplete" in closing
     assert report["tools_used"]["sca"] is True
     assert (report["phases"]["sca"]["enabled"], report["phases"]["sca"]["completed"]) == (True, True)
-    assert report["outputs"]["sca_report"] == str(out / ("sca_deep" if deep else "sca") / "report.md")
+    folder = out / ("sca_deep" if deep else "sca")
+    assert report["outputs"]["sca_report"] == str(folder / "report.md")
+    assert report["outputs"]["sca_findings"] == str(folder / "findings.json")
 
 
 @_whole_command
