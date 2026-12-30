@@ -256,6 +256,9 @@ class VerboseHttpMethodsCheck(Check):
                 pass
         _session = req_lib.Session()
         _session.trust_env = not _local
+        authorities = getattr(client, "authorities", None)
+        if authorities is not None:
+            authorities.use_in(_session)
         try:
             # allow_redirects=False: the check needs only the FIRST
             # response's Allow header. Following a target-controlled

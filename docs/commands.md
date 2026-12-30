@@ -374,6 +374,7 @@ Web application security scanner (alpha).
 | `--out <dir>` | Output directory override |
 | `--max-depth <n>` | Maximum crawl depth (default 3) |
 | `--max-pages <n>` | Maximum pages to crawl (default 100) |
+| `--ca-file <file>` | Also accept certificates issued by your own authorities, from a PEM file |
 | `--insecure` | Accept invalid TLS certificates |
 | `--reveal-secrets` | Include discovered secrets in output |
 
@@ -457,6 +458,28 @@ and a command typed there, refuse before anything is sent, and show the
 command for your own terminal, written for bash and zsh. Without a terminal, for
 example in a scheduled job, an internal target is refused as well, unless the
 job allows it.
+
+**Certificates of your own authority**
+
+If the certificate of the target comes from an authority of your own, name the
+certificate of that authority instead of using `--insecure`:
+
+```
+bin/raptor web --url https://staging.corp:8443 --ca-file corp-ca.pem
+```
+
+The file may hold several certificates, but no private key. They count in
+addition to the usual authorities and for this run only. RAPTOR reads the file
+once, at the start. Host names and dates are still checked. `--insecure` and
+`--browser` cannot be combined with it, and ffuf and nuclei are left out,
+because they do not check certificates. The check for request smuggling opens
+connections without a certificate check, as always, and sends no login data.
+
+In an agent session `--ca-file` is refused, with the command for your own
+terminal. A scheduled job may use it. A process that an agent with a free shell
+detaches from its session looks like such a job and could then name an authority
+as well, so the permissions that you give the agent for its commands matter here
+too.
 
 **Internal targets in scheduled and CI jobs**
 

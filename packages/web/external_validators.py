@@ -89,9 +89,11 @@ class ExternalValidatorRunner:
         nuclei_config: NucleiConfig | None = None,
         user_agent: str | None = None,
         internal: bool = False,
+        own_authority: bool = False,
     ) -> None:
         self.base_url = base_url
         self._internal = internal
+        self._own_authority = own_authority
         self.out_dir = out_dir
         self.policy = policy
         self.reveal_secrets = reveal_secrets
@@ -127,7 +129,8 @@ class ExternalValidatorRunner:
                     "reason": "adapter is not an executable external validator",
                 })
                 continue
-            left_out = left_out_reason(validator_id, self.base_url, internal=self._internal)
+            left_out = left_out_reason(validator_id, self.base_url, internal=self._internal,
+                                       own_authority=self._own_authority)
             if left_out:
                 results.append({"tool": validator_id, "status": "skipped", "reason": left_out})
                 continue

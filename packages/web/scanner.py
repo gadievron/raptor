@@ -54,6 +54,7 @@ from packages.web.checks import registry
 from packages.web.client import InternalAddressBlockedError, ScopeRedirectBlockedError, WebClient
 from packages.web.crawler import WebCrawler
 from packages.web.discovery import Discoverer, DiscoveryResult
+from packages.web.ca_file import NO_BROWSER, Authorities, certificate_problem
 from packages.web.evidence import build_web_evidence_ledger
 from packages.web.execution_policy import WebExecutionPolicy, WebPolicyError
 from packages.web.external_validators import ExternalValidatorRunner, NucleiConfig
@@ -75,11 +76,13 @@ if TYPE_CHECKING:
     from core.llm.client import LLMClient
     from packages.web.auth import AuthManager, AuthSession
     from packages.web.checks.base import CheckResult
+    from packages.web.ca_file import Authorities
     from packages.web.internal_target import InternalTarget
 
 logger = get_logger()
 
 _LONGEST_COMMAND = 8000
+_ONE_OF_BOTH = "--ca-file and --insecure exclude each other: one checks certificates, the other does not"
 _NO_BROWSER = (
     "--browser cannot be used for a target on this computer or an internal network: "
     "RAPTOR cannot keep the browser away from other internal addresses. Run the scan without it")
@@ -204,12 +207,18 @@ class WebScanner:
         report_options=None,
         wire_profile: WireProfile | None = None,
         internal_target: InternalTarget | None = None,
+        authorities: Authorities | None = None,
     ) -> None:
         import time
 
         if internal_target is not None and browser:
             raise ValueError(_NO_BROWSER)
         self.internal_target = internal_target
+        if authorities is not None and browser:
+            raise ValueError(NO_BROWSER)
+        if authorities is not None and not verify_ssl:
+            raise ValueError(_ONE_OF_BOTH)
+        self.authorities = authorities
 
         self.base_url = base_url.rstrip("/")
         self.llm = llm
@@ -267,7 +276,8 @@ class WebScanner:
             "block_private_ips": block_private_ips,
         }
         # Given only when it is set: test doubles pin the constructor's signature.
-        self._client_target: dict[str, Any] = {} if internal_target is None else {"internal_target": internal_target}
+        self._client_target: dict[str, Any] = {name: value for name, value in (
+            ("internal_target", internal_target), ("authorities", authorities)) if value is not None}
         self._client_rate_limit = rate_limit
 
         self.execution_policy = WebExecutionPolicy.for_target(
@@ -466,6 +476,11 @@ class WebScanner:
             logger.error("%s", self._preflight_failure)
             return False
         except Exception as e:
+            problem = certificate_problem(e, named=self.authorities is not None)
+            if problem is not None:
+                self._preflight_failure = f"Preflight failed -- {problem}"
+                logger.error("%s", self._preflight_failure)
+                return False
             logger.error("Preflight failed: %s", self._redact(str(e)))
             return False
 
@@ -685,7 +700,8 @@ class WebScanner:
                            {"partial": "incomplete"}.get(state, state), entry["reason"])
 
     def _tool_left_out(self, phase: str, tool: str) -> bool:
-        reason = left_out_reason(tool, self.base_url, internal=self.internal_target is not None)
+        reason = left_out_reason(tool, self.base_url, internal=self.internal_target is not None,
+                                 own_authority=self.authorities is not None)
         if reason is None:
             return False
         self._note_incomplete(phase, tool, reason, "skipped")
@@ -2645,6 +2661,7 @@ class WebScanner:
             nuclei_config=nuclei_config,
             user_agent=self.wire_profile.user_agent,
             internal=self.internal_target is not None,
+            own_authority=self.authorities is not None,
         )
         self._external_validation_results = runner.run(
             findings, self.external_validators,
@@ -3360,7 +3377,11 @@ Examples:
     )
     parser.add_argument("--max-depth", type=int, default=3, help="Maximum crawl depth (default: 3)")
     parser.add_argument("--max-pages", type=int, default=100, help="Maximum pages to crawl (default: 100)")
-    parser.add_argument("--insecure", action="store_true", help="Skip SSL/TLS certificate verification (INSECURE but you know what you are doing, right?)")
+    parser.add_argument("--insecure", action="store_true", help="Skip SSL/TLS certificate verification (INSECURE but you know what you are doing, right?). For an authority of your own, use --ca-file instead.")
+    parser.add_argument(
+        "--ca-file", metavar="FILE",
+        help="PEM file with certificates of your own authorities, which this run accepts in addition to the usual "
+             "ones. Host names and dates are still checked. Not with --insecure or --browser.")
     # From raptor.py, with its own arguments, when an agent may have started
     # it. The option can only refuse.
     parser.add_argument("--agent-session", help=argparse.SUPPRESS)
@@ -3864,6 +3885,8 @@ def main():
     args = parser.parse_args()
     if args.allow_unsandboxed_chromium and not args.browser:
         parser.error("--allow-unsandboxed-chromium requires --browser")
+    if args.ca_file is not None and (args.insecure or args.browser):
+        parser.error(_ONE_OF_BOTH if args.insecure else NO_BROWSER)
     from core.security.operator_folders import in_agent_session
     from packages.web.internal_target import (
         JOB_SETTING, command_for_the_user, internal_target, is_internal_host, started_by_the_user, targets_of_the_job,
@@ -3878,12 +3901,14 @@ def main():
     except ValueError as exc:
         parser.error(f"--url: {exc}")
     by_the_job = target is not None and (target.host, target.port) in allowed
-    if target is not None and not by_the_job and (agent or not started_by_the_user()):
+    refused = target is not None and not by_the_job and (agent or not started_by_the_user())
+    if refused or (agent and args.ca_file is not None):
         import shlex
         given = sys.argv[1:] if args.agent_session is None else shlex.split(args.agent_session)
+        why = (f"{target.host}, port {target.port}, is on this computer or an internal network ({target.addresses})"
+               if refused else "--ca-file names an authority that the scan has to trust")
         print(sanitise_for_terminal(
-            f"raptor web: {target.host}, port {target.port}, is on this computer or an internal network "
-            f"({target.addresses}). Only the user can start such a scan, in a terminal of their own outside "
+            f"raptor web: {why}. Only the user can start such a scan, in a terminal of their own outside "
             "every agent session; nothing was sent. The command for that terminal:", max_len=2000), file=sys.stderr)
         command = command_for_the_user(given, parser._option_string_actions)
         # An unprintable character grows to ten at most.
@@ -3907,6 +3932,12 @@ def main():
                 + ("" if agent else f" or with an entry of its own in {JOB_SETTING}"))
     if target is not None and args.browser:
         parser.error(_NO_BROWSER)
+    authorities = None
+    if args.ca_file is not None:
+        try:
+            authorities = Authorities(args.ca_file)
+        except ValueError as exc:
+            parser.error(f"--ca-file {args.ca_file}: {exc}")
     origin_verify = None
     if args.origin_verify_file:
         from packages.web.origin_verify import read_value
@@ -4094,6 +4125,7 @@ def main():
         report_options=report_options,
         wire_profile=wire_profile,
         internal_target=target,
+        authorities=authorities,
     )
 
     try:

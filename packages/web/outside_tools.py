@@ -21,8 +21,10 @@ _ENDED_EARLY = (
 )
 
 
-def left_out_reason(tool: str, url: str, *, internal: bool = False) -> str | None:
+def left_out_reason(tool: str, url: str, *, internal: bool = False, own_authority: bool = False) -> str | None:
     """Why *tool* cannot be used for this target, or None if it can."""
+    if own_authority:
+        return f"{tool} does not check certificates, so it is not used together with --ca-file"
     if internal:
         return f"RAPTOR's sandbox keeps {tool} away from every internal address, also from the target"
     scheme, _host, port = origin_of(url)

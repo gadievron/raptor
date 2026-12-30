@@ -21,6 +21,7 @@ from urllib.parse import urljoin, urlparse
 
 if TYPE_CHECKING:
     from packages.web.execution_policy import WebExecutionPolicy
+    from packages.web.ca_file import Authorities
     from packages.web.internal_target import InternalTarget
 
 import requests
@@ -262,7 +263,8 @@ class WebClient:
                  block_private_ips: bool = True,
                  execution_policy: "WebExecutionPolicy | None" = None,
                  wire_profile: "WireProfile | None" = None,
-                 internal_target: "InternalTarget | None" = None) -> None:
+                 internal_target: "InternalTarget | None" = None,
+                 authorities: "Authorities | None" = None) -> None:
         self.base_url = base_url.rstrip('/')
         self.timeout = timeout
         self.rate_limit = rate_limit  # Seconds between requests
@@ -307,6 +309,10 @@ class WebClient:
         self.session = requests.Session()
         self.session.headers.update(
             dict(self.wire_profile.headers("document")))
+
+        self.authorities = authorities
+        if authorities is not None:
+            authorities.use_in(self.session)
 
         # Loopback / private-IP scan targets are on the local segment
         # by definition — routing them through a corporate proxy

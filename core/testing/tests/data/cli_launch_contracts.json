@@ -1359,6 +1359,7 @@
     "packages/web/tests/http_server.py": "00ac282f184f7828d8291f020d18defe26540cb640fd9b6aa8c03928ee23db52",
     "packages/web/tests/test_browser_names_live.py": "239d0c67c654e925c7a64ceda6ec35718343bb334b6045175e24f310b6a4836c",
     "packages/web/tests/test_browser_sandbox_policy.py": "75efa8b9c1c0e5c56127cdc04954f9fe7d2266f22e52cbf2dd323c547e5d6b15",
+    "packages/web/tests/test_ca_file.py": "3ce6728f242ab8db6edcb7cfba3d5455d67d886989ad9690c559a9fe279a317b",
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
     "packages/web/tests/test_internal_target.py": "9a45dde0194768d3bd1df39965b3176dd9b64bd7969d2b9c55f0dc5823b94711",
@@ -51075,6 +51076,38 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the browser case to check that a missing optional dependency causes a skip before setup."
+    },
+    {
+      "path": "packages/web/tests/test_ca_file.py",
+      "scope": "pki",
+      "signature": "1658a2369ce44bee18856aa4118b9f144f0b9e1050b56fd1af4163458d966415",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Issue the certificate of a test server with openssl: a valid one, an expired one and one for another host name."
+    },
+    {
+      "path": "packages/web/tests/test_ca_file.py",
+      "scope": "pki",
+      "signature": "cc5520f0e90a764820dc6ecae559614cb989612442fb15e20abb167c10dca1b7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create two certificate authorities for the tests with openssl. They are valid for two days."
+    },
+    {
+      "path": "packages/web/tests/test_ca_file.py",
+      "scope": "pki",
+      "signature": "ee4bed7ceba182fbf9e5e3934bed497e34dd6627d6142f98738a51f77f958f53",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the key and the certificate request of a test server with openssl."
+    },
+    {
+      "path": "packages/web/tests/test_ca_file.py",
+      "scope": "pki.openssl",
+      "signature": "e73784a06e9b1d3b97be2058a5cdf52b1293ce9dfc5489a9767f022cd9de37d5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run one openssl command in the temporary folder of the test, for at most 30 seconds. It must succeed."
     },
     {
       "path": "packages/web/tests/test_ffuf_live.py",

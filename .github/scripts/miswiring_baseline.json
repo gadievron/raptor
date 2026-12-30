@@ -778,6 +778,9 @@
     "dead:dead_method:packages/fuzzing/corpus_manager.py:CorpusManager.add_seeds": {
       "note": "zero-reference symbol at baseline cut — triaged as public-API surface, planned wiring, or deletable-pending-owner-decision"
     },
+    "dead:dead_method:packages/web/ca_file.py:_WithAuthorities.init_poolmanager": {
+      "note": "requests' HTTPAdapter.__init__ and __setstate__ call self.init_poolmanager. The override hands the certificates of --ca-file to every direct connection."
+    },
     "dead:dead_method:packages/web/checks/base.py:Check._llm_analyse": {
       "note": "kept: feature seed — enveloped-LLM analysis leg for checks (the scanner already hands llm= to every check via _instantiate_check; no check consumes it yet)"
     },
