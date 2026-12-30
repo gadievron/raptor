@@ -67,6 +67,11 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     already reads ``status=running`` — the re-entrant start shape."""
     import core.project.project as project_mod
     from core.project.project import ProjectManager
+    from core.run import provenance
+
+    # A single checkout Git probe can consume the whole cleanup join
+    # before start_run even reaches the project lock.
+    monkeypatch.setattr(provenance, "source_control_snapshot", lambda repo_dir=None: {})
 
     projects_dir = tmp_path / "projects"
     target = tmp_path / "code"
