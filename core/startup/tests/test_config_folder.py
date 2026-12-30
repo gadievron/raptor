@@ -258,8 +258,10 @@ def test_pytest_inside_the_checkout_changes_nothing(home, tmp_path):
     home.make(0o755)
     root = tmp_path / "checkout"
     for name in ("core/__init__.py", "core/startup/__init__.py", "core/startup/config_folder.py",
-                 "core/startup/project_path.py", "core/security/__init__.py",
+                 "core/startup/operator_settings.py", "core/startup/project_path.py",
+                 "core/security/__init__.py",
                  "core/security/project_path.txt", "core/security/log_sanitisation.py",
+                 "core/security/operator_folders.py", "core/security/session_variables.py",
                  "core/project/__init__.py", "core/project/registry_home.py"):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(_REPO / name, root / name)

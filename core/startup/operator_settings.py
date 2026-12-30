@@ -13,10 +13,53 @@ This is for RAPTOR's own programs only. External tools and scanned code get
 
 from __future__ import annotations
 
+import ipaddress
+import math
 import os
 import sys
-from collections.abc import Mapping
-from typing import NamedTuple
+from collections.abc import Callable, Mapping
+from typing import Any, NamedTuple
+
+
+class SettingError(ValueError):
+    """A protection has a value that RAPTOR does not understand."""
+
+
+class Rule(NamedTuple):
+    """How to compare two values of a protection."""
+
+    #: How much a value protects; more is greater. ``ValueError``: not a value.
+    strength: Callable[[str], Any]
+    #: The strength without the variable.
+    default: Any
+    #: What a value looks like, for the message about a wrong one.
+    accepts: str
+
+
+def _switch(text: str) -> bool:
+    word = text.strip().lower()
+    if word in ("1", "true", "yes", "on"):
+        return True
+    if word in ("", "0", "false", "no", "off"):
+        return False
+    raise ValueError
+
+
+def _terminal_age(text: str) -> float:
+    """Seconds, shorter is stricter. Zero or less switches the check off."""
+    seconds = float(text)
+    if math.isnan(seconds):
+        raise ValueError
+    return -seconds if seconds > 0 else -math.inf
+
+
+def _prefixes(text: str) -> frozenset[str]:
+    """Each further network is one more that is checked."""
+    networks = [ipaddress.IPv6Network(part.strip(), strict=False)
+                for part in text.split(",") if part.strip()]
+    if any(network.prefixlen != 96 for network in networks):
+        raise ValueError
+    return frozenset(map(str, networks))
 
 
 class Setting(NamedTuple):
@@ -25,19 +68,36 @@ class Setting(NamedTuple):
     #: ``pass``: always passed on. ``user``: passed on if the user set it; in a
     #: session that means it was there when Claude Code or Codex was started.
     #: ``no``: never passed on. ``direct``: read only by a program that the user
-    #: starts directly, or dealt with somewhere else.
+    #: starts directly, or dealt with somewhere else. ``protect``: a protection.
+    #: It counts whoever set it, but in a session nobody can use it to get less
+    #: protection than the user chose. A wrong value stops the start.
     kind: str
     #: ``user`` and ``no``: the commands that read it. Empty means all of them.
     commands: tuple[str, ...] = ()
     #: ``no``: what to use instead.
     instead: str = ""
+    #: ``protect``: what more and less protection means.
+    rule: Rule | None = None
 
 
 _PASS = Setting("pass")
 _USER = Setting("user")
 _DIRECT = Setting("direct")
+_SWITCH = Setting("protect", rule=Rule(_switch, False, "1 or 0"))
+_ANY_VALUE = Setting("protect", rule=Rule(bool, False, "any value"))
 
 SETTINGS: dict[str, Setting] = {
+    # Protections.
+    "RAPTOR_HITL_TTY_MAX_AGE_S": Setting("protect", rule=Rule(
+        _terminal_age, -86400.0, "a number of seconds")),
+    "RAPTOR_LLM_EGRESS_STRICT": _SWITCH,
+    "RAPTOR_LLM_WORKER_KEYLESS": _SWITCH,
+    "RAPTOR_NAT64_PREFIXES": Setting("protect", rule=Rule(
+        _prefixes, frozenset(), "IPv6 networks ending in /96, separated by commas")),
+    "RAPTOR_NO_CLAUDE": _ANY_VALUE,
+    "RAPTOR_NO_SESSION_FALLBACK": _SWITCH,
+    "RAPTOR_PROXY_AUDIT_ENFORCE": _SWITCH,
+    "RAPTOR_REACH_VERDICT_LOG_DISABLED": _ANY_VALUE,
     # How requests are sent, how long to wait, what is kept.
     "RAPTOR_CHECKLIST_BUILD_TIMEOUT_S": _PASS,
     "RAPTOR_HTTP2": _PASS,
@@ -100,6 +160,12 @@ SETTINGS: dict[str, Setting] = {
 }
 
 _said = False
+#: The protections that ``keep_protections`` corrected in this process.
+_corrected: list[str] = []
+#: The commands of raptor.py that start other programs. They say in one line
+#: what is not used, together with the settings that do not reach those.
+_PASSING_ON = frozenset({"agentic", "analyze", "binary", "codeql", "frida", "fuzz",
+                         "openant", "sca", "scan", "web"})
 
 
 def in_session() -> bool:
@@ -115,6 +181,73 @@ def _command() -> str:
     return program.removesuffix(".py").removeprefix("raptor_").removeprefix("raptor-")
 
 
+def _strength(name: str, text: str) -> Any:
+    rule = SETTINGS[name].rule
+    assert rule is not None
+    try:
+        return rule.strength(text)
+    except ValueError:
+        raise SettingError(
+            f"{name} has a value that RAPTOR does not understand. It accepts "
+            f"{rule.accepts}. RAPTOR stops, because without this setting it would "
+            "run with less protection than you asked for.") from None
+
+
+def check_protections() -> None:
+    """Stop with ``SettingError`` at a protection with a wrong value."""
+    for name, setting in SETTINGS.items():
+        if setting.rule is not None and os.environ.get(name):
+            _strength(name, os.environ[name])
+
+
+def keep_protections() -> None:
+    """Give this process the protections that the user chose.
+
+    An agent can start a command of RAPTOR with a weaker value, with an empty
+    one or without the variable. The process then gets the value that the
+    session was started with, before anything reads it.
+    """
+    if not in_session():
+        return
+    from core.security.session_variables import variables_at_start
+    started = variables_at_start()
+    for name, setting in SETTINGS.items():
+        if setting.rule is None:
+            continue
+        now = os.environ.get(name)
+        value, less = _protected(name, now, (started or {}).get(name, ""))
+        if less:
+            _corrected.append(name)
+        if value:
+            os.environ[name] = value
+        elif now:
+            del os.environ[name]
+    if _corrected and not (os.path.basename(sys.argv[0]) == "raptor.py"
+                           and _command() in _PASSING_ON):
+        _say([], [], start_known=started is not None)
+
+
+def _protected(name: str, given: str | None, started: str) -> tuple[str, bool]:
+    """The value that counts in a session, and whether *given* is less.
+
+    A variable that is missing is not reported: RAPTOR itself starts some
+    programs without it.
+    """
+    now = given or ""
+    rule = SETTINGS[name].rule
+    assert rule is not None
+    if now == started:
+        return now, False
+    asked = _strength(name, now) if now else rule.default
+    chosen = _strength(name, started) if started else rule.default
+    if isinstance(asked, frozenset):
+        return ",".join(sorted(asked | chosen)), given is not None and not asked >= chosen
+    if asked >= chosen:
+        return now, False
+    # Never less than without the variable: only the user can choose that.
+    return (started if chosen > rule.default else ""), given is not None
+
+
 def for_own_programs(environment: Mapping[str, str] | None = None) -> dict[str, str]:
     """The settings for a RAPTOR program that this process starts.
 
@@ -127,14 +260,26 @@ def for_own_programs(environment: Mapping[str, str] | None = None) -> dict[str, 
               if SETTINGS[name].kind == "pass"}
     asked = {name: value for name, value in given.items()
              if SETTINGS[name].kind == "user"}
+    protections = [name for name, setting in SETTINGS.items() if setting.rule is not None]
     unproven: list[str] = []
     started: Mapping[str, str] | None = {}
-    if asked and in_session():
+    session = in_session()
+    if session:
         from core.security.session_variables import variables_at_start
         started = variables_at_start()
         unproven = [name for name, value in asked.items()
                     if (started or {}).get(name) != value]
     passed.update({name: value for name, value in asked.items() if name not in unproven})
+    for name in protections:
+        value = given.get(name, "")
+        if value:
+            _strength(name, value)
+        if session:
+            value, less = _protected(name, now.get(name), (started or {}).get(name, ""))
+            if less:
+                unproven.append(name)
+        if value:
+            passed[name] = value
     command = _command()
     refused = [name for name in given if SETTINGS[name].kind == "no"
                and (not SETTINGS[name].commands or command in SETTINGS[name].commands)]
@@ -144,12 +289,13 @@ def for_own_programs(environment: Mapping[str, str] | None = None) -> dict[str, 
 
 def _say(unproven: list[str], refused: list[str], *, start_known: bool) -> None:
     global _said
+    unproven = [*_corrected, *(name for name in unproven if name not in _corrected)]
     if _said or not (unproven or refused):
         return
     _said = True
     parts = []
     if unproven:
-        why = ("they were not set when Claude Code or Codex was started" if start_known
+        why = ("Claude Code or Codex was not started with these values" if start_known
                else "it cannot be seen here who set them")
         parts.append(f"{', '.join(unproven)} ({why}; to use them, run the command "
                      "in your own terminal)")

@@ -991,7 +991,8 @@ def detect_llm_availability() -> LLMAvailability:
     # Check Claude Code environment
     in_claude_code = bool(os.getenv("CLAUDECODE"))
     claude_on_path = shutil.which("claude") is not None
-    claude_code = in_claude_code or claude_on_path
+    from core.llm.cc_adapter import no_claude
+    claude_code = (in_claude_code or claude_on_path) and not no_claude()
 
     external_llm = (
         has_cloud_keys or has_config_file or has_ollama or has_dispatcher_route

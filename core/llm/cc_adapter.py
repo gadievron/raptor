@@ -126,10 +126,25 @@ def _cc_proxy_strip(key: str) -> bool:
 _CC_TRANSPORT_DISABLED_ENV = "RAPTOR_CC_TRANSPORT_DISABLED"
 
 
+def no_claude() -> bool:
+    """True when the user wants RAPTOR to work as if ``claude`` were absent."""
+    import os as _os
+    return bool(_os.environ.get("RAPTOR_NO_CLAUDE"))
+
+
+def cc_transport_switch() -> str:
+    """The variable that forbids live ``claude`` CLI spawns, or nothing."""
+    import os as _os
+    if no_claude():
+        return "RAPTOR_NO_CLAUDE"
+    if _os.environ.get(_CC_TRANSPORT_DISABLED_ENV, "") not in ("", "0"):
+        return _CC_TRANSPORT_DISABLED_ENV
+    return ""
+
+
 def cc_transport_disabled() -> bool:
     """True when live ``claude`` CLI spawns are administratively off."""
-    import os as _os
-    return _os.environ.get(_CC_TRANSPORT_DISABLED_ENV, "") not in ("", "0")
+    return bool(cc_transport_switch())
 
 
 def resolve_claude_cli(explicit: str | None = None) -> str | None:
@@ -157,6 +172,8 @@ def resolve_claude_cli(explicit: str | None = None) -> str | None:
     require_migrated()
     import os as _os
     import shutil as _shutil
+    if no_claude():
+        return None
     path = explicit or _shutil.which("claude")
     if not path:
         return None
@@ -1559,7 +1576,7 @@ def run_cc_streaming(
     if cc_transport_disabled():
         raise RuntimeError(
             "claude CLI transport disabled "
-            f"({_CC_TRANSPORT_DISABLED_ENV} is set): refusing live spawn"
+            f"({cc_transport_switch()} is set): refusing live spawn"
         )
 
     # Binary pipes throughout — every pipe read/write below goes

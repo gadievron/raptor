@@ -1005,26 +1005,28 @@ def run_skill_dispatch(
     except NonInteractiveError as e:
         return SkillDispatchResult(ran=False, skipped_reason=str(e))
 
+    # Operator-forced local-only posture: these skill passes are
+    # claude-bound (agentic tool-using investigations; there is no
+    # Ollama agent loop), so under RAPTOR_NO_CLAUDE skip them cleanly
+    # rather than spawning claude. Same skip shape as the other gates.
+    from core.llm.cc_adapter import (
+        cc_transport_disabled, no_claude, resolve_claude_cli,
+    )
+    if no_claude():
+        return SkillDispatchResult(
+            ran=False,
+            skipped_reason="claude CLI skipped (RAPTOR_NO_CLAUDE is set); "
+            "this pass requires the Claude Code agent")
+
     # Administrative transport kill switch — this lane is a billed
     # `claude -p` spawn that does not pass run_cc_streaming, so it
     # honours the switch itself, joining the gate chain with the same
     # skip shape as the other gates.
-    from core.llm.cc_adapter import cc_transport_disabled, resolve_claude_cli
     if cc_transport_disabled():
         return SkillDispatchResult(
             ran=False,
             skipped_reason="claude CLI transport disabled "
             "(RAPTOR_CC_TRANSPORT_DISABLED is set)")
-
-    # Operator-forced local-only posture: these skill passes are
-    # claude-bound (agentic tool-using investigations; there is no
-    # Ollama agent loop), so under RAPTOR_NO_CLAUDE skip them cleanly
-    # rather than spawning claude. Same skip shape as the other gates.
-    if os.environ.get("RAPTOR_NO_CLAUDE"):
-        return SkillDispatchResult(
-            ran=False,
-            skipped_reason="claude CLI skipped (RAPTOR_NO_CLAUDE is set); "
-            "this pass requires the Claude Code agent")
 
     from core.llm.litellm_migration import migration_required
     pending = migration_required()

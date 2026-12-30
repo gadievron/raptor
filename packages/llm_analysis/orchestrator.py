@@ -1213,7 +1213,11 @@ def orchestrate(
                    "from the project, and run the command again.")
             return None
 
-        from core.llm.cc_adapter import resolve_claude_cli
+        from core.llm.cc_adapter import no_claude, resolve_claude_cli
+        if no_claude():
+            print("\n  ✗ RAPTOR_NO_CLAUDE is set and no other model is configured: "
+                  "nothing can be analysed", file=sys.stderr)
+            return None
         claude_bin = resolve_claude_cli()
         if not claude_bin:
             if os.getenv("CLAUDECODE"):

@@ -44,6 +44,7 @@ from core.json import dumps_display
 from core.config import RaptorConfig
 from core.inventory.lookup import lookup_function as _lookup_function
 from core.json import load_json, save_json
+from core.llm.cc_adapter import no_claude
 from core.llm.client import _is_auth_error
 from core.llm.coerce import to_lower_token_safe
 from core.llm.config import LLMConfig
@@ -53,6 +54,7 @@ from core.llm.context_window import (
     NO_LINE_INFO_HEAD_LINES,
 )
 from core.llm.detection import detect_llm_availability
+from core.llm.egress import LLMEgressBringupError
 from core.llm.providers import ClaudeCodeProvider
 from core.llm.task_types import TaskType
 from core.llm.transcript import (
@@ -1054,6 +1056,10 @@ def convert_validated_to_agent_format(data: dict) -> list[dict[str, Any]]:
     return converted
 
 
+class NoModelError(RuntimeError):
+    """The analysis was started without any model to ask."""
+
+
 class AutonomousSecurityAgentV2:
     def __init__(
         self, repo_path: Path, out_dir: Path,
@@ -1229,6 +1235,8 @@ class AutonomousSecurityAgentV2:
             logger.info("Repository: %s", repo_path)
             logger.info("Output: %s", out_dir)
             pm = self.llm_config.primary_model
+            if pm is None:
+                raise NoModelError
             logger.info("LLM: %s/%s", pm.provider, pm.model_name)
 
             # Also print to console so user can see
@@ -5147,3 +5155,9 @@ if __name__ == "__main__":
         print(f"\n✗ Analysis aborted — sandbox isolation could not engage.\n{e}",
               file=sys.stderr)
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)
+    except NoModelError:
+        because = ", and RAPTOR_NO_CLAUDE excludes Claude Code" if no_claude() else ""
+        sys.exit(f"\n✗ Nothing was analysed: no model is configured{because}. "
+                 "See docs/llm.md.")
+    except LLMEgressBringupError as e:
+        sys.exit(f"\n✗ {e}")

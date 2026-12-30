@@ -70,11 +70,11 @@ def invoke_cc_simple(prompt, schema, repo_path, claude_bin, out_dir,
     # run_cc_streaming, so it honours the switch itself. Same graceful
     # error shape as the other per-finding failures: the dispatch loop
     # continues, nothing spawns, nothing spends.
-    from core.llm.cc_adapter import cc_transport_disabled
-    if cc_transport_disabled():
+    from core.llm.cc_adapter import cc_transport_switch
+    if switch := cc_transport_switch():
         return DispatchResult(result={
             "error": "claude CLI transport disabled "
-                     "(RAPTOR_CC_TRANSPORT_DISABLED is set): "
+                     f"({switch} is set): "
                      "refusing live dispatch",
         })
 

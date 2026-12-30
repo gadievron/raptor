@@ -1,13 +1,22 @@
 """A setting that the user gave reaches the programs that RAPTOR starts."""
 
+import json
+import os
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 from core.config import RaptorConfig
 from core.security import session_variables
-from core.startup import operator_settings
-from core.startup.operator_settings import SETTINGS, for_own_programs
+from core.startup import config_folder, operator_settings, project_path
+from core.startup.operator_settings import (
+    SETTINGS, SettingError, check_protections, for_own_programs,
+)
+from core.testing.stand_in_account import stand_in_interpreter
+
+_ROOT = Path(__file__).resolve().parents[3]
 
 _PASSED = "RAPTOR_LLM_CACHE"
 _WEAKER = "RAPTOR_SANDBOX_LIVE_ESCALATION_DISABLED"
@@ -18,6 +27,7 @@ def fresh(monkeypatch):
     for name in SETTINGS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(operator_settings, "_said", False)
+    monkeypatch.setattr(operator_settings, "_corrected", [])
     monkeypatch.setattr(operator_settings, "in_session", lambda: False)
 
 
@@ -62,7 +72,7 @@ def test_in_a_session_the_front_end_must_have_had_it(
 
 
 @pytest.mark.parametrize("started, reason", [
-    ({}, "were not set when Claude Code or Codex was started"),
+    ({}, "Claude Code or Codex was not started with these values"),
     (None, "cannot be seen here who set them"),
 ])
 def test_lost_settings_are_named_in_one_line_without_values(
@@ -96,3 +106,180 @@ def test_an_empty_value_is_not_a_setting(monkeypatch, capsys):
     monkeypatch.setenv(_PASSED, "")
     assert for_own_programs() == {}
     assert capsys.readouterr().err == ""
+
+
+_AGE = "RAPTOR_HITL_TTY_MAX_AGE_S"
+_STRICT = "RAPTOR_LLM_EGRESS_STRICT"
+_NETWORKS = "RAPTOR_NAT64_PREFIXES"
+
+
+@pytest.mark.parametrize("name, started, now, passed, named", [
+    (_STRICT, None, "1", "1", False),           # More protection counts whoever asks.
+    ("RAPTOR_NO_CLAUDE", None, "1", "1", False),
+    (_STRICT, "1", "0", "1", True),             # The user's choice stays.
+    (_STRICT, "1", "", "1", True),              # Also when the agent emptied it.
+    (_STRICT, "0", "0", "0", False),
+    (_AGE, None, "60", "60", False),
+    (_AGE, None, "999999", None, True),         # Less than without the variable.
+    (_AGE, None, "0", None, True),              # Zero switches the check off.
+    (_AGE, "999999", "999999", "999999", False),
+    (_AGE, "999999", "0", None, True),
+    (_AGE, "60", "600", "60", True),
+    (_NETWORKS, "2001:db8:1::/96", "2001:db8:2::/96",
+     "2001:db8:1::/96,2001:db8:2::/96", True),
+    (_NETWORKS, None, "2001:db8:2::/96", "2001:db8:2::/96", False),
+])
+def test_in_a_session_a_protection_only_gets_stricter(
+        monkeypatch, capsys, session, name, started, now, passed, named):
+    session({} if started is None else {name: started})
+    monkeypatch.setenv(name, now)
+    assert for_own_programs().get(name) == passed
+    assert (name in capsys.readouterr().err) is named
+
+
+@pytest.fixture
+def process_start(monkeypatch):
+    """The start of any RAPTOR program, up to its private folders."""
+    monkeypatch.setattr(config_folder, "_started", False)
+    monkeypatch.setattr(config_folder, "_sandboxed_child", lambda: True)
+    monkeypatch.setattr(project_path, "at_program_start", lambda _words: None)
+    return config_folder.at_process_start
+
+
+@pytest.mark.parametrize("program", ["raptor.py", "raptor-audit", "raptor-understand"])
+@pytest.mark.parametrize("given, named", [("0", True), ("", True), (None, False), ("1", False)])
+def test_the_running_process_itself_keeps_the_users_choice(
+        monkeypatch, capsys, session, process_start, program, given, named):
+    """A missing variable is restored without a word: RAPTOR leaves some out itself."""
+    import raptor
+    keyless = "RAPTOR_LLM_WORKER_KEYLESS"
+    session({keyless: "1"})
+    monkeypatch.setattr(sys, "argv", [program, "doctor"])
+    monkeypatch.setenv(keyless, "")  # Restored afterwards in every case.
+    if given is None:
+        monkeypatch.delenv(keyless)
+    else:
+        monkeypatch.setenv(keyless, given)
+    process_start()
+    assert raptor._worker_keyless_enabled()
+    assert (keyless in capsys.readouterr().err) is named
+
+
+def test_a_weaker_value_is_taken_out_of_the_running_process(
+        monkeypatch, capsys, session, process_start):
+    session({})
+    monkeypatch.setattr(sys, "argv", ["raptor-audit"])
+    monkeypatch.setenv(_AGE, "0")
+    process_start()
+    assert _AGE not in os.environ and _AGE in capsys.readouterr().err
+
+
+def test_a_command_that_starts_others_says_it_in_the_same_line(
+        monkeypatch, capsys, session, process_start):
+    session({_STRICT: "1"})
+    monkeypatch.setattr(sys, "argv", ["raptor.py", "scan"])
+    monkeypatch.setenv(_STRICT, "0")
+    monkeypatch.setenv(_WEAKER, "1")
+    process_start()
+    assert os.environ[_STRICT] == "1" and capsys.readouterr().err == ""
+    assert for_own_programs() == {_STRICT: "1"}
+    text = capsys.readouterr().err
+    assert text.count("\n") == 1 and _STRICT in text and _WEAKER in text
+
+
+def test_outside_a_session_the_process_keeps_what_the_user_gave(monkeypatch, process_start):
+    monkeypatch.setenv(_AGE, "0")
+    process_start()
+    assert os.environ[_AGE] == "0"
+
+
+def test_a_protection_counts_where_the_start_cannot_be_seen(monkeypatch, capsys, session):
+    session(None)
+    monkeypatch.setenv(_STRICT, "yes")
+    monkeypatch.setenv(_AGE, "999999")
+    assert for_own_programs() == {_STRICT: "yes"}
+    assert _AGE in capsys.readouterr().err
+
+
+def test_outside_a_session_the_users_value_counts(monkeypatch):
+    monkeypatch.setenv(_AGE, "0")
+    assert for_own_programs() == {_AGE: "0"}
+
+
+@pytest.mark.parametrize("name, value", [
+    (_STRICT, "ture"), ("RAPTOR_PROXY_AUDIT_ENFORCE", "enforce"),
+    (_AGE, "nan"), (_AGE, "1h"), (_NETWORKS, "2001:db8::/64"), (_NETWORKS, "10.0.0.0/8")])
+def test_a_wrong_value_stops_and_is_not_shown(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    for ask in (check_protections, for_own_programs):
+        with pytest.raises(SettingError) as stop:
+            ask()
+        assert name in str(stop.value) and value not in str(stop.value)
+
+
+# --- Real starts. A stand-in for claude only notes that it was started. -------
+
+@pytest.fixture
+def start(tmp_path):
+    """Run ``raptor.py analyze`` on a small project, with an account of its own."""
+    home, tools, project = (tmp_path / name for name in ("home", "tools", "project"))
+    for folder in (home, tools, project, tmp_path / "out"):
+        folder.mkdir(mode=0o700)
+    interpreter = stand_in_interpreter(tmp_path / "python", home)
+    claude = tools / "claude"
+    claude.write_text(f"#!/bin/sh\necho started >> {tmp_path}/claude-started\nexit 1\n")
+    claude.chmod(0o755)
+    (project / "a.py").write_text("import os, sys\nos.system('ls ' + sys.argv[1])\n")
+    place = {"artifactLocation": {"uri": "a.py"}, "region": {"startLine": 2}}
+    (project / "found.sarif").write_text(json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "semgrep", "rules": [{"id": "r"}]}},
+        "results": [{"ruleId": "r", "level": "error", "message": {"text": "injection"},
+                     "locations": [{"physicalLocation": place}]}]}]}))
+
+    def run(model=False, **settings):
+        config = home / ".config/raptor/models.json"
+        if model:
+            config.parent.mkdir(mode=0o700, parents=True)
+            config.write_text(json.dumps({"models": [{
+                "provider": "mistral", "model": "mistral-large-latest", "api_key": "dummy",
+                "api_base": "https://model.invalid/v1"}]}))
+            config.chmod(0o600)
+        env = {"HOME": str(home), "TMPDIR": str(tmp_path), "LANG": "C.UTF-8",
+               "RAPTOR_OUT_DIR": str(tmp_path / "out"), "PYTHONDONTWRITEBYTECODE": "1",
+               "PATH": f"{tools}:{interpreter.parent}:/usr/bin:/bin", **settings}
+        done = subprocess.run(
+            [str(interpreter), str(_ROOT / "raptor.py"), "analyze", "--repo", str(project),
+             "--sarif", str(project / "found.sarif")],
+            env=env, cwd=tmp_path, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=180, check=False)
+        return done, (tmp_path / "claude-started").exists()
+    return run
+
+
+def test_without_the_setting_claude_is_started(start):
+    done, started = start()
+    assert started, done.stderr
+
+
+def test_no_claude_reaches_the_analysis(start):
+    done, started = start(RAPTOR_NO_CLAUDE="1")
+    assert not started
+    assert done.returncode == 1
+    assert "no model is configured, and RAPTOR_NO_CLAUDE excludes Claude Code" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_strict_egress_reaches_the_analysis_and_stops_it(start):
+    """The proxy for model requests cannot start behind this wrong address."""
+    done, started = start(model=True, HTTPS_PROXY="http://127.0.0.1:no-port", **{_STRICT: "1"})
+    assert not started
+    assert done.returncode == 1
+    assert "aborting instead of falling back to direct" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_a_wrong_value_stops_the_command_before_it_works(start, tmp_path):
+    done, started = start(**{_STRICT: "ture"})
+    assert not started and done.returncode == 1
+    assert _STRICT in done.stderr and "ture" not in done.stderr
+    assert not any((tmp_path / "out").iterdir())

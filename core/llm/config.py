@@ -483,7 +483,8 @@ def _build_claudecode_config() -> Optional['ModelConfig']:
     for them); CC's subprocess + structured-output overhead needs more.
     """
     import shutil
-    if not shutil.which("claude"):
+    from core.llm.cc_adapter import no_claude
+    if no_claude() or not shutil.which("claude"):
         return None
     model_name = _resolve_claudecode_model()
     if model_name != CLAUDECODE_SESSION_MODEL:
@@ -1362,7 +1363,8 @@ def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
         # declare CC as an explicit safety net behind an API primary
         # ({"provider": "claudecode", "role": "fallback"}).
         import shutil
-        return shutil.which("claude") is not None
+        from core.llm.cc_adapter import no_claude
+        return not no_claude() and shutil.which("claude") is not None
     if mc.provider == "ollama":
         # Local loopback / self-hosted inference server — no credential
         # to carry.  The endpoint itself (``OLLAMA_HOST``) is the only

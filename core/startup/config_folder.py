@@ -76,9 +76,11 @@ def started_as_program() -> bool:
 
 
 def at_process_start() -> None:
-    """Fix each enabled folder, with one line on stderr for each. Never raises.
+    """Fix each enabled folder, with one line on stderr for each.
 
     First the scanned project's programs are taken off PATH, also in a child.
+    Nothing here raises, except that a protection with a wrong value ends the
+    program: RAPTOR must not run with less than the user asked for.
     """
     global _started
     if _started:
@@ -86,6 +88,14 @@ def at_process_start() -> None:
     _started = True
     from core.startup.project_path import at_program_start
     at_program_start(sys.argv[1:])
+    from core.startup.operator_settings import (
+        SettingError, check_protections, keep_protections,
+    )
+    try:
+        check_protections()
+        keep_protections()
+    except SettingError as exc:
+        raise SystemExit(f"RAPTOR: {exc}") from None
     try:
         if _sandboxed_child() or _guard_in_use():
             return
