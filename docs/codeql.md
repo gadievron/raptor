@@ -87,8 +87,11 @@ python3 engine/codeql/tools/offline.py prepare \
 ```
 
 This downloads the pinned platform bundle, resolves dependencies in an isolated
-cache, and checks the selected queries with network connections denied. It
-leaves the source checkout unchanged. Retain the printed manifest SHA-256
+cache, and compiles and checks the selected queries with network connections
+denied. Compiling takes minutes, and longer on a slow or busy computer; a line
+every minute shows that it goes on. The kit contains the compiled queries, so
+that the import and the first scan do not compile them again. The source
+checkout stays unchanged. Retain the printed manifest SHA-256
 separately, then transfer the complete output directory to the airgapped machine.
 Use the same architecture, pinned CodeQL release, and RAPTOR query sources there.
 
@@ -112,7 +115,8 @@ Import prints `CODEQL_CLI`, `PATH`, and `RAPTOR_CODEQL_OFFLINE` export commands
 for the target machine; apply them so RAPTOR and its tool probes use the
 imported CLI even outside a container.
 
-To diagnose missing dependencies or recheck the selected setup later:
+To diagnose missing dependencies or recheck the selected setup later (this
+compiles only what is not yet compiled):
 
 ```sh
 python3 engine/codeql/tools/offline.py check \

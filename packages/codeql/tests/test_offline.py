@@ -8,6 +8,8 @@ import pytest
 
 from packages.codeql import offline
 
+COMPILED = 'compile-cache/data/cd/64/cd642aa9e6fbf70cceb5b2a9991238e2-dil'
+
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
@@ -40,7 +42,7 @@ def setup(tmp_path, monkeypatch):
             '_download': download, 'ensure_installed': ensure}
     monkeypatch.setattr(offline, '_bootstrap', lambda: boot)
 
-    def run(binary, args, *, network, paths=()):
+    def run(binary, args, *, network, paths=(), seconds=600):
         calls.append(('command', network, list(map(str, args))))
         if args[:2] == ['pack', 'install']:
             assert network
@@ -49,6 +51,14 @@ def setup(tmp_path, monkeypatch):
             dep.mkdir(parents=True)
             (dep / 'qlpack.yml').write_text('name: codeql/python-all\nversion: 1.0.0\n')
             (Path(args[-1]) / offline.LOCK).write_text('dependencies:\n  codeql/python-all:\n    version: 1.0.0\n')
+        elif args[:2] == ['query', 'compile']:
+            assert '--check-only' not in args, 'nothing would be kept for the next check and scan'
+            cache = Path(next(str(a).split('=', 1)[1] for a in args if str(a).startswith('--common-caches=')))
+            compiled = cache / COMPILED
+            calls.append(('compiled before', compiled.exists()))
+            compiled.parent.mkdir(parents=True, exist_ok=True)
+            compiled.write_bytes(b'compiled')
+            (cache / 'compile-cache/size').write_bytes(b'8')
         elif args[:2] == ['resolve', 'packs']:
             return json.dumps({'steps': [{'scans': [{'found': {'codeql/python-all': {}, 'codeql/python-queries': {}}}]}]})
         else:
@@ -258,6 +268,44 @@ def test_offline_preferences_and_imported_cli_survive_child_environment(monkeypa
         assert env['CODEQL_CLI'] == '/operator/cache/codeql/codeql'
 
 
+def test_import_brings_the_compiled_queries(setup, tmp_path):
+    _, _, home, calls = setup
+    kit, digest = prepared(tmp_path)
+    assert (kit / COMPILED).is_file() and not (kit / 'compile-cache/size').exists()
+    calls.clear()
+    offline.import_kit(kit, digest)
+    assert ('compiled before', True) in calls
+    assert (home / '.codeql' / COMPILED).read_bytes() == b'compiled'
+
+
+def test_import_goes_on_without_the_compiled_queries(setup, tmp_path, capsys):
+    _, _, home, calls = setup
+    kit, digest = prepared(tmp_path)
+    (home / '.codeql').mkdir(mode=0o700)
+    (home / '.codeql/compile-cache').symlink_to(tmp_path)
+    calls.clear()
+    offline.import_kit(kit, digest)
+    assert any(call[0] == 'command' and call[2][:2] == ['query', 'compile'] for call in calls)
+    assert 'this computer compiles them' in capsys.readouterr().out
+
+
+def test_a_long_compilation_shows_that_it_goes_on(setup, monkeypatch, capsys):
+    import time
+    root, _, home, _ = setup
+    monkeypatch.setattr(offline, '_PROGRESS_SECONDS', 0.02)
+    limits = []
+
+    def run(_cli, args, *, seconds=600, **_kwargs):
+        limits.append((args[1], seconds))
+        time.sleep(0.2)
+        return json.dumps({'steps': [{'scans': [{'found': {'codeql/python-all': {}, 'codeql/python-queries': {}}}]}]})
+
+    monkeypatch.setattr(offline, '_run', run)
+    offline._check('codeql', home, root, ['python'], ['iris'], offline._catalog(root, ['python'], ['iris']))
+    assert 'still working (0 min)' in capsys.readouterr().out
+    assert dict(limits)['compile'] >= 3600
+
+
 def test_network_denied_checks_keep_compiler_cache_writable(tmp_path, monkeypatch):
     cache = tmp_path / 'cache'
     pack = tmp_path / 'queries'
@@ -403,8 +451,9 @@ def test_offline_check_reads_only_its_declared_paths(tmp_path, monkeypatch):
     monkeypatch.setattr('core.sandbox.run', sandbox)
     cache, pack = tmp_path / 'cache', tmp_path / 'pack'
     offline._run(tmp_path / 'codeql/codeql', ['query', 'compile', f'--common-caches={cache}', pack],
-                 network=False, paths=[cache, pack])
+                 network=False, paths=[cache, pack], seconds=7200)
     [call] = calls
+    assert call['timeout'] == 7200 and call['limits']['cpu_seconds'] >= 7200
     assert call['restrict_reads'] is True
     assert call['tool_paths'] == [str(tmp_path / 'codeql'), str(pack)]
     assert call['output'] == str(cache)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -13,6 +14,8 @@ import shlex
 import stat
 import subprocess
 import sys
+import threading
+import time
 
 if __name__ == "__main__":
     sys.path.insert(0, os.environ['RAPTOR_DIR'])
@@ -33,6 +36,13 @@ MAX_FILE_BYTES = 2 * 1024**3
 _COPY_CHUNK_BYTES = 1024 * 1024
 MAX_BYTES = 8 * 1024**3
 LOCK = 'codeql-pack.lock.yml'
+#: Compiled queries in CodeQL's cache; the names of these files are hashes.
+COMPILED = 'compile-cache/data'
+_COMPILED_FILE = re.compile(COMPILED + r'/([0-9a-f]{2})/([0-9a-f]{2})/\1\2[0-9a-f]{28}(?:-[a-z0-9]{1,16})?')
+_CHECK_SECONDS = 600
+#: Only ends a compiler that hangs; compiling takes minutes, on a slow computer more than an hour.
+_COMPILE_SECONDS = 6 * 3600
+_PROGRESS_SECONDS = 60
 
 
 def _bootstrap():
@@ -135,19 +145,40 @@ def _cache_directory(root: Path, parts=()):
     return current
 
 
-def _run(cli, args, *, network, paths=()):
+@contextlib.contextmanager
+def _progress():
+    """Say every minute that the work goes on."""
+    done = threading.Event()
+    started = time.monotonic()
+
+    def tell():
+        while not done.wait(_PROGRESS_SECONDS):
+            print(f'  still working ({int((time.monotonic() - started) / 60)} min)', flush=True)
+
+    thread = threading.Thread(target=tell, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join()
+
+
+def _run(cli, args, *, network, paths=(), seconds=_CHECK_SECONDS):
     command = [str(cli), *map(str, args)]
     if network:
         env = RaptorConfig.get_safe_env(preserve_proxy=True)
         p = subprocess.run(command, capture_output=True, text=True, timeout=900, env=env)
     else:
         from core.sandbox import run
+        from core.sandbox.preexec import cpu_limits_for_wall_time
         from packages.codeql.tool_paths import codeql_tool_paths
         cache = next(str(arg).split('=', 1)[1] for arg in args if str(arg).startswith('--common-caches='))
         readonly = [str(path) for path in paths if str(path) != cache]
         p = run(command, block_network=True, output=cache, restrict_reads=True,
                 tool_paths=[*codeql_tool_paths(str(cli)), *readonly],
-                capture_output=True, text=True, timeout=600, caller_label='codeql-offline-check')
+                capture_output=True, text=True, timeout=seconds,
+                limits=cpu_limits_for_wall_time(seconds), caller_label='codeql-offline-check')
     if p.returncode:
         raise RuntimeError(f"CodeQL {' '.join(map(str, args[:3]))} failed: {(p.stderr or p.stdout or '')[-4000:]}")
     return p.stdout
@@ -171,9 +202,10 @@ def _check(cli, cache, root, languages, modes, packs):
             suite = f'codeql/{lang}-queries:codeql-suites/{lang}-security-and-quality.qls'
             _run(cli, ['resolve', 'queries', suite, f'--common-caches={cache}'], network=False, paths=[cache])
     for rel in packs:
-        print(f'Checking query pack: {rel}', flush=True)
-        _run(cli, ['query', 'compile', '--check-only', '--threads=2', '--ram=2048',
-                   f'--common-caches={cache}', root / rel], network=False, paths=[cache, root / rel])
+        print(f'Compiling and checking query pack: {rel} (quick if this was done before)', flush=True)
+        with _progress():
+            _run(cli, ['query', 'compile', '--threads=2', '--ram=2048', f'--common-caches={cache}', root / rel],
+                 network=False, paths=[cache, root / rel], seconds=_COMPILE_SECONDS)
 
 
 def prepare(output: Path, languages, modes):
@@ -215,6 +247,11 @@ def prepare(output: Path, languages, modes):
         _check(cli, cache, staged, languages, modes, packs)
         if (cache / 'packages').exists():
             (cache / 'packages').rename(kit / 'packages')
+        for path in (cache / COMPILED).glob('*/*/*'):
+            name = path.relative_to(cache)
+            if _COMPILED_FILE.fullmatch(name.as_posix()):
+                (kit / name).parent.mkdir(parents=True, exist_ok=True)
+                path.rename(kit / name)
         inventory = _tree(kit)
         metadata = {'schema_version': 1, 'codeql_version': boot['VERSION'], 'asset': asset,
                     'languages': list(languages), 'modes': list(modes), 'packs': provenance, 'files': inventory}
@@ -257,6 +294,8 @@ def _load_kit(kit, expected):
         if name == data.get('asset'):
             continue
         if name.startswith('locks/') and name in {'locks/' + rel + '/' + LOCK for rel in allowed}:
+            continue
+        if _COMPILED_FILE.fullmatch(name):
             continue
         if (len(path.parts) < 5 or path.parts[0] != 'packages'
                 or not all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}', part)
@@ -322,6 +361,7 @@ def _import_verified(kit, expected, boot, data, cache):
                         raise ValueError(f'existing cached pack differs: {relative}')
                 else:
                     publish_new_directory(source, target)
+        _import_compiled(staged, cache, data['files'])
         for rel in data['packs']:
             if _tree(ROOT / rel, source=True) != data['packs'][rel]['sources']:
                 raise ValueError(f'query sources changed during import: {rel}')
@@ -337,6 +377,17 @@ def _import_verified(kit, expected, boot, data, cache):
     print('export CODEQL_CLI=' + shlex.quote(str(cli)))
     print('export PATH=' + shlex.quote(str(Path(cli).parent)) + ':"$PATH"')
     print('export RAPTOR_CODEQL_OFFLINE=1')
+
+
+def _import_compiled(staged, cache, files):
+    """Add the compiled queries of the kit, so that nothing has to compile them again."""
+    try:
+        for name in filter(_COMPILED_FILE.fullmatch, files):
+            _cache_directory(cache, PurePosixPath(name).parts[:-1])
+            if not os.path.lexists(cache / name):
+                os.rename(staged / name, cache / name)
+    except (OSError, ValueError) as error:
+        print(f'The compiled queries of the kit are not used, so this computer compiles them: {error}', flush=True)
 
 
 def check(languages, modes):
