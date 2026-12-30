@@ -20,6 +20,7 @@ from core.audit.orchestrator import (
     _tally_outcome,
     _untally_outcome,
 )
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
 class TestFailedAttemptLedger:
@@ -371,17 +372,12 @@ class TestUntallyKeepsSpend:
 class TestEndToEndReconciliation:
     @pytest.mark.usefixtures("_no_layer_disagreement_review")
     def test_failed_attempt_spend_reaches_breakdown_and_summary(
-        self, tmp_path,
+        self, tmp_path, sdk_clients,
     ):
-        """A review call that raises after the client billed the
-        attempt: the attempt is COUNTED (failed_calls) but books no
-        per-call cost figure — the before/after client-ledger delta
-        multiply-booked every concurrent worker's successful spend as
-        "failed-attempt cost" (~9x real spend on parallel runs). The
-        money still reaches the operator exactly once: the client
-        ledger lands in totals.total_spend_usd and the billed-but-
-        failed spend surfaces as the unattributed residual, labelled
-        as such (not as a phantom "failed/timed-out" figure)."""
+        """A review that fails after its call was billed: the function has no
+        verdict, and the money reaches the user exactly once. The client names
+        every call, so the breakdown books both calls under ``review``; the
+        summary line shows the part without a completed review separately."""
         from core.audit.orchestrator import run_orchestrator
         from core.audit.tests.test_budget_terminal import (
             _config,
@@ -390,46 +386,45 @@ class TestEndToEndReconciliation:
 
         target, out, names = _setup_target(tmp_path, n_functions=2)
 
-        client = SimpleNamespace(total_cost=0.0)
-        client.is_budget_exhausted = lambda estimated_cost=0.1: False
+        from core.audit.llm_review import make_review_fn
+        from core.audit.tests._scripted_client import scripted_client
 
         def review_fn(ctx, config):
-            if ctx["function"] == names[0]:
-                client.total_cost += 1.7   # billed attempt...
-                raise RuntimeError("timeout after 600s")  # ...that died
-            client.total_cost += 0.5
-            return ReviewOutcome(
-                file=ctx["file"], function=ctx["function"],
-                status="clean", body="ok", cost_usd=0.5,
-            )
+            dies = ctx["function"] == names[0]
+            price[0] = 0.02 if dies else 0.01
+            outcome = make_review_fn(config.llm_budget_client, escalate_clean=False)(ctx, config)
+            if dies:
+                raise RuntimeError("timeout after 600s")  # The call was billed.
+            return outcome
+        review_fn._knowledge_observed_client_contract = True
 
-        cfg = _config(target, out, llm_budget_client=client)
-        result = run_orchestrator(cfg, review_fn)
+        price = [0.0]
+        config = _config(target, out)
+        with scripted_client(sdk_clients, config,
+                             lambda prompt: ({"status": "clean", "body": "ok"}, price[0])) as client:
+            result = run_orchestrator(config, review_fn)
+        assert client.total_cost == pytest.approx(0.03)
 
-        # The failed main-pass attempt is counted, but carries NO
-        # per-call cost figure (concurrent-spend multiply-booking
-        # fix); its billed money must surface as unattributed instead
-        # of vanishing.
-        assert result.errors == 1
+        # The function has no verdict, so it is no recorded error either: the
+        # run names it as unreviewed, and a resume reviews it.
+        assert result.errors == 0
+        failed, = result.failed_reviews
+        assert failed[1] == names[0]
         assert result.failed_attempts_cost_usd == 0.0
         assert abs(result.llm_spend_usd - client.total_cost) < 1e-6
 
         breakdown = json.loads((out / "cost-breakdown.json").read_text())
         review_phase = breakdown["phases"]["review"]
-        assert review_phase["failed_calls"] == 1
-        assert review_phase["failed_attempts_cost_usd"] == 0.0
+        # The provider answered both calls; only the review around one failed.
+        assert review_phase["calls"] == 2 and "failed_calls" not in review_phase
+        assert review_phase["cost_usd"] == pytest.approx(client.total_cost, abs=1e-6)
         totals = breakdown["totals"]
         assert abs(totals["total_spend_usd"] - client.total_cost) < 1e-3
-        # Nothing vanishes: every billed-but-failed dollar is in the
-        # unattributed residual, and the three buckets reconcile to
-        # the client ledger.
-        assert totals["unattributed_cost_usd"] == pytest.approx(
-            client.total_cost - 0.5, abs=1e-3,
-        )
+        # Nothing vanishes and nothing is booked twice.
+        assert totals.get("unattributed_cost_usd", 0) == pytest.approx(0, abs=1e-6)
         assert abs(
             totals["cost_usd"]
-            + totals["failed_attempts_cost_usd"]
-            + totals["unattributed_cost_usd"]
+            + totals.get("failed_attempts_cost_usd", 0)
             - totals["total_spend_usd"]
         ) < 1e-3
 
@@ -437,14 +432,14 @@ class TestEndToEndReconciliation:
         assert line is not None
         total_s = f"${client.total_cost:.2f}"
         assert line.startswith(
-            f"Cost: {total_s} ($0.50 across 1 completed review;",
+            f"Cost: {total_s} ($0.01 across 1 completed review;",
         )
         # No phantom "failed/timed-out" figure: with per-call failed
         # cost no longer fabricated from ledger deltas, the billed
         # spend of failed attempts is reported under the honest
         # unattributed label.
         assert "failed/timed-out" not in line
-        other_s = f"${client.total_cost - 0.5:.2f}"
+        other_s = f"${client.total_cost - 0.01:.2f}"
         assert f"{other_s} unattributed (see cost-breakdown.json)" in line
 
 
