@@ -38,6 +38,7 @@ from core.security.redaction import redact_secrets
 from packages.web.execution_policy import WebExecutionPolicy, WebPolicyError
 from packages.web.harvest import harvest_regular_file, harvest_tree
 from packages.web.models import WebFinding
+from packages.web.outside_tools import incomplete_reason, left_out_reason, refused_connections
 from packages.web.tool_adapters import web_tool_adapter
 
 logger = get_logger()
@@ -123,6 +124,10 @@ class ExternalValidatorRunner:
                     "status": "skipped",
                     "reason": "adapter is not an executable external validator",
                 })
+                continue
+            left_out = left_out_reason(validator_id, self.base_url)
+            if left_out:
+                results.append({"tool": validator_id, "status": "skipped", "reason": left_out})
                 continue
             if validator_id == "nuclei":
                 results.extend(self._run_nuclei(findings))
@@ -239,6 +244,7 @@ class ExternalValidatorRunner:
         stdout = ""
         stderr = ""
         returncode: int | None = None
+        refused = 0
         timed_out = False
         output_cut = False
         # Anonymous workspace: the child's OS-level write grant is a
@@ -347,6 +353,7 @@ class ExternalValidatorRunner:
                     text=True,
                 )
                 returncode = completed.returncode
+                refused = refused_connections(completed)
                 stdout = completed.stdout or ""
                 stderr = completed.stderr or ""
                 output_cut = capture_truncated(completed)[0]
@@ -425,7 +432,7 @@ class ExternalValidatorRunner:
             "output_file": str(output_file),
             "stderr": self._redact(stderr.strip()),
         }
-        incomplete = "nuclei was stopped at its time limit" if timed_out else None
+        incomplete = incomplete_reason("nuclei", returncode=returncode, timed_out=timed_out, refused=refused)
         if output_cut:
             incomplete = (
                 "nuclei printed more than RAPTOR can keep, so matches may be "

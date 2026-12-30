@@ -1011,7 +1011,7 @@ def test_scan_survives_late_ffuf_failure(tmp_path: Path):
         "packages.web.scanner.WebCrawler"
     ):
         scanner = WebScanner(
-            "http://example.com",
+            "https://example.com",
             None,
             tmp_path,
             ffuf_config=FfufConfig(wordlist=wordlist, binary=str(stub_ffuf)),

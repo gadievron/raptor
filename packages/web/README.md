@@ -110,6 +110,11 @@ discovery and crawl. Any in-scope paths it finds are fed back into the crawler.
 The tool is represented through the same adapter and scope-receipt layer as the
 built-in client, so copied configs cannot quietly point it at another host.
 
+`ffuf` and `nuclei` can only reach `https` targets on port 443. For any other
+target they are not started. The closing summary and the report then name the
+phase as not covered, with the reason; the rest of the scan goes on. A phase in
+which the tool got no answer from the target is named in the same way.
+
 ### Phase 4: Security checks (unauthenticated)
 
 Checks organised by ASVS 5.0 category. Each declares the risk tier its

@@ -44,7 +44,9 @@ channel accepts repeatable `--ffuf-header 'Header-Name: value'` and
 ## ffuf content discovery (opt-in)
 
 ffuf runs sandboxed (egress pinned to the target host) whenever
-`--ffuf-wordlist` is set. Common recipes — `python3 raptor.py web --help`
+`--ffuf-wordlist` is set and the target is `https` on port 443. For any other
+target ffuf and nuclei are not started; pass on every "Not covered" line of the
+closing summary, because such a phase says nothing about the target. Common recipes — `python3 raptor.py web --help`
 for the full flag list:
 
 ```bash

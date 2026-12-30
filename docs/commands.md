@@ -430,6 +430,9 @@ Web application security scanner (alpha).
 Recursion and clusterbomb apply a default `-rate 50` unless `--ffuf-rate`
 is set. See `.claude/commands/web.md` for recipes.
 
+ffuf and nuclei can only reach `https` targets on port 443. For any other target
+they are not started, and the closing summary says "Not covered" with the reason.
+
 ---
 
 ### /analyze

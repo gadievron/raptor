@@ -222,15 +222,15 @@ def test_loopback_target_skips_lna(tmp_path, templates_dir, monkeypatch):
     monkeypatch.setattr(
         "packages.web.external_validators.run_untrusted_networked", fake_run
     )
-    policy = WebExecutionPolicy.for_target("http://127.0.0.1:8080")
+    policy = WebExecutionPolicy.for_target("https://127.0.0.1")
     runner = ExternalValidatorRunner(
-        base_url="http://127.0.0.1:8080",
+        base_url="https://127.0.0.1",
         out_dir=tmp_path,
         policy=policy,
         nuclei_config=NucleiConfig(templates_dir=templates_dir),
     )
 
-    runner.run([_finding("http://127.0.0.1:8080/a")], ["nuclei"])
+    runner.run([_finding("https://127.0.0.1/a")], ["nuclei"])
 
     assert "-lna" not in seen["cmd"]
 

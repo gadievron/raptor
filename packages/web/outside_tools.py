@@ -1,0 +1,58 @@
+"""What a run of ffuf or nuclei can say about the target, and what it cannot.
+
+Both reach the target through the sandbox's proxy, which carries https to
+port 443 only. They end normally without having reached the target, so an
+empty result alone does not mean that nothing was found.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from packages.web.origin import origin_of
+
+# ffuf counts anew for each job, and a recursion adds jobs.
+_PROGRESS = re.compile(r"Progress: \[(\d+)/(\d+)\] :: Job \[(\d+)/\d+\][^\r\n]*?Errors: (\d+)")
+# ffuf says these and still ends with exit code 0.
+_ENDED_EARLY = (
+    ("Maximum running time", "at its own time limit"),
+    ("Getting an unusual amount of", "after too many refusals by the target"),
+    ("Receiving spurious errors", "after too many failed requests"),
+)
+
+
+def left_out_reason(tool: str, url: str) -> str | None:
+    """Why *tool* cannot be used for this target, or None if it can."""
+    scheme, _host, port = origin_of(url)
+    if (scheme, port) == ("https", 443):
+        return None
+    return f"{tool} reaches only https targets on port 443 from RAPTOR's sandbox; this target is {scheme} on port {port}"
+
+
+def refused_connections(completed: Any) -> int:
+    """How many connections of the sandboxed program the proxy refused."""
+    events = (getattr(completed, "sandbox_info", None) or {}).get("proxy_events") or []
+    return sum(str(event.get("result", "")).startswith("denied") for event in events)
+
+
+def incomplete_reason(tool: str, *, returncode: int | None, timed_out: bool, refused: int = 0,
+                      stderr: str = "", stderr_cut: bool = False) -> str | None:
+    """Why the result of a finished run does not cover all of its requests, or None."""
+    if timed_out:
+        return f"{tool} was stopped at its time limit"
+    if returncode:
+        return f"{tool} ended with exit code {returncode}"
+    if refused:
+        return f"the sandbox's proxy refused {refused} connection(s) of {tool}"
+    if stderr_cut:
+        return f"{tool} printed more messages than RAPTOR can keep, so it is not known whether it finished"
+    jobs = {job: (int(done), int(total), int(errors)) for done, total, job, errors in _PROGRESS.findall(stderr)}
+    done, total, errors = (sum(numbers) for numbers in zip(*jobs.values())) if jobs else (0, 0, 0)
+    if done and errors >= done:
+        return f"none of the {done} request(s) of {tool} got an answer"
+    early = next((why for text, why in _ENDED_EARLY if f"[WARN] {text}" in stderr), None)
+    if early or done < total:
+        return f"{tool} ended {early or 'early'}, with {done} of {total} requests done"
+    if errors * 20 >= done > 0:
+        return f"{errors} of the {done} requests of {tool} got no answer"
+    return None

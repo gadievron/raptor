@@ -60,6 +60,7 @@ from packages.web.external_validators import ExternalValidatorRunner, NucleiConf
 from packages.web.ffuf import FfufConfig, FfufRunner, parse_wordlist_args
 from packages.web.fuzzer import WebFuzzer
 from packages.web.models import WebFinding
+from packages.web.outside_tools import left_out_reason
 from packages.web.research_landscape import (
     assess_research_landscape,
     high_priority_theme_ids,
@@ -590,6 +591,9 @@ class WebScanner:
 
     def _phase_external_discovery(self, discovery: DiscoveryResult) -> None:
         """Run opt-in external discovery tools and seed the crawl."""
+        if ((self.ffuf_config or self.ffuf_wordlist_dir)
+                and self._tool_left_out("external_discovery", "ffuf")):
+            return
         ffuf_config = self._enriched_ffuf_config(discovery)
         if not ffuf_config:
             return
@@ -641,7 +645,10 @@ class WebScanner:
                     len(self._external_sensitive_candidates),
                 )
             self._write_discovery_artifact(discovery)
-            self._phases_completed.append("external_discovery")
+            if result.get("incomplete"):
+                self._note_incomplete("external_discovery", "ffuf", result["incomplete"])
+            else:
+                self._phases_completed.append("external_discovery")
         except (ValueError, OSError, WebPolicyError) as e:
             # A late ffuf failure must not discard the rest of the scan.
             logger.warning("External discovery skipped: %s", self._redact(str(e)))
@@ -650,6 +657,7 @@ class WebScanner:
                 "status": "error",
                 "reason": str(e),
             })
+            self._note_incomplete("external_discovery", "ffuf", str(e), "failed")
 
     def _note_incomplete(self, phase: str, tool: str, reason: str, state: str = "partial") -> None:
         """Say that a phase does not cover the target, once per phase and reason."""
@@ -658,6 +666,14 @@ class WebScanner:
             self._phases_incomplete.append(entry)
             logger.warning("%s (%s) is %s: %s", phase, tool,
                            {"partial": "incomplete"}.get(state, state), entry["reason"])
+
+    def _tool_left_out(self, phase: str, tool: str) -> bool:
+        reason = left_out_reason(tool, self.base_url)
+        if reason is None:
+            return False
+        self._note_incomplete(phase, tool, reason, "skipped")
+        self._external_tool_results.append({"tool": tool, "phase": phase, "status": "skipped", "reason": reason})
+        return True
 
     def _phase_crawl(self, discovery: DiscoveryResult) -> dict:
         logger.info("Phase 3: Crawl")
@@ -1466,6 +1482,8 @@ class WebScanner:
         ]
         if not eligible:
             return
+        if self._tool_left_out("api_sweep", "ffuf"):
+            return
         logger.info(
             "Phase 6 API: ffuf payload sweep over %d operation(s)",
             len(eligible),
@@ -1479,6 +1497,7 @@ class WebScanner:
             )
         except WebPolicyError as e:
             logger.warning("API sweep skipped: %s", self._redact(str(e)))
+            self._note_incomplete("api_sweep", "ffuf", str(e), "skipped")
             return
         credentials = self._session_ffuf_credentials()
         if self.origin_verify is not None:
@@ -1542,7 +1561,10 @@ class WebScanner:
                 logger.warning(
                     "API sweep skipped %s: %s", op.url, self._redact(str(e)),
                 )
+                self._note_incomplete("api_sweep", "ffuf", str(e), "failed")
                 continue
+            if result.get("incomplete"):
+                self._note_incomplete("api_sweep", "ffuf", result["incomplete"])
             omitted = int(result.get("omitted_result_count") or 0)
             if omitted:
                 logger.info(
@@ -2612,7 +2634,14 @@ class WebScanner:
             "results": self._external_validation_results,
             "note": "External validator no-match results are not refutations.",
         })
-        self._phases_completed.append("external_validation")
+        gaps = [row for row in self._external_validation_results
+                if row.get("status") in ("skipped", "unavailable", "denied") or row.get("reason")]
+        for row in gaps:
+            self._note_incomplete(
+                "external_validation", str(row.get("tool", "")), str(row.get("reason", "")),
+                "skipped" if row.get("status") in ("skipped", "unavailable", "denied") else "partial")
+        if not gaps:
+            self._phases_completed.append("external_validation")
 
     # ------------------------------------------------------------------
     # Context map + prioritisation

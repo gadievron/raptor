@@ -23,11 +23,13 @@ from core.json.bounded import load_json_bounded
 from core.logging import get_logger
 from core.run.workdir import anonymous_workspace
 from core.sandbox import run_untrusted_networked
+from core.sandbox._capture import capture_truncated
 from core.sandbox.tool_folders import tool_command, tool_folders
 from core.security.redaction import is_secret_field_name, redact_secrets
 
 from packages.web.harvest import harvest_regular_file
 from packages.web.origin import origin_of
+from packages.web.outside_tools import incomplete_reason, refused_connections
 
 if TYPE_CHECKING:
     from core.run.wire_profile import WireProfile
@@ -1185,6 +1187,8 @@ class FfufRunner:
         # a backstop kill loses whatever ffuf had not yet written.
         grace = min(30, max(5, config.max_runtime // 10))
         timed_out = False
+        refused = 0
+        stderr_cut = False
         returncode: int | None = None
         stderr_text = ""
         # Anonymous workspace: the child's OS-level write grant is a
@@ -1295,7 +1299,9 @@ class FfufRunner:
                     text=True,
                 )
                 returncode = completed.returncode
+                refused = refused_connections(completed)
                 stderr_text = completed.stderr or ""
+                stderr_cut = capture_truncated(completed)[1]
             except subprocess.TimeoutExpired as exc:
                 timed_out = True
                 stderr_raw = exc.stderr
@@ -1364,6 +1370,9 @@ class FfufRunner:
             "tool": "ffuf",
             "returncode": returncode,
             "timed_out": timed_out,
+            "incomplete": incomplete_reason(
+                "ffuf", returncode=returncode, timed_out=timed_out, refused=refused, stderr=stderr_text,
+                stderr_cut=stderr_cut),
             "output_file": str(output_file),
             "result_count": len(results),
             "reported_result_count": len(summarized_results),

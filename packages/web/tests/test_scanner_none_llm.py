@@ -184,7 +184,7 @@ class TestWebScannerNoneLlm(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             scanner = WebScanner(
-                "http://example.com",
+                "https://example.com",
                 None,
                 Path(tmpdir),
                 ffuf_config=FfufConfig(
@@ -197,13 +197,13 @@ class TestWebScannerNoneLlm(unittest.TestCase):
             )
             mock_ffuf_run.return_value = {
                 "tool": "ffuf",
-                "results": [{"url": "http://example.com/admin"}],
+                "results": [{"url": "https://example.com/admin"}],
             }
-            discovery = DiscoveryResult(urls=["http://example.com/"])
+            discovery = DiscoveryResult(urls=["https://example.com/"])
 
             scanner._phase_external_discovery(discovery)
 
-            self.assertIn("http://example.com/admin", discovery.urls)
+            self.assertIn("https://example.com/admin", discovery.urls)
             self.assertIn("external_discovery", scanner._phases_completed)
 
     @patch("packages.web.scanner.WebCrawler")
@@ -467,10 +467,10 @@ class TestFfufReportKey(unittest.TestCase):
                 "tool": "ffuf",
                 "returncode": 0,
                 "result_count": 1,
-                "results": [{"url": "http://example.com/admin", "status": 200}],
+                "results": [{"url": "https://example.com/admin", "status": 200}],
             }
             scanner = WebScanner(
-                "http://example.com",
+                "https://example.com",
                 None,
                 Path(tmpdir),
                 ffuf_config=FfufConfig(wordlist=wordlist),
@@ -744,12 +744,12 @@ class TestSensitiveCandidateHandoff(unittest.TestCase):
                 "returncode": 0,
                 "result_count": 2,
                 "results": [
-                    {"url": "http://example.com/.env.backup", "status": 200},
-                    {"url": "http://example.com/blog", "status": 200},
+                    {"url": "https://example.com/.env.backup", "status": 200},
+                    {"url": "https://example.com/blog", "status": 200},
                 ],
             }
             scanner = WebScanner(
-                "http://example.com", None, Path(tmpdir),
+                "https://example.com", None, Path(tmpdir),
                 ffuf_config=FfufConfig(wordlist=wordlist),
             )
             scanner.fuzzer = MagicMock()
