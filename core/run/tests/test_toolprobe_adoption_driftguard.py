@@ -2,8 +2,8 @@
 
 Pins the swept which+``--version`` call sites to the substrate
 (import-or-fail style, same pattern as packages/llm_analysis/tests/
-test_preflight_cost_gate.py): each module must import ``probe`` and
-must not re-grow a hand-rolled version-probe subprocess.
+test_preflight_cost_gate.py): each module must import ``probe`` or
+``probe_patiently`` and must not re-grow a hand-rolled version-probe subprocess.
 
 Deliberately NOT swept:
 
@@ -57,8 +57,8 @@ _ALLOWED = {
 def test_module_imports_substrate(rel_path):
     src = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
     assert re.search(
-        r"from core\.run\.toolprobe import .*\bprobe\b", src
-    ), f"{rel_path} must import probe from core.run.toolprobe"
+        r"from core\.run\.toolprobe import .*\bprobe(?:_patiently)?\b", src
+    ), f"{rel_path} must import probe or probe_patiently from core.run.toolprobe"
 
 
 @pytest.mark.parametrize("rel_path", _PROBE_ADOPTERS)

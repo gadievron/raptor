@@ -32,11 +32,18 @@ caches negative results too. It is OPT-IN per call site: callers whose
 tests patch ``subprocess.run`` per-test (the norm for version()
 surfaces) pass ``use_cache=False`` and stay hermetic without knowing
 about this module's state. :func:`_reset_probe_cache` is the test hook.
+
+:func:`probe_patiently` is for answers that decide WHAT is scanned or how
+safely. On a busy machine a tool can need longer than a short limit, so it
+waits longer, asks once more, and remembers an answer for this exact file.
+"No answer" (``returncode is None``) is never the same as "too old": a caller
+must not choose a less safe or less complete run because of it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import Future
 from contextlib import contextmanager
 import logging
 import os
@@ -45,13 +52,15 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from dataclasses import dataclass, field
 from core.security.env_sanitisation import safe_subprocess_env
 from core.run.scratch import scratch_dir
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["ToolInfo", "probe", "reported_version"]
+__all__ = ["ToolInfo", "ask_patiently", "executable_identity", "probe",
+           "probe_patiently", "reported_version"]
 
 # (?<!\d) pins the match to the start of its digit run (a bare
 # leading \d+ re-scans a digit run from every position — quadratic);
@@ -62,6 +71,18 @@ _VERSION_RE = re.compile(r"(?<!\d)(\d+)\.(\d+)(?:\.(\d+))?")
 #: Per-stream retention cap on probe output (see the run call for the
 #: rationale). 64k chars keeps every real tool's banner intact.
 _CAPTURE_RETAIN_CHARS = 64 * 1024
+
+#: A tool that needs several seconds for its version on a busy machine must
+#: still answer on a slower or busier one.
+PATIENT_TIMEOUT_S = 60.0
+PATIENT_ATTEMPTS = 2
+#: A missing answer holds only this long: the parts of a run do not each wait
+#: for a tool that hangs, and a later part asks again.
+NO_ANSWER_KEPT_S = 300.0
+
+_PATIENT_LOCK = threading.Lock()
+_PATIENT_PENDING: "dict[tuple[object, ...], Future[ToolInfo | None]]" = {}
+_PATIENT_ANSWERS: "dict[tuple[object, ...], tuple[ToolInfo, float | None]]" = {}
 
 _CACHE_LOCK = threading.Lock()
 _CACHE: dict[tuple[str, tuple[str, ...], bool], ToolInfo | None] = {}
@@ -215,7 +236,117 @@ def probe(
     return info
 
 
+def executable_identity(executable: str | None) -> tuple[object, ...] | None:
+    """The exact file behind *executable*, or ``None`` if it cannot be told."""
+    try:
+        path = shutil.which(executable) if executable else None
+        if path is None:
+            return None
+        path = os.path.abspath(path)
+        resolved = os.path.realpath(path)
+        stat = os.stat(resolved)
+    except (OSError, ValueError, TypeError):
+        return None
+    return (path, resolved, stat.st_dev, stat.st_ino, stat.st_size,
+            stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+def _succeeded(info: ToolInfo) -> bool:
+    return info.returncode == 0
+
+
+def ask_patiently(
+    executable: str,
+    question: tuple[object, ...],
+    ask: Callable[[float], ToolInfo | None],
+    *,
+    answered: Callable[[ToolInfo], bool] = _succeeded,
+    attempts: int = PATIENT_ATTEMPTS,
+) -> ToolInfo | None:
+    """Call *ask* with a generous time limit, and again if there is no answer.
+
+    An answer is remembered for this process, this *question* and the exact
+    file behind *executable*; a missing answer only for ``NO_ANSWER_KEPT_S``.
+    Parallel callers share one call and its result. *answered* says whether a result answers the
+    question: a tool that ran out of memory, for example, has not answered.
+    """
+    def attempt() -> ToolInfo | None:
+        info = None
+        for number in range(1, attempts + 1):
+            info = ask(PATIENT_TIMEOUT_S)
+            if info is None or answered(info):
+                return info
+            logger.info("%s did not answer a question about its version or options (attempt %d of %d): %s",
+                        os.path.basename(executable), number, attempts,
+                        info.error or f"exit code {info.returncode}")
+        return info
+
+    identity = executable_identity(executable)
+    if identity is None:
+        return attempt()
+    key = (*identity, *question)
+    with _PATIENT_LOCK:
+        known = _PATIENT_ANSWERS.get(key)
+        if known is not None and (known[1] is None or time.monotonic() < known[1]):
+            return known[0]
+        pending = _PATIENT_PENDING.get(key)
+        mine = pending is None
+        if pending is None:
+            pending = _PATIENT_PENDING[key] = Future()
+    if not mine:
+        return pending.result()
+    try:
+        info = attempt()
+    except BaseException as exc:
+        with _PATIENT_LOCK:
+            _PATIENT_PENDING.pop(key, None)
+        pending.set_exception(exc)
+        raise
+    with _PATIENT_LOCK:
+        if info is not None and executable_identity(executable) == identity:
+            _PATIENT_ANSWERS[key] = (
+                info, None if answered(info) else time.monotonic() + NO_ANSWER_KEPT_S)
+        _PATIENT_PENDING.pop(key, None)
+    pending.set_result(info)
+    return info
+
+
+def probe_patiently(
+    name: str,
+    *,
+    args: tuple[str, ...] = ("--version",),
+    isolated_home: bool = False,
+    executable: str | None = None,
+    run: Callable[..., subprocess.CompletedProcess] | None = None,
+    answered: Callable[[ToolInfo], bool] = _succeeded,
+    attempts: int = PATIENT_ATTEMPTS,
+) -> ToolInfo | None:
+    """:func:`probe` for an answer that decides what is scanned, or how safely.
+
+    *executable* names the tool that answers when *name* only starts it.
+    *run* starts the program, as in :func:`probe`.
+    """
+    return ask_patiently(
+        executable or name, (name, args, isolated_home, run is not None),
+        lambda timeout: probe(name, args=args, timeout=timeout,
+                              isolated_home=isolated_home, run=run),
+        answered=answered, attempts=attempts)
+
+
+def _forget_patient_answers() -> None:
+    """Also replaces a lock that a forked child may have inherited locked."""
+    global _PATIENT_LOCK
+    _PATIENT_LOCK = threading.Lock()
+    _PATIENT_PENDING.clear()
+    _PATIENT_ANSWERS.clear()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forget_patient_answers)
+
+
 def _reset_probe_cache() -> None:
     """Clear the probe cache (test hook)."""
     with _CACHE_LOCK:
         _CACHE.clear()
+    _forget_patient_answers()
