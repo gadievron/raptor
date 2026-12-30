@@ -206,6 +206,39 @@ print(result.stdout.strip(),flush=True)
         assert paths[0] != paths[1]
 
 
+def _allocate_and_authorize(tmp_path, state):
+    return subprocess.run(
+        [sys.executable, '-I', '-B', str(ROOT / 'core/security/launch_scratch.py'), str(tmp_path),
+         '--allocate', '--authorize', '--issuer', str(os.getpid()), '--state-dir', str(state)],
+        env={'PATH': '/usr/bin:/bin', 'RAPTOR_REGISTRY_HOME': str(tmp_path / 'registry')},
+        capture_output=True, text=True, timeout=60, check=False)
+
+
+def test_one_call_allocates_and_authorizes_the_same_scratch(tmp_path):
+    done = _allocate_and_authorize(tmp_path, tmp_path / 'authorities')
+    assert done.returncode == 0, done.stderr
+    metadata, authority = done.stdout.splitlines()
+    entry = Path(json.loads(authority)['entry'])
+    assert entry.is_relative_to(tmp_path / 'authorities')
+    assert json.loads(entry.read_text())['metadata'] == metadata
+    assert (Path(metadata).parent / 'session-id').is_file()
+    assert launch_scratch._restore_authorized(authority, require_sealed=False)[0] == Path(metadata)
+
+
+def test_failed_authorization_leaves_only_the_metadata_path(tmp_path):
+    (tmp_path / 'file').touch()
+    done = _allocate_and_authorize(tmp_path, tmp_path / 'file/authorities')
+    assert done.returncode == 1 and 'scratch setup failed' in done.stderr
+    assert len(done.stdout.splitlines()) == 1
+    assert Path(done.stdout.strip()).is_file()
+
+
+def test_failed_allocation_prints_and_authorizes_nothing(tmp_path):
+    done = _allocate_and_authorize(tmp_path / 'missing', tmp_path / 'authorities')
+    assert done.returncode == 1 and done.stdout == ''
+    assert not (tmp_path / 'authorities').exists()
+
+
 @pytest.mark.parametrize('mutation', ['token', 'identity', 'issuer', 'symlink', 'hardlink'])
 def test_scratch_authorization_rejects_tampering(tmp_path, mutation):
     metadata = launch_scratch.allocate(tmp_path, os.getpid())

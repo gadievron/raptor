@@ -108,6 +108,28 @@ else
     _rp() ( command "$@" )
 fi
 
+# Permission bits of each given path, in the same order, into the array _perms.
+# One stat for all of them; if it does not succeed for every path, one stat for
+# each. GNU stat first, BSD stat (macOS) fallback. Empty: cannot be read.
+# _rp-pinned: stat must not resolve through the very path under inspection.
+_read_perms() {
+    _perms=()
+    [ $# -gt 0 ] || return 0
+    if _found="$(_rp stat -Lc '%a' "$@" 2>/dev/null)" \
+            || _found="$(_rp stat -Lf '%Lp' "$@" 2>/dev/null)"; then
+        _perms=($_found)  # Octal numbers only, one word for each path.
+    fi
+    unset _found
+    [ "${#_perms[@]}" -ne $# ] || return 0
+    _perms=()
+    for _path in "$@"; do
+        _perms+=("$(_rp stat -Lc '%a' "$_path" 2>/dev/null \
+                    || _rp stat -Lf '%Lp' "$_path" 2>/dev/null \
+                    || echo '')")
+    done
+    unset _path
+}
+
 # Select the operator's requested base once, before any session overrides.
 _raptor_tmp_base() {
     if [ "${RAPTOR_WORK_DIR+x}" = x ] || [ "${TMPDIR+x}" = x ]; then
@@ -226,11 +248,33 @@ if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ] && [ "${1:-}" != --_scratch-sessio
     _wsl_host=""
     _wsl_checked=""
     _interop_root="${RAPTOR_TEST_INTEROP_ROOT:-/mnt}"
+    # Read the permissions of all entries together; the loop decides on each.
+    # _slots has one word per entry: its place in _perms, or - if not a folder.
+    _folders=()
+    _slots=()
     while [ -z "$_last" ]; do
         case "$_rest" in
             *:*) _entry="${_rest%%:*}"; _rest="${_rest#*:}" ;;
             *)   _entry="$_rest"; _last=1 ;;
         esac
+        if [ "${_entry#/}" != "$_entry" ] && [ -d "$_entry" ]; then
+            _slots+=("${#_folders[@]}")
+            _folders+=("$_entry")
+        else
+            _slots+=(-)
+        fi
+    done
+    _read_perms ${_folders[@]+"${_folders[@]}"}
+    _rest="${PATH:-}"
+    _last=""
+    _index=0
+    while [ -z "$_last" ]; do
+        case "$_rest" in
+            *:*) _entry="${_rest%%:*}"; _rest="${_rest#*:}" ;;
+            *)   _entry="$_rest"; _last=1 ;;
+        esac
+        _slot="${_slots[$_index]}"
+        _index=$((_index + 1))
         _drop_reason=""
         if [ -z "$_entry" ] || [ "${_entry#/}" = "$_entry" ]; then
             # Already decided by the builtins-only pre-pass (dropped,
@@ -240,16 +284,12 @@ if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ] && [ "${1:-}" != --_scratch-sessio
                 _scrubbed="$_scrubbed$_entry:"
             fi
             continue
-        elif [ ! -d "$_entry" ]; then
+        elif [ "$_slot" = - ]; then
             : # nonexistent — keep silently, nothing to inspect
         else
-            # GNU stat first, BSD stat (macOS) fallback. Unreadable
-            # perms → keep (can't verify; PATH scrub is best-effort).
-            # _rp-pinned: stat must not resolve through the very
-            # entry under inspection.
-            _perm="$(_rp stat -Lc '%a' "$_entry" 2>/dev/null \
-                     || _rp stat -Lf '%Lp' "$_entry" 2>/dev/null \
-                     || echo '')"
+            # Unreadable perms → keep (can't verify; PATH scrub is
+            # best-effort).
+            _perm="${_perms[$_slot]}"
             if [ -n "$_perm" ] && [ "$(( 0$_perm & 2 ))" -ne 0 ]; then
                 _drop_reason="world-writable dir"
             fi
@@ -295,6 +335,7 @@ if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ] && [ "${1:-}" != --_scratch-sessio
     PATH="${_scrubbed%:}"
     export PATH
     unset _scrubbed _rest _last _entry _shown _drop_reason _perm
+    unset _perms _folders _slots _slot _index
     unset _wsl_drops _wsl_first_line _wsl_host _wsl_checked _interop_root
 
     # Warn (don't drop) when claude resolves under a world-writable
@@ -302,11 +343,19 @@ if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ] && [ "${1:-}" != --_scratch-sessio
     _claude_path="$(command -v claude 2>/dev/null || true)"
     if [ -n "$_claude_path" ]; then
         _dir="$(_rp dirname "$_claude_path")"
+        _folders=()
+        while [ -n "$_dir" ] && [ "$_dir" != "/" ] && [ "${#_folders[@]}" -lt 64 ]; do
+            _folders+=("$_dir")
+            # Parameter expansion, not dirname(1) — no external
+            # command per hop.
+            _dir="${_dir%/*}"
+            [ -n "$_dir" ] || _dir="/"
+        done
+        _read_perms ${_folders[@]+"${_folders[@]}"}
         _hops=0
-        while [ -n "$_dir" ] && [ "$_dir" != "/" ] && [ "$_hops" -lt 64 ]; do
-            _perm="$(_rp stat -Lc '%a' "$_dir" 2>/dev/null \
-                     || _rp stat -Lf '%Lp' "$_dir" 2>/dev/null \
-                     || echo '')"
+        while [ "$_hops" -lt "${#_folders[@]}" ]; do
+            _dir="${_folders[$_hops]}"
+            _perm="${_perms[$_hops]}"
             if [ -n "$_perm" ] && [ "$(( 0$_perm & 2 ))" -ne 0 ]; then
                 # claude resolved through the scrubbed PATH but may
                 # still live in an attacker-writable tree — strip
@@ -317,13 +366,9 @@ if [ -z "${RAPTOR_NO_LAUNCHER_HARDENING:-}" ] && [ "${1:-}" != --_scratch-sessio
                 unset _shown_cp _shown_dir
                 break
             fi
-            # Parameter expansion, not dirname(1) — no external
-            # command per hop.
-            _dir="${_dir%/*}"
-            [ -n "$_dir" ] || _dir="/"
             _hops=$((_hops + 1))
         done
-        unset _dir _hops _perm
+        unset _dir _hops _perm _perms _folders
     fi
     unset _claude_path
 
@@ -717,14 +762,19 @@ if [ -z "$_scratch_inside" ]; then
     export _RAPTOR_LAUNCH_PATH="$_raptor_first_path"
     unset _RAPTOR_LAUNCH_METADATA _RAPTOR_SCRATCH_AUTH
     _launch_root="$(_raptor_tmp_base)" || exit 1
-    _launch_scratch_args=(--allocate --issuer "$$")
-    if ! _RAPTOR_LAUNCH_METADATA="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" "$_launch_root" "${_launch_scratch_args[@]}")"; then
-        echo "raptor: could not establish launcher scratch metadata" >&2
+    # Two steps in one call: the metadata path, then the authority on the last line.
+    if ! _RAPTOR_LAUNCH_METADATA="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
+            "$_launch_root" --allocate --authorize --issuer "$$" --state-dir "$_scratch_state")"; then
+        if [ -z "$_RAPTOR_LAUNCH_METADATA" ]; then
+            echo "raptor: could not establish launcher scratch metadata" >&2
+        else
+            echo "raptor: could not establish launcher scratch authority" >&2
+        fi
         exit 1
     fi
-
-fi
-if ! _RAPTOR_SCRATCH_AUTH="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
+    _RAPTOR_SCRATCH_AUTH="${_RAPTOR_LAUNCH_METADATA##*$'\n'}"
+    _RAPTOR_LAUNCH_METADATA="${_RAPTOR_LAUNCH_METADATA%$'\n'*}"
+elif ! _RAPTOR_SCRATCH_AUTH="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
         "$_RAPTOR_LAUNCH_METADATA" --authorize --issuer "$$" --state-dir "$_scratch_state")"; then
     echo "raptor: could not establish launcher scratch authority" >&2
     exit 1
@@ -733,7 +783,7 @@ unset _scratch_state
 export _RAPTOR_SCRATCH_AUTH
 export _RAPTOR_LAUNCH_METADATA
 export TMPDIR="${_RAPTOR_LAUNCH_METADATA%/metadata/launch.json}/tmp"
-unset _launch_root _launch_scratch_args
+unset _launch_root
 
 
 # Parse RAPTOR-specific args, collect Claude args
@@ -937,8 +987,15 @@ _startup_out="$("$RAPTOR_DIR/libexec/raptor-startup-check" "${STARTUP_ARGS[@]}")
     echo "raptor: startup-check failed — this session starts projectless" >&2
     _startup_out=""
 }
-_seed_proj="$(printf '%s\n' "$_startup_out" | _rp sed -n 's/^RAPTOR_RESOLVED_PROJECT=//p' | _rp tail -n 1)"
-_seed_by="$(printf '%s\n' "$_startup_out" | _rp sed -n 's/^RAPTOR_SEEDED_BY=//p' | _rp tail -n 1)"
+_seed_proj=""
+_seed_by=""
+while IFS= read -r _line; do  # The last line of each kind counts.
+    case "$_line" in
+        RAPTOR_RESOLVED_PROJECT=*) _seed_proj="${_line#*=}" ;;
+        RAPTOR_SEEDED_BY=*) _seed_by="${_line#*=}" ;;
+    esac
+done < <(printf '%s\n' "$_startup_out")
+unset _line
 # Validate: the project-name character class AND the 64-char cap, or
 # the '-' sentinel. Cap matches the python reader's _NAME_RE
 # ({0,63} after the leading alnum) — an over-long name written here
@@ -1000,12 +1057,13 @@ if (umask 077; _rp mkdir -p -m 700 "$_sessions_dir") 2>/dev/null; then
     # python reader's rules).
     _starttime="0"
     if [ -r "/proc/$$/stat" ]; then
-        _starttime="$(_rp awk '{match($0, /\) /); print substr($0, RSTART+2)}' "/proc/$$/stat" 2>/dev/null | _rp awk '{print $20}')"
+        _starttime="$(_rp awk '{match($0, /\) /); $0 = substr($0, RSTART+2); print $20}' "/proc/$$/stat" 2>/dev/null)"
         [ -n "$_starttime" ] || _starttime="0"
     fi
-    _bootid="none-$(uname -s 2>/dev/null | _rp tr 'A-Z' 'a-z' || echo unknown)"
     if [ -r /proc/sys/kernel/random/boot_id ]; then
         read -r _bootid < /proc/sys/kernel/random/boot_id || _bootid="none-linux"
+    else
+        _bootid="none-$(uname -s 2>/dev/null | _rp tr 'A-Z' 'a-z' || echo unknown)"
     fi
     _pidns=""
     if [ -e /proc/self/ns/pid ]; then

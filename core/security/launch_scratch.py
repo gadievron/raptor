@@ -527,6 +527,14 @@ def main() -> int:
         print(read(args.session_root, require_protected=args.protected))
     elif args.prepare_protection:
         prepare_protection(args.session_root)
+    elif args.allocate and args.authorize:
+        if args.issuer is None or args.state_dir is None:
+            parser.error('--allocate with --authorize requires --issuer and --state-dir')
+        metadata = allocate(args.session_root, args.issuer, protected=args.protected)
+        _register_lifecycle(metadata, args.issuer)
+        # Before the next step, so that the launcher can tell which one failed.
+        print(metadata, flush=True)
+        print(issue(args.state_dir, metadata, args.issuer))  # Always the last line.
     elif args.authorize:
         if args.issuer is None or args.state_dir is None:
             parser.error('--authorize requires --issuer and --state-dir')
