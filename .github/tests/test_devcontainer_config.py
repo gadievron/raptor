@@ -131,3 +131,37 @@ def test_nested_sandbox_runtime_retains_container_boundary():
     assert 'apparmor=unconfined' in args
     assert 'systempaths=unconfined' in args
     assert not any('SYS_ADMIN' in arg or 'pid=host' in arg or 'network=host' in arg for arg in args)
+
+
+def test_installed_tools_are_within_reach_of_the_runtime_user():
+    """/root is closed to the runtime user, so nothing that a build step installs may stay there."""
+    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+    steps = re.sub(r"\\\n", " ", re.sub(r"^\s*#.*\n", "", dockerfile, flags=re.MULTILINE)).splitlines()
+    installs = [step for step in steps if "uv tool install" in step]
+    assert installs
+    for step in installs:
+        assert "UV_TOOL_DIR=/usr/local/" in step and "UV_TOOL_BIN_DIR=/usr/local/bin " in step
+        assert "UV_PYTHON_DOWNLOADS=never" in step  # uv would put a Python of its own below /root.
+        assert "rm -f /usr/local/share/uv/tools/.lock" in step  # Everybody may write to it.
+    assert "/root/.local" not in dockerfile
+    assert "uv tool install" not in _load_devcontainer()["postCreateCommand"]
+
+
+def test_publication_starts_the_tools_as_the_runtime_user():
+    workflow = (REPO_ROOT / ".github/workflows/dockerhub-publish.yml").read_text(encoding="utf-8")
+    check = workflow.split('test "$(id -un)" = vscode', 1)[1].split("- name: Publish verified image", 1)[0]
+    for command in ("semgrep --version", "claude --version", "uv --version", "command -v codeql"):
+        assert command in check
+    # What the user could change, and not only what everybody could. Only our own tools stop the publication.
+    ours, others = check.split("# The rest comes from the base image", 1)
+    assert "for tool in semgrep pysemgrep claude uv codeql;" in ours
+    assert "find $installed ! -type l -writable)" in ours and "exit 1" in ours
+    assert "find /usr/local/bin ! -type l -writable" in others and "::warning::" in others.split("python3", 1)[0]
+
+
+def test_the_checkout_does_not_hide_the_installed_tools():
+    """packages/semgrep on the module path would be found before the installed Semgrep."""
+    value = re.search(r'^ENV PYTHONPATH="([^"]+)"', DOCKERFILE.read_text(encoding="utf-8"), re.MULTILINE)[1]
+    assert value == "/workspaces/raptor"
+    workflow = (REPO_ROOT / ".github/workflows/dockerhub-publish.yml").read_text(encoding="utf-8")
+    assert re.search(r'target=/workspaces/raptor,readonly \\\n\s+"\$browser_image" semgrep --version', workflow)

@@ -187,6 +187,21 @@ jobs:
             /tmp/raptor-virtualenv-check/bin/python -m pip --version
             pipenv --version
             pnpm --version
+            semgrep --version
+            claude --version
+            uv --version
+            command -v codeql
+            # Nobody but root may change what the Dockerfile installs.
+            installed="/usr/local/share/uv /usr/local/libexec /usr/lib/node_modules/@anthropic-ai"
+            for tool in semgrep pysemgrep claude uv codeql; do
+              path=$(command -v "$tool") || { echo "$tool is missing"; exit 1; }
+              installed="$installed $(readlink -f "$path")"
+            done
+            writable=$(find $installed ! -type l -writable)
+            test -z "$writable" || { echo "The user can change: $writable"; exit 1; }
+            # The rest comes from the base image: worth knowing, but no reason to stop.
+            others=$(find /usr/local/bin ! -type l -writable | tr "\n" " ") || true
+            test -z "$others" || echo "::warning::The user can change files of the base image: $others"
             python3 /usr/local/libexec/use-system-node.py --check
             python3 /usr/local/libexec/check-browser.py
           '
@@ -204,6 +219,10 @@ jobs:
             --mount type=bind,source="$GITHUB_WORKSPACE",target=/workspaces/raptor,readonly \
             --entrypoint python3 "$browser_image" \
             -I -B /workspaces/raptor/.devcontainer/check-browser.py --confined /workspaces/raptor
+          # A user types it with the checkout mounted, whose folders must not hide it.
+          docker run --rm --network none \
+            --mount type=bind,source="$GITHUB_WORKSPACE",target=/workspaces/raptor,readonly \
+            "$browser_image" semgrep --version
 
       - name: Export immutable image
         id: export_image

@@ -77,13 +77,18 @@ COPY .devcontainer/install-python-notices.py /usr/local/libexec/install-python-n
 COPY .devcontainer/refresh-python-notices.py /usr/local/libexec/refresh-python-notices.py
 COPY .devcontainer/opentelemetry-notices/ /usr/share/doc/raptor-opentelemetry-notices/
 COPY .devcontainer/semgrep-notices/ /usr/share/doc/raptor-semgrep-notices/
-RUN uv tool install --no-cache semgrep==1.177.0 \
-    && /root/.local/share/uv/tools/semgrep/bin/python /usr/local/libexec/refresh-python-notices.py \
+# Outside /root, which the runtime user cannot read. The settings count for this
+# step only, so that "uv tool install" in the container uses the user's home.
+# uv leaves a lock file behind that everybody may write.
+RUN UV_TOOL_DIR=/usr/local/share/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_DOWNLOADS=never \
+        uv tool install --no-cache --python "$(command -v python3)" semgrep==1.177.0 \
+    && rm -f /usr/local/share/uv/tools/.lock \
+    && /usr/local/share/uv/tools/semgrep/bin/python /usr/local/libexec/refresh-python-notices.py \
         --evidence-root /usr/share/doc --installed-environment \
         --if-version-changed \
-    && /root/.local/share/uv/tools/semgrep/bin/python /usr/local/libexec/install-python-notices.py --skip-absent \
+    && /usr/local/share/uv/tools/semgrep/bin/python /usr/local/libexec/install-python-notices.py --skip-absent \
         --evidence /usr/share/doc/raptor-opentelemetry-notices \
-    && /root/.local/share/uv/tools/semgrep/bin/python /usr/local/libexec/install-python-notices.py --skip-absent \
+    && /usr/local/share/uv/tools/semgrep/bin/python /usr/local/libexec/install-python-notices.py --skip-absent \
         --evidence /usr/share/doc/raptor-semgrep-notices
 
 # ============================================================================
@@ -230,9 +235,9 @@ ENV PATH="/workspaces/raptor/bin:${PATH}"
 ENV GIT_TERMINAL_PROMPT=0
 ENV PYTHONUNBUFFERED=1
 ENV RAPTOR_WEB_BROWSER_EXECUTABLE=/usr/bin/chromium
-# Ensure python can import repo packages when container runs
-# Adds repo root and `packages/` so `import core`, `import binary_analysis`, etc. work
-ENV PYTHONPATH="/workspaces/raptor:/workspaces/raptor/packages"
+# Let python import `core` and `packages` of the mounted checkout. Not packages/
+# itself: its folders semgrep, frida and ghidra would hide the tools of that name.
+ENV PYTHONPATH="/workspaces/raptor"
 
 # ============================================================================
 # WORKSPACE
