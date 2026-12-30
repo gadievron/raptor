@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.orchestration.joern_scan import JoernScanOutcome
+from core.reporting.outcome import Gap
 from core.sandbox.errors import SandboxDisableRefusedError, SandboxSetupError
 from core.run.tests.test_agentic_entrypoint_hardening import _import_agentic
 
@@ -93,20 +94,22 @@ def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
 _whole_command = pytest.mark.wall_budget(60)
 
 
-def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, before=None):
+def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, before=None, others=()):
     """(closing list, report, output folder) of the real main(), with imported
     findings and a stand-in for the models."""
     module = _import_agentic()
     target, out = tmp_path / "target", tmp_path / "run"
     (target / ".git").mkdir(parents=True)
-    (target / "app.py").write_text("print(1)\n")
+    for name in ("app.py", *others):
+        (target / name).parent.mkdir(exist_ok=True)
+        (target / name).write_text("print(1)\n")
     (out / "sca").mkdir(parents=True)
     (out / "sca" / "report.md").write_text("left by an earlier run")
     sarif = tmp_path / "found.sarif"
     sarif.write_text(json.dumps({"version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "t", "rules": [{"id": "r"}]}},
         "results": [{"ruleId": "r", "message": {"text": "m"}, "locations": [{"physicalLocation": {
-            "artifactLocation": {"uri": "app.py"}, "region": {"startLine": 1}}}]}]}]}))
+            "artifactLocation": {"uri": name}, "region": {"startLine": 1}}}]} for name in ("app.py", *others)]}]}))
 
     def agent(*_args, **_options):
         (out / "autonomous" / "autonomous_analysis_report.json").write_text(json.dumps(
@@ -149,6 +152,26 @@ def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
     assert "findings via" not in closing
     assert (report["tools_used"]["sca"], report["phases"]["sca"]["completed"],
             report["outputs"]["sca_report"]) == (False, False, None)
+
+
+@pytest.mark.fresh_process
+@_whole_command
+@pytest.mark.parametrize(("options", "state", "said"), [
+    (("--exclude-dir", "vendor/*"), "ok", "2 findings were not analysed, because --exclude-dir leaves them out: vendor/* (2)."),
+    (("--exclude-dir", "*"), "partial", "There were 3 findings, and --exclude-dir left out all of them"),
+    (("--max-findings", "1"), "partial", "2 of 3 findings were not analysed"),
+])
+def test_what_the_user_leaves_out(tmp_path, monkeypatch, capsys, options, state, said):
+    seen = {}
+    everything = options[-1] == "*"
+    closing, report, out = _whole_run(
+        tmp_path, monkeypatch, capsys, True, *options, before=seen, others=("vendor/a.py", "vendor/b.py"),
+        refusal=Gap("no findings.", "") if everything else None)
+    assert (seen["code"], report["outcome"]["state"]) == (0, state)
+    assert said in seen["out"] and ("NOT COMPLETE" in seen["out"]) == (state == "partial")
+    assert ("--exclude-dir left out every finding" in closing) == everything
+    assert "without --exclude-dir" not in seen["out"]
+    assert "Uncategorised" not in seen["out"] and "pipeline bug" not in (out / "agentic-report.md").read_text()
 
 
 @pytest.mark.parametrize(("code", "metrics", "stderr", "problem"), [
@@ -255,8 +278,6 @@ def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, caps
 
 @_whole_command
 def test_findings_nobody_analysed_stay_in_every_output(tmp_path, monkeypatch, capsys):
-    from core.reporting.outcome import Gap
-
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     record = {}
     monkeypatch.setattr("core.run.complete_run", lambda _out, extra=None, **_: record.update(extra))
@@ -268,7 +289,7 @@ def test_findings_nobody_analysed_stay_in_every_output(tmp_path, monkeypatch, ca
     assert "Vulnerabilities were not analysed" in closing
     assert report["outcome"]["state"] == "partial"
     assert report["outcome"]["counts"] == {
-        "total": 1, "analysed": 0, "settled": 0, "failed": 0, "not_analysed": 1}
+        "total": 1, "analysed": 0, "settled": 0, "failed": 0, "not_analysed": 1, "left_out": 0}
     assert [row["status"] for row in report["findings"]] == ["Not analysed"]
     assert report["phases"]["autonomous_analysis"]["completed"] is False
     markdown = (out / "agentic-report.md").read_text()

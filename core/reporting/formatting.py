@@ -205,6 +205,7 @@ def get_display_status(finding: dict[str, Any]) -> str:
         # no usable answer. Never a statement about the code.
         "skipped": "Not analysed",
         "skipped_over_budget": "Not analysed",
+        "skipped_filtered": "Not analysed",
         "skipped_tool_absent": "Not analysed",
         "analysed": "Not analysed",
     }

@@ -6,7 +6,9 @@ shown as "Not analysed"; it is never left out and never counted as a verdict.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
+import fnmatch
 import re
 from typing import Any
 
@@ -17,6 +19,8 @@ from core.run.finding_status import (
 from core.security.log_sanitisation import sanitise_for_terminal
 
 ANALYSED, SETTLED, FAILED, NOT_ANALYSED = "analysed", "settled", "failed", "not_analysed"
+#: The user left it out with --exclude-dir.
+LEFT_OUT = "left_out"
 
 #: Exit code of a run that finished but left something out (see RunOutcome).
 #: The run record, the report and the closing text say so in any case.
@@ -50,7 +54,7 @@ class Gap:
 class RunOutcome:
     counts: dict[str, int] = field(default_factory=dict)
     gaps: list[Gap] = field(default_factory=list)
-    #: What the scan leaves out as a rule, such as folders for dependencies.
+    #: What the scan leaves out as a rule, such as folders for dependencies, or the user's choice.
     left_out: list[str] = field(default_factory=list)
     nothing_scanned: bool = False
 
@@ -92,15 +96,16 @@ def finding_state(finding: dict[str, Any]) -> str:
                   or read_verdict(record, "is_exploitable") is True
                   for record in (finding, analysis))
     if is_skipped(finding) and finding.get("status"):
+        if get_status(finding) == SKIPPED_FILTERED and not decided:
+            return LEFT_OUT
         # A check that needs no model may have decided before the analysis.
-        by_check = get_status(finding) in (
-            SKIPPED_DEAD_CODE, SKIPPED_DUPLICATE, SKIPPED_FILTERED)
+        by_check = get_status(finding) in (SKIPPED_DEAD_CODE, SKIPPED_DUPLICATE)
         return SETTLED if decided or by_check else NOT_ANALYSED
     return ANALYSED if decided else NOT_ANALYSED
 
 
 def count_states(findings: list[dict[str, Any]]) -> dict[str, int]:
-    counts = {"total": len(findings), ANALYSED: 0, SETTLED: 0, FAILED: 0, NOT_ANALYSED: 0}
+    counts = {"total": len(findings), ANALYSED: 0, SETTLED: 0, FAILED: 0, NOT_ANALYSED: 0, LEFT_OUT: 0}
     for finding in findings:
         counts[finding_state(finding)] += 1
     return counts
@@ -241,8 +246,34 @@ def failed_call(error: str) -> Gap:
     return Gap(f"the call to the model failed ({_model_error(error)}).", _call_advice(error))
 
 
+def mark_left_out(findings: list[dict[str, Any]], patterns: list[str] | None) -> None:
+    """Mark the findings without an answer that --exclude-dir left out, with the first pattern that did it."""
+    for row in findings if patterns else []:
+        path = str(_first(row, "file_path", "file") or "")
+        by = next((pattern for pattern in patterns or [] if fnmatch.fnmatch(path, pattern)), None)
+        if by is not None and finding_state(row) == NOT_ANALYSED:
+            row.update(status=SKIPPED_FILTERED, skip_reason=f"--exclude-dir {by}", left_out_by=by)
+
+
+def left_out(findings: list[dict[str, Any]]) -> tuple[list[Gap], list[str]]:
+    """The gap if --exclude-dir left nothing to analyse, or else a note on what it left out."""
+    by = Counter(str(row.get("left_out_by") or "unknown") for row in findings if finding_state(row) == LEFT_OUT)
+    if not by:
+        return [], []
+    number = by.total()
+    values = ", ".join(f"{sanitise_for_terminal(pattern, max_len=100)} ({count})" for pattern, count in by.most_common(10))
+    if len(by) > 10:
+        values += f" and {len(by) - 10} more"
+    if number == len(findings):
+        return [Gap(f"There {'was 1 finding' if number == 1 else f'were {number} findings'}, and --exclude-dir left out "
+                    f"{'it' if number == 1 else 'all of them'}, so nothing was analysed: {values}.",
+                    "Check the value of --exclude-dir; a narrower one leaves findings to analyse.")], []
+    return [], [f"{number} finding{' was' if number == 1 else 's were'} not analysed, because --exclude-dir leaves "
+                f"{'it' if number == 1 else 'them'} out: {values}."]
+
+
 def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
-                  limit: int | None = None, excluded: bool = False) -> list[Gap]:
+                  limit: int | None = None, limited: bool = False) -> list[Gap]:
     """Why findings were not analysed. *refusal* says that no analysis started."""
     counts = count_states(findings)
     total = counts["total"]
@@ -290,13 +321,13 @@ def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
     if never_sent:
         gaps.append(Gap(
             f"{_of(never_sent, total)} not analysed: " + (
-                "left out by --exclude-dir or --max-findings." if excluded
+                "left out by --max-findings." if limited
                 else "not handed to a model in this run."),
-            "Run the command again without --exclude-dir and with --max-findings 0." if excluded
+            "Run the command again with --max-findings 0." if limited
             else "Run the command again; add --max-findings 0 to analyse all of them."))
     return gaps
 
 
-__all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS",
-           "SETTLED", "analysis_gaps", "count_states", "failed_call",
+__all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS", "LEFT_OUT",
+           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "mark_left_out",
            "findings_overview", "finding_state", "merge_findings"]

@@ -292,6 +292,10 @@ without a verdict is shown as **Not analysed**. The report, the closing text
 and the run record say why and what to do about it. Inside a Claude Code
 session this is the normal course: the findings are prepared for the session.
 
+Findings that `--exclude-dir` leaves out are your choice. The run can still be
+complete, and a note says how many were left out by which value. If the option
+leaves out every finding, the run counts as not complete.
+
 ### Persona injection
 
 Expert persona content from `tiers/personas/` is injected into analysis

@@ -48,6 +48,8 @@ from core.reporting.outcome import (
     analysis_gaps,
     count_states,
     findings_overview,
+    left_out,
+    mark_left_out,
     merge_findings,
 )
 from core.reporting.scan_coverage import scan_gaps
@@ -6227,24 +6229,27 @@ def main() -> int:
 
     def _all_findings() -> list[dict]:
         """Every finding of this run, with its answer where there is one."""
-        return merge_findings(scanned, analysed, (orchestration_result or {}).get("results")
+        rows = merge_findings(scanned, analysed, (orchestration_result or {}).get("results")
                               or list(steps.answers.values()))
+        mark_left_out(rows, args.exclude_dir)
+        return rows
 
     all_findings = _all_findings()
+    nothing_left, left_out_notes = left_out(all_findings)
     if validation_result is None and not all_findings and steps.final is None:
         # Zero findings beside a failed check is no result: it must not look like one.
         steps.record("The run", RuntimeError("the check of the findings failed and no finding could be listed"),
                      stop=True)
-    analysis_missing = analysis_gaps(
+    analysis_missing = [*nothing_left, *analysis_gaps(
         all_findings, refusal=analysis_refusal[0] if analysis_refusal else None,
-        limit=args.max_findings, excluded=bool(args.exclude_dir or args.sequential))
+        limit=args.max_findings, limited=args.sequential)]
     outcome = RunOutcome(count_states(all_findings), _run_gaps(
         analysis=analysis_missing, semgrep_problem=semgrep_problem, semgrep=semgrep_metrics,
         codeql_problem=_codeql_problem(codeql_metrics, codeql_reason) if run_codeql else "",
         semgrep_next=semgrep_next, codeql_next=codeql_next,
         joern=joern_scan_metrics, sca_problem=sca_problem, openant_error=openant_hard_error,
         taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass, steps=steps.gaps),
-        left_out=sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1],
+        left_out=[*sentences(semgrep_metrics if semgrep_metrics.get("not_scanned") else codeql_metrics)[1], *left_out_notes],
         nothing_scanned=nothing_scanned(semgrep_metrics) and not total_findings)
 
     print("\n" + "=" * 70)
@@ -6583,6 +6588,8 @@ def main() -> int:
     print(f"   Analysed: {analysed_count} of {outcome.counts['total']}")
     if outcome.counts["settled"]:
         print(f"   Settled without a model: {outcome.counts['settled']}")
+    if outcome.counts["left_out"]:
+        print(f"   Left out by --exclude-dir: {outcome.counts['left_out']}")
     if outcome.counts["not_analysed"]:
         print(f"   {'' if outcome.state == 'prepared' else '⚠️  '}Not analysed: {outcome.counts['not_analysed']}")
     if failed_count > 0 or blocked_count > 0:
@@ -6822,7 +6829,8 @@ def main() -> int:
         print("   ⚠ Dependencies were not analysed; the dependency scan failed")
     if validation_result:
         print("   ✓ Deduplicated findings")
-    print(sanitise_for_terminal(_analysis_tick(analysis, orchestration_result, outcome.state), max_len=300))
+    print("   ⚠ Nothing was analysed: --exclude-dir left out every finding" if nothing_left else
+          sanitise_for_terminal(_analysis_tick(analysis, orchestration_result, outcome.state), max_len=300))
     if exploits_count > 0:
         print(f"   ✓ Generated {exploits_count} exploit{'s' if exploits_count != 1 else ''}")
     if patches_count > 0:
@@ -6903,6 +6911,8 @@ def main() -> int:
     extra_summary["Analysed"] = analysed_count
     if outcome.counts["settled"]:
         extra_summary["Settled without a model"] = outcome.counts["settled"]
+    if outcome.counts["left_out"]:
+        extra_summary["Left out by --exclude-dir"] = outcome.counts["left_out"]
     if outcome.counts["not_analysed"]:
         extra_summary["Not analysed"] = outcome.counts["not_analysed"]
     if failed_count > 0:

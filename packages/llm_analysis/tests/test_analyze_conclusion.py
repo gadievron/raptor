@@ -22,11 +22,12 @@ _ANSWER = {"is_true_positive": False, "is_exploitable": False, "exploitability_s
            "confidence": "high", "ruling": "false_positive", "dataflow_summary": "None.", "vuln_type": "other"}
 
 
-def _sarif(path, lines):
+def _sarif(path, lines, files=()):
     path.write_text(json.dumps({"version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "Semgrep OSS", "rules": [{"id": "r"}]}},
         "results": [{"ruleId": "r", "message": {"text": "m"}, "locations": [{"physicalLocation": {
-            "artifactLocation": {"uri": "app.py"}, "region": {"startLine": line}}}]} for line in lines]}]}))
+            "artifactLocation": {"uri": name}, "region": {"startLine": line}}}]}
+            for name, line in ([(name, 1) for name in files] or [("app.py", line) for line in lines])]}]}))
     return path
 
 
@@ -58,14 +59,17 @@ def analyze(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(agent_mod, "detect_llm_availability",
                         lambda: SimpleNamespace(external_llm=True, claude_code=False, llm_available=True))
 
-    def run(answers, *options, lines=(1, 4), sarif=None, target=repo):
+    def run(answers, *options, lines=(1, 4), files=(), sarif=None, target=repo):
+        for name in files:
+            (repo / name).parent.mkdir(exist_ok=True)
+            (repo / name).write_text("value = 1\n")
         if answers is None:
             monkeypatch.setattr(agent_mod, "LLMConfig", lambda: SimpleNamespace(primary_model=None))
         else:
             model = _Model(answers)
             monkeypatch.setattr(agent_mod, "LLMConfig", lambda: model.config)
             monkeypatch.setattr(agent_mod, "build_llm_client", lambda _config: model)
-        sarif = sarif or _sarif(tmp_path / "found.sarif", lines)
+        sarif = sarif or _sarif(tmp_path / "found.sarif", lines, files)
         monkeypatch.setattr("sys.argv", [
             "agent.py", "--repo", str(target), "--sarif", str(sarif), "--out", str(out), "--no-exploits",
             "--no-patches", "--no-journal", "--no-checker-synthesis", *options])
@@ -121,6 +125,21 @@ def test_findings_beyond_the_limit_are_named(analyze):
     code, shown, report = analyze([_ANSWER], "--max-findings", "1", lines=(1, 4, 8))
     assert (code, report["execution_status"]) == (0, "partial")
     assert "2 of 3 findings were not analysed" in shown and "--max-findings 1" in shown
+
+
+def test_findings_left_out_by_the_user_are_a_note(analyze):
+    code, shown, report = analyze([_ANSWER], "--exclude-dir", "vendor/*", files=("app.py", "vendor/a.py", "vendor/b.py"))
+    assert (code, report["execution_status"]) == (0, "ok")
+    assert "2 findings were not analysed, because --exclude-dir leaves them out: vendor/* (2)." in shown
+    assert "What to do" not in shown and "not complete" not in shown
+    assert "vendor/* (2)" in report["left_out"][0]
+
+
+def test_leaving_out_every_finding_is_no_clean_result(analyze):
+    code, shown, report = analyze([], "--exclude-dir", "none/*", "--exclude-dir", "*.py")
+    assert (code, report["execution_status"]) == (1, "failed")
+    assert "There were 2 findings, and --exclude-dir left out all of them" in shown and "*.py (2)" in shown
+    assert "none/*" not in shown
 
 
 def test_no_model_is_told_in_words(analyze, monkeypatch):

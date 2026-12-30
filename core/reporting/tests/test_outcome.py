@@ -5,7 +5,7 @@ import pytest
 
 from core.reporting.findings import build_findings_rows, build_findings_summary, findings_summary_line
 from core.reporting.outcome import (
-    Gap, RunOutcome, analysis_gaps, count_states, finding_state, merge_findings,
+    Gap, RunOutcome, analysis_gaps, count_states, finding_state, left_out, mark_left_out, merge_findings,
 )
 from core.reporting.scan_coverage import scan_execution_status, scan_gaps
 
@@ -52,6 +52,19 @@ def test_reasons_for_a_mixed_run():
     assert analysis_gaps(rows[:1]) == []
     [hostile] = analysis_gaps([{"error": "\x1b]0;x\x07 failed"}])
     assert "\x1b" not in hostile.what
+
+
+def test_what_the_user_leaves_out_is_a_note_unless_nothing_remains():
+    rows = [{"file_path": "vendor/a.py"}, {"file_path": "vendor/\x1b[2Jb.py"}, {"file_path": "test/a.py"},
+            {"file_path": "app.py", "is_true_positive": True}, {"file_path": "vendor/c.py", "error": "x"}]
+    mark_left_out(rows, ["vendor/*", "test/*", "app*"])
+    assert [finding_state(row) for row in rows] == ["left_out"] * 3 + ["analysed", "failed"]
+    assert findings_summary_line(build_findings_summary(rows)).startswith("**1 Confirmed, 1 Error, 3 Not analysed**")
+    gaps, [note] = left_out(rows)
+    assert gaps == [] and "3 findings were not analysed" in note and "vendor/* (2), test/* (1)" in note
+    [gap], notes = left_out(rows[:3])
+    assert notes == [] and "There were 3 findings" in gap.what and "vendor/* (2), test/* (1)" in gap.what
+    assert left_out(rows[3:]) == ([], [])
 
 
 def test_findings_prepared_for_the_session_are_no_failure():

@@ -20,6 +20,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+from collections import Counter
 from collections.abc import Iterable
 
 if __name__ == "__main__":
@@ -61,7 +62,7 @@ from core.llm.transcript import (
 )
 from core.logging import get_logger
 from core.paths import confine, strip_file_uri
-from core.reporting.outcome import NO_MODEL_NEXT, Gap
+from core.reporting.outcome import NO_MODEL_NEXT, Gap, mark_left_out
 from core.run.finding_status import read_verdict
 from core.run.verdict_mac import verified_manual_override
 from core.source import read_contained_text_capped, split_lines
@@ -3700,7 +3701,11 @@ class AutonomousSecurityAgentV2:
         # prioritisation/cap steps. Applied first so excluded paths
         # never compete for slots in the captured set.
         found = len(unique_findings)
+        left_out_rows: list[dict[str, Any]] = []
         if exclude_globs:
+            left_out_rows = [{"file": _finding_rel_path(finding)} for finding in unique_findings
+                             if _file_matches_globs(_finding_rel_path(finding), exclude_globs)]
+            mark_left_out(left_out_rows, exclude_globs)
             before = len(unique_findings)
             unique_findings = apply_exclude_dir_globs(
                 unique_findings, exclude_globs,
@@ -3711,7 +3716,9 @@ class AutonomousSecurityAgentV2:
                     "--exclude-dir filtered %s of %s findings (%s)", dropped, before, exclude_globs
                 )
 
-        selection = {"found": found, "excluded": found - len(unique_findings), "over_limit": 0}
+        selection: dict[str, Any] = {"found": found, "excluded": found - len(unique_findings), "over_limit": 0}
+        if left_out_rows:
+            selection["excluded_by"] = dict(Counter(row["left_out_by"] for row in left_out_rows))
 
         # Prioritize findings with dataflow paths (for better validation coverage)
         findings_with_dataflow = [f for f in unique_findings if f.get('has_dataflow')]

@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from core.reporting.outcome import (
-    ANALYSED, EXIT_CODE_INCOMPLETE, NO_MODEL_NEXT, Gap, RunOutcome, analysis_gaps, count_states)
-from core.run.finding_status import SKIPPED_OVER_BUDGET
+    ANALYSED, EXIT_CODE_INCOMPLETE, NO_MODEL_NEXT, Gap, RunOutcome, analysis_gaps, count_states, left_out)
+from core.run.finding_status import SKIPPED_FILTERED, SKIPPED_OVER_BUDGET
 from core.sandbox.errors import SandboxSetupError
 from core.security.log_sanitisation import sanitise_excerpt, sanitise_for_terminal
 
@@ -27,13 +27,13 @@ def unreadable_inputs(paths: Iterable[str]) -> list[Path]:
     return [Path(path) for path in paths if load_sarif(Path(path)) is None]
 
 
-def conclude(results: list[Any], selection: dict[str, int], *, refusal: Gap | None = None,
+def conclude(results: list[Any], selection: dict[str, Any], *, refusal: Gap | None = None,
              steps: Iterable[Gap] = (), unreadable: Iterable[Path] = ()) -> RunOutcome:
     """What the analysis answered and what it did not.
 
     *results* are the rows of the report. *selection* counts the findings that
-    are not among them: ``excluded`` by ``--exclude-dir``, ``over_limit`` left
-    out by the limit in ``limit``.
+    are not among them: ``excluded_by`` each value of ``--exclude-dir``, and
+    ``over_limit`` left out by the limit in ``limit``.
     """
     rows = []
     for result in results:
@@ -43,16 +43,17 @@ def conclude(results: list[Any], selection: dict[str, int], *, refusal: Gap | No
             result = {**result, "status": ANALYSED}  # an answer, though perhaps without a verdict
         rows.append(result)
     rows += [{"status": SKIPPED_OVER_BUDGET} for _ in range(selection.get("over_limit", 0))]
-    rows += [{} for _ in range(selection.get("excluded", 0))]
-    gaps = analysis_gaps(rows, refusal=refusal, limit=selection.get("limit"),
-                         excluded=bool(selection.get("excluded")))
+    rows += [{"status": SKIPPED_FILTERED, "left_out_by": value}
+             for value, count in (selection.get("excluded_by") or {}).items() for _ in range(count)]
+    nothing_left, notes = left_out(rows)
+    gaps = [*nothing_left, *analysis_gaps(rows, refusal=refusal, limit=selection.get("limit"))]
     unreadable = list(unreadable)
     if unreadable:
         names = ", ".join(sanitise_excerpt(str(path), max_len=300) for path in unreadable[:3])
         more = f" and {len(unreadable) - 3} more" if len(unreadable) > 3 else ""
         gaps.append(Gap(f"The findings in {names}{more} were not analysed: the file cannot be read as SARIF.",
                         "Check the path given with --sarif, or run the scan again."))
-    return RunOutcome(count_states(rows), [*gaps, *steps])
+    return RunOutcome(count_states(rows), [*gaps, *steps], left_out=notes)
 
 
 def nothing_analysed(outcome: RunOutcome) -> bool:
@@ -63,13 +64,15 @@ def nothing_analysed(outcome: RunOutcome) -> bool:
 def record(outcome: RunOutcome) -> dict[str, Any]:
     """The entries for the report file; the names are those of the run record."""
     entries = outcome.run_record()
-    if entries and nothing_analysed(outcome):
+    if nothing_analysed(outcome):
         entries["execution_status"] = "failed"
-    return entries or {"execution_status": "ok"}
+    return {"execution_status": "ok", **entries}
 
 
 def show(outcome: RunOutcome) -> None:
     """The closing text on the screen."""
+    for note in outcome.left_out:
+        print("\n" + sanitise_for_terminal(f"Left out: {note}", max_len=1000), flush=True)
     if not outcome.gaps:
         return
     if outcome.state == "prepared":

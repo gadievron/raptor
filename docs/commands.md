@@ -482,6 +482,11 @@ The report is `autonomous_analysis_report.json`, or `orchestrated_report.json`
 if a model is named with `--model`, `--consensus`, `--judge` or `--aggregate`.
 `--prep-only` exits with 0 and sets no status.
 
+Findings that `--exclude-dir` leaves out are your choice: a note and `left_out`
+in the report say how many, and the result stays `ok`. If the option leaves out
+every finding, the result is `failed` with exit code 1, and the text names the
+values that did it. Findings beyond `--max-findings` make the result `partial`.
+
 ### /openant
 
 OpenAnt LLM-powered source-code vulnerability scan: AST analysis plus
