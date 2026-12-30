@@ -3941,6 +3941,11 @@ def main():
         llm = get_client()
     if llm:
         logger.info("LLM client initialized")
+        if ffuf_config is not None or args.ffuf_api_sweep is not None or args.validator:
+            # These tools run before the last model calls. A key that is first
+            # used after one of them may be refused, and with it the next tool.
+            from core.run.agentic_keys import prepare_models
+            prepare_models()
     else:
         print("\n⚠️  Warning: no LLM client", file=sys.stderr)
         print("    Fuzzing runs with static payloads", file=sys.stderr)

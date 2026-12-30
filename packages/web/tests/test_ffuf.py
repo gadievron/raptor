@@ -2507,3 +2507,29 @@ def test_scanner_cli_wires_engine2_flags(tmp_path: Path):
     assert config.calibration_strategy == "advanced"
     assert config.calibration_per_host is True
     assert config.encoders == ("FUZZ:urlencode",)
+
+
+@pytest.mark.parametrize(("options", "model", "prepared"), [
+    (["--ffuf-wordlist"], True, True), (["--ffuf-api-sweep"], True, True),
+    ([], True, False), (["--ffuf-wordlist"], False, False)])
+def test_model_keys_are_loaded_before_the_outside_tools(tmp_path, monkeypatch, options, model, prepared):
+    from packages.web import scanner
+
+    class Reached(BaseException):
+        pass
+
+    def scan(*_args, **_options):
+        raise Reached
+
+    wordlist = tmp_path / "words.txt"
+    wordlist.write_text("admin\n", encoding="utf-8")
+    seen: list[str] = []
+    monkeypatch.setattr("core.llm.factory.get_client", lambda *_a, **_k: object() if model else None)
+    monkeypatch.setattr("core.run.agentic_keys.prepare_models", lambda: seen.append("keys"))
+    monkeypatch.setattr(scanner, "WebScanner", scan)
+    monkeypatch.setattr("sys.argv", [
+        "scanner.py", "--url", "https://example.test", "--out", str(tmp_path / "out"),
+        *(value for option in options for value in (option, str(wordlist)))])
+    with pytest.raises(Reached):
+        scanner.main()
+    assert seen == (["keys"] if prepared else [])

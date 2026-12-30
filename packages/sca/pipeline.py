@@ -347,6 +347,19 @@ def run_sca(
             raise
 
 
+def _load_keys(options: RunOptions) -> None:
+    """Load what the run signs with before it starts a package manager. A key
+    first used after one may be refused, and with it the next sandboxed tool."""
+    from core.sage import rowmac
+    rowmac.prepare_for_run()
+    if not (options.enable_llm_review or options.enable_llm_inline_installs):
+        return
+    from packages.llm_analysis import detect_llm_availability
+    if detect_llm_availability().external_llm:
+        from core.run.agentic_keys import prepare_models
+        prepare_models()
+
+
 def _run_sca(
     target: Path,
     output_dir: Path,
@@ -515,6 +528,7 @@ def _run_sca(
         # (Surfaced by Tier-6 E2E: ``socket.connect`` interceptor
         # caught registry.npmjs.org / pypi.org despite ``--offline``;
         # this stage was the source.)
+        _load_keys(options)
         if (options.enable_reachability and options.enable_transitive_expansion
                 and any(not m.is_lockfile for m in manifests)):
             # The function-level check needs the signed function list. Its key

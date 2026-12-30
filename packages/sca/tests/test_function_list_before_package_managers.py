@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -48,8 +49,8 @@ def scan(tmp_path, monkeypatch):
             reachability, "build_shared_inventory",
             lambda _target: (events.append("list"), built)[1])
         run_sca(tmp_path / "repo", tmp_path / "out", RunOptions(
-            enable_transitive_expansion=True, enable_llm_review=False,
-            enable_triage=False, **options),
+            **{"enable_transitive_expansion": True, "enable_llm_review": False,
+               "enable_triage": False, **options}),
             http=Http(), cache=JsonCache(root=tmp_path / "cache"))
         return events
     return run
@@ -79,3 +80,19 @@ def test_an_open_key_does_not_stop_the_package_managers(scan, tmp_path, monkeypa
         os.link(key, folder / "second")
     assert not reachability.list_key_allows_launches()
     assert scan(None)[0] == "package managers"
+
+
+@pytest.mark.parametrize(("review", "model", "expected"), [
+    (True, True, ["memory key", "model keys"]), (True, False, ["memory key"]),
+    (False, True, ["memory key"])])
+def test_signing_keys_are_loaded_before_the_package_managers(scan, monkeypatch, review, model, expected):
+    seen = []
+    monkeypatch.setattr("core.sage.rowmac.prepare_for_run", lambda: seen.append("memory key"))
+    monkeypatch.setattr("core.run.agentic_keys.prepare_models", lambda: seen.append("model keys"))
+    monkeypatch.setattr("packages.llm_analysis.detect_llm_availability",
+                        lambda: SimpleNamespace(external_llm=model, claude_code=False, llm_available=model))
+    monkeypatch.setattr("packages.sca.llm.get_llm_client", lambda *_a, **_k: None)
+    monkeypatch.setattr(transitive, "expand_missing_transitives",
+                        lambda *_a, **_k: (seen.append("package managers"), ([], []))[1])
+    scan({"files": []}, enable_llm_review=review)
+    assert seen == [*expected, "package managers"]
