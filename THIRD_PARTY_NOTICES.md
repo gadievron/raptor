@@ -24,6 +24,18 @@ does not relicense the list or those separate implementation files. Any
 future distributed generated files derived from the list must retain the
 applicable MPL licensing and provide access to the corresponding source.
 
+## Docker's default seccomp profile
+
+- File: `core/container/raptor-seccomp.json`
+- Source: https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json
+- Project: https://github.com/moby/profiles
+- License: Apache License 2.0 (Apache-2.0)
+- Full license: [core/container/LICENSE.docker-seccomp](core/container/LICENSE.docker-seccomp)
+
+RAPTOR changed the file: it added the last entry of `syscalls`, which allows the
+calls that RAPTOR's sandbox needs. The entry's comment says so. The rest is the
+unchanged profile. The upstream project has no NOTICE file.
+
 ## SecOpsAgentKit submodule
 
 - Path: `.claude/skills/SecOpsAgentKit` (when initialized).

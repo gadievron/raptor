@@ -22,8 +22,10 @@ from core.sandbox.errors import (
 
 logger = logging.getLogger(__name__)
 
-DOCKER_OPTIONS = ("--security-opt seccomp=unconfined --security-opt apparmor=unconfined "
+DOCKER_OPTIONS = ("--security-opt seccomp=raptor-seccomp.json --security-opt apparmor=unconfined "
                   "--security-opt systempaths=unconfined")
+_PROFILE = ("The file is core/container/raptor-seccomp.json from RAPTOR's folder. Docker reads it "
+            "on the computer where you type docker run, so give its path there.")
 _APPARMOR_SETTING = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
 _REFUSALS = {one.__name__: one for one in (PrivateViewRefused, StreamRefused)}
 _CHOOSE_USER = "In a container, choose one with docker run --user."
@@ -50,10 +52,11 @@ def _remedy(container: str | None) -> str:
     if container == "docker":
         return (
             f"this container does not allow it. Start the container with {DOCKER_OPTIONS}. "
-            "These options switch off limits of the whole container.")
+            f"{_PROFILE} The other two options switch off limits of the whole container.")
     return (
         "this host could not give it one. Allow unprivileged user namespaces and install "
-        f"newuidmap and newgidmap. A Docker container needs the options {DOCKER_OPTIONS}.")
+        f"newuidmap and newgidmap. A Docker container needs the options {DOCKER_OPTIONS}. "
+        f"{_PROFILE}")
 
 
 def _host_setting() -> str:

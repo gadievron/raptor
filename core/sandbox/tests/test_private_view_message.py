@@ -140,14 +140,15 @@ def test_nothing_is_started_without_a_config_or_key(monkeypatch):
 
 
 @pytest.mark.parametrize("container, parts", [
-    ("docker", ["systempaths=unconfined", "limits of the whole container"]),
-    ("podman", ["unmask=ALL", "on the host or in a virtual machine"]),
-    (None, ["newuidmap", "unprivileged user namespaces", "Docker container"]),
+    ("docker", ["seccomp=raptor-seccomp.json", "core/container/raptor-seccomp.json",
+                "systempaths=unconfined", "limits of the whole container"]),
+    ("podman", ["seccomp=unconfined", "unmask=ALL", "on the host or in a virtual machine"]),
+    (None, ["seccomp=raptor-seccomp.json", "newuidmap", "unprivileged user namespaces", "Docker container"]),
 ])
 def test_the_way_out_fits_the_container(monkeypatch, container, parts):
     monkeypatch.setattr(_private_view, "_container", lambda: container)
     text = _private_view.advice()
-    for part in (*parts, "seccomp=unconfined", "docs/sandbox.md"):
+    for part in (*parts, "docs/sandbox.md"):
         assert part in text
     # Neither less protection nor hiding the config is a way out.
     for part in ("--sandbox", "RAPTOR_CONFIG", "--privileged"):

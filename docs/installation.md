@@ -146,6 +146,11 @@ docker run -it \
   docker.io/danielcuthbert/raptor:latest@sha256:1a7c8888b61c98c9ec3bced8ca22b14c2a6af9967096579e84931ebf58466589
 ```
 
+These commands start the container with Docker's usual limits. Under them RAPTOR
+cannot use a models config or its own signing keys. The options that change this
+are described under "Mount namespace unavailable" in
+[the sandbox guide](sandbox.md).
+
 To mount a target folder as well:
 ```bash
 docker run -it \

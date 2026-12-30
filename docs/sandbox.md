@@ -1750,16 +1750,47 @@ all three of these options:
 
 ```bash
 docker run -it \
-  --security-opt seccomp=unconfined \
+  --security-opt seccomp=core/container/raptor-seccomp.json \
   --security-opt apparmor=unconfined \
   --security-opt systempaths=unconfined \
   ...
 ```
 
-They switch off Docker's system call filter, its AppArmor profile and its
-protection of `/proc` and `/sys` for everything in the container, not only for
-RAPTOR. RAPTOR's own limits still apply to each command that it runs in its
-sandbox. The host must allow unprivileged user namespaces as well. On Ubuntu
+Docker reads the profile on the computer where you type `docker run`, not in the
+container. The path above is the one in RAPTOR's folder. If you have only an
+image, get the file first and give its new path:
+
+```bash
+curl -fLO https://raw.githubusercontent.com/gadievron/raptor/main/core/container/raptor-seccomp.json
+```
+
+The options apply to everything in the container, not only to RAPTOR.
+`apparmor=unconfined` and `systempaths=unconfined` switch off Docker's AppArmor
+profile and its protection of `/proc` and `/sys`. RAPTOR's own limits still
+apply to each command that it runs in its sandbox.
+
+`raptor-seccomp.json` is Docker's default system call filter with ten more
+calls, each of which RAPTOR's sandbox needs:
+
+| Calls | What RAPTOR does with them |
+|---|---|
+| `unshare` | gives a command its own namespaces |
+| `mount`, `pivot_root`, `umount2` | build its view of the files and take the old one away |
+| `open_tree`, `mount_setattr`, `move_mount` | carry folders that are mounted inside a tool's folder, read-only |
+| `sethostname`, `setdomainname` | hide the names of the host |
+| `pidfd_getfd` | check which Unix socket a command connects to |
+
+With them any program in the container can create a user namespace. Inside it the
+program has every privilege over what belongs to that namespace, and can mount
+file systems or set up networks there. That gives it no more rights outside, but
+it reaches parts of the kernel that are otherwise closed to it, and faults there
+have been used to break out of containers. `pidfd_getfd` lets a program take open
+files from another process that it may already debug. Everything else that Docker
+blocks stays blocked. `seccomp=unconfined` works for RAPTOR too, but it switches
+the filter off completely. Chromium's own sandbox needs calls that this profile
+does not add.
+
+The host must allow unprivileged user namespaces as well. On Ubuntu
 24.04 the host's setting `kernel.apparmor_restrict_unprivileged_userns` is 1 by
 default and can prevent them in a container too.
 

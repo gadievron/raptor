@@ -36,7 +36,7 @@ def launch(tmp_path, monkeypatch):
 def _assert_useful(refusal):
     assert "live key custody requires an enforced read-restricted backend" in refusal.reason
     for part in ("models config is present", "own view of the filesystem", "container",
-                 "seccomp=unconfined", "docs/sandbox.md"):
+                 "seccomp=", "docs/sandbox.md"):
         assert part in refusal.instructions
     # Neither consenting to less containment nor hiding the config is a remedy.
     for part in ("sandbox-floor", "--sandbox none", "RAPTOR_CONFIG", "DEGRADED"):
