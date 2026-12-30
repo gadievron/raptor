@@ -244,14 +244,17 @@ you set `RAPTOR_WEB_BROWSER_EXECUTABLE` to a different trusted Chromium executab
 
 ## Session names in Claude Code
 
-RAPTOR names launcher-owned sessions `raptor · <project> · <target basename>`.
-Projectless sessions use `raptor · projectless · <target basename>` when a
-launcher target or a witnessed run from that session supplies it. A session
-without an authenticated RAPTOR binding is left alone. Names use the session's own project binding, never
-another terminal's active-project bookmark. Target labels come from that project's
-current target, or the projectless session's own run/launcher context, never
-shell-command text or another terminal's runs. Run targets are display metadata
-only and never authorize work or establish project membership.
+RAPTOR names launcher-owned sessions `raptor · <project> · <target basename>`
+using the session's own project binding and that project's current target.
+Projectless sessions use `raptor · projectless · <target basename>` when the
+launcher or a witnessed run from that session supplies a target. RAPTOR displays
+up to 48 characters each for the project and target labels. It omits the target
+label and its separator if the basename is empty. If titles look alike, check
+the full project name and target path or use `/rename` to give each session a
+distinct title. RAPTOR leaves sessions without an authenticated binding alone.
+It never takes names from shell commands or another terminal's bookmark or runs.
+Run targets are for display only and cannot authorise work or establish project
+membership.
 
 The title hook runs on start, resume and fork, and before user turns. Loading a
 project or changing its target refreshes the name at the next supported hook
