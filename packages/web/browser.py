@@ -21,6 +21,11 @@ passed through explicitly: Chromium ignores proxy env vars unless told,
 which would silently break proxied deployments while working on
 loopback fixtures.
 
+Neither the driver nor Chromium looks up a name: the sandbox allows no
+DNS, and the target must stay at the address that RAPTOR has checked.
+Both get the addresses of the target and of the proxy from outside, and
+every other name is unknown to them.
+
 Known fidelity limit of the redirect-consuming gate: the renderer
 receives the final response under the ORIGINAL request URL, so the
 document base of a post-redirect page is the pre-redirect path and
@@ -33,11 +38,13 @@ from __future__ import annotations
 
 import os
 import re
+import socket
 from dataclasses import dataclass, field
 from typing import Any
 from contextlib import AbstractContextManager
 from urllib.parse import urlparse, urlsplit, urlunsplit
 
+from core.http.hosts import canonical_transport_host
 from core.logging import get_logger
 
 from packages.web.origin import origin_of
@@ -46,6 +53,7 @@ logger = get_logger()
 
 _DEFAULT_TIMEOUT_MS = 10_000
 _SETTLE_MS = 350
+_HOST = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*")
 _METHOD = re.compile(r"^(Error: )?[A-Za-z]+\.[A-Za-z_]+: ")
 
 
@@ -63,6 +71,19 @@ def _launch_options(*, allow_unsandboxed_chromium=False) -> dict[str, Any]:
     return options
 
 
+def _resolver_rules(names: dict[str, tuple[str, ...]]) -> str:
+    """The Chromium option under which it knows *names* and nothing else."""
+    rules = []
+    for host, addresses in names.items():
+        if ":" in host or host.replace(".", "").isdigit():
+            rules.append(f"EXCLUDE {host}")
+        elif not _HOST.fullmatch(host):
+            raise ValueError(f"The browser cannot use the host name {host!r}")
+        elif addresses:
+            rules.append(f"MAP {host} " + (f"[{addresses[0]}]" if ":" in addresses[0] else addresses[0]))
+    return "--host-resolver-rules=" + ", ".join([*rules, "MAP * ~NOTFOUND"])
+
+
 def _short_reason(error: Exception) -> str:
     """The first line of an error of the driver, without the name of its method."""
     line = (str(error).strip() or type(error).__name__).splitlines()[0]
@@ -72,7 +93,7 @@ def _short_reason(error: Exception) -> str:
 def browser_available(*, base_url="https://browser-probe.invalid", allow_unsandboxed_chromium=False) -> bool:
     """Probe the same confined path used for scans; never retry weaker."""
     try:
-        with BrowserEngine(base_url, allow_unsandboxed_chromium=allow_unsandboxed_chromium):
+        with BrowserEngine(base_url, allow_unsandboxed_chromium=allow_unsandboxed_chromium, addresses=()):
             pass
         return True
     except Exception as error:
@@ -120,6 +141,7 @@ class BrowserEngine:
         allow_unsandboxed_chromium: bool = False,
         user_agent: str | None = None,
         wire_profile: Any = None,
+        addresses: tuple[str, ...] | None = None,
     ) -> None:
         self._launch_kwargs = _launch_options(allow_unsandboxed_chromium=allow_unsandboxed_chromium)
         self._driver_scope: AbstractContextManager[Any] | None = None
@@ -144,6 +166,8 @@ class BrowserEngine:
         self._pw: Any = None
         self._browser: Any = None
         self._context: Any = None
+        # Where the host of the target is. None: look it up here.
+        self._addresses = addresses
         # Pages that the browser could not show, with the reason.
         self._unloaded: dict[str, str] = {}
         # Why the gate did not deliver the page itself; "" if it lies elsewhere.
@@ -166,7 +190,9 @@ class BrowserEngine:
         proxy = self._proxy_settings()
         if proxy:
             launch_kwargs["proxy"] = proxy
-        self._driver_scope = confined_driver(self._base_url, launch_kwargs.get("executable_path"), proxy)
+        names = self._known_names(proxy)
+        launch_kwargs["args"] = [*launch_kwargs["args"], _resolver_rules(names)]
+        self._driver_scope = confined_driver(self._base_url, launch_kwargs.get("executable_path"), proxy, names)
         try:
             start = self._driver_scope.__enter__()
             self._pw = start(sync_playwright)
@@ -248,6 +274,26 @@ class BrowserEngine:
         if bypass:
             proxy["bypass"] = bypass
         return proxy
+
+    def _known_names(self, proxy: dict[str, str] | None) -> dict[str, tuple[str, ...]]:
+        """The addresses of the target and of the proxy, by host."""
+        hosts = [(urlsplit(self._base_url).hostname, self._addresses)]
+        if proxy:
+            server = proxy["server"]
+            hosts.append((urlsplit(server if "://" in server else "http://" + server).hostname, None))
+        names: dict[str, tuple[str, ...]] = {}
+        for host, addresses in hosts:
+            key = canonical_transport_host(host)
+            if not key:
+                continue
+            if addresses is None:
+                try:
+                    addresses = tuple(dict.fromkeys(
+                        str(answer[4][0]) for answer in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)))
+                except OSError:
+                    addresses = ()  # The page then says that the name is unknown.
+            names[key] = names.get(key) or addresses
+        return names
 
     # -- scope gate ------------------------------------------------------
 

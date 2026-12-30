@@ -1347,7 +1347,8 @@
     "packages/web/api_testing.py": "97d7607c275f922fc2604c6474b7318ae8d7355d2d8f4325f723dc8cf183510e",
     "packages/web/tests/conftest.py": "a34911c2a9764f008d0aaba30c947365e5310e29e5c53915c6ceba245b3e9be2",
     "packages/web/tests/http_server.py": "00ac282f184f7828d8291f020d18defe26540cb640fd9b6aa8c03928ee23db52",
-    "packages/web/tests/test_browser_sandbox_policy.py": "88265263f9ebda0af72f8877892bc4f42b8b889fb7ecb736f18de8cf8fd87ff5",
+    "packages/web/tests/test_browser_names_live.py": "239d0c67c654e925c7a64ceda6ec35718343bb334b6045175e24f310b6a4836c",
+    "packages/web/tests/test_browser_sandbox_policy.py": "75efa8b9c1c0e5c56127cdc04954f9fe7d2266f22e52cbf2dd323c547e5d6b15",
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
     "packages/web/tests/test_nuclei_live.py": "32ec449bad2ed8827453757b520ca5c354014f0d1c73cc9baf97654771f8b686",
@@ -50870,6 +50871,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the Python wrapper 30 seconds to process its arguments and capture its output."
+    },
+    {
+      "path": "packages/web/tests/test_browser_names_live.py",
+      "scope": "test_the_certificate_is_asked_for_by_name",
+      "signature": "4b65d257dcdf52182cbc5bd945b9c8f6be36b578a6b0b4e3008c16d819635a33",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the certificate of a test server with openssl. It carries a name that no name server knows and is valid for two days."
     },
     {
       "path": "packages/web/tests/test_browser_sandbox_policy.py",

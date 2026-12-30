@@ -116,7 +116,7 @@ def _require_browser_containment():
 
 
 @contextmanager
-def confined_driver(base_url, executable=None, proxy=None):
+def confined_driver(base_url, executable=None, proxy=None, names=None):
     """Temporarily select a private executable using Playwright's Node override.
 
     The override is restored immediately after transport startup. Serialise that
@@ -146,7 +146,7 @@ def confined_driver(base_url, executable=None, proxy=None):
             ports.add(parsed.port if parsed.port is not None else default_port)
         cache_paths = browser_runtime_paths(executable)
         config = dict(node=str(Path(node).resolve()), cli=str(Path(cli).resolve()),
-                      work=str(work), reads=cache_paths, ports=sorted(ports), diagnostics=_DRIVER_DIAGNOSTICS)
+                      work=str(work), reads=cache_paths, ports=sorted(ports), names=dict(names or {}), diagnostics=_DRIVER_DIAGNOSTICS)
         cache = os.environ.get('PLAYWRIGHT_BROWSERS_PATH')
         if cache == '0':
             config['browsers'] = '0'

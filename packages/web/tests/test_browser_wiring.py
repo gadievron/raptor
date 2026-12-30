@@ -145,6 +145,30 @@ class TestBrowserPhases(unittest.TestCase):
                 for gap in scanner._phases_incomplete:
                     self.assertIn(str(reason), gap["reason"])
 
+    def test_a_name_that_leads_to_a_refused_address_reaches_no_browser(self):
+        from packages.web.client import WebClient
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            scanner = self._scanner(tmpdir)
+            scanner.client = WebClient("https://t.example")
+            answer = [(2, 1, 6, "", ("192.168.1.5", 443))]
+            with patch("packages.web.browser.browser_available", return_value=True), \
+                    patch("packages.web.browser.BrowserEngine") as engine, \
+                    patch("packages.web.client.socket.getaddrinfo", return_value=answer):
+                scanner._phase_browser_crawl({"discovered_urls": []})
+            engine.assert_not_called()
+            self.assertIn("192.168.1.5", scanner._phases_incomplete[0]["reason"])
+
+    def test_the_browser_gets_the_checked_addresses(self):
+        from packages.web.client import WebClient
+
+        answer = [(2, 1, 6, "", ("8.8.8.8", 443)), (10, 1, 6, "", ("2001:4860:4860::8888", 443, 0, 0))]
+        with patch("packages.web.client.socket.getaddrinfo", return_value=answer):
+            for checked in (True, False):
+                client = WebClient("https://t.example", block_private_ips=checked)
+                self.assertEqual(client.checked_addresses("https://t.example"), ("8.8.8.8", "2001:4860:4860::8888"))
+        self.assertEqual(WebClient("https://8.8.8.8").checked_addresses("https://8.8.8.8"), ())
+
     def test_policy_denial_skips_browser_phases(self):
         from packages.web.execution_policy import WebPolicyError
 

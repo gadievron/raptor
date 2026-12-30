@@ -5,6 +5,39 @@ from pathlib import Path
 import sys
 
 
+# The driver itself requests the pages, so Chromium's rules for names are not
+# enough. It gets the same answers, and no name leads to a lookup.
+_NAMES = """import dns from 'node:dns';
+import net from 'node:net';
+const known = new Map(Object.entries(%s));
+const answer = (host, options) => {
+  const family = Number(String((options && options.family) || 0).replace('IPv', ''));
+  const found = (net.isIP(host) ? [host] : known.get(String(host).toLowerCase().replace(/[.]$/, '')) || [])
+    .map((address) => ({ address, family: net.isIP(address) }))
+    .filter((entry) => !family || entry.family === family);
+  if (!found.length) {
+    throw Object.assign(new Error('no address for ' + host), { code: 'ENOTFOUND', syscall: 'getaddrinfo', hostname: host });
+  }
+  return options && options.all ? found : found[0];
+};
+dns.promises.lookup = async (host, options) => answer(host, typeof options === 'number' ? { family: options } : options);
+dns.lookup = (host, options, done) => {
+  if (typeof options === 'function') [options, done] = [{}, options];
+  if (typeof options === 'number') options = { family: options };
+  let found;
+  try { found = answer(host, options); } catch (error) { process.nextTick(done, error); return; }
+  if (options && options.all) process.nextTick(done, null, found);
+  else process.nextTick(done, null, found.address, found.family);
+};
+"""
+
+
+def name_arguments(names):
+    """Node arguments with which the driver knows *names* and looks nothing up."""
+    from urllib.parse import quote
+    return ['--import', 'data:text/javascript,' + quote(_NAMES % json.dumps(names))]
+
+
 def run_driver(config, argv):
     from core.sandbox import run
     from core.sandbox.errors import SandboxSetupError
@@ -48,7 +81,7 @@ def run_driver(config, argv):
             'driver_home': env['HOME'],
         }, sort_keys=True), file=sys.stderr, flush=True)
     result = run(['/usr/bin/env', *launch_bindings,
-                  config['node'], config['cli'], 'run-driver'],
+                  config['node'], *name_arguments(config.get('names') or {}), config['cli'], 'run-driver'],
                  profile='chromium', block_network=False,
                  target=work, output=work, writable_paths=[work],
                  restrict_reads=True, fake_home=False, exclude_tmp_baseline=True,

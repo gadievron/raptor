@@ -1837,6 +1837,7 @@ class WebScanner:
             allow_unsandboxed_chromium=self.allow_unsandboxed_chromium,
             user_agent=self.wire_profile.user_agent,
             wire_profile=self.wire_profile,
+            addresses=self.client.checked_addresses(self.base_url),
         )
 
     def _finish_browser_phase(self, phase: str, unloaded: dict[str, str]) -> None:

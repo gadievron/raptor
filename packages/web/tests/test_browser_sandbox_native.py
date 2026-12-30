@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import shlex
 import socket
 import sys
 
@@ -80,7 +81,11 @@ if sys.platform == 'linux':
     # script receives its fixture arguments in a generated Python entry shim.
     shim = tools/'cli.py'
     shim.write_text('import runpy,sys\nsys.argv='+repr([str(script),'run-driver',str(work),str(secret),str(outside),str(listener.getsockname()[1])])+'\nrunpy.run_path('+repr(str(script))+',run_name="__main__")\n')
-    config = dict(node=sys.executable, cli=str(shim), work=str(work),
+    # Python does not know the options with which Node starts.
+    node = tools/'node'
+    node.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(shim))}\n')
+    node.chmod(0o700)
+    config = dict(node=str(node), cli=str(shim), work=str(work),
                   reads=python_runtime_tool_paths(), ports=[443])
     assert run_driver(config, [str(shim), 'run-driver']) == 0
     assert json.loads((work/'proof.json').read_text()) == {'contained': True}

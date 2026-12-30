@@ -457,6 +457,27 @@ class WebClient:
                 raise ValueError(msg)
         return (pin_key, port, addrs)
 
+    def checked_addresses(self, url: str) -> tuple[str, ...]:
+        """The addresses at which another program may reach the host of *url*.
+
+        They are resolved and checked like those of every request here. Empty
+        for a literal address, and for a name that only the proxy can look up.
+        Raises ValueError for a name that is unknown or leads to a refused address.
+        """
+        pinned = self._resolve_and_validate(url)
+        if pinned is not None:
+            answers = pinned[2]
+        elif self.block_private_ips:
+            return ()
+        else:
+            parsed = urlparse(url)
+            try:
+                answers = socket.getaddrinfo(
+                    parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+            except socket.gaierror as exc:
+                raise ValueError(f"DNS resolution failed for {parsed.hostname}: {exc}") from exc
+        return tuple(dict.fromkeys(str(answer[4][0]) for answer in answers))
+
     def _request_proxy(self, url: str) -> str | None:
         """The proxy URL this session would route ``url`` through, or None.
 

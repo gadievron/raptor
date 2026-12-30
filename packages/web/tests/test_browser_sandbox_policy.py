@@ -99,14 +99,14 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
         assert options['allowed_tcp_ports'] == [443]
         assert options['env'].get('DEBUG') == ('pw:browser' if diagnostics else None)
         assert options['env'].get('PLAYWRIGHT_BROWSERS_PATH') == cache
-        assert command[-3:] == [config['node'], config['cli'], 'run-driver']
+        assert command[-5:] == [config['node'], *driver.name_arguments(config['names']), config['cli'], 'run-driver']
         # Use the real, metadata-only protected filter. The configured
         # registry is deliberately not a globally allowed environment name.
         child_env = key_protected_exec_environment(options['env'])
         assert 'PLAYWRIGHT_BROWSERS_PATH' not in child_env
         assert command[0] == '/usr/bin/env'
         bound_names = set()
-        for assignment in command[1:-3]:
+        for assignment in command[1:-5]:
             name, separator, value = assignment.partition('=')
             assert separator and name not in bound_names
             bound_names.add(name)
@@ -120,7 +120,8 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
         assert options['cwd'] == str(tmp_path)
         return subprocess.CompletedProcess(command, 0)
     monkeypatch.setattr(sandbox, 'run', run)
-    config = dict(node='/owned/playwright/driver/node', cli='/owned/cli.js', work=str(tmp_path), reads=[], ports=[443], diagnostics=diagnostics)
+    config = dict(node='/owned/playwright/driver/node', cli='/owned/cli.js', work=str(tmp_path), reads=[], ports=[443], diagnostics=diagnostics,
+                  names={'target.example': ('203.0.113.9',)})
     if cache is not None:
         config['browsers'] = cache
     assert _launch_options(allow_unsandboxed_chromium=waived)['chromium_sandbox'] is not waived
