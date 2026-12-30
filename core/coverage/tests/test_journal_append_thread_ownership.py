@@ -14,6 +14,10 @@ def _owned_native_state(tmp_path, monkeypatch):
     for key, leaf in [("HOME", "home"), ("XDG_DATA_HOME", "data"),
                       ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache")]:
         monkeypatch.setenv(key, str(tmp_path / leaf))
+    # The record of a key belongs to the thread that uses the key first. Only a
+    # record of the test's own thread can be retired when the test ends.
+    (tmp_path / "first").mkdir()
+    native.append_entry(tmp_path / "first", native._entry(0))
     yield
 
 
