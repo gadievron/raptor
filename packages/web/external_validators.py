@@ -32,6 +32,7 @@ from core.atomic_fs import write_text_atomically
 from core.logging import get_logger
 from core.run.workdir import anonymous_workspace
 from core.sandbox import run_untrusted_networked
+from core.sandbox._capture import capture_truncated
 from core.sandbox.tool_folders import tool_command, tool_folders
 from core.security.redaction import redact_secrets
 from packages.web.execution_policy import WebExecutionPolicy, WebPolicyError
@@ -239,6 +240,7 @@ class ExternalValidatorRunner:
         stderr = ""
         returncode: int | None = None
         timed_out = False
+        output_cut = False
         # Anonymous workspace: the child's OS-level write grant is a
         # fresh throwaway scratch dir, never run_dir. run_dir's path
         # carries the run/project marker name, and both the mountinfo
@@ -347,8 +349,10 @@ class ExternalValidatorRunner:
                 returncode = completed.returncode
                 stdout = completed.stdout or ""
                 stderr = completed.stderr or ""
+                output_cut = capture_truncated(completed)[0]
             except subprocess.TimeoutExpired as exc:
                 timed_out = True
+                output_cut = capture_truncated(exc)[0]
                 stdout = self._as_text(exc.stdout)
                 stderr = self._as_text(exc.stderr)
                 logger.warning(
@@ -421,13 +425,21 @@ class ExternalValidatorRunner:
             "output_file": str(output_file),
             "stderr": self._redact(stderr.strip()),
         }
+        unmatched = "no_match"
+        if output_cut:
+            unmatched = "incomplete"
+            run_meta["reason"] = (
+                "nuclei printed more than RAPTOR can keep, so matches may be "
+                "missing; limit the scan with --nuclei-severity"
+            )
+            logger.warning("%s", run_meta["reason"])
         results = []
         for target_url in targets:
             matches = matches_by_target.get(target_url, [])
             results.append({
                 "tool": "nuclei",
                 "target_url": self._redact(target_url),
-                "status": "matched" if matches else "no_match",
+                "status": "matched" if matches else unmatched,
                 "evidence_kind": "template_match",
                 "matches": matches,
                 "run": run_meta,

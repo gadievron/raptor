@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.sandbox._capture import record_truncation
 from packages.web.execution_policy import WebExecutionPolicy
 from packages.web.external_validators import (
     ExternalValidatorRunner,
@@ -391,6 +392,46 @@ def test_backstop_timeout_keeps_partial_output(tmp_path, templates_dir, monkeypa
 
     assert results[0]["status"] == "matched"
     assert results[0]["run"]["timed_out"] is True
+
+
+@pytest.mark.parametrize("cut", [True, False])
+@pytest.mark.parametrize("timed_out", [True, False])
+def test_output_that_is_cut_short_is_no_clean_result(
+    tmp_path, templates_dir, monkeypatch, cut, timed_out,
+):
+    patch_module_attribute(monkeypatch, _mock_consumer_shutil, 'shutil', 'which', lambda _b: '/usr/bin/nuclei')
+    match = json.dumps({
+        "template-id": "sqli-error",
+        "info": {"name": "x", "severity": "high"},
+        "matched-at": "https://example.test/a",
+    })
+
+    def fake_run(cmd, **_kwargs):
+        done = subprocess.CompletedProcess(cmd, 0, match + "\n", "")
+        if timed_out:
+            done = subprocess.TimeoutExpired(cmd, 1, output=match + "\n")
+        if cut:
+            record_truncation(done, stdout=True)
+        if timed_out:
+            raise done
+        return done
+
+    monkeypatch.setattr(
+        "packages.web.external_validators.run_untrusted_networked", fake_run
+    )
+    results = _runner(tmp_path, templates_dir).run(
+        [_finding("https://example.test/a"), _finding("https://example.test/b")],
+        ["nuclei"],
+    )
+    by_url = {row["target_url"]: row for row in results}
+    found = by_url["https://example.test/a"]
+    other = by_url["https://example.test/b"]
+    assert found["status"] == "matched"
+    assert found["matches"][0]["template_id"] == "sqli-error"
+    assert other["status"] == ("incomplete" if cut else "no_match")
+    assert ("reason" in other["run"]) is cut
+    if cut:
+        assert "--nuclei-severity" in other["run"]["reason"]
 
 
 def test_non_external_adapter_is_skipped(tmp_path, templates_dir):
