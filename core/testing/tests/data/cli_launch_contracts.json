@@ -567,7 +567,7 @@
     "core/sandbox/tests/test_fd12_readable_arm.py": "eff15861f156d04536ca30df30d7b1175fef675db872f6bfd7fb1744a161471f",
     "core/sandbox/tests/test_fd_exec_deny.py": "e222eebd96f0561bbb92332c1365205a3e76054416619bb47c5cb18d266fca71",
     "core/sandbox/tests/test_fd_sweep.py": "7c270ed0c63b9a63388c82afcb6d776eb3fe89be871d49fd14e496dd71406e6f",
-    "core/sandbox/tests/test_feature_matrix_selftest.py": "4143534c51a9d5fcd89ab1d3c90388ac55e1cf7b75eed99e02023b04702e5d82",
+    "core/sandbox/tests/test_feature_matrix_selftest.py": "a46aeaeb9e6af05a6cd1c6111fb5145a89db2779e0e7b9df3782bfa88f22ba68",
     "core/sandbox/tests/test_floor_contract.py": "d259a56279f915fe63c8c89d4784683998740692e51b0b6c5790acd23a697935",
     "core/sandbox/tests/test_fork_safe_warn.py": "2e042124b0e201cc50b8bd3aeed712e88eb4216e7223a5df8674b0e45724ad39",
     "core/sandbox/tests/test_fork_safe_warn_sites.py": "6a3e89f49804616f32c89fc33ef6695b78f20f1e20cd5936ea4a615babfef0bf",
@@ -24951,11 +24951,11 @@
     },
     {
       "path": "core/sandbox/tests/test_feature_matrix_selftest.py",
-      "scope": "test_the_command_check_runs_in_stock_containers_only",
-      "signature": "7ea219c122827e726d5f549801e79da0cbf5678dde80375cd5d03f87e7ffd56c",
+      "scope": "test_the_command_check_refuses_options_that_do_not_fit",
+      "signature": "2a4114ea77690c698add7433742d6b4eb010c4a1ba2cfa840f1c9ba7dfe1a63a",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Ask the feature matrix for the command check without the lane of a stock container, with a 60-second timeout and a local stand-in for Docker. Check that it stops and names the missing option."
+      "purpose": "Ask the feature matrix for the command check with options that do not fit together, with a 60-second timeout and a local stand-in for Docker. Check that it stops and says why."
     },
     {
       "path": "core/sandbox/tests/test_floor_contract.py",

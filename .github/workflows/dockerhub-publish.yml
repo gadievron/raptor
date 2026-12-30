@@ -206,7 +206,7 @@ jobs:
             python3 /usr/local/libexec/check-browser.py
           '
 
-      - name: Verify confined Debian Chromium, scan and codeql
+      - name: Verify confined Debian Chromium, scan and codeql (stand-in for CodeQL)
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -233,6 +233,15 @@ jobs:
             --tmpfs /workspaces/raptor/codeql_dbs:mode=1777 \
             --env PYTHONDONTWRITEBYTECODE=1 "$browser_image" \
             python3 core/sandbox/scripts/feature-matrix/bin/commands.py /workspaces/raptor /tmp image
+          # With the options of docs/sandbox.md codeql has to work. The home folder
+          # of this run must not lie below /tmp, or RAPTOR uses no signing keys.
+          docker run --rm --network none \
+            --security-opt seccomp="$GITHUB_WORKSPACE/core/container/raptor-seccomp.json" \
+            --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
+            --mount type=bind,source="$GITHUB_WORKSPACE",target=/workspaces/raptor,readonly \
+            --tmpfs /workspaces/raptor/codeql_dbs:mode=1777 \
+            --env PYTHONDONTWRITEBYTECODE=1 --env TMPDIR=/home/vscode "$browser_image" \
+            python3 core/sandbox/scripts/feature-matrix/bin/commands.py /workspaces/raptor /tmp image-options
 
       - name: Export immutable image
         id: export_image

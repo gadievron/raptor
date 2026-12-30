@@ -5,10 +5,12 @@ Only the ``semgrep`` and ``codeql`` programs are replaced; each reports one
 known finding in a tiny project. ``image`` is the published container image
 under stock Docker: there ``semgrep`` is the one of the image, without a
 network. The image holds only a launcher for CodeQL, so that stays replaced.
+With ``-options`` the container was started as docs/sandbox.md says for
+RAPTOR's full sandbox, so codeql has to analyse the project there.
 The result is a junit file, like that of the test tiers, so that report.py
 counts a wrong answer as a failure.
 
-Usage: commands.py REPO RESULTS docker|podman|image
+Usage: commands.py REPO RESULTS docker|docker-options|podman|podman-options|image|image-options
 """
 
 import json
@@ -74,7 +76,7 @@ class Commands:
             path.mkdir(mode=0o700)
         (self.target / "app.py").write_text("import os\nprint(os.name)\n")
         replaced = {"codeql": _CODEQL, "semgrep": _SEMGREP}
-        if engine == "image":
+        if engine.startswith("image"):
             del replaced["semgrep"]
             # In two parts, so that no scanner takes this file for a leak.
             (self.target / "app.py").write_text("KEY = '" + "AK" "IA" + "Q" * 16 + "'\n")
@@ -87,7 +89,7 @@ class Commands:
             # RAPTOR asks whether the first hop to the rule packs answers. This one does, and leads nowhere.
             "HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "NO_PROXY": "127.0.0.1,localhost",
         }
-        if engine == "image":
+        if engine.startswith("image"):
             # As the user finds it: the paths of the image, and no way to the rule packs.
             self.env = {name: value for name, value in self.env.items() if "PROXY" not in name}
             self.env["PATH"] = os.pathsep.join([str(programs), os.environ["PATH"]])
@@ -113,20 +115,27 @@ class Commands:
         metrics = json.loads((out / "scan_metrics.json").read_text())
         expect(metrics["total_findings"] == 1, f"scan reports {metrics['total_findings']} findings, not 1")
         expect(metrics["semgrep_failed_packs"] == [], f"rule packs failed: {metrics['semgrep_failed_packs']}")
-        if self.engine != "podman":
-            expect("without namespace isolation" in text, "scan does not say that its isolation is weaker")
+        weaker = "without namespace isolation" in text
+        if self.engine in ("docker", "image"):
+            expect(weaker, "scan does not say that its isolation is weaker")
+        if self.engine in ("docker-options", "image-options"):
+            expect(not weaker, "scan ran with weaker isolation although the container allows more")
+            expect("stay unsigned" not in text, "RAPTOR could not use its signing keys, so this proves too little")
         return "reported the known finding"
 
     def codeql(self) -> str:
         code, text, out = self.run("codeql")
         # Stock Docker allows no private view of the files, which RAPTOR's
         # signing key needs. Whoever makes it work there changes this line.
+        # With the options of docs/sandbox.md it has to work there.
         # Podman's defaults differ between versions: it may work or refuse.
-        allowed = (0, 3) if self.engine == "podman" else (3,)
+        allowed = {"docker-options": (0,), "image-options": (0,), "podman": (0, 3), "podman-options": (0, 3)}.get(self.engine, (3,))
         expect(code in allowed, f"codeql ended with {code}, not {' or '.join(map(str, allowed))}")
         if code == 3:
             expect("RAPTOR's own signing key" in text, "codeql does not name the reason for its refusal")
             expect("models config is present" not in text, "codeql blames a models config that is not there")
+            if self.engine == "podman-options":
+                print("::warning::codeql refused in Podman although it had the options that RAPTOR names", flush=True)
             return "refused with 3 and named the signing key"
         # Every pass over the project writes a file of its own.
         found = {(row["ruleId"], row["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
@@ -138,7 +147,7 @@ class Commands:
 
 def main() -> int:
     repo, results, engine = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), sys.argv[3]
-    if engine not in ("docker", "podman", "image"):
+    if engine not in ("docker", "docker-options", "podman", "podman-options", "image", "image-options"):
         raise SystemExit(f"unknown engine: {engine}")
     sys.path.insert(0, str(repo))
     suite = ET.Element("testsuite", name="commands")
@@ -164,7 +173,7 @@ def main() -> int:
     root.append(suite)
     ET.ElementTree(root).write(results / "junit-1.xml")
     # As in the test tiers, report.py judges the junit file. No report.py runs beside the image.
-    return 1 if failures and engine == "image" else 0
+    return 1 if failures and engine.startswith("image") else 0
 
 
 if __name__ == "__main__":

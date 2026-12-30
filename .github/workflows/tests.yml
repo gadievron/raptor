@@ -3034,14 +3034,21 @@ jobs:
       # RAPTOR's own scan and codeql commands on a tiny project with one
       # known finding, as an ordinary user in a stock container. The test
       # lanes above never start a command the way a user does.
-      - name: Run scan and codeql in stock Docker
+      - name: Run scan and codeql in stock Docker (stand-ins for Semgrep and CodeQL)
         timeout-minutes: 10
         run: core/sandbox/scripts/feature-matrix/run-matrix.sh --image 24 --lanes default --commands --skip-build
+
+      # Stock Docker gives codeql no private view of the files, so it only
+      # refuses there. With the options of docs/sandbox.md it has to work
+      # and report the finding of its stand-in.
+      - name: Run scan and codeql in Docker with the sandbox options (stand-ins for Semgrep and CodeQL)
+        timeout-minutes: 10
+        run: core/sandbox/scripts/feature-matrix/run-matrix.sh --image 24 --lanes default --commands --sandbox-options --skip-build
 
       # Rootless Podman comes with the runner image. If it is gone, this
       # step fails, so that the check cannot disappear unnoticed. A full
       # name, because Podman and Docker complete a short one differently.
-      - name: Run scan and codeql in rootless Podman
+      - name: Run scan and codeql in rootless Podman (stand-ins for Semgrep and CodeQL)
         timeout-minutes: 15
         run: |
           set -euo pipefail
@@ -3052,6 +3059,7 @@ jobs:
           docker tag raptor-sandbox-matrix:u24 localhost/raptor-sandbox-matrix:u24
           docker save localhost/raptor-sandbox-matrix:u24 | podman load
           core/sandbox/scripts/feature-matrix/run-matrix.sh --engine podman --image 24 --lanes default --commands --skip-build
+          core/sandbox/scripts/feature-matrix/run-matrix.sh --engine podman --image 24 --lanes default --commands --sandbox-options --skip-build
 
       - name: Surface the matrix report in the step summary
         if: failure()

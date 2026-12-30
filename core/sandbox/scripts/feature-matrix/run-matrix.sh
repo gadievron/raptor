@@ -9,7 +9,7 @@
 # Usage:
 #   run-matrix.sh [--repo PATH] [--ref REF] [--image 24|26|both]
 #                 [--lanes l1,l2,...] [--e2e | --full | --commands]
-#                 [--engine docker|podman]
+#                 [--engine docker|podman] [--sandbox-options]
 #                 [--skip-build | --build-only] [--lane-timeout SECS]
 #                 [--py-version X.Y.Z] [--results DIR]
 #                 [--self-test]
@@ -23,6 +23,12 @@
 # on a tiny project (bin/commands.py). It needs --lanes default, because
 # the expected answers are those of a stock container. --engine podman
 # uses rootless Podman; it needs --skip-build and an image that Podman holds.
+# --sandbox-options starts the container with the options that docs/sandbox.md
+# gives for RAPTOR's full sandbox; without them codeql refuses in Docker.
+# In Podman a refusal with them is only a warning until this has run there
+# once. If codeql worked, take podman-options out of the exceptions in
+# bin/commands.py, so that a refusal fails, and say so in docs/sandbox.md. If
+# the warning came, the options for Podman named there are wrong.
 #
 # Network use (image build only): proxies are read from the calling
 # environment; APT_MIRROR from RAPTOR_MATRIX_APT_MIRROR when the
@@ -236,6 +242,7 @@ LANES="$(python3 "$HERE/profiles/lanes.py" list | paste -sd, -)"
 TIER=default
 SKIP_BUILD=0
 BUILD_ONLY=0
+SANDBOX_OPTIONS=0
 LANE_TIMEOUT=3600
 PY_VERSION=3.14.7
 RESULTS_BASE="${RAPTOR_MATRIX_RESULTS:-${RUNNER_TEMP:-/tmp}/raptor-sandbox-matrix}"
@@ -249,12 +256,13 @@ while [ $# -gt 0 ]; do
         --full)         TIER=full; shift ;;
         --commands)     TIER=commands; shift ;;
         --engine)       shift 2 ;;  # read above
+        --sandbox-options) SANDBOX_OPTIONS=1; shift ;;
         --skip-build)   SKIP_BUILD=1; shift ;;
         --build-only)   BUILD_ONLY=1; shift ;;
         --lane-timeout) LANE_TIMEOUT="$2"; shift 2 ;;
         --py-version)   PY_VERSION="$2"; shift 2 ;;
         --results)      RESULTS_BASE="$2"; shift 2 ;;
-        -h|--help)      sed -n '2,43p' "$0"; exit 0 ;;
+        -h|--help)      sed -n '2,49p' "$0"; exit 0 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -273,6 +281,10 @@ fi
 
 if [ "$TIER" = commands ] && [ "$LANES" != default ]; then
     echo "--commands is for stock containers: add --lanes default" >&2
+    exit 2
+fi
+if [ "$SANDBOX_OPTIONS" = 1 ] && [ "$TIER" != commands ]; then
+    echo "--sandbox-options is for --commands" >&2
     exit 2
 fi
 if [ "$ENGINE" = podman ] && [ "$SKIP_BUILD" = 0 ]; then
@@ -387,6 +399,18 @@ for img in "${IMAGES[@]}"; do
         chmod 777 "$LANE_DIR"   # container writes as uid 1001
         mapfile -t LANE_OPTS < <(python3 "$HERE/profiles/lanes.py" args "$lane" \
                                  --profiles "$RUN/profiles")
+        SETUP="$ENGINE"
+        if [ "$SANDBOX_OPTIONS" = 1 ]; then
+            # What core/sandbox/_private_view.py tells the user to add.
+            SETUP="$ENGINE-options"
+            if [ "$ENGINE" = podman ]; then
+                LANE_OPTS=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined
+                           --security-opt unmask=ALL)
+            else
+                LANE_OPTS=(--security-opt "seccomp=$RUN/repo/core/container/raptor-seccomp.json"
+                           --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
+            fi
+        fi
         echo "== [$img/$lane] docker opts: ${LANE_OPTS[*]:-<stock>}"
         L0=$(date +%s); RC=0
         # NB: no --init — docker's --init bind-mounts docker-init under
@@ -398,7 +422,7 @@ for img in "${IMAGES[@]}"; do
             -v "$RUN/repo.tar":/repo.tar:ro \
             -v "$HERE/bin":/harness:ro \
             -v "$LANE_DIR":/results \
-            -e SXV_LANE="$lane" -e SXV_TIER="$TIER" -e SXV_ENGINE="$ENGINE" \
+            -e SXV_LANE="$lane" -e SXV_TIER="$TIER" -e SXV_ENGINE="$SETUP" \
             -e SXV_REQHASH_MATCH="$MATCH" \
             -e http_proxy -e https_proxy -e no_proxy \
             -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY \
@@ -421,6 +445,7 @@ for img in "${IMAGES[@]}"; do
         echo "== [$img/$lane] rc=$RC $((L1 - L0))s"
         if [ "$TIER" = commands ]; then
             sed 's/^/   | /' "$LANE_DIR/container.log"
+            grep '^::warning::codeql refused in Podman' "$LANE_DIR/container.log" || true
         else
             tail -3 "$LANE_DIR/container.log" | sed 's/^/   | /'
         fi

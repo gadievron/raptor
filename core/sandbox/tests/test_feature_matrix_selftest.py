@@ -19,6 +19,7 @@ import sys
 
 import pytest
 
+from core.sandbox._private_view import DOCKER_OPTIONS
 from core.testing.gitrepo import git_run, init_scratch_repo
 from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import run_standalone_cli
@@ -162,14 +163,25 @@ def test_a_missing_podman_is_an_error_not_a_quiet_success(tmp_path):
     assert "podman is missing" in r.stderr
 
 
-@pytest.mark.parametrize("lanes", [[], ["--lanes", "full,default"]])
-def test_the_command_check_runs_in_stock_containers_only(tmp_path, lanes):
+@pytest.mark.parametrize("options, message", [
+    (["--commands"], "add --lanes default"),
+    (["--commands", "--lanes", "full,default"], "add --lanes default"),
+    (["--sandbox-options"], "--sandbox-options is for --commands"),
+])
+def test_the_command_check_refuses_options_that_do_not_fit(tmp_path, options, message):
     (tmp_path / "docker").write_text("#!/bin/sh\n[ \"$1\" = info ]\n")
     (tmp_path / "docker").chmod(0o755)
-    r = run_standalone_cli(["bash", _SCRIPT, "--commands", "--skip-build", *lanes],
+    r = run_standalone_cli(["bash", _SCRIPT, "--skip-build", *options],
                            capture_output=True, text=True, timeout=60, check=False, cwd=_REPO_ROOT,
                            env={"PATH": f"{tmp_path}:{os.defpath}", "HOME": str(tmp_path)})
-    assert (r.returncode, "add --lanes default" in r.stderr) == (2, True), r.stderr
+    assert (r.returncode, message in r.stderr) == (2, True), r.stderr
+
+
+def test_the_command_check_uses_the_options_that_users_are_told():
+    script = " ".join(Path(_SCRIPT).read_text().replace('"', "").split())
+    folder = "$RUN/repo/core/container/"
+    assert DOCKER_OPTIONS.replace("seccomp=", f"seccomp={folder}", 1) in script
+    assert "--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt unmask=ALL" in script
 
 
 @pytest.mark.parametrize("engine, code, text, right", [
@@ -181,6 +193,9 @@ def test_the_command_check_runs_in_stock_containers_only(tmp_path, lanes):
     ("podman", 3, "RAPTOR's own signing key is in use", True),
     ("podman", 0, "", False),  # it says that all is well, but there is no finding
     ("podman", 1, "", False),
+    ("docker-options", 3, "RAPTOR's own signing key is in use", False),
+    ("image-options", 3, "RAPTOR's own signing key is in use", False),
+    ("podman-options", 3, "RAPTOR's own signing key is in use", True),
 ])
 def test_the_command_check_judges_what_codeql_answers(tmp_path, monkeypatch, engine, code, text, right):
     spec = importlib.util.spec_from_file_location(
