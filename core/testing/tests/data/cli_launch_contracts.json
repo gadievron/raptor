@@ -702,7 +702,7 @@
     "core/security/tests/test_launch_turns.py": "73278b38657d0bea18f2e68f579415a89c637cef2d4b4a6bf3d2d91bd957bc49",
     "core/security/tests/test_launcher_env_strip.py": "5c788a822ec50ed2173846198f28c56e6ca5e65abab7c3c8ac6129ab8ad4435d",
     "core/security/tests/test_launches_from_threads.py": "ea2003f0ab766cd7eb40924cb1051f5c7c1dee3b0ac1a05212aa32bb22303786",
-    "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
+    "core/security/tests/test_normal_key_native_launch.py": "f2cef443fe98c21244063731142a98ed169516bb1e751b2ccc2e41982231f0c0",
     "core/security/tests/test_original_metadata_native.py": "fd311603e6b0049578ddb45fb912a008cc5e4145afca7cf1b64eb902a93962df",
     "core/security/tests/test_original_module_import_race.py": "1f8749ab7e45bf18c4dd2b2b41f95f3395fab9c46237994b39e883c7e16e1143",
     "core/security/tests/test_original_nested_fork_state.py": "1e96a9448c49a863eb421c0c661de75375b2553f69744d4e269ef86049a69cdb",

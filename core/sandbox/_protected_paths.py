@@ -61,8 +61,31 @@ def require_key_descriptor_exclusion(descriptors, identities, *, names=None) -> 
             ) from error
 
 
-def require_key_mount_source_exclusion(descriptors, identities) -> None:
-    """Check internal pinned bind objects, which never become target handles."""
+def _refused_source(descriptor: int, asked: str | None) -> tuple[str, str]:
+    """Reason and way out for a source that is or holds a protected file.
+
+    *asked* is the path under which the program would have got it.
+    """
+    from core.security.log_sanitisation import escape_nonprintable
+    from ._storage_location import name_of
+
+    try:
+        real = name_of(descriptor)
+    except OSError:
+        real = asked or "a folder of this launch"
+    asked, real = escape_nonprintable(asked or real), escape_nonprintable(real)
+    leads = "" if asked == real else f", which leads to {real}"
+    return (f"the program would be able to read {asked}{leads}. That is, or contains, RAPTOR's "
+            "models config or signing key",
+            f"choose a target, output or tool folder without them in place of {asked}. "
+            "If it is a link, point it to a folder of its own.")
+
+
+def require_key_mount_source_exclusion(descriptors, identities, *, names=None) -> None:
+    """Check internal pinned bind objects, which never become target handles.
+
+    *names* maps a descriptor to the path that was asked for.
+    """
     if not identities:
         return
     from .errors import SandboxSetupError
@@ -73,7 +96,7 @@ def require_key_mount_source_exclusion(descriptors, identities) -> None:
         except (OSError, TypeError, ValueError, OverflowError, MemoryError) as error:
             raise SandboxSetupError("protected-key bind source is uncertain") from error
         if (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)) in identities:
-            raise SandboxSetupError("bind source would expose protected key custody")
+            raise SandboxSetupError(*_refused_source(descriptor, (names or {}).get(descriptor)))
         from ._fd_sweep import require_local_data_filesystem
 
         try:

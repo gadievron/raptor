@@ -95,7 +95,7 @@ def test_actual_excluded_objects_refuse_before_admission(sources, excluded):
     root, persona, owned, _ = sources
     selected = (root if excluded == "root" else root / "cpuinfo"
                 if excluded == "leaf" else root / "dmi" / excluded)
-    with pytest.raises(SandboxSetupError, match="bind source would expose protected key custody"):
+    with pytest.raises(SandboxSetupError, match="contains, RAPTOR's models config or signing key"):
         fingerprint._prepare_key_persona_sources(persona, frozenset({_identity(selected)}), owned.append)
     assert owned
 

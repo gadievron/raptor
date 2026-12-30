@@ -175,11 +175,11 @@ def _reasons(error):
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux mount-namespace enforcement")
 @pytest.mark.fresh_process
 @pytest.mark.parametrize("placement,reason", [
-    ("target", "bind source would expose protected key custody"),
-    ("symlink-override", "bind source would expose protected key custody"),
+    ("target", "contains, RAPTOR's models config or signing key"),
+    ("symlink-override", "contains, RAPTOR's models config or signing key"),
     ("output", "would be able to write to"),
-    ("directory-alias", "bind source would expose protected key custody"),
-    ("exact-grant", "bind source would expose protected key custody"),
+    ("directory-alias", "contains, RAPTOR's models config or signing key"),
+    ("exact-grant", "contains, RAPTOR's models config or signing key"),
     ("file-overlay", "live keys cannot use unverified mount overlays"),
 ])
 def test_launch_that_hands_out_the_config_is_refused(monkeypatch, tmp_path, placement, reason):
@@ -198,6 +198,9 @@ def test_launch_that_hands_out_the_config_is_refused(monkeypatch, tmp_path, plac
             readable_paths=readable, capture_output=True, text=True, timeout=60,
             etc_overlay={str(child_path): str(config)} if placement == "file-overlay" else None)
     assert any(reason in text for text in _reasons(refusal.value))
+    if placement == "directory-alias":  # the user asked for the link and may not know where it leads
+        said = f"able to read {readable[0]}, which leads to {config.parent}."
+        assert any(said in text for text in _reasons(refusal.value))
     assert not marker.exists()
     assert config.read_text() == "dummy-private-config"
 

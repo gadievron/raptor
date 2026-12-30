@@ -3926,7 +3926,8 @@ def run_sandboxed(
                 from ._protected_paths import (
                     require_key_mount_source_exclusion, require_other_storage)
                 require_key_mount_source_exclusion(
-                    _bind_src_fds.values(), _key_launch_exclusions)
+                    _bind_src_fds.values(), _key_launch_exclusions,
+                    names={fd: path for path, fd in _bind_src_fds.items()})
                 # Every source is open now. If a missing models config, or a
                 # directory above it, appeared meanwhile, one of them may be
                 # that very directory: the exclusions could not know it.

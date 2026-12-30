@@ -115,7 +115,9 @@ try:
         # Require the exact original object-admission diagnostic, rather than
         # an unrelated epoch/config failure with the same exception family.
         assert case == "grant-refusal"
-        assert str(error) == "bind source would expose protected key custody"
+        assert error.reason == (
+            f"the program would be able to read {private}. That is, or contains, RAPTOR's "
+            "models config or signing key")
         assert not marker.exists()
         print(json.dumps({"case": case, "typed_refusal": True}))
     else:
