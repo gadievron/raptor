@@ -531,7 +531,7 @@
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
     "core/sandbox/tests/capability.py": "9a0459671d486de971f49a2c63b9ddb39820acb2ce9bfd7ad11432fd7edf5b9a",
     "core/sandbox/tests/conftest.py": "fd5066ad4097dfadbb9e865a60d2ae0feb851caa8dfb71ded76edee7c1b5f39c",
-    "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5",
+    "core/sandbox/tests/direct_storage.py": "148326cf62ebc85ca943c43d9aa828e07ff82fdb34d9e1a380696b330120258a",
     "core/sandbox/tests/pipe_host.py": "b11e01696e4167a02dfe78f1b036da61af62f9614f3e71f8d3f07c2c5aff74fe",
     "core/sandbox/tests/socket_server.py": "ea1f08384fd16cb00f2a05002b4e5a0899ed867359cf10470ee7df20875130d6",
     "core/sandbox/tests/test_audit_failclosed.py": "998989acd8c4adc8fea347ecf1446c735c897e46b95fc0dcce93dd0cb056f9cb",

@@ -19,7 +19,7 @@ import sysconfig
 from pathlib import Path
 
 _PROGRAMS = ("bin/cat", "bin/chmod", "bin/cp", "bin/dash", "bin/ls", "bin/mount",
-             "bin/newgidmap", "bin/newuidmap", "bin/sh", "bin/true", "bin/unshare",
+             "bin/newgidmap", "bin/newuidmap", "bin/sh", "bin/true", "bin/umount", "bin/unshare",
              "sbin/ldconfig", "sbin/ldconfig.real")
 
 
@@ -57,6 +57,12 @@ def _copy_system(source, target):
     wanted += Path("/usr/lib", sysconfig.get_config_var("MULTIARCH") or "").glob("*.so*")
     wanted += Path("/usr/lib64").glob("ld-*")
     wanted += [*Path("/usr/bin").glob("python3*"), Path(os.__file__).resolve().parent]
+    # The launch probe uses /usr/bin/python3. The matrix runs pytest with
+    # a different Python under /opt, whose library cannot serve that probe.
+    system_python = Path("/usr/bin/python3").resolve()
+    system_library = Path("/usr/lib") / system_python.name
+    if system_library.is_dir() and system_library not in wanted:
+        wanted.append(system_library)
     for path in Path(source).iterdir():
         if path.is_dir():
             Path(target, path.name).mkdir(exist_ok=True)
