@@ -424,6 +424,18 @@ def test_wsl_test_jobs_provision_namespace_helpers():
         assert any("apparmor_restrict_unprivileged_userns" in step for step in steps)
 
 
+def test_wsl_jobs_install_raptor_as_its_guide_says():
+    """Only ``uv sync`` replaces a Python of the distribution that is too old."""
+    root = _SCRIPT.parents[2]
+    guide = (root / "docs" / "installation.md").read_text()
+    jobs = (root / ".github" / "workflows" / "wsl.yml").read_text().split(" to the distro filesystem and install deps\n")[1:]
+    assert len(jobs) == 4
+    assert "uv sync --locked" in guide and ".venv/bin/activate" in guide
+    for job in jobs:
+        assert '/uv" sync --locked --project "$HOME/raptor"' in job
+        assert '. "$HOME/raptor/.venv/bin/activate"' in job
+        assert "uv pip install" not in job
+
 
 def test_live_child_supplies_distinct_owned_target_and_output(mod, monkeypatch, capsys):
     from core.sandbox import context

@@ -191,19 +191,19 @@ jobs:
           git config --global --add safe.directory "$PWD"
           git config --global --add safe.directory "$PWD/.git"
           git -c core.autocrlf=false clone --quiet "$PWD" "$HOME/raptor"
-          python3 -m venv "$HOME/venv"
-          . "$HOME/venv/bin/activate"
-          python -m pip install --quiet uv
-          uv export --locked --no-hashes --project "$HOME/raptor" \
-            | uv pip install -r -
-          python --version
+          # As in docs/installation.md: uv fetches a supported Python
+          # when the distribution's own is too old.
+          python3 -m venv "$HOME/uv"
+          "$HOME/uv/bin/python" -m pip install --quiet uv
+          "$HOME/uv/bin/uv" sync --locked --project "$HOME/raptor"
+          "$HOME/raptor/.venv/bin/python" --version
 
       - name: Run the verify-live checklist (facts)
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
           export RAPTOR_WSL_SECOND_DISTRO='${{ env.WSL_SECOND_DISTRO }}'
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           mkdir -p /mnt/c/wsl-verify-scratch
           python .github/scripts/wsl_verify_live.py \
@@ -281,17 +281,17 @@ jobs:
           git config --global --add safe.directory "$PWD/.git"
           git -c core.autocrlf=false clone --quiet "$PWD" "$HOME/raptor"
           git -c core.autocrlf=true clone --quiet "$PWD" "$HOME/raptor-crlf"
-          python3 -m venv "$HOME/venv"
-          . "$HOME/venv/bin/activate"
-          python -m pip install --quiet uv
-          uv export --locked --no-hashes --project "$HOME/raptor" \
-            | uv pip install -r -
+          # As in docs/installation.md: uv fetches a supported Python
+          # when the distribution's own is too old.
+          python3 -m venv "$HOME/uv"
+          "$HOME/uv/bin/python" -m pip install --quiet uv
+          "$HOME/uv/bin/uv" sync --locked --project "$HOME/raptor"
 
       - name: Run the wsl-marked tests (ext4 clone)
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           python -m pytest -m wsl core packages -q
 
@@ -299,7 +299,7 @@ jobs:
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           python -m pytest -q \
             .github/tests/test_crlf_line_model_census.py \
@@ -316,7 +316,7 @@ jobs:
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor-crlf"
           python -m pytest -q \
             .github/tests/test_crlf_line_model_census.py \
@@ -333,7 +333,7 @@ jobs:
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           python -m pytest -q \
             .github/tests/test_crlf_line_model_census.py \
             .github/tests/test_crlf_checkout_pin.py \
@@ -381,11 +381,11 @@ jobs:
           git config --global --add safe.directory "$PWD"
           git config --global --add safe.directory "$PWD/.git"
           git -c core.autocrlf=false clone --quiet "$PWD" "$HOME/raptor"
-          python3 -m venv "$HOME/venv"
-          . "$HOME/venv/bin/activate"
-          python -m pip install --quiet uv
-          uv export --locked --no-hashes --project "$HOME/raptor" \
-            | uv pip install -r -
+          # As in docs/installation.md: uv fetches a supported Python
+          # when the distribution's own is too old.
+          python3 -m venv "$HOME/uv"
+          "$HOME/uv/bin/python" -m pip install --quiet uv
+          "$HOME/uv/bin/uv" sync --locked --project "$HOME/raptor"
 
       - name: Live WSL sandbox test slices
         # The WSL-shape suites with the real kernel underneath: the
@@ -394,7 +394,7 @@ jobs:
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           python -m pytest -q \
             core/startup/tests/test_wsl.py \
@@ -411,7 +411,7 @@ jobs:
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           python .github/scripts/wsl_verify_live.py \
             --section consent --strict \
@@ -421,7 +421,7 @@ jobs:
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           mkdir -p /mnt/c/wsl-verify-scratch
           python .github/scripts/wsl_verify_live.py \
@@ -503,18 +503,20 @@ jobs:
           git config --global --add safe.directory "$PWD"
           git config --global --add safe.directory "$PWD/.git"
           git -c core.autocrlf=false clone --quiet "$PWD" "$HOME/raptor"
-          python3 -m venv "$HOME/venv"
-          . "$HOME/venv/bin/activate"
-          python -m pip install --quiet uv
-          uv export --locked --no-hashes --project "$HOME/raptor" \
-            | uv pip install -r -
+          # As in docs/installation.md: uv fetches a supported Python
+          # when the distribution's own is too old.
+          # uv 0.14.0 cannot fill its cache on WSL1: moving a finished
+          # wheel into place ends with "Permission denied".
+          python3 -m venv "$HOME/uv"
+          "$HOME/uv/bin/python" -m pip install --quiet 'uv<0.14'
+          "$HOME/uv/bin/uv" sync --locked --project "$HOME/raptor"
 
       - name: Run the verify-live checklist (wsl1)
         if: steps.setup.outcome == 'success'
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
-          . "$HOME/venv/bin/activate"
+          . "$HOME/raptor/.venv/bin/activate"
           cd "$HOME/raptor"
           python .github/scripts/wsl_verify_live.py \
             --section wsl1 --strict \
