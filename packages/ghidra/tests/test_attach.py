@@ -1334,7 +1334,7 @@ class TestGhidraCliScrubbedOutput:
         gpr = tmp_path / "p.gpr"
         gpr.write_text("")
         rc = mod._cmd_decompile(_ap.Namespace(
-            gpr=gpr, function="parse_input", program=None, timeout=5))
+            gpr=gpr, function="parse_input", program=None, timeout=5, import_dir=None))
         out = capsys.readouterr().out
         assert rc == 0
         assert "\x1b" not in out and "\x07" not in out

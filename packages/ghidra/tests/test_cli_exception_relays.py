@@ -101,7 +101,7 @@ def _decompile_args(tmp_path: Path) -> argparse.Namespace:
     gpr = tmp_path / "proj.gpr"
     gpr.write_text("")
     return argparse.Namespace(
-        gpr=gpr, function="main", program=None, timeout=5)
+        gpr=gpr, function="main", program=None, timeout=5, import_dir=None)
 
 
 def test_decompile_server_failure_notice_is_inert(

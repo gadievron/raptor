@@ -1197,11 +1197,12 @@
     "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "f9255cc6fe6746befc569203fc63a5d0cddfdf8876d6bbd431ce81d4596d19cd",
     "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd",
     "packages/ghidra/tests/conftest.py": "af0423b5596fb62962903b5bc94fe87334872df260ef6e8fb69b3af87896fddc",
-    "packages/ghidra/tests/test_attach.py": "e648303231c5d5fa80131faf07825c9ea6eed5435bfba13429702d0028e2cf5b",
+    "packages/ghidra/tests/test_attach.py": "db6aec2a4a899f8cf82c379a4aa7be16ba46ff34c959950fbc1093d43e5db196",
     "packages/ghidra/tests/test_binary_study_cli.py": "9bc48a5db35e379c69c5c643a85165843dce564d9cef53f801e04ca080226649",
     "packages/ghidra/tests/test_binary_study_oneshot_cli.py": "3cf8c36a926e561092fe2c21982c11c28c6d926be7bd9881c08f8f3a87ebc870",
-    "packages/ghidra/tests/test_cli_exception_relays.py": "ba4a03726b82bf6a94c67c0f3bdc70a7ab1347d77e9460137098f209422b8f93",
+    "packages/ghidra/tests/test_cli_exception_relays.py": "f24ef0d6a3ed6d2ca9f03b8e8454a90ed2a24608ac76d59a1294a6caea610aa6",
     "packages/ghidra/tests/test_decomp_conformance.py": "836883e5efd1de5aa72dbad96be7f76d898243a097cf5751fd856c8f219731db",
+    "packages/ghidra/tests/test_decompile_one_function.py": "e033e5c8d765bf622ca73304080e91f5aba10a6fbf8a1f42d6dfba1578cbf628",
     "packages/ghidra/tests/test_ghidra_cli_fallback_write.py": "02a67d5660e226927aaf42d50d55a0c56f408f9217c77c56421ef930d598fcf3",
     "packages/ghidra/tests/test_java_scripts_comment_api.py": "9d07be9f3300868819bd2516e176f1d1f1ce177f84c44be3d5926554621a4d12",
     "packages/ghidra/tests/test_original_raw_binary_pipeline.py": "c329a75e0ec5c53c052f0c552f6847ca911a48dfa7e72f10da8968dbd8d468f9",
@@ -46607,6 +46608,62 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Prepare the ignored sample tree for the case where the command receives the same scope option twice."
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "ask",
+      "signature": "50df3669ad971dec66aae33d4f371220299e2015fa02bb39252113919f0e383e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Load the Ghidra command to ask for the code of one function"
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "test_a_folder_without_an_import_is_named",
+      "signature": "8cc4e8c3e379e3f43dab2a13965e36cab8e1e13a88286b7352f5c698219fa18c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Ask the Ghidra command for a function in a folder that holds no import"
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "test_a_program_elsewhere_does_not_hide_the_message",
+      "signature": "2db28d41162b398c01537f5633115db8f385e7e96e60f0f867442ad43754b466",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Ask the Ghidra command for a function without code while the imported program lies in another folder"
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "test_each_failure_has_its_own_message",
+      "signature": "dc442c7eed90886bfff8ad794be7d763bbdbdd0b89b2df313b66b993be1ef786",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Ask the Ghidra command for functions without code to check that each cause has its own message"
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "test_ghidra_itself_tells_the_cases_apart",
+      "signature": "108a21f8f16992858ded066324a389ca4f824de9944cc34a66c0cae4298eebf2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Ask the Ghidra command for a function while a stand-in for Ghidra gives no code"
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "test_the_code_of_a_named_import_is_shown",
+      "signature": "685d51557383c56d8b4d0e749584a8e31a7c2447e299f645b175a1cca06404a7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Ask the Ghidra command for a function by name and by address in the folder of an import"
+    },
+    {
+      "path": "packages/ghidra/tests/test_decompile_one_function.py",
+      "scope": "test_the_reason_of_the_sandboxed_server_is_kept",
+      "signature": "685d51557383c56d8b4d0e749584a8e31a7c2447e299f645b175a1cca06404a7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Ask the Ghidra command for a function while a stand-in for its sandboxed server fails"
     },
     {
       "path": "packages/ghidra/tests/test_ghidra_cli_fallback_write.py",

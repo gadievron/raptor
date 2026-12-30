@@ -134,6 +134,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_decomp.add_argument("function", help="Function name or hex address (0x...)")
     p_decomp.add_argument("--program", default=None, help="Program name in multi-binary project")
     p_decomp.add_argument("--timeout", type=int, default=30, help="Decompilation timeout in seconds")
+    p_decomp.add_argument(
+        "--import-dir", type=Path, default=None, metavar="DIR",
+        help="Read the function from the import in this folder (the --out of an earlier import)",
+    )
 
     # list
     p_list = sub.add_parser("list", help="List programs in a Ghidra project")
@@ -690,6 +694,52 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _server_reason(error: Exception) -> str:
+    """The cause as the sandboxed server states it: "missing", "failed" or ""."""
+    from packages.ghidra.server import GhidraServerDied
+    if isinstance(error, GhidraServerDied):
+        return ""
+    # Only the start counts: the rest can hold text from the program.
+    text = str(error).removeprefix("RuntimeError: ")
+    if text.startswith("function not found:"):
+        return "missing"
+    return "failed" if text.startswith("decompilation failed:") else ""
+
+
+def _why_no_code(args: argparse.Namespace, db, func, reason: str) -> str:
+    """Why there is no decompiled code, and what the user can do.
+
+    ``reason`` is what Ghidra itself said, or empty if it was not asked.
+    """
+    from core.startup.extras import extra_install_command
+    from packages.ghidra.detect import pyghidra_available
+
+    name = _safe_line(args.function)
+    if reason == "missing" and func is not None:
+        if args.function.startswith(("0x", "0X")):
+            return f"the saved import has a function at {name}, but Ghidra found none there in the project"
+        return (f"the function {name} is in the saved import, but Ghidra did not find it "
+                f"under this name; try its address: 0x{func.address:x}")
+    if reason == "missing":
+        return f"no function {name} in the project"
+    if reason == "reference":
+        return f"{name} is only a reference to code elsewhere, so there is nothing to decompile"
+    if reason == "failed":
+        return f"the function {name} is in the project, but Ghidra could not decompile it"
+    if db is not None and func is None:
+        return f"no function {name} in the saved import"
+    if func is not None:
+        lines = [f"the function {name} is in the saved import, but without decompiled code"]
+    else:
+        lines = [f"no saved import of this project was found, so {name} could not be looked up"]
+    lines.append("  read it from an import: raptor-ghidra import <program or project> "
+                 "--decompile-all --out DIR, then add --import-dir DIR here")
+    if not pyghidra_available():
+        lines.append("  or let Ghidra decompile it now: this needs the Python module "
+                     f"pyghidra, install it with: {extra_install_command('pyghidra')}")
+    return "\n".join(lines)
+
+
 def _cmd_decompile(args: argparse.Namespace) -> int:
     from packages.ghidra.session import GhidraSession, GhidraSessionError
 
@@ -709,8 +759,17 @@ def _cmd_decompile(args: argparse.Namespace) -> int:
 
     # Cached decompilation first: a prior import with --decompile-all
     # already holds Ghidra-quality output, no JVM needed.
-    from packages.ghidra.context_inject import _load_cached_redb
-    db = _load_cached_redb(gpr)
+    from packages.ghidra.context_inject import _load_cached_redb, load_redb_file
+    if args.import_dir is not None:
+        db = load_redb_file(args.import_dir / "re-database.json")
+        if db is None:
+            print("error: no readable import (re-database.json) in "
+                  f"{_safe_line(str(args.import_dir))}", file=sys.stderr)
+            return 1
+        print(f"reading the import of {_safe_line(str(db.binary_path or 'an unnamed program'))}",
+              file=sys.stderr)
+    else:
+        db = _load_cached_redb(gpr)
     func = None
     if db is not None:
         for f in db.functions:
@@ -727,6 +786,7 @@ def _cmd_decompile(args: argparse.Namespace) -> int:
         return 0
 
     code = None
+    reason = ""
     from packages.ghidra.detect import prefer_in_process, pyghidra_available
     if pyghidra_available() and not prefer_in_process():
         # Sandboxed persistent server: JVM-quality decompilation on a
@@ -737,6 +797,7 @@ def _cmd_decompile(args: argparse.Namespace) -> int:
                 srv.open()
                 code = srv.decompile(func_id, timeout=args.timeout)
         except Exception as e:  # noqa: BLE001 — fall to next engine
+            reason = _server_reason(e)
             print("note: sandboxed decompile server failed "
                   f"({_safe_line(str(e), limit=300)}) — "
                   "trying next engine", file=sys.stderr)
@@ -746,6 +807,8 @@ def _cmd_decompile(args: argparse.Namespace) -> int:
                 session.open(gpr, program_name=args.program)
                 code = session.decompile_function(
                     func_id, timeout=args.timeout)
+                if code is None:
+                    reason = session.why_no_code(func_id)
         except GhidraSessionError as e:
             print("note: in-process decompiler unavailable "
                   f"({_safe_line(str(e), limit=300)}) — "
@@ -784,8 +847,7 @@ def _cmd_decompile(args: argparse.Namespace) -> int:
                 print(f"error: cached binary path {_safe_line(str(binary))} is outside "
                       "the project and out/ directories — refusing "
                       "to disassemble it", file=sys.stderr)
-                return 1
-        print(f"error: function not found or decompilation failed: {args.function}", file=sys.stderr)
+        print(f"error: {_why_no_code(args, db, func, reason)}", file=sys.stderr)
         return 1
 
     print(_safe_name(code))

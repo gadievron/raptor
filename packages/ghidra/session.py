@@ -307,6 +307,14 @@ class GhidraSession:
 
         return db
 
+    def why_no_code(self, name_or_addr) -> str:
+        """Why a function has no code: "missing", "reference" or "failed"."""
+        self._require_program()
+        func = self._find_function(name_or_addr)
+        if func is None:
+            return "missing"
+        return "reference" if func.isExternal() or func.isThunk() else "failed"
+
     def decompile_function(
         self,
         name_or_addr,

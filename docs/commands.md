@@ -913,7 +913,7 @@ export RAPTOR findings back into them.
 /ghidra status
 /ghidra import <project.gpr | binary> [--out <dir>] [--enrich] [--decompile-all]
 /ghidra diff <old.gpr> <new.gpr> [--matched] [--program <name>] [--decompile-all] [--out <dir>] [--label-old <v1>] [--label-new <v2>] [--json]
-/ghidra decompile <project.gpr> <function_name_or_addr> [--timeout <s>]
+/ghidra decompile <project.gpr> <function_name_or_addr> [--import-dir <dir>] [--timeout <s>]
 /ghidra list <project.gpr>
 /ghidra export <out-dir> [--to <project.gpr>] [--target <path>]
 ```

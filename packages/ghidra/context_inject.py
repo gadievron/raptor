@@ -66,25 +66,34 @@ def _load_cached_redb(gpr_path: Path) -> Optional[REDatabase]:
     from .roundtrip import redb_cache_candidates
 
     for candidate in redb_cache_candidates(gpr_path):
-        if candidate.is_file():
-            try:
-                from core.json import load_json
-                # Bounded: the cache is RAPTOR-written but its SIZE
-                # is attacker-influenced (decompilation volume of a
-                # hostile binary) and the auto path reads it at every
-                # run start.
-                data = load_json(candidate, max_bytes=_MAX_CACHE_BYTES)
-                if data is None:
-                    continue
-                db = REDatabase.from_dict(data)
-                logger.debug(
-                    "loaded cached REDatabase from %s (%d functions)",
-                    candidate, len(db.functions),
-                )
-                return db
-            except Exception as e:  # noqa: BLE001
-                logger.debug("failed to load %s: %s", candidate, e)
+        db = load_redb_file(candidate)
+        if db is not None:
+            return db
     return None
+
+
+def load_redb_file(candidate: Path) -> Optional[REDatabase]:
+    """The database in one file, or None if it is absent or unreadable."""
+    try:
+        if not candidate.is_file():
+            return None
+        from core.json import load_json
+        # Bounded: the cache is RAPTOR-written but its SIZE
+        # is attacker-influenced (decompilation volume of a
+        # hostile binary) and the auto path reads it at every
+        # run start.
+        data = load_json(candidate, max_bytes=_MAX_CACHE_BYTES)
+        if data is None:
+            return None
+        db = REDatabase.from_dict(data)
+        logger.debug(
+            "loaded cached REDatabase from %s (%d functions)",
+            candidate, len(db.functions),
+        )
+        return db
+    except Exception as e:  # noqa: BLE001
+        logger.debug("failed to load %s: %s", candidate, e)
+        return None
 
 
 def _live_import(gpr_path: Path) -> Optional[REDatabase]:
