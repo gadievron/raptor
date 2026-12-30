@@ -271,8 +271,13 @@ def test_actual_original_caller_panel_keeps_reservation_and_both_histories(
                     assert result.outcomes[slot] is newer
                     seen['newer_canonical_denied']=True
                 finally:result.outcomes[slot]=prior
-                with pytest.raises(primary.SourceFoundationUnavailable):
+                with pytest.raises(primary.SourceFoundationUnavailable) as refused:
                     g.require_original_completion_or_publication(prior)
+                # The refusing function keeps its error in a local name; the
+                # driver checks that. Drop the traceback of this extra refusal,
+                # or it holds the frames observed here, and with them the record.
+                refused.value.__traceback__=None
+                del refused
                 seen['strict_G_refused_open']=True
                 assert caller.original_caller_retained_DATA_snapshot(result,config,prior) is not None
             if (fault=='retained-writer-poison-stop' and event=='return'
