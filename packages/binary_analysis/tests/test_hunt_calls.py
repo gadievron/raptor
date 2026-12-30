@@ -18,6 +18,7 @@ from packages.binary_analysis.hunt import (
     MAX_CALLERS_REPORTED,
     CallGraph,
     HuntError,
+    _graph_from_edge_cache,
     _graph_from_redb,
     callers_of,
     load_call_graph,
@@ -444,6 +445,30 @@ class TestSubstrates(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertIn("sha mismatch", report)
+
+    def test_a_call_list_that_was_cut_is_named_in_the_result(self):
+        from core.analysis.binary_oracle_edges import (
+            BinaryCallEdge,
+            BinaryEdgeIndex,
+        )
+        base = "packages.binary_analysis.hunt."
+        for output_cut in (True, False):
+            with TemporaryDirectory() as tmp:
+                index = BinaryEdgeIndex(
+                    "app", [BinaryCallEdge("x", "parse", "app")], {"parse"},
+                    output_cut=output_cut,
+                )
+                with patch(base + "_verified_binary",
+                           return_value=Path(tmp) / "app"), \
+                        patch("core.analysis.binary_oracle_edges."
+                              "extract_direct_call_edges",
+                              return_value=index):
+                    graph = _graph_from_edge_cache(self._manifest(Path(tmp)))
+            self.assertEqual(graph.callees, {"x": {"parse"}})
+            self.assertEqual(
+                ["callers and paths may be missing" in n for n in graph.notes],
+                [True] if output_cut else [],
+            )
 
     def test_redb_mismatch_named_in_no_substrate_refusal(self):
         """When everything is unusable, the refusal must not claim

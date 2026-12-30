@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+import json
 import shutil
 from pathlib import Path
 
@@ -765,3 +766,58 @@ def test_zero_r2_exit_still_caches(tmp_path, monkeypatch) -> None:
     idx = extract_direct_call_edges(binary, use_cache=True)
     assert "callee" in idx.callees
     assert _cache_path_for("feedface" * 5).exists()
+
+
+@pytest.mark.parametrize("cut_step,rc", [("functions", 0), ("calls", 0), ("calls", 1)])
+def test_edges_from_output_that_was_cut_are_not_stored(
+        tmp_path, monkeypatch, caplog, cut_step, rc) -> None:
+    import core.sandbox as _sb
+    from core.analysis.binary_oracle_edges import (
+        _cache_path_for,
+        extract_direct_call_edges,
+    )
+    from core.sandbox._capture import record_truncation
+    binary = _rc_extract_setup(monkeypatch, tmp_path, rc=rc)
+    complete = _sb.run
+
+    def cut(argv, **kwargs):
+        done = complete(argv, **kwargs)
+        if ("-c" in argv) is (cut_step == "functions"):
+            record_truncation(done, stdout=True)
+        return done
+
+    monkeypatch.setattr(_sb, "run", cut)
+    idx = extract_direct_call_edges(binary, use_cache=True)
+    assert idx.output_cut
+    assert idx.callees == (set() if cut_step == "functions" else {"callee"})
+    assert not _cache_path_for("feedface" * 5).exists()
+    assert "a smaller binary gives the full list" in caplog.text
+
+    inventory = {"files": []}
+    annotate_inventory_with_edges(inventory, [idx])
+    assert inventory["binary_oracle_edges"]["incomplete_binaries"] == [str(binary)]
+
+
+def test_complete_edges_leave_no_mark_of_a_gap(tmp_path, monkeypatch) -> None:
+    from core.analysis.binary_oracle_edges import extract_direct_call_edges
+    binary = _rc_extract_setup(monkeypatch, tmp_path, rc=0)
+    idx = extract_direct_call_edges(binary, use_cache=True)
+    assert not idx.output_cut
+    inventory = {"files": []}
+    annotate_inventory_with_edges(inventory, [idx])
+    assert inventory == {"files": []}
+
+
+def test_an_entry_of_the_earlier_format_is_read_again(tmp_path, monkeypatch) -> None:
+    from core.analysis.binary_oracle_edges import (
+        _cache_path_for,
+        _load_cached_index,
+        extract_direct_call_edges,
+    )
+    binary = _rc_extract_setup(monkeypatch, tmp_path, rc=0)
+    extract_direct_call_edges(binary, use_cache=True)
+    entry = _cache_path_for("feedface" * 5)
+    assert _load_cached_index(entry, str(binary)) is not None
+    stored = json.loads(entry.read_text(encoding="utf-8"))
+    entry.write_text(json.dumps({**stored, "version": 2}), encoding="utf-8")
+    assert _load_cached_index(entry, str(binary)) is None

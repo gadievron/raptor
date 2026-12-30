@@ -53,7 +53,9 @@ logger = logging.getLogger(__name__)
 # v2: the payload carries a mandatory ``binary_sha256`` binding the
 # entry to the analysed binary's content (see _load_cached_index);
 # v1 entries lack the field and re-extract once.
-_EDGE_CACHE_VERSION = 2
+# v3: only edges read from complete r2 output are stored. A v2 entry
+# does not say whether its output was complete, so it re-extracts once.
+_EDGE_CACHE_VERSION = 3
 
 # One cached edge index. Indexes are per-build-id and grow with
 # the binary's call graph; the cache dir is shared, so a planted
@@ -75,10 +77,13 @@ class BinaryEdgeIndex:
 
     ``edges`` is the full edge set; ``callees`` is the set of source-
     function names that appear as a callee somewhere (cheap "is X
-    binary-called?" check used by the reach_witness stage)."""
+    binary-called?" check used by the reach_witness stage).
+    ``output_cut`` says that r2 printed more than RAPTOR keeps: every
+    edge here is real, but a missing edge means nothing."""
     binary_path: str
     edges: list[BinaryCallEdge] = field(default_factory=list)
     callees: set[str] = field(default_factory=set)
+    output_cut: bool = False
 
 
 def _content_hash(binary_path: Path) -> str | None:
@@ -573,6 +578,7 @@ def _extract_direct_call_edges_impl(
     # ``target`` = the binary's containing directory so Landlock allows
     # the necessary reads; no write paths needed (we capture stdout).
     from core.sandbox import run as _sandbox_run
+    from core.sandbox._capture import capture_truncated
     from core.sandbox.tool_folders import input_grant
     try:
         # errors="replace": r2 stdout over a malformed/hostile ELF can
@@ -593,6 +599,13 @@ def _extract_direct_call_edges_impl(
             binary_path, e,
         )
         return BinaryEdgeIndex(binary_path=str(binary_path))
+    if capture_truncated(fns_proc)[0]:
+        logger.warning(
+            "binary_oracle_edges: %s has more functions than RAPTOR can "
+            "read, so no call edges are used for it; a smaller binary gives "
+            "the full list", binary_path,
+        )
+        return BinaryEdgeIndex(binary_path=str(binary_path), output_cut=True)
     try:
         fns = json.loads(fns_proc.stdout or "[]")
     except (json.JSONDecodeError, TypeError):
@@ -683,6 +696,17 @@ def _extract_direct_call_edges_impl(
                     "binary_oracle_edges: r2 rc=%s for %s — using "
                     "partial edges for this run only, not caching",
                     proc.returncode, binary_path,
+                )
+            if capture_truncated(proc)[0]:
+                # Functions past the cut have no edges here, so the same
+                # rule applies as for a run that ended early.
+                complete_run = False
+                index.output_cut = True
+                logger.warning(
+                    "binary_oracle_edges: %s has more call edges than RAPTOR "
+                    "can read, so some are missing. The edges found are used "
+                    "for this run only; a smaller binary gives the full list",
+                    binary_path,
                 )
             axffj_part, vtable_part = _split_at_vtable_sentinel(
                 proc.stdout or "")
@@ -938,7 +962,8 @@ def annotate_inventory_with_edges(
     name is a binary-edge callee in ANY of the supplied indices.
     Per-item annotation: ``metadata.binary_oracle_edges = [{caller,
     binary_path}, ...]``. Top-level summary:
-    ``inventory.binary_oracle_edges = {n_callees, n_binaries}``.
+    ``inventory.binary_oracle_edges = {n_callees, n_binaries}``, plus
+    ``incomplete_binaries`` when the edges of a binary were cut short.
 
     Best-effort — non-native items are skipped, missing metadata is
     silently initialised, exceptions logged at debug. Returns a small
@@ -981,6 +1006,13 @@ def annotate_inventory_with_edges(
             "n_binaries":           len(indices),
             "total_edges":          counts["total_edges"],
         }
+    cut = [idx.binary_path for idx in indices if idx.output_cut]
+    if cut:
+        inventory.setdefault("binary_oracle_edges", {
+            "n_callees_with_edges": 0,
+            "n_binaries":           len(indices),
+            "total_edges":          counts["total_edges"],
+        })["incomplete_binaries"] = cut
     return counts
 
 

@@ -555,6 +555,8 @@ def binary_edge_index_from_inventory(
     except ImportError:
         return None
 
+    from core.security.log_sanitisation import escape_nonprintable
+
     merged: Any = None
     n_loaded = 0
     for entry in binaries:
@@ -571,7 +573,13 @@ def binary_edge_index_from_inventory(
             )
             continue
         idx = load_cached_edge_index(Path(path))
-        if idx is None or not idx.edges:
+        if idx is None:
+            logger.info(
+                "peer groups L1: no stored call edges for %s; run a scan with "
+                "--binary-edges to use them", escape_nonprintable(path),
+            )
+            continue
+        if not idx.edges:
             continue
         if merged is None:
             merged = BinaryEdgeIndex(binary_path=path)

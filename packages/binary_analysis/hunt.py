@@ -1573,6 +1573,10 @@ def _graph_from_edge_cache(manifest: BinaryManifest) -> CallGraph | None:
         substrate="binary-oracle call-edge index",
         callees=callees,
         meta={},
+        notes=[
+            "the binary has more call edges than RAPTOR can read, so callers "
+            "and paths may be missing",
+        ] if index.output_cut else [],
     )
 
 

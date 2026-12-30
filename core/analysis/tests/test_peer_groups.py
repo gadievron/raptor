@@ -995,6 +995,21 @@ class TestBinaryEdgeIndexFromInventory:
         assert binary_edge_index_from_inventory(
             inv, no_binary_oracle=True) is None
 
+    def test_missing_stored_edges_are_named(self, monkeypatch, caplog):
+        from core.analysis.binary_oracle_edges import BinaryEdgeIndex
+        from core.analysis.peer_groups import (
+            binary_edge_index_from_inventory,
+        )
+
+        self._patch_cache(
+            monkeypatch, {"/b/empty": BinaryEdgeIndex(binary_path="/b/empty")})
+        with caplog.at_level("INFO", logger="core.analysis.peer_groups"):
+            assert binary_edge_index_from_inventory(_bo_inventory(
+                [{"path": path, "build_id": "aa", "tier": "full"}
+                 for path in ("/b/app", "/b/empty")])) is None
+        assert "no stored call edges for /b/app" in caplog.text
+        assert "/b/empty" not in caplog.text
+
     def test_tier_gate_skips_symbol_only_and_unknown(self, monkeypatch):
         """Chokepoint tier gating: stripped / unknown-tier binaries
         never feed L1 — name-keyed joins from a stripped binary can't
