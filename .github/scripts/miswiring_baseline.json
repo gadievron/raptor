@@ -583,6 +583,9 @@
     "artifacts:write_only_artifact::threat-model-report.md": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },
+    "artifacts:write_only_artifact::threat-model-summary.json": {
+      "note": "operator-facing output: the threat model summary that /agentic lists in its report"
+    },
     "artifacts:write_only_artifact::threats.json": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },

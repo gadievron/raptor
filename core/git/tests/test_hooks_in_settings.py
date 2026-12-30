@@ -104,12 +104,6 @@ def test_a_repository_of_our_own_can_be_written(tmp_path):
         assert run_git(arguments, hooks_checked=True).returncode == 0
 
 
-def _repo_hash(folder):
-    from packages.codeql.database_manager import DatabaseManager
-    manager = DatabaseManager.__new__(DatabaseManager)
-    return manager.compute_repo_hash(folder)
-
-
 def _tracked_files(folder):
     from packages.codeql.language_detector import LanguageDetector
     detector = LanguageDetector(folder)

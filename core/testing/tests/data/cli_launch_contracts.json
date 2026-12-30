@@ -360,7 +360,7 @@
     "core/git/tests/test_clone.py": "b46aa871d74bea0ba8525f43480561bdb138527ea1d3c4ef182d6716a98c08d3",
     "core/git/tests/test_clone_repo_cli.py": "02abfd4777360310f19f2d400af462f0a60652e20514d8e59b537dd7b7b9ab88",
     "core/git/tests/test_dirty.py": "e24c71d65018e5c5a6e94fdb87dc96bbdf9b4213dc0bb53ea45db637b2baab02",
-    "core/git/tests/test_hooks_in_settings.py": "637efd6c2b243d8e84bae6488e411ca41846b9ba57048af72c968b70ae31ff6a",
+    "core/git/tests/test_hooks_in_settings.py": "15f6fbde972349a0fd1abd0108a150b121f446ef54a833f5a25d87dab1b76167",
     "core/git/tests/test_worktree_programs.py": "18ac8ac1bf6128b4c0c27263b9e3d868ad0cbb61054a3c5634848cf4596d49ca",
     "core/hash/tests/test_startup.py": "fb3e7239c2a5ea9417132ecfd03138aebd36b96ab97779e980c2f2fba246abf1",
     "core/hash/tests/test_text.py": "9befd353910ce07ce2d49158d60bab30f5be2d54f1cef4cae8deed9c183279aa",
