@@ -787,7 +787,8 @@ class TestBuildlessFallback:
             db_manager, tmp_path, language="java", traced_build=True,
             output="mkdir: cannot create directory 'closed/target': Read-only file system\n")
         assert result.success
-        assert len(shown) == 2 and shown[1] == database_manager.NOT_WRITABLE_NOTICE
+        [told] = [place for place, line in enumerate(shown) if line.startswith("The java build ")]
+        assert shown[told + 1] == database_manager.NOT_WRITABLE_NOTICE
         assert result.without_build.endswith(database_manager.NOT_WRITABLE_NOTICE)
 
     @pytest.mark.parametrize("version", ["2.26.3", None])
@@ -805,7 +806,8 @@ class TestBuildlessFallback:
         result, calls = self._run_with_failure_then_success(
             db_manager, tmp_path, language="java", traced_build=True, version=version)
         assert result.success and len(calls) == 2
-        [(level, line)] = shown
+        [(level, line)] = [entry for entry in shown if entry[1].startswith("The java build ")]
+        assert not any("creation failed" in text or "autobuild failed" in text for _level, text in shown)
         assert level == logging.WARNING
         assert line.startswith(result.without_build) and "Details" not in result.without_build
         assert line.startswith("The java build failed (exit code 1), so RAPTOR scans without it")

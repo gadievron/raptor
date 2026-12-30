@@ -143,7 +143,7 @@ def test_agent_prepares_before_it_starts(tmp_path, monkeypatch, prep_only):
     def start(*_args, **_options):
         raise _Reached
 
-    (tmp_path / "findings.json").write_text("[]")
+    (tmp_path / "findings.json").write_text('{"findings": []}')
     monkeypatch.setattr(agentic_keys, "prepare_agent", lambda **options: seen.append(options))
     monkeypatch.setattr("core.iris.api.prepare_for_run", lambda *folders: learned.append(folders))
     monkeypatch.setattr(agent, "AutonomousSecurityAgentV2", start)
