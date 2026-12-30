@@ -1208,7 +1208,7 @@
     "packages/joern/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/joern/tests/broker_server.py": "5b2ba81e9adbc75d6eaba33eba329518a5efa170f9e397bb9e859c923ad79f90",
     "packages/joern/tests/conftest.py": "3372068ca472f9fa86843bc0657cc1153ad32e381eac2150782caa0de558ca80",
-    "packages/joern/tests/test_broker.py": "22c33819daf8de2ea2b26265d1e126b79c7f2073883c6c3244c07607564fd3e9",
+    "packages/joern/tests/test_broker.py": "576dc2b549e15d8de0db0be936fda07e99ceca7402b3eae4c39c74a86850ac4f",
     "packages/joern/tests/test_build_cpg_cwd_pin.py": "41836cf418e34d29594bd9aca27524ceff87009951fa5ff71126c0b2638c18bf",
     "packages/joern/tests/test_compat_matrix_extract.py": "306870f59edd45e6bd1e16ab911f9287b248ca3582422911d3a85e4522965f36",
     "packages/joern/tests/test_compat_matrix_pins.py": "a36fe4fa0583c5aaeb70f524da26deeb7994648b97523a654443b54a657ac532",

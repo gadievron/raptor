@@ -76,6 +76,18 @@ def _receive(connection, *, limit, deadline):
     return value
 
 
+def _readable(connections, seconds):
+    """Those of *connections* with data or an end, after at most *seconds*.
+
+    Unlike select(), this also takes descriptors from 1024 on.
+    """
+    poller = select.poll()
+    for connection in connections:
+        poller.register(connection, select.POLLIN)
+    ready = {descriptor for descriptor, _event in poller.poll(seconds * 1000)}
+    return [connection for connection in connections if connection.fileno() in ready]
+
+
 def _send(connection, value, limit=_REPLY_MAX):
     data = json.dumps(value, allow_nan=False).encode()
     if len(data) > limit:
@@ -314,8 +326,7 @@ class Controller:
                 # This connection IS the lease lifetime. It does not carry
                 # execution traffic and never expires merely for being idle.
                 while not self.stopping.is_set():
-                    ready, _, _ = select.select([connection], [], [], 0.2)
-                    if ready:
+                    if _readable([connection], 0.2):
                         if not connection.recv(1, socket.MSG_PEEK):
                             return
                         message = _receive(connection, limit=8192, deadline=time.monotonic() + 5)
@@ -356,7 +367,7 @@ class Controller:
                         wake[1].send(b"1")
                 future.add_done_callback(completed)
                 while not future.done():
-                    ready, _, _ = select.select([connection, wake[0]], [], [], 0.2)
+                    ready = _readable([connection, wake[0]], 0.2)
                     if cancel.is_set() or self.stopping.is_set() or not self.services.has_lease(lease):
                         cancel.set()
                         self.services.interrupt(lease, request_id)
@@ -419,7 +430,7 @@ class BrokerLease:
                                "tunables": asdict(tunables)}, _REQUEST_MAX)
             deadline = time.monotonic() + _start_wait(tunables)
             # The worker's own messages go to a file, so this side tells the user.
-            if not select.select([connection], [], [], _START_NOTICE_S)[0]:
+            if not _readable([connection], _START_NOTICE_S):
                 logging.getLogger(__name__).warning(
                     "Joern is still starting or loading the code graph after %d seconds. Large "
                     "code or a busy computer makes this slow. RAPTOR waits up to %d minutes",
@@ -454,8 +465,7 @@ class BrokerLease:
                     if cancel_check is not None and cancel_check() and not cancelled:
                         _send(connection, {"op": "cancel"}, _REQUEST_MAX)
                         cancelled = True
-                    ready, _, _ = select.select([connection], [], [], 0.05)
-                    if ready:
+                    if _readable([connection], 0.05):
                         reply = _receive(connection, limit=_REPLY_MAX, deadline=time.monotonic() + 10)
                         if "error" in reply:
                             return JoernResult(query=query, errors=[reply["error"]])

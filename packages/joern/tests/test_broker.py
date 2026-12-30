@@ -160,6 +160,28 @@ def test_two_clients_share_worker_and_releasing_creator_preserves_other(controll
         assert workers[0].stops == 1
 
 
+def test_a_process_with_many_open_files_can_use_joern(controller):
+    import os
+    import resource
+    owner, graph, _workers = controller
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard < 2048:
+        pytest.skip("this account may not open that many files")
+    with ExitStack() as cleanup:
+        if soft != resource.RLIM_INFINITY and soft < 2048:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (2048, hard))
+            cleanup.callback(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        last = 0
+        while last < 1024:
+            last = os.open(os.devnull, os.O_RDONLY)
+            cleanup.callback(os.close, last)
+        lease = _lease(owner, graph)
+        cleanup.callback(lease.close)
+        assert lease.connection.fileno() > 1024
+        assert lease.query("query").ok
+        assert lease.close()
+
+
 @pytest.mark.parametrize("slow", [True, False])
 def test_the_client_says_that_a_slow_start_goes_on(controller, monkeypatch, caplog, slow):
     owner, graph, _workers = controller
