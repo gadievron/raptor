@@ -1745,7 +1745,8 @@ class DatabaseManager:
         ``traced_build=False``).  Returns the fallback's DatabaseResult,
         or None when no fallback applies (caller returns its own
         failure).  The fallback result carries a provenance note in
-        ``errors`` and the loud degradation warning in the run log —
+        ``errors`` (first if the fallback failed too, so that the reason
+        of the failed build is the one that is reported) and the loud degradation warning in the run log —
         a traced build the operator asked for silently downgrading
         would misrepresent extraction fidelity.
         """
@@ -1764,13 +1765,14 @@ class DatabaseManager:
         # never interpolated raw) so the operator does not have to dig
         # through the staging log to learn WHY the traced build died.
         stderr_tail = _build_stderr_tail(build_stderr)
+        reason = "; ".join(failed_errors[:1]) or "see extractor log"
         logger.warning(
             "traced %s build failed — falling back to buildless "
             "extraction (--build-mode=none): build-generated code is "
             "invisible and dependency types resolve best-effort. "
             "Traced failure: %s%s",
             language,
-            "; ".join(failed_errors[:1]) or "see extractor log",
+            reason,
             ("\nbuild stderr tail:\n" + stderr_tail) if stderr_tail else "",
         )
         result = self.create_database(
@@ -1780,11 +1782,16 @@ class DatabaseManager:
             audit_run_dir=audit_run_dir,
             traced_build=False,
         )
-        result.errors.append(
-            f"buildless fallback: the traced {language} build failed "
-            "and extraction proceeded with --build-mode=none "
-            "(reduced fidelity)"
-        )
+        if result.success:
+            result.errors.append(
+                f"buildless fallback: the traced {language} build failed ({reason}) "
+                "and extraction proceeded with --build-mode=none "
+                "(reduced fidelity)"
+            )
+        else:
+            result.errors.insert(0, (
+                f"the traced {language} build failed ({reason}), "
+                "and so did the repeat without a build"))
         return result
 
     def create_database(

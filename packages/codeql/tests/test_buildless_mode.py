@@ -713,7 +713,8 @@ class TestSupportsBuildlessPerLanguage:
 
 class TestBuildlessFallback:
     def _run_with_failure_then_success(self, db_manager, tmp_path, *,
-                                       language, traced_build):
+                                       language, traced_build,
+                                       version="2.26.3", option_known=True):
         """First (traced) create fails; a buildless retry succeeds."""
         calls = []
 
@@ -722,7 +723,10 @@ class TestBuildlessFallback:
             r.stdout = ""
             if "database" in cmd and "create" in cmd:
                 calls.append(list(cmd))
-                if "--build-mode=none" in cmd:
+                if "--build-mode=none" in cmd and not option_known:
+                    r.returncode = 2
+                    r.stderr = "Unknown option: '--build-mode=none'\n"
+                elif "--build-mode=none" in cmd:
                     r.returncode = 0
                     r.stderr = "Finalizing database.\n"
                     # Real contract: success leaves an actual DB dir.
@@ -740,7 +744,7 @@ class TestBuildlessFallback:
         db_path = tmp_path / "db"
         with patch('core.sandbox.run', side_effect=fake_run), \
              patch.object(db_manager, 'get_codeql_version',
-                          return_value="2.26.3"), \
+                          return_value=version), \
              patch.object(db_manager, '_count_database_files',
                           return_value=0), \
              patch.object(db_manager, 'save_metadata'), \
@@ -768,6 +772,37 @@ class TestBuildlessFallback:
         assert "--build-mode=none" in calls[1]
         assert result.success
         assert any("buildless fallback" in e for e in result.errors)
+
+    @pytest.mark.parametrize("version", ["2.26.3", None])
+    def test_the_user_is_told_why_the_build_failed(
+            self, db_manager, tmp_path, monkeypatch, version):
+        from packages.codeql import database_manager, version_probe
+        monkeypatch.setattr(version_probe, "build_free_option_refused", lambda *_args: False)
+        shown = MagicMock()
+        monkeypatch.setattr(database_manager.logger, "warning", shown)
+        result, calls = self._run_with_failure_then_success(
+            db_manager, tmp_path, language="java", traced_build=True, version=version)
+        assert result.success and len(calls) == 2
+        line = next(text for text in (
+            call.args[0] % call.args[1:] for call in shown.call_args_list
+        ) if text.startswith("traced java build failed"))
+        assert "falling back to buildless" in line
+        assert "exit code 1" in line and "autobuild failed" in line
+        note = next(e for e in result.errors if "buildless fallback" in e)
+        assert "exit code 1" in note and "--build-mode=none" in note
+
+    def test_the_failed_build_stays_the_first_reason(
+            self, db_manager, tmp_path, monkeypatch):
+        from packages.codeql import version_probe
+        from packages.codeql.agent import _short_reason
+        monkeypatch.setattr(version_probe, "build_free_option_refused", lambda *_args: False)
+        result, calls = self._run_with_failure_then_success(
+            db_manager, tmp_path, language="java", traced_build=True,
+            version=None, option_known=False)
+        assert not result.success and len(calls) == 2
+        reason = _short_reason(result.errors, "")
+        assert "traced java build failed" in reason and "exit code 1" in reason
+        assert len(result.errors) > 1 and "exit code 2" in " ".join(result.errors[1:])
 
     def test_untraced_failure_never_recurses(self, db_manager, tmp_path):
         # go is not buildless-capable: a plain failure returns failure,

@@ -339,7 +339,8 @@ class TestBuildEnvFilter:
         captured = {}
 
         def fake_run(cmd, **kwargs):
-            if "database" in cmd and "create" in cmd:
+            # The build-free repeat after the failed traced build runs no Maven.
+            if "database" in cmd and "create" in cmd and "--build-mode=none" not in cmd:
                 captured["env"] = dict(kwargs.get("env") or {})
                 captured["bound"], captured["command"] = split_settings(cmd)
             r = MagicMock()
