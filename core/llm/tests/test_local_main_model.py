@@ -291,6 +291,34 @@ def servers(tmp_path, monkeypatch):
         yield client, local, cloud
 
 
+@pytest.mark.parametrize("entry, running", [
+    ({"provider": "openai", "model": "gpt-4.1", "api_base": "http://me:word@127.0.0.1:9/v1"}, []),
+    ({"provider": "ollama", "model": "llama3", "api_base": "http://127.0.0.1:9/v1"}, []),
+    (None, ["ollama/gemma"]),
+], ids=["listed-server", "listed-ollama", "nothing-listed"])
+def test_an_unlisted_ollama_does_not_replace_a_listed_model(
+        choose, tmp_path, monkeypatch, entry, running):
+    from core.llm import config, detection
+
+    choose(*[entry] if entry else [])
+    for module in (config, detection):
+        monkeypatch.setattr(module, "_get_available_ollama_models", lambda: ["gemma"])
+    chosen = config.LLMConfig()
+    assert [f"{model.provider}/{model.model_name}" for model in chosen.fallback_models
+            if model.provider == "ollama" and model.model_name == "gemma"] == running
+    if entry is None:
+        return
+    client = make_test_client(tmp_path, enable_caching=False)
+    client.config.enable_fallback = True
+    client.config.primary_model = chosen.primary_model
+    client.config.fallback_models = chosen.fallback_models
+    with pytest.raises(RuntimeError) as failure:
+        client.generate("question")
+    name = f"{entry['provider']}/{entry['model']}"
+    assert f"Failed: {name} (server http://127.0.0.1:9)." in str(failure.value)
+    assert "word" not in str(failure.value)
+
+
 @pytest.mark.parametrize("structured", [False, True])
 @pytest.mark.parametrize("task", ["verdict_binary", "classify", "audit"])
 def test_a_local_main_model_also_does_the_short_tasks(servers, task, structured):
@@ -363,7 +391,7 @@ def test_nothing_reaches_the_cloud(servers, monkeypatch, fault, structured):
         _ask(client, structured)
     assert cloud.requests == 0
     text = str(failure.value)
-    assert "Failed: openai/qwen." in text
+    assert "Failed: openai/qwen (server http://127.0.0.1:" in text
     assert "did not move to anthropic because the main model openai/qwen is local" in text
     assert ('{"provider": "anthropic", "model": "claude-opus-4-6", "role": "fallback"}'
             in text)

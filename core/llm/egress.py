@@ -492,6 +492,15 @@ def may_take_over(fallback: ModelConfig, model: ModelConfig, main: ModelConfig |
     return ((model.provider or "").lower() == "ollama") == ((fallback.provider or "").lower() == "ollama")
 
 
+def name_with_server(model: ModelConfig) -> str:
+    """The name of *model*, with the address of its server if that is this computer."""
+    name = f"{model.provider}/{model.model_name}"
+    if not model.api_base or not url_is_loopback(model.api_base):
+        return name  # Messages do not show the address of another computer.
+    parts = urlparse(model.api_base)
+    return f"{name} (server {parts.scheme}://{parts.netloc.rpartition('@')[2]})"
+
+
 def why_not_moved(main: ModelConfig, kept_back: list[ModelConfig]) -> str:
     """Say that no cloud model took over from the local *main*, and what permits it."""
     import json

@@ -504,6 +504,8 @@ or patch is correct.
    `models.json` with the role `fallback`. If no model is left, RAPTOR
    names the entry that would permit it, for example
    `{"provider": "anthropic", "model": "claude-opus-4-6", "role": "fallback"}`.
+   An Ollama server that happens to run is used only if `models.json` has no
+   local server as a possible main model.
    RAPTOR does not look up host names, so give a private server by its address
    or by a local name such as `gpu.lan`; a name such as `gpu.corp` counts as
    cloud. A gateway on this machine that forwards

@@ -39,6 +39,7 @@ from .egress import (
     is_local_model,
     may_take_over,
     missing_key_note,
+    name_with_server,
     why_not_moved,
 )
 from .providers import LLMProvider, LLMResponse, StructuredResponse, create_provider
@@ -2139,13 +2140,15 @@ class LLMClient:
         return chosen, kept_back
 
     def _local_only_note(self, tried: list[ModelConfig], kept_back: list[ModelConfig]) -> str:
-        """The part of a failure message about cloud models that were kept back."""
-        if not kept_back:
-            return ""
+        """Which local models failed, and why no cloud model took over."""
         main = self.config.primary_model
+        if not kept_back and not is_local_main_model(main):
+            return ""
         local = main if main is not None and is_local_main_model(main) else tried[0]
-        names = ", ".join(f"{model.provider}/{model.model_name}" for model in tried)
-        return _sanitize_log_message(f"\nFailed: {names}. {why_not_moved(local, kept_back)}")
+        note = f"\nFailed: {', '.join(name_with_server(model) for model in tried)}."
+        if kept_back:
+            note += f" {why_not_moved(local, kept_back)}"
+        return _sanitize_log_message(note)
 
     def _get_provider(self, model_config: ModelConfig) -> LLMProvider:
         """Get or create provider for model config.

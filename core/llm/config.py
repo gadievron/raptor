@@ -23,6 +23,7 @@ from core.paths import raptor_dir
 from .detection import (
     _sdk_available,
     _get_available_ollama_models,
+    _config_has_local_server,
     _read_config_models,
     _validate_ollama_url,
     bedrock_sigv4_intent,
@@ -1506,8 +1507,9 @@ def _get_default_fallback_models() -> list['ModelConfig']:
                 cost_per_1k_tokens=avg_cost_per_1k("mistral-large-latest"),
             ))
 
-    # Add local models
-    ollama_models = _get_available_ollama_models()
+    # Add local models. With a local server in the file, the user has said
+    # which one to use: another that happens to run does not stand in for it.
+    ollama_models = [] if _config_has_local_server() else _get_available_ollama_models()
     if ollama_models:
         ollama_base = _validate_ollama_url(RaptorConfig.OLLAMA_HOST)
         fallbacks.extend(ModelConfig(
