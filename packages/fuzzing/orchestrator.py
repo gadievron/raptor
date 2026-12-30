@@ -178,6 +178,12 @@ class FuzzingOrchestrator:
     def __init__(self, llm=None) -> None:
         self.llm = llm
         self.capabilities = probe_capabilities()
+        #: Why the program was not analysed before fuzzing; empty if it was.
+        self.binary_analysis_missing = ""
+
+    def _binary_analysis_missing(self, reason: str) -> None:
+        self.binary_analysis_missing = reason
+        logger.warning("Fuzzing goes on without the analysis of the program: %s", reason)
 
     def plan(
         self,
@@ -1003,13 +1009,16 @@ class FuzzingOrchestrator:
         # Optional pre-fuzz: binary-level adversarial analysis via radare2.
         # Mirrors what /understand --map does for source-level targets.
         if binary_understand and plan.target.kind in _BINARY_UNDERSTAND_KINDS:
-            if not plan.capabilities.radare2:
-                logger.info("Skipping radare2 binary analysis: radare2 not found")
-            elif not plan.capabilities.has_r2pipe:
-                logger.info("Skipping radare2 binary analysis: Python r2pipe module not installed")
+            if not (plan.capabilities.radare2 and plan.capabilities.has_r2pipe):
+                from packages.binary_analysis.radare2_understand import missing_parts_message
+                self._binary_analysis_missing(missing_parts_message({
+                    "r2_bin": plan.capabilities.radare2,
+                    "has_r2pipe": plan.capabilities.has_r2pipe,
+                }))
             else:
                 try:
                     from packages.binary_analysis import analyse_blackbox_binary
+                    from packages.binary_analysis.pipeline import missing_static_analysis
                     decompiler = "r2ghidra" if plan.capabilities.has_r2ghidra else "pdc"
                     logger.info("=" * 70)
                     logger.info("BINARY CONTEXT ANALYSIS (radare2)")
@@ -1022,11 +1031,15 @@ class FuzzingOrchestrator:
                         out_dir=out_dir,
                         llm=self.llm,
                     )
-                    logger.info(
-                        "binary evidence map written: %s entry point candidates, %s sinks, %s candidate flows", len(binary_result.context_map.get('entry_points', [])), len(binary_result.context_map.get('sink_details', [])), len(binary_result.context_map.get('candidate_flows', []))
-                    )
+                    missing = missing_static_analysis(binary_result)
+                    if missing:
+                        self._binary_analysis_missing(missing)
+                    else:
+                        logger.info(
+                            "binary evidence map written: %s entry point candidates, %s sinks, %s candidate flows", len(binary_result.context_map.get('entry_points', [])), len(binary_result.context_map.get('sink_details', [])), len(binary_result.context_map.get('candidate_flows', []))
+                        )
                 except Exception as e:  # noqa: BLE001 — non-fatal
-                    logger.warning("Binary understand failed (non-fatal): %s", e)
+                    self._binary_analysis_missing(f"{type(e).__name__}: {e}")
 
         if plan.fuzzer == "afl":
             try:

@@ -966,7 +966,10 @@ Examples:
         print("  capability_report.json -- host capability snapshot")
         print("  fuzz-summary.json     -- final campaign telemetry")
         print("  fuzz-events.jsonl     -- full event stream")
-        if (out_dir / "binary-context-map.json").exists():
+        if orch.binary_analysis_missing:
+            print("⚠️  The program was not analysed before fuzzing: "
+                  f"{_sft(orch.binary_analysis_missing, max_len=1200)}")
+        elif (out_dir / "binary-context-map.json").exists():
             print("  binary-context-map.json -- radare2 adversarial analysis")
         print("=" * 70)
         sys.exit(0)

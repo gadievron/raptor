@@ -621,6 +621,10 @@ fuzzing starts.  This produces `binary-context-map.json` containing:
 - String references per function.
 - Import and export tables.
 
+The pass needs the `radare2` program and the Python module `r2pipe`. If one is
+missing, or the pass fails, fuzzing continues, and a warning before the campaign
+and at its end names the reason and, for a missing part, the install command.
+
 This context informs the LLM's crash analysis, helping it map crash addresses
 to functions and understand the binary's structure.
 

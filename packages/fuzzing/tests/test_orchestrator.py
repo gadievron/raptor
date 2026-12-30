@@ -456,3 +456,38 @@ class TestPrepareBuiltinCorpusContainment(unittest.TestCase):
         self.assertTrue((seed_dir / "manifest.json").is_file())
         self.assertGreater(info["seeds"], 0)
         self.assertTrue((out / "seed-corpus.json").is_file())
+
+
+class TestMissingBinaryAnalysis(unittest.TestCase):
+    """A campaign that starts without the analysis of the program says so."""
+
+    def _campaign(self, caps, **patches):
+        binary = _tmpdir(self) / "app"
+        binary.write_bytes(b"\x7fELF\x02\x01\x01" + b"\x00" * 1024)
+        binary.chmod(0o755)
+        out = _tmpdir(self)
+        with patch("packages.fuzzing.orchestrator.probe_capabilities", return_value=caps), \
+             patch.object(FuzzingOrchestrator, "_is_libfuzzer_instrumented", return_value=False), \
+             patch("packages.fuzzing.orchestrator._inspect_binary",
+                   return_value=InspectResult(returncode=0)), \
+             patch.object(FuzzingOrchestrator, "_prepare_corpus", return_value=(out, None)), \
+             patch.object(FuzzingOrchestrator, "_run_afl", return_value={"crashes": 0}), \
+             patch("packages.binary_analysis.analyse_blackbox_binary", **patches), \
+             self.assertLogs("raptor", "WARNING") as told:
+            orch = FuzzingOrchestrator()
+            plan = orch.plan(binary)
+            self.assertEqual(orch.execute(plan, out_dir=out, duration_seconds=1)["crashes"], 0)
+        self.assertIn(orch.binary_analysis_missing, "\n".join(told.output))
+        return orch.binary_analysis_missing
+
+    def test_a_missing_part_is_named_with_its_command(self):
+        caps = _full_caps_linux()
+        caps.radare2 = "/usr/bin/r2"
+        text = self._campaign(caps)
+        self.assertIn("module r2pipe is missing", text)
+        self.assertIn("--extra r2pipe", text)
+
+    def test_a_failed_analysis_is_named_with_its_reason(self):
+        caps = _full_caps_linux()
+        caps.radare2, caps.has_r2pipe = "/usr/bin/r2", True
+        self.assertIn("no room", self._campaign(caps, side_effect=OSError("no room")))
