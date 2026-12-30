@@ -165,6 +165,11 @@ def test_another_scanner_does_not_complete_the_rules_that_ran_out_of_time(tmp_pa
     assert (tmp_path / entry["list"]).read_text().splitlines()[1].endswith("\tbig.py\ta.b, c and other rules")
 
 
+def test_a_file_that_also_failed_keeps_the_names_of_its_rules(tmp_path):
+    write_list(tmp_path, [("failed", "big.py")], {"big.py": "a.b"})
+    assert (tmp_path / unscanned.LIST_NAME).read_text().splitlines()[1].endswith("\tbig.py\ta.b")
+
+
 def test_many_files_are_summed_up():
     entry = unscanned.unfinished_entry({f"f{number:03}.py": [_OWN] for number in range(300)})
     text = unscanned.unfinished_sentence({"semgrep_not_fully_analysed": entry})

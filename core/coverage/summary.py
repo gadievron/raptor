@@ -123,14 +123,11 @@ def format_execution_detail(detail: dict[str, Any]) -> str:
                 sanitise_for_terminal(str(p), max_len=80)
                 for p in info["packs"]))
         if info.get("files_failed"):
-            # ``files_failed`` is per-file PARSE errors (semgrep
-            # couldn't tokenise N source files), not failed PACKS
-            # — adjacent to the ``X packs failed`` line in the
-            # ``Coverage:`` block; identical wording is ambiguous.
-            bits.append(
-                f"{len(info['files_failed'])} file parse error"
-                f"{'s' if len(info['files_failed']) != 1 else ''}"
-            )
+            # Files with a parse error, or with rules that ran out of
+            # time; not failed PACKS, which the ``Coverage:`` block names.
+            incomplete = len({str(row.get("path")) if isinstance(row, dict) else str(row)
+                              for row in info["files_failed"]})
+            bits.append(f"{incomplete} file{'s' if incomplete != 1 else ''} not fully analysed")
         from core.security.log_sanitisation import sanitise_for_terminal
         ver = (f" {sanitise_for_terminal(str(info['version']), max_len=40)}"
                if info.get("version") else "")

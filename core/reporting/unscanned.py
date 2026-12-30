@@ -230,7 +230,7 @@ def write_list(folder: Path, rows: list[tuple[str, str]], rules: Mapping[str, st
         return ""
     late = rules or {}
     lines = [f"{_IN_THE_LIST[why]}\t{sanitise_for_terminal(file, max_len=4096)}"
-             + (f"\t{sanitise_for_terminal(late[file], max_len=8192)}" if why == UNFINISHED and late.get(file) else "")
+             + (f"\t{sanitise_for_terminal(late[file], max_len=8192)}" if late.get(file) else "")
              for why, file in sorted(rows)]
     path.write_text("\n".join(["reason\tfile" + ("\trules" if any(late.values()) else ""), *lines, ""]), encoding="utf-8")
     return LIST_NAME

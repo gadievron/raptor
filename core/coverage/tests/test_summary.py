@@ -105,12 +105,9 @@ class TestFormatExecutionDetail(unittest.TestCase):
     def test_empty_renders_blank(self):
         self.assertEqual(format_execution_detail({"tools": {}}), "")
 
-    def test_files_failed_renders_as_parse_errors_not_failed(self):
-        # ``files_failed`` on the coverage record is per-file PARSE
-        # errors (semgrep couldn't tokenise N source files), NOT
-        # failed packs. Pre-fix the line printed ``N failed``
-        # adjacent to scan_coverage's ``X packs failed`` line, an
-        # operator-confusing terminology overlap.
+    def test_files_failed_renders_as_not_fully_analysed_not_failed(self):
+        # ``files_failed`` on the coverage record names files with a parse
+        # error or with rules that ran out of time, NOT failed packs.
         detail = {"tools": {"semgrep": {
             "files_examined": 10, "files_total": 10,
             "rules_applied": ["crypto"], "packs": [],
@@ -122,13 +119,12 @@ class TestFormatExecutionDetail(unittest.TestCase):
             "version": "1.0"}},
             "missing_groups": []}
         text = format_execution_detail(detail)
-        # New wording explicitly names PARSE errors.
-        self.assertIn("3 file parse errors", text)
+        self.assertIn("3 files not fully analysed", text)
         # And does NOT use the ambiguous ``N failed`` wording the
         # adjacent ``Coverage:`` line uses for failed packs.
         self.assertNotIn("3 failed", text)
 
-    def test_single_file_parse_error_uses_singular(self):
+    def test_single_incomplete_file_uses_singular(self):
         detail = {"tools": {"semgrep": {
             "files_examined": 1, "files_total": 1,
             "rules_applied": ["crypto"], "packs": [],
@@ -136,8 +132,8 @@ class TestFormatExecutionDetail(unittest.TestCase):
             "version": "1.0"}},
             "missing_groups": []}
         text = format_execution_detail(detail)
-        self.assertIn("1 file parse error", text)
-        self.assertNotIn("1 file parse errors", text)
+        self.assertIn("1 file not fully analysed", text)
+        self.assertNotIn("1 files not", text)
 
 
 class TestMatchToInventory(unittest.TestCase):

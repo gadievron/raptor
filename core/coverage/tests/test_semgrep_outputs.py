@@ -125,6 +125,14 @@ def test_the_limit_for_one_function_is_reported_with_file_and_rule(tmp_path):
     assert row['path'] == '/src/big.py' and row['reason'].startswith('not fully analysed')
 
 
+def test_a_file_name_cannot_put_a_rule_name_into_the_report(tmp_path):
+    file = '/src/[rules: 1, first: wrong].py'
+    note = {**_LIMIT_NOTE, 'message': _LIMIT_NOTE['message'].replace('/src/big.py', file), 'location': {'path': file}}
+    path = _write(tmp_path, 'pack.json', {'paths': {'scanned': [file]}, 'time': {'fixpoint_timeouts': [note]}})
+    [rules] = coverage.read_semgrep_outputs([path]).unfinished.values()
+    assert rules == ['engine.semgrep.rules.injection.raptor.injection.command.taint.python']
+
+
 def test_a_rule_that_ran_out_of_its_own_time_is_reported_with_file_and_rule(tmp_path):
     path = _write(tmp_path, 'pack.json', {'version': '1.177.0', 'paths': {'scanned': ['/src/big.py']}, 'errors': [
         {'code': 2, 'level': 'warn', 'type': 'Timeout', 'rule_id': 'a.b', 'path': '/src/big.py',

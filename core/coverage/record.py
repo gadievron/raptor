@@ -313,7 +313,7 @@ class SemgrepOutputSummary:
     failed_otherwise: frozenset[str] = frozenset()  # files with a failure other than such a rule
 
 
-_LIMIT_NOTE = re.compile(r"\[rules: (\d+), first: ([^\]\s]+)\]")
+_LIMIT_NOTE = re.compile(r"\[rules: (\d+), first: ([^\]\s]+)\]\s*$")
 
 
 def limits_for_one_function(data: dict[str, Any]) -> Iterator[tuple[str, set[str]]]:
