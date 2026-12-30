@@ -633,3 +633,16 @@ def test_only_the_key_in_use_is_served(fresh, change):
         report(outcome=attempt(load), entered=len(entered))
     '''))
     assert "Refused: " in str(seen["outcome"]) and seen["entered"] == 0, seen
+
+
+@KEYS
+@pytest.mark.parametrize("fresh", ["trust-consent"], indirect=True)
+def test_consent_is_checked_after_a_launch_with_a_key_used_before(fresh, key):
+    # Stage 0 of /validate stamps the consent; stage E checks it before its first launch.
+    seen = fresh('''
+        stamped = module.persist_consent(os.environ["CASE_ROOT"], dynamic=False, build=None) is not None
+        first = launch("/bin/true").returncode
+        found = module.load_consent(os.environ["CASE_ROOT"])
+        report(stamped=stamped, first=first, found=list(found), later=launch("/bin/true").returncode)
+    ''', key=key)
+    assert seen == {"stamped": True, "first": 0, "found": [False, None, "record"], "later": 0, "size": 32}

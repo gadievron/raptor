@@ -694,7 +694,7 @@
     "core/security/tests/test_first_key_use_from_worker.py": "8cde7f3640bcf4e77a2dbdb9cc36cd067c0586d9636c85414fcecbacda00b186",
     "core/security/tests/test_interrupted_launches.py": "e6cac5608ef844bc3eb5a00e42098dd6fe57e70c4a30df25013457ea18835448",
     "core/security/tests/test_key_custody_on_macos.py": "fde6db38a5397563d899f514eba8b314b44307025965ddde0f98805fe7db03bc",
-    "core/security/tests/test_late_key_loaders.py": "516979c6ad7ce12f575f42b296297eeed7f76687ebd55cc78142e9ab8a2f4669",
+    "core/security/tests/test_late_key_loaders.py": "2f535388dcea1c16d806337e6c5f2b2219f259ec2181adc96f391d374497aeec",
     "core/security/tests/test_launch_scratch.py": "1e10eb24babaca02a1fd680b6b2ce8626fdb3944aaa202323d3b9c04bae0a22f",
     "core/security/tests/test_launch_turns.py": "73278b38657d0bea18f2e68f579415a89c637cef2d4b4a6bf3d2d91bd957bc49",
     "core/security/tests/test_launcher_env_strip.py": "5c788a822ec50ed2173846198f28c56e6ca5e65abab7c3c8ac6129ab8ad4435d",
