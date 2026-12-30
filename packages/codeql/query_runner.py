@@ -8,6 +8,7 @@ producing SARIF output for vulnerability analysis.
 
 import os
 import re
+import shlex
 import subprocess
 import threading
 import sys
@@ -35,6 +36,7 @@ from core.logging import get_logger
 from core.run.scratch import scratch_dir
 from core.sandbox import SandboxSetupError
 from core.sandbox.preexec import cpu_limits_for_wall_time
+from packages.codeql.error_text import error_text
 from packages.codeql.temp_env import temporary_command
 from packages.codeql.tunables import CodeQLTunables
 
@@ -807,6 +809,7 @@ class QueryRunner:
             )
 
             success = result.returncode == 0
+            download_error = ""
 
             # Auto-download missing query packs (needs network) and retry in sandbox
             if (not success and "cannot be found" in (result.stderr or "").lower()
@@ -928,39 +931,25 @@ class QueryRunner:
                         )
                         success = result.returncode == 0
                     else:
-                        # `or ""` — sandbox_run can return None for
-                        # stderr when the captured stream was closed
-                        # before any output was written; pre-fix the
-                        # `[:200]` slice raised TypeError on None,
-                        # masking the original "download failed" with
-                        # an unrelated traceback.
-                        dl_stderr = (dl.stderr or "")[:200]
-                        errors.append(f"Pack download failed: {dl_stderr}")
-                        logger.error("✗ Failed to download %s: %s", pack_name, dl_stderr)
+                        reason = error_text(dl.stderr) or f"exit code {dl.returncode}"
+                        download_error = (
+                            f"CodeQL could not download the query pack {pack_spec}: {reason}\n"
+                            f"To download it yourself, run: {shlex.quote(str(self.codeql_cli))} pack download {pack_spec}\n"
+                            "Then repeat the scan. If that fails too, update the CodeQL CLI.")
+                        errors.append(download_error)
+                        logger.error("✗ %s", download_error)
 
             if not success:
                 errors.append(f"Analysis failed with exit code {result.returncode}")
                 if RaptorConfig.CODEQL_OFFLINE:
                     errors.append('Offline CodeQL: run engine/codeql/tools/offline.py check for the selected language and modes')
-                if result.stderr:
-                    errors.append(result.stderr[:1000])
+                # After a failed download, CodeQL can only repeat that the pack is missing.
+                analysis_error = "" if download_error else error_text(result.stderr)
+                if analysis_error:
+                    errors.append(analysis_error)
                 logger.error("✗ Analysis failed for %s", language)
-                # `or ""` for the same reason as above — `result.stderr`
-                # may be None on some sandbox failure modes (timeout
-                # mid-stream, killed before write). Escaped because
-                # analyze stderr can quote hostile source from the
-                # scanned repo (extractor diagnostics) — control/bidi
-                # bytes must not reach the operator's terminal raw.
-                from core.security.log_sanitisation import (
-                    escape_nonprintable,
-                )
-                logger.error(
-                    "%s",
-                    escape_nonprintable(
-                        (result.stderr or "")[:500],
-                        preserve_newlines=True,
-                    ),
-                )
+                if analysis_error:
+                    logger.error("%s", analysis_error)
 
                 return QueryResult(
                     success=False,
@@ -1292,11 +1281,9 @@ class QueryRunner:
                 sarif_path=None,
                 findings_count=0,
                 duration_seconds=time.time() - start_time,
-                # Same cap as run_suite's stderr capture: this rides
-                # uncapped into the report JSON otherwise, and
-                # analyze stderr can carry megabytes of extractor
-                # diagnostics quoting hostile source.
-                errors=[result.stderr[:1000]] if result.stderr else [],
+                # Capped as in run_suite: analyze stderr can carry
+                # megabytes of extractor diagnostics quoting hostile source.
+                errors=[text] if (text := error_text(result.stderr)) else [],
                 suite_name="custom",
             )
 
@@ -1692,24 +1679,14 @@ class QueryRunner:
                     # sandboxed CI without network on a fresh
                     # checkout (lockfile committed but dep packs not
                     # cached locally).
-                    install_err = (
-                        install_proc.stderr or install_proc.stdout or ""
-                    ).strip()[:300]
-                    # Escaped at the echo: install stderr relays
-                    # registry-influenced content — control/bidi
-                    # bytes must not reach the operator terminal raw
-                    # (same contract as the analyze stderr echoes).
-                    from core.security.log_sanitisation import (
-                        escape_nonprintable,
-                    )
+                    # Escaped by error_text: install stderr relays
+                    # registry-influenced content.
                     logger.warning(
                         "%s pack install (%s) returned %s: %s",
                         label,
                         lang,
                         install_proc.returncode,
-                        escape_nonprintable(
-                            install_err, preserve_newlines=True,
-                        ),
+                        error_text(install_proc.stderr or install_proc.stdout, limit=300),
                     )
             except Exception as e:  # noqa: BLE001
                 logger.warning("%s pack install (%s) raised: %s", label, lang, e)
