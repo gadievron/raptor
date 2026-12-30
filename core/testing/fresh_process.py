@@ -6,8 +6,10 @@ must not share a process with later ones. The marked test runs unchanged in a
 child pytest with the same guards, and its original phase reports are relayed.
 
 The root conftest registers this module, so the marker works in every tier,
-with or without xdist. A child that dies, hangs, runs a different test, or
-fails one of its session guards is reported as a failure of the marked test.
+with or without xdist. A child may run for ten minutes; a test that starts
+several real audits asks for more with ``fresh_process(seconds=1800)``. A child
+that dies, hangs, runs a different test, or fails one of its session guards is
+reported as a failure of the marked test.
 
 ``fresh_process(whole_file=True)`` runs all tests of a file that carry it in one
 child, where one worker owns the whole file. It is for files that pass in one
@@ -60,6 +62,7 @@ LANE_KEY = "without_mount_namespace"
 _DIST_KEY = "raptor_fresh_dist"
 _TRIPWIRE = "core.testing.llm_tripwire"
 _TIMEOUT_SECONDS = 600
+_LONGEST_SECONDS = 3600
 _SEQUENCE = itertools.count()
 _REPORTS_KEY = pytest.StashKey[str]()
 _BATCHED_KEY = pytest.StashKey[dict[str, list]]()
@@ -136,6 +139,12 @@ def _environment(reports: Path, absent: Path | None) -> dict[str, str]:
     return environment
 
 
+def _seconds(items: list[pytest.Item]) -> float:
+    """The time for one child: the longest that a marker asks for, within the bounds."""
+    asked = [mark.kwargs.get("seconds", 0) for item in items for mark in item.iter_markers(MARKER)]
+    return min(max(_TIMEOUT_SECONDS, *asked), _LONGEST_SECONDS) if asked else _TIMEOUT_SECONDS
+
+
 def _failure(item: pytest.Item, message: str) -> pytest.TestReport:
     return pytest.TestReport(
         nodeid=item.nodeid, location=item.location, keywords={MARKER: 1},
@@ -157,7 +166,7 @@ def _run(items: list[pytest.Item], *, free: bool = False) -> dict[str, list]:
             _command(items, base / stem, free), cwd=first.config.rootpath,
             env=_environment(path, absent), stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            timeout=_TIMEOUT_SECONDS, check=False)
+            timeout=_seconds(items), check=False)
         status, output = child.returncode, child.stdout
     except subprocess.TimeoutExpired as error:
         status, output = "timeout", error.stdout or b""
@@ -204,8 +213,9 @@ def _shares_file(item: pytest.Item) -> bool:
 
 def _run_fresh(item: pytest.Item) -> list:
     marker = item.get_closest_marker(MARKER)
-    if marker is not None and (marker.args or marker.kwargs not in ({}, {"whole_file": True})):
-        return [_failure(item, f"{MARKER} takes no argument but whole_file=True")]
+    if marker is not None and (marker.args or marker.kwargs.keys() - {"whole_file", "seconds"}
+                               or marker.kwargs.get("whole_file", True) is not True):
+        return [_failure(item, f"{MARKER} takes no argument but whole_file=True and seconds=N")]
     if not _shares_file(item) or not _owns_whole_files(item.config):
         return _run([item])[item.nodeid]
     batched = item.config.stash.setdefault(_BATCHED_KEY, {})

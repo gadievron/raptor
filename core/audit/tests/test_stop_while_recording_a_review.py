@@ -11,7 +11,7 @@ from collections import Counter
 import pytest
 
 from core.audit.tests.test_interrupted_audit_continues import (  # noqa: F401 -- fixture
-    REPO, _calls, _ended, _json, _start_command, audit, pytestmark as _real_audit)
+    REPO, _calls, _ended, _exit_code, _json, _start_command, audit, pytestmark as _real_audit)
 
 pytestmark = _real_audit
 
@@ -103,7 +103,7 @@ def test_two_stops_while_a_review_is_recorded(audit, tmp_path, monkeypatch, step
     before, asked_before = [], 0
     for number in (2, 1):  # First after one confirmed review, then at the first one of the resume.
         child, log = start(*command, script=_script(tmp_path, step, number, stop))
-        code = child.wait(500)
+        code = _exit_code(child, log)
         assert code == (-signal.SIGKILL if stop == signal.SIGKILL else 130), log.read_text()[-4000:]
         done, asked = _recorded(out), len(model.prompts)
         command = ["resume", out, "--no-supervisor-bound"]
@@ -134,7 +134,7 @@ def test_a_stop_while_progress_is_recorded(audit, tmp_path, monkeypatch, step, n
     model, start, target, out = audit
     model.hold = False
     child, log = start(*_start_command(target, out), script=_script(tmp_path, step, number, signal.SIGKILL))
-    assert child.wait(500) == -signal.SIGKILL, log.read_text()[-4000:]
+    assert _exit_code(child, log) == -signal.SIGKILL, log.read_text()[-4000:]
     done, asked = _recorded(out), len(model.prompts)
     text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
     assert ("cut off" in text) == step.startswith("half")
@@ -153,7 +153,7 @@ def test_an_edited_number_of_workers_does_not_widen_the_rule(audit, tmp_path, mo
     model, start, target, out = audit
     model.hold = False
     child, log = start(*_start_command(target, out), script=_script(tmp_path, "file written", 2, signal.SIGKILL))
-    assert child.wait(500) == -signal.SIGKILL, log.read_text()[-4000:]
+    assert _exit_code(child, log) == -signal.SIGKILL, log.read_text()[-4000:]
     assert len(_recorded(out)) == 2
     asked, journal = len(model.prompts), (out / "review-journal.jsonl").read_bytes()
     settings = _json(out / "audit-run-config.json")

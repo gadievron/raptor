@@ -3,8 +3,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
+
+from core.testing import fresh_process
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -66,6 +69,14 @@ def _run(tmp_path, body, *args, workers=False, later=()):
          f"--basetemp={tmp_path / 'base'}",
          *(["-n", "2"] if workers else []), *args, str(case), *later],
         cwd=tmp_path, env=environment, text=True, capture_output=True, timeout=60)
+
+
+@pytest.mark.parametrize("marks,seconds", [
+    ([], 600), ([{}], 600), ([{"seconds": 60}], 600), ([{}, {"seconds": 1800}], 1800), ([{"seconds": 1e9}], 3600)])
+def test_a_marker_can_ask_for_more_time_within_bounds(marks, seconds):
+    marked = [pytest.Mark("fresh_process", (), values) for values in marks]
+    item = SimpleNamespace(iter_markers=lambda name: [mark for mark in marked if mark.name == name])
+    assert fresh_process._seconds([item]) == seconds
 
 
 @pytest.mark.wall_budget(30.0)  # Starts one pytest per marked case.
@@ -175,7 +186,7 @@ def test_a_case_missing_from_the_child_fails(tmp_path):
 def test_an_unknown_marker_argument_fails(tmp_path, arguments):
     result = _run(tmp_path, f"import pytest\n\n@pytest.mark.fresh_process({arguments})\n"
                   "def test_x():\n    pass\n")
-    assert result.returncode == 1 and "takes no argument but whole_file=True" in result.stdout
+    assert result.returncode == 1 and "takes no argument but whole_file=True and seconds=N" in result.stdout
 
 
 @pytest.mark.wall_budget(30.0)

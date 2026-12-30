@@ -22,6 +22,7 @@ from core.audit.record import load_verified_audit_log
 
 pytestmark = [
     pytest.mark.slow,
+    pytest.mark.fresh_process(seconds=3600),  # Each test starts several audits.
     pytest.mark.skipif(sys.platform != "linux", reason="POSIX signals and Linux launch protection"),
 ]
 REPO = Path(__file__).resolve().parents[3]
@@ -168,7 +169,7 @@ def _start_command(target, out):
 
 
 def _stop_during_a_call(model, child, log, stop, meanwhile=lambda: None):
-    until = time.monotonic() + 500
+    until = time.monotonic() + 1500
     while not model.waiting.wait(0.2):
         assert child.poll() is None and time.monotonic() < until, log.read_text()[-4000:]
     meanwhile()
@@ -180,9 +181,40 @@ def _stop_during_a_call(model, child, log, stop, meanwhile=lambda: None):
     model.waiting, model.drop = threading.Event(), threading.Event()
 
 
+def _used_seconds(pid):
+    """CPU time of a process and of its children that ended."""
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[11:15]
+    return sum(map(int, fields)) / os.sysconf("SC_CLK_TCK")
+
+
+def _exit_code(child, log):
+    """Wait for the audit. If it hangs or takes too long, say what it was doing.
+
+    On a busy computer it may take long, but it goes on using CPU time.
+    """
+    begin = moved = time.monotonic()
+    used = 0.0
+    while (code := child.poll()) is None:
+        time.sleep(0.2)
+        now, seconds = time.monotonic(), _used_seconds(child.pid)  # It is not reaped yet, so this exists.
+        if seconds > used + 1:
+            moved, used = now, seconds
+        if now - moved > 300 or now - begin > 1500:
+            break
+    else:
+        return code
+    size = log.stat().st_size
+    child.send_signal(signal.SIGUSR1)  # Every command prints its stacks then.
+    time.sleep(3)
+    text = log.read_bytes()
+    before, stacks = (part.decode(errors="replace") for part in (text[:size][-4000:], text[size:][:12000]))
+    pytest.fail(f"the audit did not end in {now - begin:.0f} s, with {used:.0f} s of CPU time, the last of it "
+                f"{now - moved:.0f} s ago\n--- log\n{before}\n--- stacks\n{stacks}", pytrace=False)
+
+
 def _ended(start, code, message, *args):
     child, log = start("resume", *args)
-    assert child.wait(500) == code and message in " ".join(log.read_text().split()), (
+    assert _exit_code(child, log) == code and message in " ".join(log.read_text().split()), (
         log.read_text()[-4000:])
     return log.read_text()
 
@@ -325,7 +357,7 @@ def test_an_audit_whose_record_failed_can_be_resumed(audit, tmp_path, monkeypatc
     script.write_text(FAILING_WRITE.format(
         kind=kind, repo=str(REPO), scratch=str(tmp_path), command=str(REPO / "libexec" / "raptor-audit")))
     child, log = start(*_start_command(target, out), script=script)
-    code, text = child.wait(500), " ".join(log.read_text().split())
+    code, text = _exit_code(child, log), " ".join(log.read_text().split())
     assert code == 1 and cause in text, log.read_text()[-4000:]
     assert _json(out / ".raptor-run.json")["status"] == "interrupted"
     before = model.answered
