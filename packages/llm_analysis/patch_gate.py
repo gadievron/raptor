@@ -894,7 +894,8 @@ def _run_detector(
                 if not spec.filter_rule_id
                 or _rule_ids_match(f.rule_id, rule_id)
             ]
-            return lines, []
+            # A rule that ran out of time can have missed the finding.
+            return lines, [f"not checked to the end: {row['reason'].strip()}" for row in getattr(res, "cut_short", ())]
         if spec.engine == "coccinelle":
             from packages.coccinelle.runner import run_rule as cocci_run
             # Its default runner is already network-less and restricted to
@@ -1214,20 +1215,20 @@ def run_patch_gate(
             pat_lines, pat_errs = _run_detector(
                 spec, patched_file, detector_runner, rule_id, timeout,
             )
-            if base_errs or pat_errs:
+            # No span → whole-file region: "silenced" then means
+            # the rule no longer fires anywhere in the file.
+            lo = max(1, start_line - slack) if has_span else 1
+            base_hi = end_line + slack if has_span else 10**9
+            pat_hi = base_hi + max(0, _net_added_lines(diff, file_path))
+            base_hits = _in_region(base_lines, lo, base_hi)
+            pat_hits = _in_region(pat_lines, lo, pat_hi)
+            if (base_errs and not base_hits) or (pat_errs and not pat_hits):
                 result.detector = "error"
                 result.control = "skipped"
                 result.reliable = False
                 for err in (base_errs + pat_errs)[:3]:
                     result.notes.append(f"detector re-run: {str(err)[:300]}")
             else:
-                # No span → whole-file region: "silenced" then means
-                # the rule no longer fires anywhere in the file.
-                lo = max(1, start_line - slack) if has_span else 1
-                base_hi = end_line + slack if has_span else 10**9
-                pat_hi = base_hi + max(0, _net_added_lines(diff, file_path))
-                base_hits = _in_region(base_lines, lo, base_hi)
-                pat_hits = _in_region(pat_lines, lo, pat_hi)
                 result.detector = "silenced" if not pat_hits else "still-firing"
                 if base_hits:
                     result.control = "ok"

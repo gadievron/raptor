@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from heapq import nsmallest
 from typing import Any
 
+from core.coverage.record import limits_for_one_function
 from core.json.bounded import loads_bounded
 from core.run.toolprobe import reported_version
 from core.security.log_sanitisation import (
@@ -180,6 +181,9 @@ class SemgrepResult:
     # when nothing was skipped. See ``_summarise_skipped``.
     skipped_summary: dict[str, Any] = field(default_factory=dict)
     skipped_rules: list[str] = field(default_factory=list)
+    # The entries of ``files_failed`` whose file was read, but where a rule ran
+    # out of time. A match there counts; no match there proves nothing.
+    cut_short: list[dict[str, str]] = field(default_factory=list)
     semgrep_version: str = ""
     returncode: int = 0
     stderr: str = ""
@@ -219,6 +223,7 @@ class SemgrepResult:
             "files_failed": self.files_failed,
             "skipped_summary": self.skipped_summary,
             "skipped_rules": self.skipped_rules,
+            "cut_short": self.cut_short,
             "semgrep_version": self.semgrep_version,
             "returncode": self.returncode,
             "elapsed_ms": self.elapsed_ms,
@@ -632,6 +637,7 @@ def parse_json_output(text: str) -> dict[str, Any]:
         "_path_error_renderings": [],
         "skipped_summary": {},
         "skipped_rules": [],
+        "cut_short": [],
     }
     if not text:
         return out
@@ -692,6 +698,17 @@ def parse_json_output(text: str) -> dict[str, Any]:
         and e["path"] and "\x00" not in e["path"]
         and not _incompatible_rule(e)
     ]
+    ended = {(e["path"], _diagnostic_message(e)) for e in errors
+             if isinstance(e, dict) and isinstance(e.get("path"), str) and _kind(e) == "Timeout"}
+    out["cut_short"] = [row for row in out["files_failed"] if (row["path"], row["reason"]) in ended]
+    limits: dict[str, set[str]] = {}
+    for file, rules in limits_for_one_function(data):
+        limits.setdefault(file, set()).update(rules)
+    for file, rules in sorted(limits.items()):
+        named = ", ".join(sorted(rules - {""})[:5]) or "a rule that Semgrep does not name"
+        row = {"path": file, "reason": f"the time limit for one function ended {named} early"[:500]}
+        out["files_failed"].append(row)
+        out["cut_short"].append(row)
     out["skipped_rules"] = [
         _render_error(e) for e in errors
         if isinstance(e, dict) and _incompatible_rule(e)
@@ -713,11 +730,13 @@ def parse_json_output(text: str) -> dict[str, Any]:
     return out
 
 
-def _incompatible_rule(entry: dict[str, Any]) -> bool:
+def _kind(entry: dict[str, Any]) -> Any:
     kind = entry.get("type")
-    if isinstance(kind, list) and kind:
-        kind = kind[0]
-    return kind == "IncompatibleRule"
+    return kind[0] if isinstance(kind, list) and kind else kind
+
+
+def _incompatible_rule(entry: dict[str, Any]) -> bool:
+    return _kind(entry) == "IncompatibleRule"
 
 
 def _diagnostic_level(entry: dict[str, Any]) -> str | None:

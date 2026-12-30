@@ -136,11 +136,17 @@ class SemgrepAdapter(ToolAdapter):
             summary = "no findings"
 
         coverage_error = ""
-        if result.files_failed or result.skipped_rules:
+        reasons = "; ".join(f"{row['path']}: {row['reason'].strip()}" for row in result.cut_short[:3])
+        if matches and reasons and not result.skipped_rules and all(
+                row in result.cut_short for row in result.files_failed):
+            # The matches stand; only a missing match would prove nothing here.
+            summary += f"; not checked to the end: {reasons}"
+        elif result.files_failed or result.skipped_rules:
             coverage_error = (
                 "incomplete Semgrep analysis: "
                 f"{len(result.files_failed)} file failure(s), "
                 f"{len(result.skipped_rules)} skipped rule(s)"
+                + (f"; not checked to the end: {reasons}" if reasons else "")
             )
 
         return ToolEvidence(

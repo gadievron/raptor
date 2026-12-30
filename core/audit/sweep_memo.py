@@ -44,6 +44,8 @@ Scope and soundness contract:
   either: they are uncapped only because a broken control must not
   fabricate inconclusive outcomes, and pinning one would replay the
   uncapped verdict forever without re-running the control.
+  Results of a rule that ran out of time (``details["time_limit_reached"]``)
+  are not stored for the same reason: the next check may finish.
 * Stored and returned values are deep copies, so no two consumers
   ever share a mutable result object with each other or with the
   cache.
@@ -208,6 +210,8 @@ class SweepMemo:
             "negative_control_error",
         ):
             return
+        if isinstance(details, dict) and details.get("time_limit_reached"):
+            return  # With less load on the machine, the rule may finish next time.
         if isinstance(details, dict):
             preparation = details.get("python_sql_preparation")
             if isinstance(preparation, dict) and preparation.get("status") in {

@@ -621,7 +621,7 @@ def _fix_mutant_control(
         )
         return False, errors
 
-    if run_errors and not matches:
+    if run_errors:
         # Engine failed on the patched copy (e.g. the patch broke
         # parsing) — the control ran but proved nothing.
         errors.append(

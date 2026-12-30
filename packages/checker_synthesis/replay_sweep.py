@@ -244,7 +244,7 @@ def _sweep_semgrep_rule(
     errors = [*result.errors, *(
         notice for notice in getattr(result, "skipped_rules", ())
         if notice not in existing_errors
-    )]
+    ), *(f"{row['path']}: {row['reason'].strip()}" for row in getattr(result, "cut_short", ()))]
     errored = bool(errors)
     if errored:
         report.errors.extend(

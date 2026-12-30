@@ -1039,8 +1039,11 @@ def run_semgrep_sweep(
 
         # A scan that completed but failed to parse THE target file
         # analysed nothing — "no findings" says nothing about the code.
+        # Where only a rule ran out of time, a match still counts (below).
+        cut_short = list(getattr(result, "cut_short", None) or [])
         if _target_in_failed_files(
-            getattr(result, "files_failed", None), full_path, file_path,
+            [row for row in getattr(result, "files_failed", None) or [] if row not in cut_short],
+            full_path, file_path,
         ):
             return SweepResult(
                 tool="semgrep",
@@ -1155,6 +1158,14 @@ def run_semgrep_sweep(
 
         if not in_function and cast(object, getattr(result, "skipped_rules", ())):
             capped_reason = "rule coverage incomplete: semgrep skipped one or more incompatible rules"
+            witness_cov = Coverage(
+                covered=None, tier="rule-coverage", reason=capped_reason,
+                unknown_policy=UNKNOWN_INCONCLUSIVE,
+            )
+
+        unfinished = [row for row in cut_short if _target_in_failed_files([row], full_path, file_path)]
+        if not in_function and unfinished:
+            capped_reason = f"not checked to the end: {unfinished[0]['reason'].strip()}; no match does not refute"
             witness_cov = Coverage(
                 covered=None, tier="rule-coverage", reason=capped_reason,
                 unknown_policy=UNKNOWN_INCONCLUSIVE,
@@ -1341,6 +1352,9 @@ def run_semgrep_sweep(
         if control_error:
             details = details or {}
             details["negative_control_error"] = True
+        if unfinished:
+            details = details or {}
+            details["time_limit_reached"] = True
         if witness_cov is not None:
             # Receipt only — the witness decision above is unchanged;
             # consumers tolerate extra detail keys by contract.

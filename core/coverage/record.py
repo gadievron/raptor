@@ -316,7 +316,7 @@ class SemgrepOutputSummary:
 _LIMIT_NOTE = re.compile(r"\[rules: (\d+), first: ([^\]\s]+)\]")
 
 
-def _limits_for_one_function(data: dict[str, Any]) -> Iterator[tuple[str, set[str]]]:
+def limits_for_one_function(data: dict[str, Any]) -> Iterator[tuple[str, set[str]]]:
     """(file, rules) where Semgrep stopped following the data in a function too early.
 
     Semgrep says so only under ``time`` in its JSON output, never in ``errors``.
@@ -467,7 +467,7 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
                 "Timeout", "OutOfMemory", "FixpointTimeout", "TimeoutDuringInterfile",
             }:
                 dropped.setdefault(file, set()).add(kind)
-        for file, rules in _limits_for_one_function(data):
+        for file, rules in limits_for_one_function(data):
             unfinished.setdefault(file, set()).update(rules)
             function_limits.setdefault(file, set()).update(rules)
         exclusions = paths.get("skipped", [])
