@@ -26,7 +26,7 @@ def is_current(source: Path) -> bool:
         return False
 
 
-def sources(roots):
+def _sources(roots):
     for root in map(Path, roots):
         if not root.is_dir():
             if not root.is_file():
@@ -53,7 +53,7 @@ def main(roots=None) -> int:
         return 1
     reused = compiled = failed = 0
     try:
-        for source in sources(roots):
+        for source in _sources(roots):
             if is_current(source):
                 reused += 1
             elif compileall.compile_file(
