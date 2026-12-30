@@ -72,6 +72,25 @@ class TestGeminiNativeStructuredUsage:
         assert result.output_tokens == 10
         assert result.duration >= 0
 
+    def test_the_short_schema_form_reaches_gemini_in_its_own_form(self):
+        """Gemini takes one type per field; "or null" is a flag of its own there."""
+        pytest.importorskip("pydantic")
+        provider = _gemini_provider(_mock_response(
+            '{"verdict": "ok", "reason": null, "steps": [], "place": {"line": null}}'))
+        provider.generate_structured("p", {
+            "verdict": "string", "reason": "string or null - why", "steps": "list of strings",
+            "place": {"type": "object", "properties": {"line": {"type": ["integer", "null"]}}}})
+        client = provider._clients[threading.get_ident()]
+        config = client.models.generate_content.call_args.kwargs["config"]
+        sent = config["response_schema"] if isinstance(config, dict) else config.response_schema
+        assert sent["type"] == "OBJECT"
+        assert sent["properties"] == {
+            "verdict": {"type": "STRING"},
+            "reason": {"type": "STRING", "nullable": True, "description": "why"},
+            "steps": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "place": {"type": "OBJECT", "properties": {"line": {"type": "INTEGER", "nullable": True}}}}
+        assert "reason" not in sent["required"]
+
     def test_response_figures_match_provider_booking(self):
         """The per-call figures on the response equal what the call
         added to the provider's own aggregate ledger — the response is
