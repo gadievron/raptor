@@ -487,7 +487,13 @@ The list of source files in that folder is brought up to date first. A list
 that fails its signature check is made again, and the list of another project
 is set aside in the same way.
 
-`/project status` shows such a run as "completed (partial)".
+Files that no scanner has read are named with the reason. A file that is too
+large for Semgrep is not named if CodeQL has read it. If no file was scanned at
+all, the headline says so. See
+[What a scan leaves out](static-analysis.md#what-a-scan-leaves-out).
+
+`/project status` shows a run that left something out as "completed (partial)",
+and a run without any scanned file as "nothing was scanned".
 
 
 ## Flag reference

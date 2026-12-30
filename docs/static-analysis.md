@@ -680,8 +680,8 @@ Project coverage reports separately show accumulated history.
 
 ### Scan completeness
 
-The final JSON and `scan_metrics.json` record execution as `ok`, `partial`, or
-`error`. Check that status and the reported coverage warnings when automation
+The final JSON and `scan_metrics.json` record execution as `ok`, `partial`,
+`error`, or `not_applicable` (the folder has no source code). Check that status and the reported coverage warnings when automation
 requires every requested analysis to finish. A successful tool process or zero
 findings alone does not establish complete coverage or safe code.
 
@@ -689,6 +689,47 @@ Pack failures, unavailable tools, parse errors, malformed reports, and skipped
 analysis can leave execution partial. Usable findings are retained where
 possible, and the reports identify the missing coverage. Informational compiler
 review candidates are separate from confirmed findings and coverage failures.
+
+### What a scan leaves out
+
+RAPTOR compares the source files of the project with the files that the
+scanners have read. The closing summary, `scan-report.md`, `summary.md` and
+`/project status` say how many files were not scanned, why, and name the first
+few. The full list is in `files-not-scanned.txt` in the output folder (for
+`/agentic` in its `scan` folder), and the numbers are in `scan_metrics.json`
+under `not_scanned`.
+
+| Reason | The scan counts as |
+|---|---|
+| The file is larger than Semgrep's limit of 1 MB | partial |
+| The file or its folder could not be read | partial |
+| The analysis of the file failed or covers only a part | partial |
+| Semgrep gives a reason that RAPTOR does not know | partial |
+| The file is in a folder for dependencies or build results: `node_modules`, `bower_components`, `.yarn`, `.npm`, `vendor`, `third_party`, `site-packages`, `.venv`, `.tox`, `build` or `dist` | complete, with a note |
+| The file is minified (`*.min.js`) | complete, with a note |
+| No rule of the scan is for this file | complete, with a note |
+
+A large C or C++ file is listed even if the few Coccinelle rules of the scan
+have read it.
+
+If no file was scanned at all, the summary says "nothing was scanned" with the
+reason. Zero findings then say nothing about the code.
+
+To scan a folder that is left out, give its path:
+
+```bash
+python3 raptor.py scan --repo /path/to/project/vendor/payments
+```
+
+To scan a file above the limit, run Semgrep on it with the rules you want, then
+pass the result to `/agentic`:
+
+```bash
+semgrep scan --metrics off --max-target-bytes 0 \
+  --config engine/semgrep/rules/python --sarif --output large.sarif \
+  /path/to/project/large.py
+python3 raptor.py agentic --repo /path/to/project --sarif large.sarif
+```
 
 
 ### Filtering
