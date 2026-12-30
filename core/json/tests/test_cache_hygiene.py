@@ -11,7 +11,7 @@ import core.json.cache as cache_module
 JsonCache = cache_module.JsonCache
 
 
-def aged(path, content=b"orphan"):
+def _aged(path, content=b"orphan"):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     old = time.time() - 7200
@@ -49,7 +49,7 @@ def test_memo_revalidates_preserved_mtime(tmp_path, replacement, value):
     ".atomic-key.json.123.456.0123456789abcdef.tmp",
 ])
 def test_recognized_orphans_reclaimed(tmp_path, name):
-    path = aged(tmp_path / name)
+    path = _aged(tmp_path / name)
     JsonCache(tmp_path)
     assert not path.exists()
 
@@ -61,7 +61,7 @@ def test_recognized_orphans_reclaimed(tmp_path, name):
     "key.tmp.notes", ".tmp.123", "key.tmp.１２３",
 ], ids=["notes", "pid", "tid", "short-random", "nonhex", "extra", "text", "empty-name", "unicode-pid"])
 def test_similar_caller_files_survive(tmp_path, name):
-    path = aged(tmp_path / name, b"borrowed")
+    path = _aged(tmp_path / name, b"borrowed")
     before = path.lstat()
     JsonCache(tmp_path)
     assert path.read_bytes() == b"borrowed"
@@ -73,7 +73,7 @@ def test_orphan_shape_does_not_claim_nonregular_nodes(tmp_path, kind):
     root = tmp_path / "cache"
     root.mkdir()
     path = root / "key.tmp.123.456"
-    target = aged(tmp_path / "borrowed", b"retain")
+    target = _aged(tmp_path / "borrowed", b"retain")
     target_mtime = target.stat().st_mtime_ns
     if kind == "symlink":
         path.symlink_to(target)
@@ -96,9 +96,9 @@ def test_orphan_shape_does_not_claim_nonregular_nodes(tmp_path, kind):
 def test_unexpected_rate_marker_does_not_block_cleanup_or_modify_target(tmp_path, kind):
     root = tmp_path / "cache"
     root.mkdir()
-    orphan = aged(root / "key.tmp.123")
+    orphan = _aged(root / "key.tmp.123")
     marker = root / cache_module._REAP_SENTINEL_NAME
-    target = aged(tmp_path / "borrowed", b"retain")
+    target = _aged(tmp_path / "borrowed", b"retain")
     if kind == "symlink-fresh":
         os.utime(target, None)
     target_time = target.stat().st_mtime_ns
@@ -121,7 +121,7 @@ def test_unexpected_rate_marker_does_not_block_cleanup_or_modify_target(tmp_path
 
 
 def test_future_rate_marker_does_not_pin_orphans(tmp_path):
-    orphan = aged(tmp_path / "key.tmp.123")
+    orphan = _aged(tmp_path / "key.tmp.123")
     marker = tmp_path / cache_module._REAP_SENTINEL_NAME
     marker.write_bytes(b"")
     future = time.time() + 7 * 86400
@@ -135,7 +135,7 @@ def test_rate_marker_race_cannot_touch_symlink_target(tmp_path, monkeypatch):
     root = tmp_path / "cache"
     root.mkdir()
     marker = root / cache_module._REAP_SENTINEL_NAME
-    target = aged(tmp_path / "borrowed", b"retain")
+    target = _aged(tmp_path / "borrowed", b"retain")
     before = target.stat().st_mtime_ns
     original = cache_module.write_text_atomically
     def write(path, *a, **kw):
@@ -150,8 +150,8 @@ def test_rate_marker_race_cannot_touch_symlink_target(tmp_path, monkeypatch):
 
 
 def test_orphans_are_reclaimed_as_iterator_advances(tmp_path, monkeypatch):
-    first = aged(tmp_path / "first.tmp.123")
-    second = aged(tmp_path / "second.tmp.456")
+    first = _aged(tmp_path / "first.tmp.123")
+    second = _aged(tmp_path / "second.tmp.456")
     def candidates(*a, **kw):
         yield first
         assert not first.exists(), "cleanup buffered the entire candidate list"
@@ -162,8 +162,8 @@ def test_orphans_are_reclaimed_as_iterator_advances(tmp_path, monkeypatch):
 
 
 def test_interrupted_walk_keeps_completed_cleanup_and_allows_retry(tmp_path):
-    first = aged(tmp_path / "first.tmp.123")
-    second = aged(tmp_path / "second.tmp.456")
+    first = _aged(tmp_path / "first.tmp.123")
+    second = _aged(tmp_path / "second.tmp.456")
     def candidates(*a, **kw):
         yield first
         raise OSError("directory disappeared")
@@ -178,7 +178,7 @@ def test_interrupted_walk_keeps_completed_cleanup_and_allows_retry(tmp_path):
 
 @pytest.mark.parametrize("change", ["replace", "refresh"])
 def test_candidate_changed_since_inspection_survives(tmp_path, monkeypatch, change):
-    path = aged(tmp_path / "key.tmp.123")
+    path = _aged(tmp_path / "key.tmp.123")
     retained = tmp_path / "old-generation"
     calls = []
     class Candidate(type(path)):
@@ -212,8 +212,8 @@ def test_marker_write_failure_does_not_disable_cache(tmp_path, monkeypatch):
 def test_one_unremovable_orphan_does_not_block_others(tmp_path):
     if os.geteuid() == 0:
         pytest.skip("root bypasses directory permissions")
-    held = aged(tmp_path / "restricted" / "held.tmp.123")
-    removable = aged(tmp_path / "free.tmp.456")
+    held = _aged(tmp_path / "restricted" / "held.tmp.123")
+    removable = _aged(tmp_path / "free.tmp.456")
     held.parent.chmod(0o500)
     try:
         JsonCache(tmp_path)
