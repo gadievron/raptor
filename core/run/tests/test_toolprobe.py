@@ -256,3 +256,51 @@ def test_python_version_probe_does_not_write_bytecode(tmp_path, monkeypatch, iso
     assert info.first_line == "1.2.3"
     assert not (tmp_path / "__pycache__").exists()
     assert "PYTHONDONTWRITEBYTECODE" not in os.environ
+
+
+def test_a_program_started_by_the_tool_ends_with_it(tmp_path):
+    """The codeql command is a script; the program that it starts must not stay behind."""
+    import time
+
+    from core.run.toolprobe import run_whole_group
+
+    started = tmp_path / "started"
+    tool = tmp_path / "slow-tool"
+    tool.write_text(f'#!/bin/sh\nsleep 300 &\necho $! > "{started}.new"\nmv "{started}.new" "{started}"\nwait\n')
+    tool.chmod(0o700)
+
+    def ask(argv, *, timeout, **options):
+        # The limit counts from the moment at which the second program is there.
+        real = subprocess.Popen.communicate
+
+        def communicate(process, input=None, timeout=None):  # noqa: A002
+            until = time.monotonic() + 60
+            while not started.exists() and time.monotonic() < until:
+                time.sleep(0.01)
+            return real(process, input, timeout)
+        with patch.object(subprocess.Popen, "communicate", communicate):
+            return run_whole_group(argv, timeout=timeout, **options)
+
+    info = probe(str(tool), timeout=0.05, run=ask)
+    assert info is not None and info.returncode is None and "TimeoutExpired" in info.error
+    program = started.read_text().strip()
+    until = time.monotonic() + 30
+    while time.monotonic() < until:
+        state = subprocess.run(["ps", "-o", "stat=", "-p", program], capture_output=True,
+                               text=True, check=False).stdout.strip()
+        if not state or state.startswith("Z"):  # ended, perhaps not yet collected
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("the program is still running")
+
+
+def test_the_whole_group_answers_like_a_plain_start(tmp_path):
+    from core.run.toolprobe import run_whole_group
+
+    tool = tmp_path / "tool"
+    tool.write_text("#!/bin/sh\necho 1.2.3\necho note >&2\nexit 3\n")
+    tool.chmod(0o700)
+    info = probe(str(tool), run=run_whole_group)
+    assert info is not None
+    assert (info.returncode, info.stdout, info.stderr) == (3, "1.2.3\n", "note\n")

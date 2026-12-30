@@ -50,6 +50,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -61,7 +62,7 @@ from core.run.waiting_notice import waiting_notice
 logger = logging.getLogger(__name__)
 
 __all__ = ["ToolInfo", "announced_wait", "ask_patiently", "executable_identity", "probe",
-           "probe_patiently", "reported_version"]
+           "probe_patiently", "reported_version", "run_whole_group"]
 
 # (?<!\d) pins the match to the start of its digit run (a bare
 # leading \d+ re-scans a digit run from every position — quadratic);
@@ -165,6 +166,28 @@ def _probe_environment(isolated_home: bool):
             path.mkdir(mode=0o700, parents=True)
             env[name] = str(path)
         yield env
+
+
+def run_whole_group(argv: list[str], *, timeout: float, **options) -> subprocess.CompletedProcess:
+    """``subprocess.run(capture_output=True)`` that leaves no program behind.
+
+    Tools like ``codeql`` are a script that starts the real program. When the
+    time is up or the wait is interrupted, that program has to end as well.
+    """
+    for name in ("capture_output", "check"):
+        options.pop(name, None)
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, start_new_session=True, **options) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException:
+            if process.returncode is None:  # so the number still belongs to this group
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    process.kill()
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
 def probe(

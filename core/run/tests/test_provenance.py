@@ -469,7 +469,7 @@ class TestToolVersion(unittest.TestCase):
 
     def test_semgrep_returns_version_string(self):
         # Hermetic: the live `semgrep --version` probe is a slow CLI
-        # that legitimately exceeds the 5s probe budget under a
+        # that can exceed the probe budget under a
         # loaded `-n auto` battery — and tool_version returns None on
         # timeout BY DESIGN (provenance is best-effort). Canned
         # subprocess output pins the parse path deterministically.
@@ -481,7 +481,6 @@ class TestToolVersion(unittest.TestCase):
         # shared shutil module, so this patches the module attribute
         # for the block — toolprobe's documented per-test seam, not a
         # toolprobe-local view.)
-        import core.run.provenance as prov
         import core.run.toolprobe as toolprobe
         fake = subprocess.CompletedProcess(
             args=["semgrep", "--version"], returncode=0,
@@ -489,9 +488,7 @@ class TestToolVersion(unittest.TestCase):
         )
         with mock_module_attribute(
             toolprobe, 'shutil', "which", return_value="/opt/probe/semgrep",
-        ), mock_module_attribute(
-            prov, 'subprocess', "run", return_value=fake,
-        ):
+        ), mock.patch.object(toolprobe, "run_whole_group", return_value=fake):
             v = tool_version("semgrep")
         self.assertEqual(v, "1.99.0")
 
@@ -501,12 +498,11 @@ class TestToolVersion(unittest.TestCase):
         # happy-path pin above: without it, semgrep-less hosts return
         # None from the PATH gate and never reach the timeout arm
         # this test exists for.
-        import core.run.provenance as prov
         import core.run.toolprobe as toolprobe
         with mock_module_attribute(
             toolprobe, 'shutil', "which", return_value="/opt/probe/semgrep",
-        ), mock_module_attribute(
-            prov, 'subprocess', "run",
+        ), mock.patch.object(
+            toolprobe, "run_whole_group",
             side_effect=subprocess.TimeoutExpired(
                 cmd=["semgrep", "--version"], timeout=5.0,
             ),
@@ -514,12 +510,11 @@ class TestToolVersion(unittest.TestCase):
             self.assertIsNone(tool_version("semgrep"))
 
     def test_absent_tool_returns_none(self):
-        import core.run.provenance as prov
         import core.run.toolprobe as toolprobe
 
         with mock_module_attribute(
             toolprobe, 'shutil', "which", return_value=None,
-        ) as lookup, mock_module_attribute(prov, 'subprocess', "run") as execute:
+        ) as lookup, mock.patch.object(toolprobe, "run_whole_group") as execute:
             self.assertIsNone(tool_version("coccinelle"))
         lookup.assert_called_once_with("spatch")
         execute.assert_not_called()

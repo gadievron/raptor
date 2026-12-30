@@ -41,8 +41,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 # stall the run. On timeout the affected field degrades to None.
 _GIT_TIMEOUT_S = 5.0
 
-# Same cap for `<tool> --version` probes (run once at run completion).
-_PROBE_TIMEOUT_S = 5.0
+# Limit for `<tool> --version` (asked once, when the run is complete). CodeQL
+# needs well over 5 s for its answer on a busy machine.
+_PROBE_TIMEOUT_S = 30.0
 
 # Version-probe argv per analysis engine. stdout (or stderr) first line is
 # taken as the version string. Extend as engines are added.
@@ -267,9 +268,10 @@ def tool_version(name: str) -> str | None:
     # consolidated: probe() resolves via which() and execs the
     # RESOLVED path under the sanitised env, and first_line implements
     # the stdout-else-stderr convention this loop hand-rolled.
-    from core.run.toolprobe import probe
-    info = probe(probe_argv[0], args=tuple(probe_argv[1:]),
-                 timeout=_PROBE_TIMEOUT_S)
+    from core.run.toolprobe import announced_wait, probe, run_whole_group
+    with announced_wait(probe_argv[0]):
+        info = probe(probe_argv[0], args=tuple(probe_argv[1:]),
+                     timeout=_PROBE_TIMEOUT_S, run=run_whole_group)
     if info is None or info.returncode != 0:
         return None
     first = info.first_line
