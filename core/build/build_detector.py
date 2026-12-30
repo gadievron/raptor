@@ -1347,7 +1347,8 @@ class BuildDetector:
             # Record ownership before close: even a close failure must remove
             # the script and directory. Never retry close on an uncertain fd.
             os.close(fd)
-            build_cmd = f"{sys.executable} {quote(str(script_path))}"
+            # -I: the script lies in the project, whose modules it must not import.
+            build_cmd = f"{sys.executable} -I {quote(str(script_path))}"
 
             # Write heuristic build script and dry-run
             self._write_build_script(
@@ -1789,7 +1790,7 @@ print(f"Compiled {{ok}}/{{total}} files ({{fail}} failed)")
             _tps = python_runtime_tool_paths()
             fresh_procfs = untrusted_fresh_procfs_required()
             result = _sandbox_run(
-                bind_settings([sys.executable, str(script_path)], env, ("JAVA_HOME",)),
+                bind_settings([sys.executable, "-I", str(script_path)], env, ("JAVA_HOME",)),
                 block_network=True,
                 require_fresh_procfs=fresh_procfs,
                 omit_proc_reads=not fresh_procfs,

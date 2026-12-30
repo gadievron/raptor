@@ -7,6 +7,7 @@ the cc_failures-is-None branch ("keeping heuristic") left the
 unmeasured CC flags on disk.
 """
 
+import shlex
 from pathlib import Path
 from unittest import mock
 
@@ -104,8 +105,8 @@ def test_generated_script_escape_check_is_path_boundary(tmp_path):
     with mock.patch.object(detector, "_dry_run", return_value=[]):
         bs = detector.synthesise_build_command("cpp")
     assert bs is not None
-    # command = "<python> <script-path>"; the script is the last token.
-    script = Path(bs.command.split(" ", 1)[1])
+    # command = "<python> -I <script-path>"; the script is the last token.
+    script = Path(shlex.split(bs.command)[-1])
     try:
         content = script.read_text()
         assert "rel == '..' or rel.startswith('..' + os.sep)" in content
