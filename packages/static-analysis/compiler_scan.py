@@ -74,6 +74,7 @@ from core.audit.compiler_sweep import (
     _MAX_CLOSURE_FILE_BYTES,
     _MAX_PP_TEXT_BYTES,
     COMPILER_CWE_MAP,
+    PP_TEXT_CUT,
     _clang_path,
     _closure_suppression_witness,
     _derive_include_dirs,
@@ -300,9 +301,13 @@ def _suppression_vet(
         # Real -E output always carries at least the TU's linemarker;
         # missing output is an unvetted closure, never an empty one.
         return "", "preprocessor produced no output"
-    return _closure_suppression_witness(
+    from core.sandbox._capture import capture_truncated
+    witness, failure = _closure_suppression_witness(
         proc.stdout[:_MAX_PP_TEXT_BYTES + 1], target_path, full_path,
     )
+    if capture_truncated(proc)[0]:
+        failure = PP_TEXT_CUT
+    return witness, failure
 
 
 def _scan_diagnostics(raw, target_path: Path, full_path: Path, compiler_name: str, rel_path: str,

@@ -1337,7 +1337,7 @@
     "packages/static-analysis/tests/test_cleanup_commit.py": "0849ce8a87e9dc639f85d17c61dc00d1c0f89c6bbedeac4eadb8c56173d4ebe3",
     "packages/static-analysis/tests/test_coccinelle_missing.py": "9f9113b6d526b08fc3c9928ab69b9238a21b9fdc1ccd491ba1ce9c77264582c3",
     "packages/static-analysis/tests/test_compiler_overlap.py": "405cbedb3cab01ec4881bcca25962bb201fa5e89d7325c9600294cd53f094d62",
-    "packages/static-analysis/tests/test_compiler_scan.py": "8cfb78993c5cb388caa1c3b1c1da288d026723c77a653bcbe57ad2a14c5af94d",
+    "packages/static-analysis/tests/test_compiler_scan.py": "f0c5f04fbc3a58d092933f94627cbb74626ffa4ac89018bf24a9f4e8fd261631",
     "packages/static-analysis/tests/test_compiler_stack_return.py": "6c5293f704d1194510790757eba679a9cdeb671924f495ec9bb0229707d25202",
     "packages/static-analysis/tests/test_pack_applicability.py": "f3ab9f5ac6fff7132d925ea4436e2dc584e603b59c2aab5d01cf94e41a977a28",
     "packages/static-analysis/tests/test_python_sql_stage.py": "12dc14041dff69dd6a36e225fcc2cb37bc8b12e17df845706c0fa18d145e6a7a",

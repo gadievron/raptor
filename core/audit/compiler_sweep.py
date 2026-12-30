@@ -405,6 +405,11 @@ _PP_SUPPRESSION_RE = re.compile(
 _MAX_CLOSURE_FILES = 200
 _MAX_CLOSURE_FILE_BYTES = 2_000_000
 _MAX_PP_TEXT_BYTES = 64_000_000
+# Why a file is not vetted when the sandbox kept only the start of its
+# preprocessed text. A construct in the part that was read still counts.
+PP_TEXT_CUT = (
+    "the preprocessed file is longer than RAPTOR can keep; review it by hand"
+)
 
 # Source-level linemarker / #line directive (any flags), scanned on
 # RAW repo text — the sanitized view blanks the quoted path.
@@ -2037,6 +2042,7 @@ def run_compiler_analyzer_sweep(
             ]
 
     try:
+        from core.sandbox._capture import capture_truncated
         from core.sandbox.context import run as sandbox_run
     except ImportError:
         # Constraint #1: the compiler parses hostile source — never
@@ -2385,10 +2391,9 @@ def run_compiler_analyzer_sweep(
                         # Bound the capture itself, not just the slice
                         # below — -E output over a hostile repo is
                         # otherwise held unbounded in memory before
-                        # truncation. 4x+4 bytes: UTF-8 spends at most
-                        # 4 bytes per char, so a hit ceiling still
-                        # decodes to > _MAX_PP_TEXT_BYTES chars and the
-                        # witness's oversize check stays fail-closed.
+                        # truncation. The sandbox may keep fewer bytes
+                        # than this; it reports a cut itself, so the
+                        # length of the text never has to show one.
                         max_capture_bytes=4 * _MAX_PP_TEXT_BYTES + 4,
                     )
                     if proc.returncode < 0:
@@ -2404,6 +2409,8 @@ def run_compiler_analyzer_sweep(
                     (proc.stdout or "")[:_MAX_PP_TEXT_BYTES + 1],
                     target_path, full_path,
                 )
+                if capture_truncated(proc)[0]:
+                    failure = PP_TEXT_CUT
                 return {"witness": witness, "vet_failure": failure}
 
             vet_failure = ""

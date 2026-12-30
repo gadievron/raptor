@@ -51,6 +51,7 @@ def _registered_helpers():
 
 
 from core.audit import compiler_sweep
+from core.sandbox._capture import record_truncation
 from core.sarif.parser import merge_sarif
 from packages.semgrep.models import SemgrepFinding
 
@@ -847,6 +848,34 @@ def test_vet_preprocessed_output_over_cap_fails_closed(tmp_path, monkeypatch):
         lambda c: subprocess.CompletedProcess(c, 0, out, ""),
     )
     assert "exceeds the scan cap" in tu.suppression_unvetted
+
+
+@pytest.mark.parametrize("cut", [True, False])
+def test_a_file_with_cut_preprocessed_text_is_not_vetted(tmp_path, monkeypatch, cut):
+    """Many characters of several bytes reach the limit of the sandbox
+    while the text has fewer characters than RAPTOR's own cap."""
+    def preprocess(cmd):
+        done = subprocess.CompletedProcess(
+            cmd, 0, f'# 1 "{tmp_path / "t.c"}"\nint x;\n// \u4f60\u597d\n', "")
+        if cut:
+            record_truncation(done, stdout=True)
+        return done
+
+    tu = _vet_with(tmp_path, monkeypatch, preprocess)
+    assert tu.ok and not tu.suppression_witness
+    assert tu.suppression_unvetted == (compiler_sweep.PP_TEXT_CUT if cut else "")
+
+
+def test_a_construct_in_cut_text_is_still_named(tmp_path, monkeypatch):
+    def preprocess(cmd):
+        done = subprocess.CompletedProcess(
+            cmd, 0, f'# 1 "{tmp_path / "t.c"}"\n'
+                    '#pragma clang diagnostic ignored "-Wformat"\nint x;\n', "")
+        record_truncation(done, stdout=True)
+        return done
+
+    tu = _vet_with(tmp_path, monkeypatch, preprocess)
+    assert "pragma" in tu.suppression_witness.lower()
 
 
 def test_vet_tu_over_byte_cap_fails_closed(tmp_path, monkeypatch):
