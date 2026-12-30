@@ -1,8 +1,8 @@
 # Reporting engine
 
-`core/reporting` builds deterministic reports and operator summaries without LLM
-calls. Existing `ReportSpec`, `render_report`, and formatting APIs remain available.
-New callers use `ReportContext`, typed `Block` content, and `ReportDocument`.
+[Documentation index](README.md) | [Report formats](#formats-and-options) | [Saved reports](#persistence-and-regeneration)
+
+RAPTOR formats reports and summaries without calling a model.
 
 ## Operator output
 

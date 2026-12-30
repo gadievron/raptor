@@ -18,7 +18,7 @@
       "documentation_path": "docs/reporting.md",
       "documentation_line": 62,
       "scope": "Documented renderer extension registration API, preserved unchanged",
-      "documentation_sha256": "1a5af824171b8da91b6ee6f24c3fd6947b9ae726a703c586a99ebfde3d8bab46",
+      "documentation_sha256": "2a866c5b9ccd1befb9488b5e91ac64407688077ea4849bda659683bb6a2dbb30",
       "current_module_sha256": "85b4053b6e50cc29ee9e55483b508b88a06795697c31787a31c51e68579a6b1a",
       "evidence_quote": "register_renderer(Renderer(...))",
       "approval_basis": "Exact user approval plus standing explicitly-documented-public-API approval"
