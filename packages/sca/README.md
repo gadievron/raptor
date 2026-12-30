@@ -311,6 +311,12 @@ The egress proxy is deny-by-default — a tool reaching off-allowlist
 fails with a clear error. Operators discover gaps and update the
 override config.
 
+A project's `[tool.pip-tools]` settings are used for the options that
+shape the result, such as extras, constraints and the resolver. An index
+must be on an https host from this allowlist, otherwise the resolution
+stops and names the host. `pip-args`, `python-executable`, certificates
+and trusted hosts are not used; RAPTOR names such settings in its log.
+
 ---
 
 ## What raptor-sca does NOT do (by design)

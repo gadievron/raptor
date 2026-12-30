@@ -49,6 +49,7 @@ from pathlib import Path
 from core.run.scratch import scratch_dir
 
 from . import ResolverResult, _check_tool, _run
+from ._pip_settings import SettingRefused, compile_options, has_settings
 from ._proxy_hosts import _PIP_ENV_KEYS
 from ._safe_io import read_regular_text
 
@@ -155,6 +156,9 @@ class PipResolver:
         if manifest is None or manifest.name == "pyproject.toml" or manifest.name not in self.MANIFEST_FILES:
             # Build backends/dynamic project metadata can consume arbitrary files.
             return ()
+        if has_settings(project_dir):
+            # They can name further files, such as constraints.
+            return ()
         text = read_regular_text(manifest)
         if text is None:
             return ()
@@ -213,13 +217,21 @@ class PipResolver:
                        f"{project_dir}"),
             )
 
+        try:
+            options = compile_options(project_dir, self.proxy_hosts)
+        except SettingRefused as refused:
+            return ResolverResult(
+                ecosystem=self.ecosystem,
+                success=False, available=True, error=str(refused),
+            )
+
         # Prefer system pip-compile when present — it's deterministic
         # and produces a clean fully-pinned output. When the system
         # tool fails for any reason (PEP 668, missing, $HOME-hidden,
         # …), fall back to the venv pipeline which always works given
         # network access to PyPI.
         if _check_tool(["pip-compile", "--version"]):
-            res = self._run_pip_compile(project_dir, manifest, timeout)
+            res = self._run_pip_compile(project_dir, manifest, timeout, options)
             if res.success:
                 return res
             logger.debug(
@@ -229,13 +241,14 @@ class PipResolver:
         return self._run_pip_compile_in_venv(
             project_dir,
             str(manifest.relative_to(project_dir)),
-            timeout,
+            timeout, options,
         )
 
     # ----- internals -----
 
     def _run_pip_compile(
         self, project_dir: Path, manifest: Path, timeout: int,
+        options: list[str] | None = None,
     ) -> ResolverResult:
         """Run system pip-compile under the sandbox. Returns a
         non-success ResolverResult on any failure — the caller is
@@ -243,7 +256,7 @@ class PipResolver:
         """
         rel_manifest = str(manifest.relative_to(project_dir))
         cmd = ["pip-compile", "--quiet", "--output-file", "-",
-               rel_manifest]
+               *(options or ()), rel_manifest]
         if not self.allow_sdist_builds:
             # Wheels only — an sdist-requiring manifest fails the
             # dry-run loudly instead of running its build backend.
@@ -307,6 +320,9 @@ class PipResolver:
         pip-compile invocation in the pipeline — including the batch
         script's per-manifest subshells — inherits the wheels-only
         policy.
+
+        ``-I`` keeps the interpreter, and the one that ``ensurepip``
+        starts, from importing modules of the project where they run.
         """
         qvenv = shlex.quote(str(venv_dir))
         qpython = shlex.quote(_real_python())
@@ -320,8 +336,8 @@ class PipResolver:
             f"export HOME={qvenv}/.fake-home; "
             f"export XDG_CACHE_HOME={qvenv}/.fake-home/.cache; "
             f"mkdir -p $HOME $XDG_CACHE_HOME; "
-            f"{qpython} -m venv --without-pip {qvenv} && "
-            f"{qvenv}/bin/python -m ensurepip --upgrade >/dev/null && "
+            f"{qpython} -I -m venv --without-pip {qvenv} && "
+            f"{qvenv}/bin/python -I -m ensurepip --upgrade >/dev/null && "
         )
 
     # ----- batched venv pipeline (one venv, N parallel pip-compile) -----
@@ -458,14 +474,14 @@ class PipResolver:
         parts: list[str] = [
             "set +e",
             self._venv_setup_script(venv_dir),
-            (f"{venv_dir}/bin/python -m pip install --quiet pip-tools "
+            (f"{venv_dir}/bin/python -I -m pip install --quiet pip-tools "
              f"|| {{ echo '__BATCH_PIP_TOOLS_FAILED__' >&2; exit 90; }}"),
             f"mkdir -p {results_dir}",
         ]
         # Stage 2: per-manifest pip-compile in parallel. Each
         # subshell cd's into its dir and writes stdout/stderr/rc to
         # its own result files so concurrent runs don't interleave.
-        for i, (_pd, rel_dir, rel_manifest) in enumerate(manifests):
+        for i, (project_dir, rel_dir, rel_manifest) in enumerate(manifests):
             if rel_manifest is None:
                 # Couldn't find a pip manifest — record a synthetic
                 # rc=98 so the parser can attribute the failure.
@@ -475,11 +491,20 @@ class PipResolver:
                 )
                 parts.append(f"echo 98 > {results_dir}/{i}.rc")
                 continue
+            try:
+                options = compile_options(project_dir, self.proxy_hosts)
+            except SettingRefused as refused:
+                parts.append(
+                    f"printf '%s\\n' {shlex.quote(str(refused))} "
+                    f"> {results_dir}/{i}.err"
+                )
+                parts.append(f"echo 97 > {results_dir}/{i}.rc")
+                continue
             qdir = shlex.quote(str(rel_dir) or ".")
-            qmf = shlex.quote(str(rel_manifest))
+            qargs = shlex.join([*options, str(rel_manifest)])
             parts.append(
                 f"( cd {qdir} && {venv_dir}/bin/pip-compile "
-                f"--quiet --output-file - {qmf} "
+                f"--quiet --output-file - {qargs} "
                 f"> {results_dir}/{i}.out 2> {results_dir}/{i}.err; "
                 f"echo $? > {results_dir}/{i}.rc ) &"
             )
@@ -594,6 +619,7 @@ class PipResolver:
 
     def _run_pip_compile_in_venv(
         self, project_dir: Path, rel_manifest: str, timeout: int,
+        options: list[str] | None = None,
     ) -> ResolverResult:
         """Retry pip-compile in an ephemeral venv after PEP 668 refusal.
 
@@ -609,9 +635,9 @@ class PipResolver:
             qvenv = shlex.quote(str(venv_dir))
             script = (
                 self._venv_setup_script(venv_dir)  # type: ignore[arg-type]
-                + f"{qvenv}/bin/python -m pip install --quiet pip-tools && "
+                + f"{qvenv}/bin/python -I -m pip install --quiet pip-tools && "
                 + f"{qvenv}/bin/pip-compile --quiet "
-                + f"--output-file - {shlex.quote(str(rel_manifest))}"
+                + f"--output-file - {shlex.join([*(options or ()), str(rel_manifest)])}"
             )
             try:
                 proc = _run(

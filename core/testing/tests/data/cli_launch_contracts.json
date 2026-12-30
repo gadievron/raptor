@@ -1263,6 +1263,7 @@
     "packages/sca/parsers/tests/test_gitmodules.py": "0cd0d96406369b719e9562a6799e56e8f40c02a1d1ea7978c7e88fee8090ebc1",
     "packages/sca/reachability/tests/conftest.py": "3445ca9850970b0aa83b80ad2516fb8b9ca37fe56e6c6a612802408b40ed3c52",
     "packages/sca/resolvers/tests/conftest.py": "29bda9d1d62529742ed08708d4ebbecf4df583c3463b3aef7a91059d51d71d6c",
+    "packages/sca/resolvers/tests/test_pip_project_files.py": "c929139882ca274b2ff69f85588979c015691298e3707781fa32ce40e17c266f",
     "packages/sca/sbom_inventory/tests/conftest.py": "f99e7e1f2ec6d0bd9ce00d07b4761ad3a12c8a30ade300a80ee40876962d7a02",
     "packages/sca/supply_chain/tests/conftest.py": "36cfdbf0bc4393d2b2bca845e464b16aa88dfdb442b387d47b4e467726d72380",
     "packages/sca/supply_chain/tests/test_commit_provenance.py": "81a79278068656652d5c49b3ce4b1ec468d26689e520180fab683f78058f416a",
@@ -59507,6 +59508,22 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Starts a small stand-in tool in the sandbox from one usual kind of installation, in a temporary home folder, to show that it runs and cannot read private files. Each run has no input and is stopped after 120 seconds."
+    },
+    {
+      "path": "packages/sca/resolvers/tests/test_pip_project_files.py",
+      "scope": "test_references_to_project_files_still_work",
+      "signature": "94414fdff17c256a00b0b224ab8383bdfa562c6cfb6df3402d59e4fc7a3f2359",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile the project's requirements from its own wheel folder with the options that RAPTOR passes on. Check that pip selects the pinned version."
+    },
+    {
+      "path": "packages/sca/resolvers/tests/test_pip_project_files.py",
+      "scope": "test_the_environment_uses_pythons_own_modules",
+      "signature": "c34a2a354ade4a67b3b115af37cc83bbad08a58f92fe308302522b7a4a372af5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the resolver's Python environment in a project that has files named like Python modules. Allow 120 seconds and check that pip starts from the new environment."
     }
   ],
   "shell_routers": {
