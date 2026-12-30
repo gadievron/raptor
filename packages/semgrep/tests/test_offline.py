@@ -68,7 +68,7 @@ def test_offline_survives_safe_environment(cache):
     assert RaptorConfig.get_safe_env()['RAPTOR_SEMGREP_OFFLINE'] == '1'
 
 
-def test_scanner_never_probes_or_drops_missing_packs(cache, monkeypatch):
+def test_scanner_never_probes_and_records_missing_packs(cache, monkeypatch):
     source = Path(__file__).resolve().parents[2] / 'static-analysis/scanner.py'
     spec = importlib.util.spec_from_file_location('semgrep_offline_scanner', source)
     module = importlib.util.module_from_spec(spec)
@@ -81,9 +81,13 @@ def test_scanner_never_probes_or_drops_missing_packs(cache, monkeypatch):
             module, ('_drop_unreachable_registry_packs',), {'socket': socket},
         ) as imports:
             monkeypatch.setattr(imports.socket, 'create_connection', probe)
-            with pytest.raises(ValueError, match='unavailable'):
-                module._drop_unreachable_registry_packs([('baseline', 'p/security-audit')])
+            (cache / 'c.p.secrets.json').write_text('{"rules": [{"id": "r"}]}')
+            (cache / 'c.p.jwt.json').write_text('bad JSON')
+            packs = [(name, f'p/{name}') for name in ('security-audit', 'secrets', 'jwt')]
+            kept = module._drop_unreachable_registry_packs(packs)
         probe.assert_not_called()
+        assert kept == [('secrets', str(cache / 'c.p.secrets.json'))]
+        assert module._offline_packs_left_out == {'missing': ['p/security-audit'], 'damaged': ['p/jwt']}
 
 @pytest.mark.parametrize('args', [['--config', 'p/secrets'], ['--config=p/secrets'],
                                   ['--metrics=on'], ['--enable-version-check'], ['--pro']])

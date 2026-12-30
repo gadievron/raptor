@@ -48,7 +48,7 @@ def test_actual_offline_fixture_restores_path_and_socket(tmp_path, failure):
         with expected:
             with pytest.MonkeyPatch.context() as patch:
                 cache = native.cache.__wrapped__(tmp_path, patch)
-                native.test_scanner_never_probes_or_drops_missing_packs(cache, patch)
+                native.test_scanner_never_probes_and_records_missing_packs(cache, patch)
         assert len(entered) == 1
         assert sys.path is path and sys.path == values
         assert socket.create_connection is unrelated
@@ -76,6 +76,6 @@ def test_actual_offline_tripwire_rejects_injected_probe(tmp_path):
         patch.setattr(native, 'scoped_function_imports', unsafe)
         cache = native.cache.__wrapped__(tmp_path, patch)
         with pytest.raises(AssertionError, match='must not probe'):
-            native.test_scanner_never_probes_or_drops_missing_packs(cache, patch)
+            native.test_scanner_never_probes_and_records_missing_packs(cache, patch)
     assert sys.path is path and sys.path == values
     assert socket.create_connection is connect

@@ -23,11 +23,13 @@ NO_CODEQL_LANGUAGE = "no supported language in this project"
 INSTALL_SEMGREP = "To install Semgrep: uv tool install semgrep (or pipx install semgrep)."
 INSTALL_CODEQL = ("To install CodeQL: download it from https://github.com/github/codeql-cli-binaries/releases, "
                   "then put its folder on PATH or set CODEQL_CLI to the codeql program.")
+_PACK_TOOL = "python3 engine/semgrep/tools/cache-packs.py"
 SEE_ABOVE = "See the messages above, then run the command again."
 MORE_PROCESSOR_TIME = ('In ~/.config/raptor/sandbox.json, set "cpu_seconds" to a higher value, or to 0 for no limit. '
                        "Then run the command again.")
 _USED_UP = "it used up the processor time that the sandbox allows"
 
+_PACK = re.compile(r"(?:p|category)/[a-z0-9][a-z0-9._-]*")
 _FAILURE_WORDS = re.compile(
     r"error|fail|exception|cannot|could not|unable|not found|denied|no space|killed|invalid", re.IGNORECASE)
 
@@ -106,6 +108,27 @@ def after_semgrep_failure(metrics: dict) -> str:
     return after(str(said.get("text")) if isinstance(said, dict) and not said.get("quoted") else "")
 
 
+def packs_left_out(metrics: dict) -> list[tuple[str, str]]:
+    """(sentence, next step) about the rule packs that a scan in offline mode went without."""
+    packs = metrics.get("semgrep_packs_not_usable")
+    if not isinstance(packs, dict):
+        return []
+    missing, damaged = ([name for name in packs.get(key) or () if isinstance(name, str) and _PACK.fullmatch(name)]
+                        for key in ("missing", "damaged"))
+    if not missing and not damaged:
+        return []
+    told = [f"{words}: {', '.join(names)}" for words, names in
+            (("not on this machine", missing), ("damaged", damaged)) if names]
+    names = ",".join(name.removeprefix("p/") for name in (*missing, *damaged))
+    return [(
+        "Semgrep rule packs are left out of this scan, because offline mode is on (RAPTOR_SEMGREP_OFFLINE=1) "
+        f"and they cannot be used ({'; '.join(told)}). What they would find is missing.",
+        f"To add them: in the RAPTOR folder of a machine with internet access, run {_PACK_TOOL} fetch "
+        f"--packs {names} --output semgrep-packs.zip. Copy that file to the RAPTOR folder here and run "
+        f"{_PACK_TOOL} import semgrep-packs.zip --sha256 followed by the SHA256 that fetch printed. "
+        "Then run the scan again.")]
+
+
 def set_aside_earlier_results(folder: Path, names: tuple[str, ...]) -> None:
     """Rename RAPTOR's own result files of an earlier run in a reused output folder.
 
@@ -138,6 +161,7 @@ __all__ = [
     "codeql_failure",
     "set_aside_earlier_results",
     "how_it_ended",
+    "packs_left_out",
     "semgrep_failure_reason",
     "telling_line",
 ]

@@ -382,8 +382,8 @@ export RAPTOR_SEMGREP_OFFLINE=1
 
 The default bundle includes every registry pack referenced by RAPTOR's baseline,
 policy groups, and target-type catalog. For a deliberately smaller pack selection,
-pass the same `--packs security-audit,secrets` list to `fetch` and `check`; scans
-still require every pack selected for that scan. Refresh by repeating fetch and
+pass the same `--packs security-audit,secrets` list to `fetch` and `check`. Which
+packs a scan needs depends on the type of project. Refresh by repeating fetch and
 verified import. Bundles preserve rule metadata, including upstream licenses;
 fetching rules does not change their license terms.
 
@@ -393,10 +393,20 @@ older versions of the tool must be fetched again. `check` validates selected loc
 packs with Semgrep inside a network-denied sandbox and fails if the binary,
 cache, rules, or isolation are unavailable.
 
-`RAPTOR_SEMGREP_OFFLINE=1` resolves `p/` identifiers to the imported local files,
-refuses missing or invalid caches and remote configurations before network
-probing, and disables registry fallback. The scanner exits unsuccessfully if any
-dispatched Semgrep pack fails, including partial coverage. Local rule scans use
+`RAPTOR_SEMGREP_OFFLINE=1` resolves `p/` identifiers to the imported local files
+and never contacts the registry. If rule packs are missing or damaged, the scan
+goes on with the other packs and RAPTOR's own rules. It names the packs that it
+left out, with the commands that add them, on screen and in the report. Such a
+scan is not complete, so no findings does not mean that the project is clean:
+
+- `/scan` saves its results, marks them as partial and exits with code 4. It does
+  the same if a rule pack fails during an offline scan. If no rule pack gave a
+  usable result, the exit code is also 4, but the scan is recorded as failed. To
+  tell the two apart, read `execution_status` in `scan_metrics.json`: `partial`
+  or `error`.
+- `/agentic` uses the findings, reports NOT COMPLETE and names the gaps.
+
+Local rule scans use
 network denial, with metrics and version checks disabled. Apply this environment
 setting in the shell that launches RAPTOR. It controls Semgrep acquisition and
 execution; it is not a framework-wide airgap switch. Without this setting, the

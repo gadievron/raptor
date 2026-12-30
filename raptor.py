@@ -712,6 +712,25 @@ def _scanner_failure(command: str, out_dir: Path, rc: int) -> str:
     return f"{reason.rstrip('.')}. {next_step}"
 
 
+def _offline_scan_is_partial(out_dir: Path) -> bool:
+    """Whether a scan that ended with exit code 4 has results all the same."""
+    from core.json import load_json
+    metrics = load_json(out_dir / "scan_metrics.json")
+    return isinstance(metrics, dict) and metrics.get("execution_status") == "partial"
+
+
+def _say_scan_is_partial(out_dir: Path) -> None:
+    """The last lines of an offline scan that lacked rule packs."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    record = _scan_run_status(out_dir) or {}
+    lines = [f"⚠ The scan ran, but it is NOT COMPLETE (exit code 4). {record.get('missing_coverage', '')}".rstrip()]
+    lines += [f"  What to do: {step}" for step in record.get("next_steps", ())]
+    lines.append(f"  The findings of the rules that ran are in {out_dir}")
+    print(file=sys.stderr)
+    for line in lines:
+        print(sanitise_for_terminal(line, max_len=2000), file=sys.stderr, flush=True)
+
+
 def _record_failure(command: str, out_dir: Path, rc: int) -> None:
     """Stamp the run failed. A reason the command has recorded itself stays."""
     recorded = load_run_metadata(out_dir)
@@ -988,7 +1007,8 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
 
     # The scan is complete, so its findings stay, although the exit status says
     # that none of them was analysed.
-    if rc == 0 or (command == "codeql" and rc == 1 and _codeql_missing_analysis(out_dir)):
+    lacked_packs = command == "scan" and rc == 4 and _offline_scan_is_partial(out_dir)
+    if rc == 0 or lacked_packs or (command == "codeql" and rc == 1 and _codeql_missing_analysis(out_dir)):
         # Engine versions + deterministically_reproducible are filled by the
         # lifecycle itself now (core.run.complete_run), uniformly for every
         # command — no per-command manifest wiring here.
@@ -1033,6 +1053,8 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
                 logging.getLogger(__name__).debug(
                     "graph store enrichment skipped", exc_info=True,
                 )
+        if lacked_packs:
+            _say_scan_is_partial(out_dir)
     else:
         _record_failure(command, out_dir, rc)
     return rc

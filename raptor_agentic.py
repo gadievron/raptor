@@ -65,6 +65,7 @@ from core.reporting.scanner_failures import (
     after,
     after_semgrep_failure,
     how_it_ended,
+    packs_left_out,
     semgrep_failure_reason,
     telling_line,
 )
@@ -411,12 +412,18 @@ def _prepare_file_list(target: Path, out_dir: Path) -> None:
     logger.debug("Inventory checklist built: %s", out_dir / "checklist.json")
 
 
+def _offline_scan_is_partial(rc: int | None, metrics_file: Path) -> bool:
+    """Exit code 4 also stands for an offline scan that lacked rule packs but has results; its record says which."""
+    metrics = load_json(metrics_file) if rc == 4 else None
+    return isinstance(metrics, dict) and metrics.get("execution_status") == "partial"
+
+
 def _semgrep_failure(rc: int, stderr: str | None, metrics_file: Path) -> tuple[str, str]:
     """(one sentence, next step) about a Semgrep scan that gave no result.
 
-    The scanner uses exit code 4 when no rule pack gave a usable result, or
-    when one failed in an offline scan. Any other code means that the scanner
-    itself broke off.
+    The scanner uses exit code 4 when no rule pack gave a usable result. (For
+    an offline scan with usable results, see :func:`_offline_scan_is_partial`.)
+    Any other code means that the scanner itself broke off.
     """
     if rc == 4:
         try:
@@ -427,10 +434,10 @@ def _semgrep_failure(rc: int, stderr: str | None, metrics_file: Path) -> tuple[s
         absent = metrics.get("semgrep_not_installed")
         if isinstance(absent, str) and absent:
             return f"{sanitise_for_terminal(absent, max_len=300)} {_SEMGREP_LOST}", INSTALL_SEMGREP
-        what = ("no rule pack gave a usable result" if metrics.get("semgrep_all_failed") is not False
-                else "a rule pack failed, and an offline scan needs all of them")
+        left_out, how_to_add = next(iter(packs_left_out(metrics)), ("", ""))
         return " ".join(filter(None, [
-            f"Semgrep did not finish: {what}.", semgrep_failure_reason(metrics), _SEMGREP_LOST])), after_semgrep_failure(metrics)
+            "Semgrep did not finish: no rule pack gave a usable result.", semgrep_failure_reason(metrics),
+            left_out, _SEMGREP_LOST])), " ".join(filter(None, [after_semgrep_failure(metrics), how_to_add]))
     detail = telling_line(stderr)
     detail = f": {sanitise_for_terminal(detail, max_len=200)}" if detail else ""
     ending = how_it_ended(rc)
@@ -450,7 +457,7 @@ def _broken_sarif(path: Path, expected_findings: object) -> str:
 
 
 def _semgrep_results(folder: Path) -> tuple[dict, list[Path], str]:
-    """(metrics, SARIF files, problem) of a scanner that ended with exit code 0.
+    """(metrics, SARIF files, problem) of a scanner that ended with results.
 
     An exit code alone is no proof: the scanner writes its metrics last, so a
     scan without readable, complete metrics did not finish.
@@ -4835,7 +4842,7 @@ def main() -> int:
                 "RAPTOR will not silently downgrade.",
             )
 
-        if rc == 0:
+        if rc == 0 or _offline_scan_is_partial(rc, out_dir / "scan" / "scan_metrics.json"):
             # The scanner now writes into the run dir's scan/ subdir (--out
             # above), so its outputs — combined.sarif, scan_metrics.json, and
             # the coverage records — are first-class run artifacts. No transient

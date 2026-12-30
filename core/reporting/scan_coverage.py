@@ -24,6 +24,7 @@ from core.reporting.scanner_failures import (
     NOT_APPLICABLE,
     SEE_ABOVE,
     after_semgrep_failure,
+    packs_left_out,
     semgrep_failure_reason,
 )
 from core.reporting.unscanned import ABOUT_LIMITS, failed_names, nothing_scanned, sentences, unfinished_sentence
@@ -96,7 +97,7 @@ def _findings_for_tool(metrics: dict, tool: str) -> int:
 
 
 _EXECUTION_FAILURE_FIELDS = (
-    "semgrep_failed_packs", "dropped_registry_packs", "sarif_merge_failed",
+    "semgrep_failed_packs", "dropped_registry_packs", "semgrep_packs_not_usable", "sarif_merge_failed",
     "analysis_gaps", "semgrep_dropped_files", "codeql_no_output",
     "tool_execution_failures", "tool_coverage_limitations", "sarif_input_errors",
     "semgrep_metadata_errors", "semgrep_partial_files", "semgrep_skipped_rules",
@@ -177,6 +178,7 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
     absent = metrics.get("semgrep_not_installed")
     if isinstance(absent, str) and absent:
         add(sanitise_excerpt(absent, max_len=300), INSTALL_SEMGREP)
+    gaps.extend(packs_left_out(metrics))
     dropped = metrics.get("dropped_registry_packs")
     if isinstance(dropped, list) and dropped:
         add(f"{_some(len(dropped), 'Semgrep rule pack')} not used, because semgrep.dev could not be reached "

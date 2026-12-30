@@ -484,7 +484,7 @@
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "92d195606887c7d5eba905b98d3a6b516afbb453125df49ef9043d42221881d4",
-    "core/run/tests/test_scanner_failures_end_to_end.py": "0b0024eda891bd69e6b118837774dde9c9e37e349bff6d91eccdf585a0765e75",
+    "core/run/tests/test_scanner_failures_end_to_end.py": "c9e6b69788bed0375c6312c0b49817b24a083139d4c83c11bf3bbb93d69ef6c7",
     "core/run/tests/test_scan_command.py": "ae5b1d57ba986947112b3b83b0ad35256d1bccd4dee183d716609a4a3f6d6c10",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
@@ -904,7 +904,7 @@
     "core/testing/tests/test_security_mock_scope.py": "c0155726ac53064b00336b2742728e92c669c2bb909a24194f53510c815adcb2",
     "core/testing/tests/test_selftest_harness.py": "8132bb94b901de1b6099bcfa3796e6c7ac8df90a246d4ac5d5a6e66377d64cd3",
     "core/testing/tests/test_semantic_prep_launch_ownership.py": "68ac2bd6063f4564b41ebb924005da6a1ffa6c870aa5b4fc34d66a8e3489dd57",
-    "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
+    "core/testing/tests/test_semgrep_offline_probe_scope.py": "3492470e85eec9c30efa1715159af6447ae42a33e5b9c8f116f4932b29b8d5b5",
     "core/testing/tests/test_shared_process_fixture_scope.py": "2750a7ad010da33e86267a73546af55872bed3d2f09d3849050c64e01bae640f",
     "core/testing/tests/test_source_cache_worker_ownership.py": "9cb1d0318124ed5ad8b3967532d85758179869cd75aadb0b220733ae08f9b777",
     "core/testing/tests/test_standalone_cli.py": "97333aa6491c2b2d7868e3badd1355893b32ba153dae81c98ce78553420863ed",
@@ -1332,7 +1332,7 @@
     "packages/semgrep/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/semgrep/tests/conftest.py": "fc5831245c09b45a7903c0b61dd639f4b006c1bd67673fc7c2f6249a8e757b80",
     "packages/semgrep/tests/test_nosemgrep.py": "d3fc96b5038a848da8f541d27d713469a76cdb06ad9891066c41914c260ed6e6",
-    "packages/semgrep/tests/test_offline.py": "490f2e85123b7a090f05b91c47b83f2c9db49380a6ed82cff7d6051db23ded4c",
+    "packages/semgrep/tests/test_offline.py": "e2448e70d08382bf24e9e138b023d5cccbcba4073a18721934103e326657c2b5",
     "packages/semgrep/tests/test_runner.py": "f586c6c525fa7a934f3e612d952bb09847652649aaeec44e8305c0f841e8fba8",
     "packages/semgrep/tests/test_scan_beside_config.py": "d8ff822fa3d2f930789211327ea6c4eb1b273cee0fc1faebe7cc1b9e1ca0016d",
     "packages/semgrep/tests/test_snap_launcher_identity.py": "21b8d598c41420c59ee22181d4b4fdd537cd3e92bef6e7b065420058314ea4e2",
@@ -1350,7 +1350,7 @@
     "packages/static-analysis/tests/test_resolve_baseline_packs.py": "24cc8e302504027526b1ea2347ed4c20aa940c564e7fff1428ae31d41bf05698",
     "packages/static-analysis/tests/test_resolve_rules_applied.py": "8660fc965fcc2acb8a555f14ab846c59d1d74d21862e6e95bd1bdf39c3041f3d",
     "packages/static-analysis/tests/test_sarif_golden.py": "4558e0e76aa2998e109aacf1c8fc54201e22132bf8140a2bf213487287c67557",
-    "packages/static-analysis/tests/test_scanner.py": "5d4930117dd8960c32743ae1461e50d28bf1e1fb751971d097b2da2d7a1d6731",
+    "packages/static-analysis/tests/test_scanner.py": "5868f6d47f830dc9d9b627e45acadc319fed9003abb27ffba168e7328d897b25",
     "packages/static-analysis/tests/test_scanner_cleanup.py": "cad8a14b2880eeabf713687fb287215b1b6da5e02ef504a9a75271545981d15f",
     "packages/static-analysis/tests/test_scanner_cocci.py": "474abf63754a19a04924fc699c08eea3c85f833432eda9c1658394bc760d1b92",
     "packages/static-analysis/tests/test_scanner_compiler_scan.py": "2f815927edf9c92d6f0a3bf7e08ffdb9056074361a0d432e54f5a25d6bc1e7e7",
@@ -34783,7 +34783,7 @@
     {
       "path": "core/testing/tests/test_semgrep_offline_probe_scope.py",
       "scope": "test_actual_offline_fixture_restores_path_and_socket",
-      "signature": "029036635329754b67d5cd038f7bd217274550591cb1caa2de459ee261c833af",
+      "signature": "47176691be6be49bf9b95b00b4d194e98996b38abccaf161302326b210fa26e8",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Run the offline fixture with its sample inputs and verify that the caller's search path and socket functions are restored."
@@ -34791,7 +34791,7 @@
     {
       "path": "core/testing/tests/test_semgrep_offline_probe_scope.py",
       "scope": "test_actual_offline_tripwire_rejects_injected_probe",
-      "signature": "029036635329754b67d5cd038f7bd217274550591cb1caa2de459ee261c833af",
+      "signature": "47176691be6be49bf9b95b00b4d194e98996b38abccaf161302326b210fa26e8",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Simulate an unexpected online check and verify that the offline fixture reports it."
@@ -51366,7 +51366,7 @@
     },
     {
       "path": "packages/semgrep/tests/test_offline.py",
-      "scope": "test_scanner_never_probes_or_drops_missing_packs",
+      "scope": "test_scanner_never_probes_and_records_missing_packs",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
       "count": 1,
       "contract": "owned-in-process",

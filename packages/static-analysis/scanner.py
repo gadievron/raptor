@@ -160,6 +160,27 @@ def _pack_tuple_for_id(pack_id: str) -> tuple[str, str]:
 # record the full loss in scan_metrics.json.
 _dropped_registry_packs: list[str] = []
 
+# Ids of the registry packs that a scan in offline mode went without, by reason.
+_offline_packs_left_out: dict[str, list[str]] = {}
+
+
+def _offline_config(config: str) -> str | None:
+    """The local file for *config*; None, with a record, for a pack that is missing or damaged."""
+    try:
+        return RaptorConfig.get_semgrep_config(config)
+    except ValueError:
+        if not re.fullmatch(r"(?:p|category)/[a-z0-9][a-z0-9._-]*", config):
+            raise
+    stored = RaptorConfig.SEMGREP_REGISTRY_CACHE_DIR / f"c.{config.replace('/', '.')}.json"
+    if not any(config in packs for packs in _offline_packs_left_out.values()):
+        _offline_packs_left_out.setdefault("damaged" if stored.is_file() else "missing", []).append(config)
+    return None
+
+
+def _registry_config(pack_id: str) -> str:
+    """The stored copy of a pack, else its id. Offline mode chooses later, for all packs together."""
+    return pack_id if RaptorConfig.SEMGREP_OFFLINE else RaptorConfig.get_semgrep_config(pack_id)
+
 
 def _drop_unreachable_registry_packs(
     configs: list[tuple[str, str]],
@@ -176,9 +197,7 @@ def _drop_unreachable_registry_packs(
     accumulated in ``_dropped_registry_packs`` for scan_metrics.json.
     """
     if RaptorConfig.SEMGREP_OFFLINE:
-        # Resolve every requested pack before probing or dropping coverage.
-        return [(name, RaptorConfig.get_semgrep_config(config))
-                for name, config in configs]
+        return [(name, local) for name, config in configs if (local := _offline_config(config))]
     needs_network = [
         (n, c) for n, c in configs
         if c.startswith(("p/", "category/"))
@@ -352,6 +371,7 @@ from core.reporting.scanner_failures import (  # noqa: E402
     NOT_APPLICABLE,
     SEE_ABOVE,
     codeql_failure,
+    packs_left_out,
     semgrep_stopped,
     telling_line,
 )
@@ -1356,7 +1376,7 @@ def semgrep_scan_parallel(
             if category_name in RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK:
                 pack_name, pack_id = RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK[category_name]
                 if pack_id not in added_packs:
-                    resolved = RaptorConfig.get_semgrep_config(pack_id)
+                    resolved = _registry_config(pack_id)
                     configs.append((pack_name, resolved))
                     added_packs.add(pack_id)
                     logger.debug("Added standard pack for %s: %s", category_name, resolved)
@@ -1368,7 +1388,7 @@ def semgrep_scan_parallel(
     # default per #7-7b; otherwise hardcoded BASELINE).
     for pack_name, pack_identifier in baseline_packs:
         if pack_identifier not in added_packs:
-            configs.append((pack_name, RaptorConfig.get_semgrep_config(pack_identifier)))
+            configs.append((pack_name, _registry_config(pack_identifier)))
             added_packs.add(pack_identifier)
 
     # Operator-supplied custom rule sources via ``--extra-config``. Each
@@ -1542,7 +1562,7 @@ def semgrep_scan_sequential(
             if category_name in RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK:
                 pack_name, pack_id = RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK[category_name]
                 if pack_id not in added_packs:
-                    resolved = RaptorConfig.get_semgrep_config(pack_id)
+                    resolved = _registry_config(pack_id)
                     configs.append((pack_name, resolved))
                     added_packs.add(pack_id)
 
@@ -1550,7 +1570,7 @@ def semgrep_scan_sequential(
     # for the catalog-aware resolution rationale.
     for pack_name, pack_identifier in baseline_packs:
         if pack_identifier not in added_packs:
-            configs.append((pack_name, RaptorConfig.get_semgrep_config(pack_identifier)))
+            configs.append((pack_name, _registry_config(pack_identifier)))
             added_packs.add(pack_identifier)
 
     # Operator --extra-config — shared dedup + basename-collision
@@ -2599,7 +2619,7 @@ def run_expanded_semgrep_stage(
         for pack_name, pack_id in baseline_packs:
             if pack_id not in added_packs:
                 configs.append(
-                    (pack_name, RaptorConfig.get_semgrep_config(pack_id)),
+                    (pack_name, _registry_config(pack_id)),
                 )
                 added_packs.add(pack_id)
         # Shared dedup + basename-collision rename — pre-fix this was
@@ -3643,6 +3663,13 @@ def _semgrep_missing_note(rules_dirs: list) -> str:
     return f"Semgrep is not installed, so none of its rules ran (rule groups: {groups})."
 
 
+def _registry_packs(rules_dirs: list, baseline_packs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The registry packs of this scan, as (name, pack id)."""
+    by_group = RaptorConfig.POLICY_GROUP_TO_SEMGREP_PACK
+    groups = [Path(path).stem if Path(path).is_file() else Path(path).name for path in rules_dirs]
+    return [*(by_group[group] for group in groups if group in by_group), *baseline_packs]
+
+
 def _pack_provenance_from_sarif(sarif_path: Path, out_dir: Path) -> dict:
     """Compute provenance for one per-pack SARIF.
 
@@ -4233,6 +4260,18 @@ def main() -> None:
                 _tt_name = "unknown"
             _names = [n for n, _ in resolved_baseline]
             logger.info("Semgrep baseline packs for target type '%s': %s", _tt_name, _names)
+        # Known before any work starts, so a scan without Semgrep says so at once.
+        semgrep_missing = "" if _semgrep_program() else _semgrep_missing_note(rules_dirs)
+        registry_packs = _registry_packs(rules_dirs, resolved_baseline)
+        _offline_packs_left_out.clear()
+        if RaptorConfig.SEMGREP_OFFLINE:
+            for _name, pack_id in registry_packs:
+                _offline_config(pack_id)
+        for sentence, next_step in [
+            *([(semgrep_missing, INSTALL_SEMGREP)] if semgrep_missing else []),
+            *packs_left_out({"semgrep_packs_not_usable": _offline_packs_left_out}),
+        ]:
+            print(f"⚠️  {sentence}\n   {next_step}", file=sys.stderr, flush=True)
         # Per-pack language applicability (QoL #16a). Tells the
         # operator how many rules in each baseline pack actually
         # match the target's language(s) — without this they read
@@ -4261,7 +4300,8 @@ def main() -> None:
                     _target_langs, _codeql_running,
                     llm_configured=_llm_configured(),
                 ))
-        logger.info("Starting Semgrep scans...")
+        if not semgrep_missing:
+            logger.info("Starting Semgrep scans...")
         # CodeQL stage overlap: the two heavyweight stages are
         # independent SARIF producers, and the CodeQL DB build is
         # usually the critical path — start it before the Semgrep
@@ -4306,8 +4346,6 @@ def main() -> None:
                 outcome=_codeql_outcome,
             )
 
-        semgrep_missing = "" if _semgrep_program() else _semgrep_missing_note(rules_dirs)
-
         def _abort_codeql_stage() -> None:
             # An exception between submit and join (semgrep's fail-loud
             # SandboxSetupError, KeyboardInterrupt) used to propagate
@@ -4323,7 +4361,6 @@ def main() -> None:
 
         try:
             if semgrep_missing:
-                print(f"⚠️  {semgrep_missing} {INSTALL_SEMGREP}", file=sys.stderr)
                 semgrep_sarifs, semgrep_failed = [], []
             elif args.sequential:
                 # Fallback to sequential for debugging
@@ -4710,6 +4747,8 @@ def main() -> None:
         metrics["semgrep_all_failed"] = all_semgrep_failed
         if semgrep_missing:
             metrics["semgrep_not_installed"] = semgrep_missing
+        if _offline_packs_left_out:
+            metrics["semgrep_packs_not_usable"] = {why: list(ids) for why, ids in _offline_packs_left_out.items()}
         if semgrep_failure:
             metrics["semgrep_failure_reason"] = semgrep_failure
         # Registry packs the reachability probe dropped before dispatch
@@ -4775,7 +4814,9 @@ def main() -> None:
             # Semgrep coverage — find JSON outputs alongside SARIFs.
             # See ``_resolve_rules_applied`` for why this isn't just
             # ``groups`` or rule-dir names.
-            _packs_not_run = {*_dropped_registry_packs, *semgrep_failed}
+            _left_out_ids = {pack_id for ids in _offline_packs_left_out.values() for pack_id in ids}
+            _packs_not_run = {*_dropped_registry_packs, *semgrep_failed,
+                              *(name for name, pack_id in registry_packs if pack_id in _left_out_ids)}
             _rules_applied = _resolve_rules_applied(
                 resolved_baseline, rules_dirs, _packs_not_run,
             )
@@ -4900,10 +4941,16 @@ def main() -> None:
 
         # Exit policy is independent of retained findings and coverage. Partial
         # scans keep the existing exit policy but must not advertise success.
-        exit_code = 4 if all_semgrep_failed or (RaptorConfig.SEMGREP_OFFLINE and semgrep_failed) else 0
+        # An offline scan exits with 4 also when it has results but lacked rule
+        # packs; execution_status tells the two apart.
         from core.reporting.scan_coverage import scan_execution_status
         from core.reporting.unscanned import nothing_to_scan
-        metrics["execution_status"] = "error" if exit_code else NOT_APPLICABLE if nothing_to_scan(metrics) else "ok"
+        nothing = nothing_to_scan(metrics)
+        lacked_packs = RaptorConfig.SEMGREP_OFFLINE and (
+            bool(semgrep_failed) or (bool(_offline_packs_left_out) and not nothing))
+        exit_code = 4 if all_semgrep_failed or lacked_packs else 0
+        metrics["execution_status"] = ("error" if all_semgrep_failed
+                                       else NOT_APPLICABLE if nothing and not exit_code else "ok")
         metrics["execution_status"] = scan_execution_status(metrics)
         save_json(out_dir / "scan_metrics.json", metrics)
 
@@ -4981,9 +5028,10 @@ def main() -> None:
         except Exception as exc:  # noqa: BLE001 — a note must not end a finished scan
             logger.warning("Could not check for pins under longer rule names: %s", exc)
         scan_stages = [StageEnvelope(
-            "semgrep", "failed" if all_semgrep_failed else ("partial" if semgrep_failed else ("completed" if semgrep_sarifs else "unknown")),
+            "semgrep", "failed" if all_semgrep_failed else ("partial" if semgrep_failed or _offline_packs_left_out else ("completed" if semgrep_sarifs else "unknown")),
             reason=f"{len(semgrep_failed)} rule packs failed" if semgrep_failed else (
-                semgrep_missing or ("" if semgrep_sarifs else "No Semgrep artifact; execution is not attested")),
+                semgrep_missing or " ".join(
+                    sentence for sentence, _step in packs_left_out(metrics)) or ("" if semgrep_sarifs else "No Semgrep artifact; execution is not attested")),
         )]
         if metrics.get("codeql_not_applicable"):
             scan_stages.append(StageEnvelope("codeql", "skipped", reason=NO_CODEQL_LANGUAGE))

@@ -787,6 +787,8 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
                         lambda *a, **kw: (inputs, ['pack-0', 'pack-1'][:failed_count]))
     monkeypatch.setattr(_scanner_mod, '_dropped_registry_packs', ['uncached'] if dropped else [])
     monkeypatch.setattr(_scanner_mod.RaptorConfig, 'SEMGREP_OFFLINE', offline)
+    # All rule packs are here; an offline scan can still have one that fails.
+    monkeypatch.setattr(_scanner_mod, '_offline_config', lambda config: config)
     monkeypatch.setattr(core.run.gaps, 'gap_summary', lambda *a: gaps)
     monkeypatch.setattr(_scanner_mod, 'run_codeql', lambda *a, **kw: codeql_reports)
     def current_cocci(repo_path, out_dir, *, on_coverage):
@@ -819,7 +821,7 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
     metrics = json.loads((out / 'scan_metrics.json').read_text())
     # The result files name no files here, unless another tool or a stage does.
     unknown_files = stage_mode in (False, 'cocci') and metadata_state is None
-    status = 'error' if expected_exit else 'partial' if unknown_files or merge_fails or failed_count or dropped or gaps or stage_mode in ('empty', 'configuration', 'config-error', 'config-write-refused', 'old-semgrep') or metadata_state else 'ok'
+    status = 'error' if failed_count == 2 else 'partial' if unknown_files or merge_fails or failed_count or dropped or gaps or stage_mode in ('empty', 'configuration', 'config-error', 'config-write-refused', 'old-semgrep') or metadata_state else 'ok'
     assert metrics['execution_status'] == status
     stdout = capsys.readouterr().out
     result = json.loads(stdout[stdout.rfind('\n{') + 1:])
@@ -1351,3 +1353,29 @@ def test_config_index_ignores_known_nonfile_candidate(tmp_path):
     (visible / 'owned.properties').write_text('owned_key=value\n')
     (directory_candidate / 'owned.properties').mkdir()
     assert resolver._FileIndex(tmp_path).locate('owned.properties') == ([visible / 'owned.properties'], False)
+
+
+def test_an_offline_scan_leaves_out_only_the_packs_it_cannot_use(tmp_path, monkeypatch):
+    config = _scanner_mod.RaptorConfig
+    monkeypatch.setattr(_scanner_mod, "_offline_packs_left_out", {})
+    monkeypatch.setattr(config, "SEMGREP_REGISTRY_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(config, "POLICY_GROUP_TO_SEMGREP_PACK", {"secrets": ("semgrep_secrets", "p/secrets")})
+    (tmp_path / "c.p.good.json").write_text('{"rules": [{"id": "r"}]}')
+    (tmp_path / "c.p.torn.json").write_text('{"rules": [{"id": "r"}, ')
+    (tmp_path / "own").mkdir()
+    packs = _scanner_mod._registry_packs(
+        ["/rules/secrets", "/rules/auth"], [("a", "p/good"), ("b", "p/torn"), ("c", "p/absent")])
+    assert [pack for _name, pack in packs] == ["p/secrets", "p/good", "p/torn", "p/absent"]
+
+    monkeypatch.setenv("RAPTOR_SEMGREP_OFFLINE", "1")
+    configs = [("own", str(tmp_path / "own")), *((name, _scanner_mod._registry_config(pack)) for name, pack in packs)]
+    for _again in range(2):
+        assert _scanner_mod._drop_unreachable_registry_packs(configs) == [
+            ("own", str(tmp_path / "own")), ("a", str(tmp_path / "c.p.good.json"))]
+    left_out = _scanner_mod._offline_packs_left_out
+    assert left_out == {"missing": ["p/secrets", "p/absent"], "damaged": ["p/torn"]}
+    [(sentence, next_step)] = _scanner_mod.packs_left_out({"semgrep_packs_not_usable": left_out})
+    assert "not on this machine: p/secrets, p/absent; damaged: p/torn" in sentence
+    assert "--packs secrets,absent,torn " in next_step
+    with pytest.raises(ValueError):
+        _scanner_mod._offline_config("https://example.invalid/rules.yml")

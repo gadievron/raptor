@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from core.config import RaptorConfig
 from core.run.tests.test_agentic_final_report import _CODEQL as _CODEQL_RUNS
 from core.run.tests.test_agentic_final_report import _SCANNERS
 from core.sandbox import check_net_available
@@ -304,6 +305,67 @@ def test_a_scan_that_cannot_start_semgrep_fails(lab, options):
     assert "rule packs failed" in err
     assert "File exists" in lab.record["extra"]["error"]
     assert lab.json("scan_metrics.json")["execution_status"] == "error"
+
+
+def _packs_a_python_scan_lacks():
+    stored = RaptorConfig.SEMGREP_REGISTRY_CACHE_DIR
+    lacking = [pack for pack in ("p/security-audit", "p/trailofbits")
+               if not (stored / f"c.{pack.replace('/', '.')}.json").exists()]
+    return lacking or pytest.skip("this installation has the rule packs for offline mode")
+
+
+@pytest.mark.wall_budget(60)  # A whole real scan takes seconds, and more on a busy runner.
+@pytest.mark.parametrize("options", [(), pytest.param(("--sequential",), marks=pytest.mark.slow)])
+def test_an_offline_scan_goes_on_without_the_rule_packs_it_lacks(lab, options):
+    lacking = _packs_a_python_scan_lacks()
+    lab.install("found", None)
+    lab.env["RAPTOR_SEMGREP_OFFLINE"] = "1"
+    code, out, err = lab.run("scan", *options)
+    assert code == 4, err[-3000:]
+    assert "Traceback" not in out + err
+    metrics = lab.json("scan_metrics.json")
+    assert (metrics["execution_status"], metrics["semgrep_all_failed"]) == ("partial", False)
+    assert metrics["total_findings"] > 0
+    assert (lab.out / "combined.sarif").exists()
+    before, last_lines = err.split("The scan ran, but it is NOT COMPLETE (exit code 4).")
+    for text in (before, last_lines, lab.record["extra"]["missing_coverage"], (lab.out / "scan-report.md").read_text()):
+        assert "left out of this scan, because offline mode is on" in text
+        assert all(pack in text for pack in lacking)
+    assert "cache-packs.py import" in last_lines and str(lab.out) in last_lines
+    assert "The run failed" not in err
+    assert (lab.record["status"], lab.record["extra"]["execution_status"]) == ("completed", "partial")
+
+
+@pytest.mark.slow
+def test_an_offline_scan_without_any_usable_rules_fails(lab):
+    lacking = _packs_a_python_scan_lacks()
+    lab.install("empty", None)
+    lab.env["RAPTOR_SEMGREP_OFFLINE"] = "1"
+    code, _out, err = lab.run("scan")
+    assert code == 4, err[-3000:]
+    assert lab.json("scan_metrics.json")["execution_status"] == "error"
+    assert all(pack in err.split("The run failed:")[1] for pack in lacking)
+    assert "The scan ran" not in err
+    assert lab.record["status"] == "failed"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("semgrep", ["found", "empty"])
+def test_an_offline_agentic_run_uses_what_the_other_rule_packs_found(lab, semgrep):
+    lacking = _packs_a_python_scan_lacks()
+    lab.install(semgrep, "found")
+    lab.env["RAPTOR_SEMGREP_OFFLINE"] = "1"
+    code, out, err = lab.agentic()
+    assert code == 0, err[-3000:]
+    assert "Traceback" not in out + err
+    assert "NOT COMPLETE" in out
+    assert ("     Semgrep: at least " in out) is (semgrep == "found")
+    assert ("     Semgrep: did not finish\n" in out) is (semgrep == "empty")
+    assert "     CodeQL: 1\n" in out
+    for text in (out, lab.record["extra"]["missing_coverage"]):
+        assert "left out of this scan, because offline mode is on" in text
+        assert all(pack in text for pack in lacking)
+    assert "cache-packs.py import" in out
 
 
 @pytest.mark.slow

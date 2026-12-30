@@ -52,7 +52,7 @@ def apply_scan_metrics(context: ReportContext, metrics: dict) -> None:
     captured = json_value(metrics)
     context.extensions["raptor.scan_metrics"] = captured
     failures = (
-        "semgrep_failed_packs", "dropped_registry_packs", "sarif_merge_failed",
+        "semgrep_failed_packs", "dropped_registry_packs", "semgrep_packs_not_usable", "sarif_merge_failed",
         "analysis_gaps", "semgrep_dropped_files", "codeql_no_output",
         "tool_execution_failures", "tool_coverage_limitations", "sarif_input_errors",
         "semgrep_metadata_errors", "semgrep_partial_files", "semgrep_skipped_rules",
