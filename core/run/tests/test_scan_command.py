@@ -4,7 +4,9 @@ Only the ``semgrep`` program is replaced. Each test looks for the finding in
 the result, because a scan that lost everything can also end quietly.
 """
 
+import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -69,3 +71,21 @@ def test_the_launcher_scans_without_a_claude_session(lab, claude):  # noqa: F811
     assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
     assert lab.json("scan_metrics.json")["total_findings"] == 1
     assert not (lab.home / "claude-was-started").exists()
+
+
+def test_a_scan_without_user_namespaces_finds_something_and_says_what_is_weaker(lab):  # noqa: F811
+    """Like a container in which no user namespace can be made."""
+    without = ["bwrap", "--unshare-user", "--disable-userns", "--bind", "/", "/", "--dev-bind", "/dev", "/dev",
+               "--proc", "/proc"]
+    if not shutil.which("bwrap") or subprocess.run([*without, "true"], capture_output=True, timeout=30).returncode:
+        pytest.skip("bwrap cannot take user namespaces away here")
+    lab.install("found", None)
+    done = subprocess.run(
+        [*without, sys.executable, str(_REPO / "raptor.py"), "scan", "--repo", str(lab.target), "--out", str(lab.out),
+         "--policy_groups", "secrets"],
+        env=lab.env, cwd=lab.home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+    metrics = lab.json("scan_metrics.json")
+    assert metrics["total_findings"] == 1
+    assert metrics["semgrep_failed_packs"] == []
+    assert "without namespace isolation" in done.stderr

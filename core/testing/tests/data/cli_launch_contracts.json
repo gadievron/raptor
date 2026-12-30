@@ -483,7 +483,7 @@
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "92d195606887c7d5eba905b98d3a6b516afbb453125df49ef9043d42221881d4",
     "core/run/tests/test_scanner_failures_end_to_end.py": "ef4e675db2be2c5cda024aba6e536aac5428c285f5e11822ab77eb56caf3d7f1",
-    "core/run/tests/test_scan_command.py": "ef6df50d2a07cd8e982d3375b33cb73d58a040fdce86c00a6c190eb41401fe16",
+    "core/run/tests/test_scan_command.py": "ae5b1d57ba986947112b3b83b0ad35256d1bccd4dee183d716609a4a3f6d6c10",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
     "core/run/tests/test_supervisor.py": "74f57d421c550c7ec11021c2d2e59783a8c3eb3f44c9fc7c40a78da42cba809a",
@@ -21022,6 +21022,22 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the dependency scan command in the test process with temporary home, target and output locations. Replace the summary printer so callers can inspect the run record separately."
+    },
+    {
+      "path": "core/run/tests/test_scan_command.py",
+      "scope": "test_a_scan_without_user_namespaces_finds_something_and_says_what_is_weaker",
+      "signature": "1d967a6bbf9f4de852212ba965c31b1014504d4307decb976de6752592b5c549",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask bwrap, for at most 30 seconds, whether it can start a program that cannot make user namespaces. Skip the test if it cannot."
+    },
+    {
+      "path": "core/run/tests/test_scan_command.py",
+      "scope": "test_a_scan_without_user_namespaces_finds_something_and_says_what_is_weaker",
+      "signature": "9284cf3c8edee6e346908d4d2a9fd5578a842351e69c8af731af217a0cb348be",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a scan with a stand-in Semgrep where no user namespace can be made, in a temporary home and for at most 300 seconds. Require its finding and the note about the weaker isolation."
     },
     {
       "path": "core/run/tests/test_scan_command.py",
