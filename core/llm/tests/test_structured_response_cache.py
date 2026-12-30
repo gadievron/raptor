@@ -355,6 +355,7 @@ def test_concurrent_same_key_dedupes_to_one_provider_call(
     assert all(r.result == {"verdict": "safe"} for r in results)
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_concurrent_distinct_keys_run_in_parallel(tmp_path: Path) -> None:
     """The per-key lock must NOT serialise distinct keys against each
     other — that would be a regression on parallelism. Eight different
