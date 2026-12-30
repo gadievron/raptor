@@ -3741,6 +3741,10 @@ def main() -> int:
         analysis=_available.llm_available, models=_available.external_llm,
         sequential=args.sequential, sca_review=args.sca,
         exploits=not args.no_exploits, journal=not args.no_journal)
+    if _available.llm_available or getattr(args, "taint_crossfile", False):
+        # The specs that earlier runs learned guide the data flow checks.
+        from core.iris.api import prepare_for_run as prepare_learned_specs
+        prepare_learned_specs(Path(args.out) if args.out else None, None)
     from core.sandbox._private_view import require_codeql_view, require_private_view
     from packages.codeql import is_available as _codeql_available
     from packages.codeql.language_detector import has_codeql_language

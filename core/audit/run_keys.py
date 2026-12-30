@@ -15,7 +15,9 @@ warning. A refusal by the key protection itself is passed on unchanged.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
+import shutil
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,20 @@ def _sweeps_c_files(checklist: Any) -> bool:
     return is_available() and any(
         (entry.get("language") or detect_language(str(entry.get("path") or ""))) in ("c", "cpp")
         for entry in files or () if isinstance(entry, dict))
+
+
+def _refines_specs(checklist: Any) -> bool:
+    """Whether learned specs can be saved: that takes a function and a tool to
+    check them with, Joern or CodeQL. Without one the audit skips that phase."""
+    from core.audit.joern_backend import joern_available
+    from core.config import RaptorConfig
+
+    files = checklist.get("files") if isinstance(checklist, dict) else None
+    return (any(entry.get("items") or entry.get("functions")
+                for entry in files or () if isinstance(entry, dict))
+            and (joern_available() or bool(
+                RaptorConfig.CODEQL_ENABLED
+                and (os.environ.get("CODEQL_CLI") or shutil.which("codeql")))))
 
 
 def load_run_keys(out_dir: Path, checklist: Any) -> None:
@@ -48,3 +64,7 @@ def load_run_keys(out_dir: Path, checklist: Any) -> None:
     if not integrity.prepare_for_run():
         logger.warning("no usable scorecard key: this audit does not record how "
                        "reliable its models were in a form that is trusted later")
+
+    # Specs learned in earlier runs of the project are read, new ones saved.
+    from core.iris.api import prepare_for_run
+    prepare_for_run(out_dir, writes=_refines_specs(checklist))

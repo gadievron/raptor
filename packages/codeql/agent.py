@@ -518,6 +518,10 @@ class CodeQLAgent:
         # languages run in threads, and a first use after them is refused.
         from packages.codeql import cache_integrity
         cache_integrity.prepare_for_run()
+        if RaptorConfig.CODEQL_LEARNED_MODELS_ENABLED or RaptorConfig.CODEQL_TAINT_MAD_ENABLED:
+            # The learned models are read after the builds.
+            from core.iris.api import prepare_for_run as prepare_learned_models
+            prepare_learned_models(self.out_dir)
 
         errors = []
         lost_language_reasons: dict[str, str] = {}

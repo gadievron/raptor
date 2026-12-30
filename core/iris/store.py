@@ -244,6 +244,22 @@ def load_assumptions(
     return assumptions
 
 
+def has_signed_store(out_dir: Path) -> bool:
+    """Whether reading this project's specs takes the signing key."""
+    from . import integrity as _integrity
+    return _integrity.extract_token(load_store_metadata(out_dir)) is not None
+
+
+def _signing_is_off() -> bool:
+    """Whether a write would replace signed specs by unsigned, floored ones."""
+    from . import integrity as _integrity
+    if not _integrity.is_off():
+        return False
+    logger.warning("iris.store: new specs are not saved, because the signing key is "
+                   "not used in this run; the stored specs are unchanged")
+    return True
+
+
 def load_store_metadata(out_dir: Path) -> dict[str, Any]:
     """Load the full store envelope (specs + metadata)."""
     path = _store_path(out_dir)
@@ -383,6 +399,8 @@ def persist_refined_specs(
     # whose rounds evaluated successfully but confirmed nothing is NOT
     # gated — "0 true positives" is a legitimate result; synthesis-only
     # runs (empty history) persist as before.
+    if _signing_is_off():
+        return None
     round_dicts = [h for h in (history or []) if isinstance(h, dict)]
     if round_dicts and all(h.get("aborted") for h in round_dicts):
         logger.warning(

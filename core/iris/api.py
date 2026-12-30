@@ -22,13 +22,40 @@ from pathlib import Path
 
 from core.evidence import TIER_RANK, EvidenceTier
 
-from .store import load_specs, load_store_metadata, save_specs, store_lock
+from .store import (
+    _signing_is_off,
+    has_signed_store,
+    load_specs,
+    load_store_metadata,
+    save_specs,
+    store_lock,
+)
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .specs import TaintSpec
 
 logger = logging.getLogger(__name__)
+
+
+def prepare_for_run(*out_dirs: Path | None, writes: bool = False) -> None:
+    """Load the key of the spec store before a run's first sandboxed command.
+
+    Only if the run needs it: it *writes* specs, or a store that it reads is
+    signed. *out_dirs* are run folders as for :func:`load_project_specs`, None
+    for the active project. A key first used after a sandboxed command is
+    refused, and then no stored spec counts as confirmed by a tool.
+    """
+    from . import integrity
+    try:
+        needed = writes or any(
+            resolved is not None and has_signed_store(resolved)
+            for resolved in map(_resolve_out_dir, out_dirs))
+    except (OSError, ValueError):
+        logger.warning("IRIS: the stored specs could not be examined", exc_info=True)
+        return
+    if needed:
+        integrity.prepare_for_run()
 
 
 def load_project_specs(
@@ -243,7 +270,7 @@ def promote_spec_on_annotation(
         return None
 
     resolved = _resolve_out_dir(out_dir)
-    if resolved is None:
+    if resolved is None or _signing_is_off():
         return None
 
     # The promotion is a load → mutate → re-save of the shared

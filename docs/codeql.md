@@ -405,8 +405,12 @@ suite is re-run with it, recording a baseline-vs-augmented finding
 diff -- data for whether learned specs widen real coverage. Disable
 with `--no-learned-models`.
 
-A run that analyses its findings loads the signing keys of the response cache
-and of the model scorecard before its first sandboxed command.
+The learned specs are signed. If the project has any, the run loads their key
+before its first sandboxed command. A key that cannot be loaded or protected
+then is named in a warning; the run goes on, no spec counts as confirmed by a
+tool, and the stored ones are left as they are. A run that analyses its findings
+loads the keys of the response cache and of the model scorecard at the same
+time.
 
 ### Phase 5 -- Reporting
 

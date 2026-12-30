@@ -114,7 +114,7 @@ class _Reached(BaseException):
 @pytest.mark.parametrize("sequential", [False, True])
 def test_main_prepares_before_the_first_launch(tmp_path, monkeypatch, sequential):
     """The first launch of all is the git copy of a target without .git."""
-    module, seen = _import_agentic(), []
+    module, seen, learned = _import_agentic(), [], []
 
     def launch(*_args, **_options):
         raise _Reached
@@ -123,6 +123,7 @@ def test_main_prepares_before_the_first_launch(tmp_path, monkeypatch, sequential
     monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
         external_llm=True, claude_code=False, llm_available=True))
     monkeypatch.setattr(agentic_keys, "prepare_main", lambda **options: seen.append(options))
+    monkeypatch.setattr("core.iris.api.prepare_for_run", lambda *folders: learned.append(folders))
     monkeypatch.setattr("core.git.snapshot.commit_snapshot", launch)
     monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(tmp_path / "target"),
                                       "--no-exploits", *(["--sequential"] if sequential else [])])
@@ -130,18 +131,20 @@ def test_main_prepares_before_the_first_launch(tmp_path, monkeypatch, sequential
         module.main()
     assert seen == [{"analysis": True, "models": True, "sequential": sequential,
                      "sca_review": False, "exploits": False, "journal": True}]
+    assert learned == [(None, None)]  # No folder yet: the specs of the active project.
 
 
 @pytest.mark.parametrize("prep_only", [False, True])
 def test_agent_prepares_before_it_starts(tmp_path, monkeypatch, prep_only):
     from packages.llm_analysis import agent
-    seen = []
+    seen, learned = [], []
 
     def start(*_args, **_options):
         raise _Reached
 
     (tmp_path / "findings.json").write_text("[]")
     monkeypatch.setattr(agentic_keys, "prepare_agent", lambda **options: seen.append(options))
+    monkeypatch.setattr("core.iris.api.prepare_for_run", lambda *folders: learned.append(folders))
     monkeypatch.setattr(agent, "AutonomousSecurityAgentV2", start)
     monkeypatch.setattr(sys, "argv", [
         "agent.py", "--repo", str(tmp_path), "--findings", str(tmp_path / "findings.json"),
@@ -149,6 +152,7 @@ def test_agent_prepares_before_it_starts(tmp_path, monkeypatch, prep_only):
     with pytest.raises(_Reached):
         agent.main()
     assert seen == ([] if prep_only else [{"exploits": True, "journal": True}])
+    assert learned == ([] if prep_only else [(tmp_path / "out", None)])
 
 
 @linux

@@ -20,7 +20,7 @@ from core.audit.tests.test_journal_key_before_codeql_build import REPO, _setup
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
 
 CASE = '''
-import importlib, importlib.machinery, importlib.util, json, os, sys, tempfile, threading
+import importlib, importlib.machinery, importlib.util, json, os, sys, tempfile, threading, types
 from pathlib import Path
 
 repo, target, out, case = sys.argv[1], sys.argv[2], Path(sys.argv[3]), json.loads(sys.argv[4])
@@ -69,7 +69,15 @@ def codeql():
     from packages.codeql import cache_integrity
     return cache_integrity.mint("cpp", {"language": "cpp"}) is not None
 
-USES = {"sweep": sweep, "scorecard": scorecard, "verdict": verdict, "codeql": codeql}
+def learned():
+    from core.iris import api, specs, store
+    found = specs.TaintSpec(function="first", file="a.c", role="sanitiser",
+                            evidence_tier=specs.EvidenceTier.XREF_BACKED)
+    store.persist_refined_specs(out, [found], target_path=Path(target))
+    return sorted(api.get_project_sanitisers(out_dir=out, target_path=Path(target)))
+
+USES = {"sweep": sweep, "scorecard": scorecard, "verdict": verdict, "codeql": codeql,
+        "learned": learned}
 
 def in_a_review_thread(work):
     answers = []
@@ -101,8 +109,12 @@ def load(*args):
     return original(*args)
 run_keys.load_run_keys = load
 runner.is_available = lambda: case.get("spatch", True)
+from core.audit import joern_backend
+from core.config import RaptorConfig
+joern_backend.joern_available = lambda *_: case["use"] == "learned"
+os.environ.pop("CODEQL_CLI", None)
+run_keys.shutil = types.SimpleNamespace(which=lambda _name: None)
 if case["use"] == "codeql":
-    from core.config import RaptorConfig
     from packages.codeql import database_manager, language_detector
 
     class Manager:
@@ -256,3 +268,16 @@ def test_a_forecast_loads_no_key_for_model_calls(tmp_path):
     keys = {item.name for item in (tmp_path / "data" / "raptor").glob("*.key")}
     assert not keys & {"llm-cache-mac.key", "scorecard-mac.key", "codeql-cache-mac.key",
                        "sweep-checkpoint-mac.key"}, keys
+
+
+@AFTER
+def test_learned_specs_are_saved_and_trusted_after_a_tool(tmp_path, after):
+    env = _setup(tmp_path)
+    facts, _stderr = _run(tmp_path, env, "learned", after=after)
+    assert facts["use"] == ["first"]
+    _still_signs(facts)
+
+
+def test_an_audit_without_a_tool_to_check_specs_does_not_load_their_key(tmp_path):
+    facts, _stderr = _run(tmp_path, _setup(tmp_path), "scorecard")
+    assert "iris-store-mac.key" not in facts["keys"] and "scorecard-mac.key" in facts["keys"]

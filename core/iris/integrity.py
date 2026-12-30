@@ -51,6 +51,11 @@ from pathlib import Path
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
+from core.security._late_key import (
+    _is_registered,
+    is_switched_off,
+    prepare_optional_key,
+)
 
 logger = get_logger(__name__)
 
@@ -97,6 +102,9 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
+
 def _load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
@@ -106,10 +114,41 @@ def _load_or_create_key() -> bytes | None:
     winner's create-to-write window instead of mis-flagging the
     mid-write key as suspect (which left the loser's envelope
     unstamped — every stored tier floored to heuristic on the next
-    read — under a false suspect-key warning)."""
-    return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key)
+    read — under a false suspect-key warning).
+
+    After a sandboxed launch, a loader's own reader is refused even for a key
+    that is already in use and excluded from every child. The shared reader
+    checks the opened file against that registration, so it serves such a key.
+    Any other key keeps the own reader: its first use after a launch is refused
+    without marking the process, which would stop later launches."""
+    path = _key_path()
+    if is_switched_off(path):
+        return None
+    shared = (_read_existing_key is _DEFAULT_READ_EXISTING_KEY
+              and _is_registered(path))
+    try:
+        return mac_key.load_or_create_key(
+            path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+            read_existing=None if shared else _read_existing_key)
+    except mac_key.ExistingKeyRefused:
+        # Callers go on without the specs, so nobody else would say why.
+        _warn_once_suspect_key(
+            path, "it was not loaded before the first sandboxed command",
+            "start the command again")
+        raise
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed child. With a key
+    the launch guard cannot protect, the run goes on without tool-confirmed
+    specs, and the stored ones are left as they are."""
+    return prepare_optional_key(
+        _key_path(), _load_or_create_key, _warn_once_suspect_key)
+
+
+def is_off() -> bool:
+    """Whether this process does without the key, so it must not write a store."""
+    return is_switched_off(_key_path())
 
 
 def key_usable() -> bool:

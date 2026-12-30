@@ -4970,6 +4970,9 @@ def main() -> int:
         from core.run import agentic_keys
         agentic_keys.prepare_agent(
             exploits=not args.no_exploits, journal=not args.no_journal)
+        # The specs that earlier runs learned guide the data flow checks.
+        from core.iris.api import prepare_for_run as prepare_learned_specs
+        prepare_learned_specs(out_dir, None)
     agent = AutonomousSecurityAgentV2(
         repo_path, out_dir,
         prep_only=prep_only,
