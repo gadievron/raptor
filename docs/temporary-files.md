@@ -65,36 +65,35 @@ durable output directory before removing session scratch.
 
 ## Optional cgroup tracking on Linux
 
-The launcher first tries an existing writable cgroup v2 delegation. Where
-available, it can request a temporary delegated scope from the systemd user
-manager. This needs no sudo and changes no persistent service configuration.
-The supervisor remains outside the frontend's group and filesystem sandbox.
+```text
+raptor: session process tracking unavailable; temporary files will be retained. Details: bin/raptor cleanup --list
+```
 
-On session exit, the supervisor stops remaining processes in its group and
-waits for the group to become empty. Tracking does not impose memory, CPU,
-or process-count limits. An unrestricted frontend can start work outside its
-group, so an empty group alone does not authorize deleting its scratch.
-These sessions remain `retained` for explicit cleanup after you have checked
-that no other programs need their temporary files.
+Run `bin/raptor cleanup --list` with the same account and `RAPTOR_REGISTRY_HOME`
+setting you used at launch. Find the session ID from the exit notice and
+check the failed operation, error message and `errno` if available. Leave
+`retained` files in place until you know no program still needs them.
+Then follow [Inspect and clean session scratch](#inspect-and-clean-session-scratch).
 
-If tracking is unavailable or attachment fails before the command starts,
-RAPTOR continues without a confirmation prompt and retains the session's scratch.
-The startup notice points to `bin/raptor cleanup --list`, which shows the failed
-tracking operations, error details and errno where available. Retention does not
-waive sandbox requirements or resource limits required by individual analysis tools.
-`--allow-degraded-cleanup` remains accepted for older scripts, but is no longer required.
+If tracking is unavailable or RAPTOR cannot attach the command to a cgroup,
+RAPTOR continues without a confirmation prompt. Older scripts can still pass
+`--allow-degraded-cleanup`. Tracking sets no CPU, memory or process-count
+limits. Each analysis tool’s sandbox and resource requirements still apply.
 
-On Linux, run from a normal user login session with a running systemd user manager
-and a writable delegated cgroup hierarchy. SSH, sudo, services and containers may
-have different user-bus access and cgroup permissions. RAPTOR also honors configured
-`XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` when deciding whether to try the user
-manager. A read-only cgroup mount needs a host session or appropriately delegated
-container; changing permissions on the entire host cgroup tree is not required.
-Older kernels without `cgroup.kill` cannot provide this tracking backend.
+For tracking, use a writable cgroup v2 delegation on a kernel with
+`cgroup.kill`. If you lack a delegation, RAPTOR can request a temporary one
+through `/usr/bin/systemd-run` without sudo or persistent service changes.
 
-Process groups and PID lists are not substituted for cgroup tracking: daemonized
-children can escape those groups, and PID disappearance alone does not prove the
-temporary files are unused. Inspect retained sessions before explicit cleanup.
+- If the user bus is unavailable, try a normal login with a running systemd
+  user manager. Check that `DBUS_SESSION_BUS_ADDRESS` points to your login’s
+  bus. If unset, check for `bus` in `XDG_RUNTIME_DIR` (default
+  `/run/user/<uid>`). SSH, sudo, services and containers can change bus
+  access and cgroup permissions.
+- If the cgroup mount is read-only, use a host session or a container with
+  a writable delegation. Do not loosen permissions across the host cgroup tree.
 
-If a supervisor crashes, normal cleanup retains uncertain scratch; it does
-not kill unrelated work or infer that files are unused from a missing PID.
+At exit, RAPTOR tries to stop remaining processes in the tracked cgroup. An
+unrestricted frontend can start work outside that group, so RAPTOR retains
+scratch even when the group is empty. After a supervisor crash, normal
+cleanup also keeps files whose use is uncertain. A missing PID or an empty
+process group does not prove that the files are safe to remove.
