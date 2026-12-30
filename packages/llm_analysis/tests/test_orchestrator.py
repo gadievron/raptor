@@ -39,6 +39,20 @@ def _isolated_defense_telemetry(monkeypatch):
     pin_defense_telemetry(monkeypatch)
 
 
+def _own_folders_only():
+    """An environment without keys, in which RAPTOR still uses the folders of this test."""
+    names = ("RAPTOR_DIR", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+             "RAPTOR_CONFIG", "RAPTOR_SCORECARD_PATH", "RAPTOR_REGISTRY_HOME")
+    return {name: os.environ[name] for name in names if name in os.environ}
+
+
+def test_the_emptied_environment_keeps_the_files_of_the_test():
+    kept = _own_folders_only()
+    for name in ("RAPTOR_CONFIG", "RAPTOR_SCORECARD_PATH", "XDG_DATA_HOME"):
+        assert kept[name] == os.environ[name]
+    assert not [name for name in kept if "KEY" in name or "TOKEN" in name]
+
+
 def _make_prep_report(findings=None, mode="prep_only"):
     """Create a minimal prep report dict."""
     if findings is None:
@@ -308,7 +322,7 @@ class TestOrchestrate:
         report_path = tmp_path / "report.json"
         report_path.write_text(json.dumps(report))
 
-        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+        with patch.dict(os.environ, _own_folders_only(), clear=True), \
              patch("core.llm.cc_adapter.resolve_claude_cli", return_value=None):
             result = orchestrate(
                 prep_report_path=report_path,
@@ -375,7 +389,7 @@ class TestOrchestrate:
             ),
         }
 
-        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+        with patch.dict(os.environ, _own_folders_only(), clear=True), \
              patch("core.llm.cc_adapter.resolve_claude_cli", return_value="/usr/bin/claude"), \
              patch("core.sandbox.run_untrusted_networked",
                    side_effect=_mock_subprocess_ok(cc_results)):
@@ -418,7 +432,7 @@ class TestOrchestrate:
         }
         cc_results = [json.dumps(sloppy)]
 
-        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+        with patch.dict(os.environ, _own_folders_only(), clear=True), \
              patch("core.llm.cc_adapter.resolve_claude_cli", return_value="/usr/bin/claude"), \
              patch("core.sandbox.run_untrusted_networked",
                    side_effect=_mock_subprocess_ok(cc_results)):
@@ -454,7 +468,7 @@ class TestOrchestrate:
         report_path = tmp_path / "report.json"
         report_path.write_text(json.dumps(report))
 
-        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+        with patch.dict(os.environ, _own_folders_only(), clear=True), \
              patch("core.llm.cc_adapter.resolve_claude_cli", return_value="/usr/bin/claude"):
             result = orchestrate(
                 prep_report_path=report_path,
@@ -481,7 +495,7 @@ class TestOrchestrate:
             result.stderr = "Error 401 Unauthorized"
             return result
 
-        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+        with patch.dict(os.environ, _own_folders_only(), clear=True), \
              patch("core.llm.cc_adapter.resolve_claude_cli", return_value="/usr/bin/claude"), \
              patch("core.sandbox.run_untrusted_networked", side_effect=mock_run):
             result = orchestrate(
@@ -1114,7 +1128,7 @@ class TestWeakenedDefenses:
 
         cc_result = json.dumps(_make_cc_result("finding-001"))
 
-        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+        with patch.dict(os.environ, _own_folders_only(), clear=True), \
              patch("core.llm.cc_adapter.resolve_claude_cli",
                    return_value="/usr/bin/claude"), \
              patch("core.sandbox.run_untrusted_networked",
