@@ -1230,6 +1230,26 @@ def _announce_env_direct_downgrade(
         )
 
 
+#: Settings of a web scan. The cleaned environment of the scan leaves them out.
+_WEB_SETTINGS = ("RAPTOR_WEB_REQUIRED_HOSTS", "RAPTOR_ORIGIN_VERIFY_FILE", "RAPTOR_WEB_BROWSER_EXECUTABLE",
+                 "RAPTOR_NAT64_PREFIXES")
+
+
+def _pass_on_web_settings(env: dict) -> None:
+    """Hand the user's settings to the web scan, but not those of an agent."""
+    from core.security.operator_folders import in_agent_session
+    from core.security.session_variables import SetBy, set_by
+    agent = in_agent_session()
+    for name in _WEB_SETTINGS:
+        if name not in os.environ:
+            continue
+        if agent and set_by(name) is not SetBy.FRONT_END:
+            print(f"raptor web: {name} is ignored. In an agent session it counts only if the session was "
+                  "started with it.", file=sys.stderr)
+        else:
+            env[name] = os.environ[name]
+
+
 def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> int:
     """
     Run a RAPTOR script with given arguments.
@@ -1299,6 +1319,8 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
             # validated. Forwarding grants nothing by itself: the child
             # validates against the uid-owned consent file.
             passthrough_nonce_env(worker_env)
+            if script_path.parent.name == "web":
+                _pass_on_web_settings(worker_env)
             proc = spawn_worker(
                 dispatcher,
                 cmd=cmd,
@@ -1317,6 +1339,8 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
         fallback_env = RaptorConfig.get_llm_env(include_python_user_base=True)
         # Same nonce forwarding as the dispatcher path above.
         passthrough_nonce_env(fallback_env)
+        if script_path.parent.name == "web":
+            _pass_on_web_settings(fallback_env)
         result = subprocess.run(
             cmd,
             env=fallback_env,

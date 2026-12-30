@@ -15,7 +15,8 @@ underlying transport still determines which protocols it can carry.
 
 For a lab requiring `X-Origin-Verify`, put the 64-character value in an
 owner-only file (mode `0600`) and pass `--origin-verify-file FILE`, or set
-`RAPTOR_ORIGIN_VERIFY_FILE`. The value is sent on target requests only.
+`RAPTOR_ORIGIN_VERIFY_FILE`. The value is sent on target requests only, never to a login host or after a
+redirect to another origin.
 Opt-in ffuf and nuclei phases receive it through their private config files.
 
 ---

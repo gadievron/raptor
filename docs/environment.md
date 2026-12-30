@@ -866,6 +866,10 @@ fd is a broken route.
 
 ## Browser automation
 
+In an agent session, `raptor.py web` takes these variables and
+`RAPTOR_NAT64_PREFIXES` only with the value that the session was started with.
+Other values are ignored, with a line that says so.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `RAPTOR_WEB_BROWSER_EXECUTABLE` | Playwright default; `/usr/bin/chromium` in the Linux container | Absolute path to the Chromium executable used by web scanning and its availability check. Set only to a browser installation you trust. An invalid override fails rather than falling back to a bundled browser. |

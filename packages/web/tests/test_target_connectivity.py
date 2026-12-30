@@ -1,10 +1,12 @@
 """Target proxy admission and on-wire header checks."""
 
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
 
+from packages.web.client import ScopeRedirectBlockedError
 from packages.web.origin_verify import HEADER_NAME, read_value
 from packages.web.scanner import WebScanner, build_arg_parser
 from packages.web.tests.http_server import start_http_server
@@ -42,6 +44,46 @@ def test_target_header_reaches_both_real_clients(target_server, tmp_path):
     assert scanner._make_principal_client().get("/").status_code == 200
     assert len(_Target.received) == 2
     assert all(headers.get(HEADER_NAME) == value for headers in _Target.received)
+
+
+@pytest.mark.integration
+def test_target_header_stays_with_the_target(request, tmp_path):
+    """Neither another host nor a redirect to one gets it, also if that host is admitted for login."""
+    received = {"target": [], "elsewhere": []}
+    places = {}
+
+    def serve(name):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                received[name].append((self.path, self.headers.get(HEADER_NAME)))
+                place = places.get(self.path)
+                self.send_response(302 if place else 200)
+                if place:
+                    self.send_header("Location", place)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, _format: str, *args: object) -> None:
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        start_http_server(server, lambda done, *args: request.addfinalizer(partial(done, *args)))
+        return f"http://127.0.0.1:{server.server_address[1]}"
+
+    target, elsewhere = serve("target"), serve("elsewhere")
+    places.update({"/inside": "/page", "/outside": f"{elsewhere}/page"})
+    value = "a" * 64
+    scanner = WebScanner(target, out_dir=tmp_path / "scan", origin_verify=value, block_private_ips=False,
+                         required_hosts=["login.example.net"])
+    for client in (scanner.client, scanner._make_principal_client()):
+        assert client.get("/inside").status_code == 200
+        with pytest.raises(ScopeRedirectBlockedError):
+            client.get("/outside")
+        for url in (f"{elsewhere}/page", "https://login.example.net/"):
+            with pytest.raises(ValueError):
+                client.get(url)
+    assert received["elsewhere"] == []
+    assert received["target"] == [(path, value) for path in ("/inside", "/page", "/outside")] * 2
 
 
 def test_target_host_admitted_before_client_construction(monkeypatch, tmp_path):
@@ -166,3 +208,25 @@ def test_origin_header_reaches_nuclei_private_config(tmp_path, monkeypatch):
     monkeypatch.setattr("packages.web.scanner.ExternalValidatorRunner", CapturingRunner)
     scanner._phase_external_validation([])
     assert observed[0].headers == ("X-Test: one", f"{HEADER_NAME}: {value}")
+
+
+@pytest.mark.parametrize("place", ["https://login.example.net/sso", "http://target.example/", "https://target.example:8443/"])
+def test_browser_asks_no_other_origin_with_the_target_header(place):
+    """Whether the page asks for the other address or is sent there."""
+    from packages.web.browser import BrowserEngine
+
+    value = "a" * 64
+    engine = BrowserEngine("https://target.example/", extra_headers={HEADER_NAME: value})
+    fetched, ends = [], []
+
+    def fetch(url, *, headers, **_options):
+        fetched.append((url, headers.get(HEADER_NAME.lower())))
+        return SimpleNamespace(status=302, headers={"location": place}, dispose=lambda: None)
+
+    engine._context = SimpleNamespace(cookies=lambda _url: [], request=SimpleNamespace(fetch=fetch, get=fetch))
+    for url in (place, "https://target.example/start"):
+        engine._route_gate(SimpleNamespace(
+            request=SimpleNamespace(url=url, method="GET", headers={}, post_data_buffer=None),
+            abort=lambda: ends.append("refused"), fulfill=lambda **_options: ends.append("answered")))
+    assert fetched == [("https://target.example/start", value)]
+    assert ends == ["refused", "refused"]
