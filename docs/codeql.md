@@ -365,6 +365,13 @@ If a required query pack is not installed locally, the runner
 automatically downloads it via `codeql pack download` with up to
 three attempts and exponential backoff (1s, 2s).
 
+RAPTOR takes the release of the pack that was published for your CodeQL
+version, because an older CLI may be unable to read the newest packs. If
+the registry does not answer that question, it takes the newest release.
+To get newer queries, update the CodeQL CLI and then run
+`codeql pack download codeql/<language>-queries`; an update of the CLI
+alone does not replace a pack that is already downloaded.
+
 **IRIS LocalFlowSource pass:** After the standard suite, RAPTOR runs
 bundled query packs that extend source coverage to CLI arguments,
 environment variables, stdin, file reads, and database inputs. IRIS

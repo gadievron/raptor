@@ -854,10 +854,16 @@ class QueryRunner:
                     from packages.codeql.codeql_proxy_hosts import (
                         proxy_hosts_for_codeql,
                     )
+                    from packages.codeql.pack_release import pack_for_cli
+
+                    # The newest release of a pack can be too new for this CLI.
+                    pack_spec = pack_for_cli(pack_name, self._codeql_version())
+                    if pack_spec != pack_name:
+                        logger.info("Using %s, the release for CodeQL %s", pack_spec, self._codeql_version())
 
                     def _download():
                         return sandbox_run(
-                            temporary_command([self.codeql_cli, "pack", "download", pack_name], scoped=True),
+                            temporary_command([self.codeql_cli, "pack", "download", pack_spec], scoped=True),
                             use_egress_proxy=True,
                             # The pack name is parsed out of `codeql
                             # analyze` stderr over a database built
@@ -910,7 +916,7 @@ class QueryRunner:
                         ),
                     )
                     if dl.returncode == 0:
-                        logger.info("✓ Downloaded %s — retrying analysis", pack_name)
+                        logger.info("✓ Downloaded %s — retrying analysis", pack_spec)
                         _preserve_previous_sarif(sarif_path)
                         result = sandbox_run(
                             temporary_command(cmd, scoped=True), block_network=True,
