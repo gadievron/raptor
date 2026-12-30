@@ -19,6 +19,7 @@ from core.audit.tests.test_ordinary_primary_durable_G import (
 )
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @contextmanager
 def original_reporting_case(sdk_clients, tmp_path, *, study_job_call_limit=2, token_cap=10000,

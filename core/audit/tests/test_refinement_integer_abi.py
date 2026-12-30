@@ -5,6 +5,8 @@ from core.audit import sweep
 from core.audit.integer_abi import INTEGER_ABIS
 from core.audit.refinement import dispatch_suggestion
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE='int Read(unsigned char Value){Value++;return 0;}'
 CLAIM='Potential unsigned increment wrap in `Value++`.'
 

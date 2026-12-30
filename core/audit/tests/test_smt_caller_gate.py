@@ -25,6 +25,8 @@ from core.audit.smt_promotion_gate import (
     _receipt_preconditions,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _CALLEE = (
     "int compute(unsigned int max_size, unsigned int count)\n"
     "{\n"

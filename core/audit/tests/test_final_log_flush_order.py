@@ -9,6 +9,7 @@ from core.audit.final_log_flush import FinalAuditLogFlush
 from core.audit.record import append_audit_log, load_verified_audit_log
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture
 def _start_owned_flush_key_metadata(

@@ -20,6 +20,8 @@ import pytest
 from core.json import load_json
 from core.run.metadata import RUN_METADATA_FILE
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 

@@ -17,6 +17,10 @@ from core.evidence import EvidenceRecord
 import core.audit.binary_layer0 as bl0
 from core.audit.binary_layer0 import run_source_presweep
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _SOURCE = """\
 int tty_flag = 0;
 

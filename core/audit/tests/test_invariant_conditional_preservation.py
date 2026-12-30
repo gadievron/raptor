@@ -8,7 +8,10 @@ from core.audit.protocol_state import (
     run_protocol_state_check,
 )
 
-pytestmark = pytest.mark.usefixtures("invariant_unit_worker")
+pytestmark = [
+    pytest.mark.usefixtures("invariant_unit_worker"),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.fixture(autouse=True)

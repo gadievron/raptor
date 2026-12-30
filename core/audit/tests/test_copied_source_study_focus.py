@@ -10,6 +10,7 @@ from core.audit.tests.test_original_ordinary_source_producer import (
 )
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize("mode", ["healthy", "different", "prepare-mutation", "target-mutation", "wire-mutation", "ambiguous", "path-foreign"])
 @pytest.mark.slow

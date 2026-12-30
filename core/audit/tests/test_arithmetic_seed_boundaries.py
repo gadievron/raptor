@@ -7,6 +7,8 @@ import pytest
 from core.audit import arithmetic_guards, arithmetic_seeds, array_bounds, sweep
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = "int Read(int Index){int Data[4]={0};if(Index+1<4)return Data[Index];return 0;}"
 CLAIM = "Potential out-of-bounds read at `Data[Index]`."
 

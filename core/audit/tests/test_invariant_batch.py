@@ -8,6 +8,7 @@ import pytest
 from core.audit import condition_smt, invariant_batch as batch, invariant_smt as inv
 from core.smt_solver import session
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 SITES = [
     {"code": "Count=Limit;", "line": 7, "pre_conditions": ()},

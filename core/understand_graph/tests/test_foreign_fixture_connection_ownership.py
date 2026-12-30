@@ -14,6 +14,7 @@ from core.understand_graph.tests import test_store_fd_honest as honest
 
 from core.testing.state_isolation import pin_user_state_dirs
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _user_state_in_tmp(tmp_path):

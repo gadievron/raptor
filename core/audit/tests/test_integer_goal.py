@@ -5,6 +5,7 @@ import pytest
 from core.audit import evidence_grade, sweep
 from core.audit.integer_goal import COMPARISON_GOALS, DIVISION_GOALS, parse_integer_goal
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def test_negated_division_goal_cannot_receive_a_verification_receipt():
     source = "int Read(int Value,int Count){return Value/Count;}"

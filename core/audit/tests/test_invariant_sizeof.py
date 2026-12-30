@@ -9,7 +9,10 @@ from core.audit.invariant_expression import (
     validate_counterexample,
 )
 
-pytestmark = pytest.mark.usefixtures("invariant_unit_worker")
+pytestmark = [
+    pytest.mark.usefixtures("invariant_unit_worker"),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.fixture(autouse=True)

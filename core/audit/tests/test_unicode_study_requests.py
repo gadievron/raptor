@@ -13,6 +13,7 @@ from core.concepts.subject_study import StudySubject, StudySubjects
 from core.inventory import build_inventory
 from core.inventory.extractors import _ts_parser_for
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 _GO = 'package owned\nfunc Δοκιμή() int { return 1 }\nfunc Caller() { Δοκιμή() }\n'
 _PYTHON = 'def δοκιμή():\n    return 1\ndef Caller():\n    return δοκιμή()\n'

@@ -9,6 +9,7 @@ import pytest
 
 from core.security import mac_key
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def held_by_records():
     """Descriptors that a registered key record keeps open on purpose."""

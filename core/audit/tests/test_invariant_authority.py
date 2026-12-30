@@ -9,6 +9,8 @@ from core.audit.refutation_source import SourceIdentity
 from core.audit.smt_evidence import is_diagnostic_smt_rule, is_non_refuting_smt_rule
 from core.audit.verification_results import ClaimRefutation, ProbeOutcome, ToolChainResult, claims_refuted
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SCOPE = {'file': 'unit.c', 'function': 'Read', 'line_start': 1,
          'hypothesis': 'Len can exceed Size at function entry'}
 IDENTITY = SourceIdentity('owned-source', (1, 2, 3))

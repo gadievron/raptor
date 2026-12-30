@@ -9,6 +9,7 @@ from core.inventory import build_inventory
 from core.inventory.call_graph import FileCallGraph
 from core.testing.reachability_state import isolated_reachability_caches
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def indexes():

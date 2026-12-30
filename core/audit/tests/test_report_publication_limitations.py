@@ -15,6 +15,7 @@ from core.audit.tests.test_report_completeness import _journal
 from core.audit.report_document import build_audit_document
 from core.reporting.renderers import get_renderer
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def test_unacknowledged_assessment_is_disclosed_without_replacing_prior(tmp_path):
     out = _CompleteRun()._complete_run(tmp_path)

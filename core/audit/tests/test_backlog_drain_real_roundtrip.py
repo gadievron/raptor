@@ -32,6 +32,8 @@ from core.audit.backlog_drain import (
     drain,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 HAVE_SEMGREP = shutil.which("semgrep") is not None
 
 needs_semgrep = pytest.mark.skipif(

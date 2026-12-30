@@ -15,6 +15,7 @@ from core.run.digest import (
     render_run_status,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _meta(run: Path, _stamp_target: bool = True, **over):
     meta = {

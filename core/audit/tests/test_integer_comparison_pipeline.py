@@ -12,6 +12,8 @@ from core.audit.probe_function_scope import source_binding
 from core.audit.smt_evidence import is_diagnostic_smt_rule, is_non_refuting_smt_rule
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = "int Read(unsigned Value){if(Value<0)return 1;return 0;}"
 CLAIM = "comparison is always false: `Value < 0`"
 

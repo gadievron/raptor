@@ -16,6 +16,7 @@ from core.json import dumps_canonical
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from packages.ghidra.model import REDatabase, REFunction, REType
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.slow
 @pytest.mark.parametrize("context_source", ["explicit", "default", "foreign"])

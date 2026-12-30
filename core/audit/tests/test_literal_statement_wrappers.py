@@ -5,6 +5,7 @@ import pytest
 from core.audit.literal_call import check_literal_calls, literal_call_witness_valid
 from core.audit.tests.test_literal_call import ARRAY, HYPOTHESIS
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize("wrapper", ["void Drive(void){ Read(4,1); }", "void Drive(void){ (Read(4,1)); return; }"])
 @pytest.mark.parametrize("language", ["c", "cpp"])

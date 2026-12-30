@@ -5,6 +5,8 @@ from core.audit import arithmetic_seeds, array_bounds, array_index, sweep
 from core.audit.literal_call import check_literal_calls, literal_call_witness_valid
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE='int Read(int Index){int Data[4]={0};return Data[Index%4];}'
 CLAIM='Potential out-of-bounds read at `Data[Index%4]`.'
 

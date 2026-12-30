@@ -38,6 +38,7 @@ from core.audit.orchestrator import (
 )
 from core.audit.shared_state import SharedState
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 class _StubGuard:
     """Duck-typed guard: countable ticks, settable conclusion, and an

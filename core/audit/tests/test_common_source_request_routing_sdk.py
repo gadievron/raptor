@@ -11,6 +11,7 @@ from core.audit.orchestrator import OrchestratorConfig, StudyQueue
 from core.audit.refutation_source import capture_source_identity
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.slow
 def test_actual_sdk_response_reaches_original_source_request_channels(tmp_path, sdk_clients):

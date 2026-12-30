@@ -15,6 +15,9 @@ from core.analysis.typestate import (
     _build_builtin_models,
 )
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _producible(name: str) -> bool:
     if name in {alloc for alloc, _free in _LIFECYCLE_PAIRS}:

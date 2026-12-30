@@ -4,6 +4,8 @@ import pytest
 
 from core.audit import sweep
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_c")
 pytest.importorskip("z3")

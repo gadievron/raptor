@@ -22,6 +22,9 @@ from core.run.pin import (
     set_process_project,
 )
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 class _PinCase(unittest.TestCase):
     """Isolated projects dir + sessions dir + a claude-shaped self."""

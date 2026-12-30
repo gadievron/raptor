@@ -6,7 +6,10 @@ from core.audit import sweep
 from core.audit.array_bounds import check_array_bounds
 from core.audit.condition_smt import disprove_integer_overflow
 
-pytestmark = pytest.mark.usefixtures("overflow_disproof_unit_worker")
+pytestmark = [
+    pytest.mark.usefixtures("overflow_disproof_unit_worker"),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.fixture(autouse=True)

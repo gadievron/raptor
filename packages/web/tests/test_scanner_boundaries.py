@@ -20,6 +20,9 @@ import shutil
 from core.testing.module_views import module_function_view, scoped_function_imports
 from core.testing.module_bindings import mock_module_attribute
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @contextmanager
 def _validate_path_lookup(scanner, *args, **kwargs):

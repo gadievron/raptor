@@ -9,6 +9,7 @@ from core.audit import orchestrator as orch
 from core.audit import sweep
 from packages.semgrep.models import SemgrepResult
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize("suffix", ["c", "cpp", "go"])
 @pytest.mark.parametrize("keyword", list(sweep._MECHANICAL_CHECK_PATTERNS))

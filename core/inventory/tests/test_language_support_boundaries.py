@@ -7,6 +7,7 @@ from core.inventory import extractors
 from core.inventory.call_graph import _extractor_for, extract_call_graph_cpp
 from core.inventory.languages import detect_language
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize('language,source', [
     ('rust', 'const MESSAGE: &str = "fn phantom(";\n'),

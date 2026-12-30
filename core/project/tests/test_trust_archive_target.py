@@ -29,6 +29,9 @@ from core.project.project import ProjectManager
 from core.project.trust import run_target_matches_project
 from core.run.pin import pinned_write_target_ok
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _make_zip(path: Path) -> str:
     with zipfile.ZipFile(path, "w") as zf:

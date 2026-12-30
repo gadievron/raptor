@@ -9,6 +9,7 @@ import pytest
 from core.audit import condition_smt, invariant_smt as inv, invariant_worker as worker
 from core.smt_solver import session
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def call(mode="site", source="Count++;", *, timeout_ms=5000):
     if mode == "function":

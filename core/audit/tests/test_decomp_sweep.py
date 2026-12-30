@@ -28,6 +28,7 @@ from core.concepts.model import (
 )
 from core.json import load_json, save_json
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _no_conformance_children(monkeypatch):

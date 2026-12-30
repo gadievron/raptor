@@ -9,7 +9,10 @@ from core.audit.arithmetic_bitwise_domains import bitwise_domain
 from core.audit.arithmetic_prefix_obligations import PrefixProofBudget
 from core.audit.arithmetic_types import IntegerType
 
-pytestmark = pytest.mark.usefixtures("overflow_disproof_unit_worker")
+pytestmark = [
+    pytest.mark.usefixtures("overflow_disproof_unit_worker"),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.fixture(autouse=True)

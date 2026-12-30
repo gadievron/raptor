@@ -17,6 +17,8 @@ from unittest.mock import patch
 
 import pytest
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 

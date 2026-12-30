@@ -7,7 +7,10 @@ from core.audit.integer_abi import INTEGER_ABIS
 from core.audit.invariant_expression import parse_expr, validate_counterexample
 from core.audit.invariant_sizeof import resolved_sizeof_values
 
-pytestmark = pytest.mark.usefixtures("invariant_unit_worker")
+pytestmark = [
+    pytest.mark.usefixtures("invariant_unit_worker"),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.fixture(autouse=True)

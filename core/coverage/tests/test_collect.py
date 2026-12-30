@@ -14,6 +14,8 @@ from core.coverage.collect import collect_gcov, import_gcov_build, import_llvm
 from core.coverage.store import CoverageStore
 from core.coverage.store_summary import store_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _HAVE_GCOV = shutil.which("gcc") is not None and shutil.which("gcov") is not None
 _HAVE_A2L = all(shutil.which(t) for t in ("gcc", "addr2line", "nm"))
 

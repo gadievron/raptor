@@ -12,6 +12,7 @@ from core.audit.tests.test_live_sink_pipeline import setup_pipeline
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.wallclock import wall_deadline
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def refuse(ctx, cfg):
     raise ValueError("late_joern_continuation_deferred")

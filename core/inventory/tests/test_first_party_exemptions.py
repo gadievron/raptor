@@ -26,6 +26,9 @@ from core.inventory.exclusions import (
 from core.inventory.languages import detect_language_from_shebang
 from core.inventory.library_detection import detect_target_kind
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _write(tmp_path, rel: str, content: str = "") -> None:
     p = tmp_path / rel

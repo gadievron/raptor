@@ -35,10 +35,13 @@ _GC_SECTIONS = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sect
 # a toolchain-less runner ERRORS every test in the module from the
 # fixture (FileNotFoundError) instead of skipping — same gate shape as
 # the sibling test_binary_oracle.py toolchain skip.
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not all(shutil.which(t) for t in ("gcc", "nm", "objdump", "readelf")),
     reason="toolchain (gcc/nm/objdump/readelf) not available",
-)
+),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.fixture(scope="module")

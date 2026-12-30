@@ -27,6 +27,7 @@ from core.llm.dispatcher.lifecycle import (
 
 import core.llm.dispatcher.server as _tempfile_owner
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _owned_tempfile_namespace(monkeypatch):

@@ -20,6 +20,7 @@ from packages.checker_synthesis import (
 )
 from packages.checker_synthesis import synthesise as synth_mod
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _stub_llm(responses):
     queue = list(responses)

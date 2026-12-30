@@ -1,5 +1,7 @@
 import pytest
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 @pytest.mark.slow
 def test_nonempty_preservation_does_not_clear_entry_claim(tmp_path):
     pytest.importorskip("tree_sitter_c")

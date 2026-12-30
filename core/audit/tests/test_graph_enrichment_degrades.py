@@ -18,6 +18,8 @@ import pytest
 
 from core.audit.tests.checklist_corpus import ChecklistBuildCache
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 RAPTOR_DIR = Path(__file__).resolve().parents[3]
 
 

@@ -5,6 +5,7 @@ from core.inventory.call_graph import FileCallGraph
 from core.analysis.reachability import InternalFunction, callers_of, entry_reachability
 from core.testing.reachability_state import isolated_reachability_caches
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def indexes():

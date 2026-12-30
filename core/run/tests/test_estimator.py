@@ -11,6 +11,9 @@ from core.run.estimator import (
     format_estimate,
 )
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 class TestEstimateFromScorecard:
     """Scorecard-derived estimates use real per-model call history."""

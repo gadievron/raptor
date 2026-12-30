@@ -13,6 +13,8 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.run.metadata import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 @pytest.mark.slow
 @pytest.mark.parametrize('variant',['assigned_length','direct_string'])
 @pytest.mark.parametrize('status',['clean','suspicious','finding'])

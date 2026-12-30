@@ -8,6 +8,8 @@ from core.audit import condition_smt
 from core.audit.literal_call import check_literal_calls
 from core.audit.smt_promotion_gate import evaluate_caller_gate
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 CLAIM = 'integer overflow in `Value * Step`'
 
 

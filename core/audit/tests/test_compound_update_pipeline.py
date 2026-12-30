@@ -10,6 +10,8 @@ from core.audit.probe_function_scope import source_binding
 from core.audit.smt_evidence import is_diagnostic_smt_rule, is_non_refuting_smt_rule
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE='int Scale(int Value){Value *= 2;return Value;}'
 CLAIM='Potential signed compound overflow in `Value *= 2`.'
 VERB='check-integer-update'

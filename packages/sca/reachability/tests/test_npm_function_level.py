@@ -21,6 +21,7 @@ from packages.sca.reachability.npm_function_level import (
     refine_npm_verdicts,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @dataclass
 class _Adv:

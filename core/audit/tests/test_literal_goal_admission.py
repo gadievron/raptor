@@ -4,6 +4,8 @@ import pytest
 
 from core.audit.literal_call import check_literal_calls, literal_call_witness_valid
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = ('int Read(int Index){int Data[4]={0};return Data[Index];}\n'
           'int Drive(void){return Read(4);}\n')
 

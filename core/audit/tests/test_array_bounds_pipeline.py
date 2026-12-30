@@ -11,6 +11,8 @@ from core.audit.refutation_source import SourceIdentity
 from core.audit.smt_promotion_gate import _receipt_preconditions
 from core.audit.verification_results import ClaimRefutation, ProbeOutcome, ToolChainResult
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = "int Read(int Index) { int Data[4]={0}; if(Index >= 0 && Index <= 4) return Data[Index]; return 0; }"
 HYPOTHESIS = "out-of-bounds read at `Data[Index]`"
 

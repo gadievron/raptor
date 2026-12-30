@@ -23,6 +23,9 @@ from core.understand_graph import (
 )
 from core.understand_graph.store import open_graph
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def save_outcomes(run_dir, rows):
     """Save a validation-outcomes.json the ingest reads as this run's

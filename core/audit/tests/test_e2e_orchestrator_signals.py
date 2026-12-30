@@ -25,7 +25,10 @@ import pytest
 
 from core.testing.standalone_cli import run_standalone_cli
 
-pytestmark = pytest.mark.slow
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 _RAPTOR_DIR = Path(__file__).resolve().parents[3]
 _TARGET_DIR = (

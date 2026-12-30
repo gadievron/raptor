@@ -13,6 +13,7 @@ from core.audit.tests.test_original_study_panel_continuation_sdk import (
 )
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
+pytestmark = pytest.mark.fresh_process
 
 @pytest.mark.slow
 @pytest.mark.parametrize("fault", ["prior-material", "take-interrupt"])

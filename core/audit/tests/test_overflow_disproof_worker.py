@@ -7,6 +7,8 @@ import pytest
 from core.audit import condition_smt as smt
 from core.audit import overflow_disproof as worker
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 PREFIX_SAFE = "unsigned Read(unsigned Count, unsigned Step) { unsigned half = Count / 2; if(Count <= 10 && Step <= 10) return Count + Step; return half; }"
 
 HYPOTHESIS = "integer overflow in `Count + Step`"

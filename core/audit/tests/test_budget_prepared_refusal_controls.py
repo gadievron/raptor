@@ -13,6 +13,7 @@ from core.llm.tests.test_prepared_attempt_reservation import (
     sdk_clients as sdk_clients,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def test_original_prepared_quote_refusal_keeps_identity_before_httpx(
     sdk_clients, monkeypatch, tmp_path,

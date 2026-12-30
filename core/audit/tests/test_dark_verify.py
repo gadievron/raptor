@@ -57,6 +57,8 @@ from core.testing.module_bindings import patch_module_attribute
 
 import core.audit.dark_verify._execute as _tool_lookup_consumer
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 # -- language_for_file --------------------------------------------------------
 
 

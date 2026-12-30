@@ -29,6 +29,8 @@ from core.audit.calibrated_merge import (
 )
 from core.audit.multi_review import AuditVerdictAdapter
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 # ---------------------------------------------------------------------------
 # Scorecard stub
 # ---------------------------------------------------------------------------

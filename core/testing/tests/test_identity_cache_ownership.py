@@ -13,6 +13,7 @@ from core.run.pin import RunPin
 from core.sandbox import telemetry_mac
 from core.witness import provenance
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 CASES = (
     ('core.project.tests.test_trust_archive_target', 'ArchiveProjectFixture', 'setUp', trust,

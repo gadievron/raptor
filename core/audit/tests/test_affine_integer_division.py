@@ -4,6 +4,8 @@ import pytest
 
 from core.audit.integer_division import check_integer_division
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = 'unsigned Read(unsigned Value,unsigned Count){return Value/(Count-1);}'
 CLAIM = 'Potential division by zero in `Value / (Count-1)`.'
 

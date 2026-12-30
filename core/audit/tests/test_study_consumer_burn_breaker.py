@@ -26,6 +26,9 @@ from core.audit.orchestrator import (
     _study_consumer_loop,
 )
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _capture_warnings(monkeypatch):
     import core.audit.orchestrator as _orch

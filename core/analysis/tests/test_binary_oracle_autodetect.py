@@ -15,6 +15,8 @@ from core.analysis.binary_oracle_autodetect import (
     _has_dwarf,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _GC_SECTIONS = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
 
 # readelf joins the compiler: every consumer of a compiled fixture in

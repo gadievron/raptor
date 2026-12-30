@@ -35,6 +35,8 @@ from core.analysis.binary_oracle import (
 from core.testing.key_metadata import _owned_test_key_metadata
 from core.testing.module_bindings import patch_module_attribute
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _GC_SECTIONS = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "binary_oracle"

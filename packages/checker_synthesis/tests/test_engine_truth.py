@@ -28,6 +28,8 @@ from packages.checker_synthesis.synthesise import (
     synthesise_and_run,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 HAVE_SEMGREP = shutil.which("semgrep") is not None
 HAVE_SPATCH = shutil.which("spatch") is not None
 

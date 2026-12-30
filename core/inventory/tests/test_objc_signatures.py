@@ -7,6 +7,7 @@ from core.audit.context import _extract_metadata, format_context_for_prompt
 from core.inventory import build_inventory, save_checklist
 from core.inventory.extractors import FunctionInfo, ObjCExtractor, extract_items
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 _SHARED_PREFIX = (
     "- (void)load:(int)value\n"

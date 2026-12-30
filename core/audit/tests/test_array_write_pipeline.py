@@ -12,6 +12,8 @@ from core.audit.verification_results import ClaimRefutation, ProbeOutcome
 from core.audit.refutation_source import SourceIdentity
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_c")
 pytest.importorskip("z3")

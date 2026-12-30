@@ -10,7 +10,7 @@ import pytest
 from core.llm.dispatcher.tests import test_orphan_cancel as native
 from core.testing.module_bindings import patch_module_attribute
 
-pytestmark = [pytest.mark.slow, pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="Unix worker socket fixture")]
+pytestmark = [pytest.mark.slow, pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="Unix worker socket fixture"), pytest.mark.fresh_process(whole_file=True)]
 
 CALLERS = [
     ("TestOrphanCancel", "_drive_disconnect_mid_stream"),

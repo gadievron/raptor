@@ -7,6 +7,7 @@ from core.audit.condition_smt import disprove_integer_overflow
 from core.audit.literal_call import check_literal_calls, literal_call_witness_valid
 from core.audit import sweep
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def test_negated_overflow_goal_cannot_receive_a_verification_receipt():
     source = ('unsigned Read(unsigned Value,unsigned Count){'

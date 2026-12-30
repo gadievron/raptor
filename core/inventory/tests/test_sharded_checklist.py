@@ -20,6 +20,9 @@ from core.inventory import (
     read_checklist_meta,
 )
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _entry(path: str, names: list[str]) -> dict[str, Any]:
     return {

@@ -4,7 +4,10 @@ import pytest
 
 from core.audit import invariant_smt as inv, invariant_source as source
 
-pytestmark = pytest.mark.usefixtures("invariant_unit_worker")
+pytestmark = [
+    pytest.mark.usefixtures("invariant_unit_worker"),
+    pytest.mark.fresh_process(whole_file=True),
+]
 
 
 @pytest.mark.parametrize(

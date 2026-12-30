@@ -25,6 +25,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.slow
 def test_source_candidate_post_ack_edit_retains_prior_and_sdk_spend(tmp_path, monkeypatch, sdk_clients):

@@ -26,6 +26,8 @@ from core.analysis.binary_oracle import (
     enrich_inventory_with_binary_oracle,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _needs_cc = pytest.mark.skipif(
     not all(shutil.which(t) for t in ("gcc", "nm", "objdump", "readelf")),
     reason="gcc toolchain (gcc/nm/objdump/readelf) not available",

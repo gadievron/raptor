@@ -27,6 +27,8 @@ from core.coverage import journal_mac
 from core.json import save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 KEY = ("protocol/parser.c", "parse_header", 25)
 # Supported source-only make_review_fn schema override: test ownership and
 # advisory delivery, not the default security prompt or a verified finding.

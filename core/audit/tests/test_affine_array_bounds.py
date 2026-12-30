@@ -8,6 +8,8 @@ from core.audit.array_bounds import bind_array_access, check_array_bounds
 from core.audit.array_index import evaluate_array_index
 from core.audit.literal_call import check_literal_calls, literal_call_witness_valid
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = 'int Read(unsigned Index){int Data[4]={0};if(Index>=0&&Index<4)return Data[Index+1];return 0;}'
 CLAIM = 'Potential out-of-bounds read at `Data[Index+1]`.'
 

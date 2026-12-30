@@ -12,6 +12,8 @@ from core.audit.refutation_source import SourceIdentity
 from core.audit.verification_results import ClaimRefutation, ProbeOutcome
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = 'int Read(int Left,int Right){return Left/Right;}'
 CLAIM = 'division by zero in `Left / Right`'
 VERB = 'check-integer-division'

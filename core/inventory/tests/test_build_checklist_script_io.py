@@ -21,6 +21,8 @@ import pytest
 
 from core.testing.standalone_cli import run_standalone_cli
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "libexec" / "raptor-build-checklist"
 

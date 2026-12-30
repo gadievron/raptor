@@ -14,6 +14,7 @@ from core.orchestration.frida_validation_bridge import (
     PROXIMITY_FLOOR,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _raptor_logger_propagates():

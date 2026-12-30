@@ -8,6 +8,7 @@ import pytest
 
 from packages.codeql import cache_integrity
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture
 def loader_boundary(monkeypatch, tmp_path):

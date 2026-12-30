@@ -29,6 +29,7 @@ from core.testing import (
 import core.security.mac_key as _os_fault_consumer
 from core.testing.module_bindings import patch_module_attribute
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _isolated_mac_key(tmp_path_factory, monkeypatch):

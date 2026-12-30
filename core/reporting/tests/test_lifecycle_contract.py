@@ -13,6 +13,7 @@ from core.reporting.writer import load_committed_report
 from core.reporting.delta import build_delta
 from core.run.metadata import start_run, fail_run, resume_run, load_run_metadata
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def owner_environment(monkeypatch, tmp_path):

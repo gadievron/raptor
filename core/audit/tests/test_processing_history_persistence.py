@@ -8,6 +8,8 @@ from core.audit.orchestrator import OrchestratorResult
 from core.audit.tests.test_processing_finalization_integration import _finalize
 from core.audit.tests.test_report_completeness import TestCompleteRunReport as _CompleteRun
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 FILE = "processing-completeness.json"
 DARK = "new dark verification pass results (persistence failed)"
 DIFFERENTIAL = "new differential verification pass results (persistence failed)"

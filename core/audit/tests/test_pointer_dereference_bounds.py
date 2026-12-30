@@ -10,6 +10,8 @@ from core.audit.array_index import evaluate_pointer_index, pointer_access_claim
 from core.audit.hypothesis_mapping import hypothesis_to_smt_verb
 from core.audit.literal_call import check_literal_calls, literal_call_witness_valid
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = 'int Read(unsigned Index){int Data[8]={0};if(Index<8)return *(Data+Index+1);return 0;}'
 CLAIM = 'Potential out-of-bounds read at `*(Data+Index+1)`.'
 

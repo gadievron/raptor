@@ -9,6 +9,7 @@ from core.audit.literal_call import check_literal_calls
 from core.audit.smt_promotion_gate import evaluate_caller_gate
 from core.audit.tests.test_literal_call import ARRAY, HYPOTHESIS
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def prerequisites():

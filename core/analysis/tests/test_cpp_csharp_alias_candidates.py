@@ -4,6 +4,7 @@ from core.inventory import build_inventory
 from core.analysis.reachability import InternalFunction, callers_of, _get_or_build_index, _namespace_environment, _namespace_call_targets
 from core.testing.reachability_state import isolated_reachability_caches
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize(("language", "suffix", "source", "target"), [
     ("cpp", ".cpp", "namespace Real {void leaf(){}} namespace Short = Real; void caller(){Short::leaf();}", "Real.leaf"),

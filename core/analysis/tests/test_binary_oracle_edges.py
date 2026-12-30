@@ -25,6 +25,7 @@ from core.analysis.reach_witness import (
 
 from core.testing.module_bindings import patch_module_attribute
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 # ---------------------------------------------------------------------------
 # Fast unit tests on the parser helpers (no r2 dependency)

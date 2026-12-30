@@ -23,6 +23,9 @@ from typing import Any
 
 from core.audit.report import generate_report
 
+import pytest
+
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _entry(**kw: Any) -> Any:
     from core.coverage.journal import ReviewJournalEntry

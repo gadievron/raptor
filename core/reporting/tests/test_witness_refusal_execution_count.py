@@ -9,6 +9,7 @@ from core.witness import (
     compute_bytes_hash, refusal_detail,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize("mixed", [False, True], ids=["refusal-only", "mixed"])
 def test_saved_floor_refusal_does_not_count_as_execution(tmp_path, monkeypatch, mixed):

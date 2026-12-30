@@ -19,6 +19,7 @@ from core.audit.prefilter import (
     family_for_rule,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 class TestFamilyForRule:
     def test_prefilter_ids_resolve_via_map(self):

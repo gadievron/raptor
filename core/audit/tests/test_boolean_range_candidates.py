@@ -4,6 +4,8 @@ import pytest
 from core.audit import arithmetic_seeds, integer_conjunction, sweep
 from core.audit.integer_comparison import check_integer_comparison
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 @pytest.fixture(autouse=True)
 def dependencies():
     pytest.importorskip('tree_sitter_c')

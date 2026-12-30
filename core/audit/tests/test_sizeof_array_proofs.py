@@ -5,6 +5,8 @@ import pytest
 from core.audit import array_bounds, orchestrator as orch, sweep
 from core.audit.evidence_grade import is_verification_evidence
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = "int Read(unsigned int Index){int Data[sizeof(long)]={0};if(Index<8)return Data[Index];return 0;}"
 HYPOTHESIS = "out-of-bounds read at `Data[Index]`"
 

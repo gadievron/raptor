@@ -29,6 +29,7 @@ from packages.binary_analysis.corpus_profile import (
     profile_corpus,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _insn(op: int, dst: int = 0, src: int = 0, off: int = 0, imm: int = 0) -> bytes:
     """One hand-assembled 8-byte eBPF instruction (little-endian)."""

@@ -6,6 +6,8 @@ from core.audit import condition_smt, sweep
 from core.audit.literal_call import check_literal_calls
 from core.audit.literal_call_observation import complete_literal_overflow_observation, read_literal_call_source
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 CALLEE = "int Add(int Value, int Step) { return Value + Step; }"
 CLAIM = "integer overflow in `Value + Step`"
 

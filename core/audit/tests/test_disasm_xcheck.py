@@ -33,7 +33,7 @@ from core.audit.disasm_xcheck import (
 from core.testing.module_state import isolated_module_state
 from core.testing.module_views import scoped_function_imports
 
-
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _fresh_channel_state(monkeypatch):

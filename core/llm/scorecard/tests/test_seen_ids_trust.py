@@ -30,6 +30,7 @@ import pytest
 from core.llm.scorecard import integrity
 from core.llm.scorecard.scorecard import ModelScorecard
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()

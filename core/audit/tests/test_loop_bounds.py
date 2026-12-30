@@ -7,6 +7,8 @@ import pytest
 from core.audit.loop_bounds import (LoopAccess, _execute_loop, _witness_violation,
                                     _bind_loop_access, check_loop_bounds)
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE = 'void F(unsigned n){int a[4];if(n > 4)return;for(unsigned i = 0; i <= n; i++)a[i] = 0;}'
 CLAIM = 'Potential out-of-bounds write at `a[i]`.'
 

@@ -5,6 +5,8 @@ from core.audit.hypothesis_mapping import hypothesis_to_smt_verb
 from core.audit.probe_function_scope import source_binding
 from core.audit.smt_evidence import is_diagnostic_smt_rule,is_non_refuting_smt_rule
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 SOURCE='int Read(unsigned Value){if(!(Value < 0))return 1;return 0;}'
 CLAIM='Condition is always true in `!(Value < 0)`.'
 VERB='check-integer-comparison'

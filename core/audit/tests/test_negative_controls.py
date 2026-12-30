@@ -29,6 +29,7 @@ from core.audit.sweep import (
     run_semgrep_sweep,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.fixture(autouse=True)
 def _clear_negative_control_cache(monkeypatch):

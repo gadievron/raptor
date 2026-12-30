@@ -16,6 +16,7 @@ from core.llm.tests.test_prepared_attempt_reservation import (
     sdk_clients as sdk_clients,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
 
 @pytest.mark.parametrize("completed_reviews", [1, 4])
 def test_actual_settlements_cross_native_poll_at_intended_review(
