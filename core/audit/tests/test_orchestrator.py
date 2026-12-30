@@ -1314,6 +1314,7 @@ class TestPrefilterWiring:
         (out / "checklist.json").write_text(json.dumps(checklist))
         return target, out
 
+    @pytest.mark.fresh_process  # A guarded child seals process key state.
     def test_trivial_accessor_skipped_by_prefilter(self, tmp_path: Path):
         target, out = self._setup_with_accessor(tmp_path)
 
@@ -1367,6 +1368,7 @@ class TestPrefilterWiring:
         assert result.prefilter_skipped == 0
         assert len(llm_calls) == 2
 
+    @pytest.mark.fresh_process  # A guarded child seals process key state.
     def test_prefilter_hits_injected_into_context(self, tmp_path: Path):
         target, out = self._setup_with_accessor(tmp_path)
 
@@ -1398,6 +1400,7 @@ class TestPrefilterWiring:
         assert copy_name_ctx is not None
         assert "prefilter_results" in copy_name_ctx
 
+    @pytest.mark.fresh_process  # A guarded child seals process key state.
     def test_prefilter_hits_counted(self, tmp_path: Path):
         target, out = self._setup_with_accessor(tmp_path)
 
@@ -2011,6 +2014,7 @@ class TestGateEnforcement:
 class TestSuspiciousPromotion:
     """Sweep tools should promote suspicious items when they confirm the hypothesis."""
 
+    @pytest.mark.fresh_process  # A guarded child seals process key state.
     def test_suspicious_with_only_prefilter_hit_stays_triage(self, tmp_path: Path):
         """A lexical hit alone cannot promote; the candidate remains visible."""
         target = tmp_path / "target"
@@ -2145,6 +2149,7 @@ class TestSuspiciousPromotion:
         assert result.findings == 0
 
 
+    @pytest.mark.fresh_process  # A guarded child seals process key state.
     def test_counter_hypothesis_blocks_promotion(self, tmp_path: Path):
         """Suspicious item with a specific counter-hypothesis is NOT promoted."""
         target = tmp_path / "target"
