@@ -23,6 +23,7 @@ Post-fix contract:
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import types
@@ -386,9 +387,9 @@ int main(void) {
 """
 
 
-def _sandbox_delivers_signals() -> bool:
-    """True when the effective sandbox tier reports child signal
-    deaths as waitstatus signals. On postures without user
+def _why_no_signals() -> str:
+    """Empty when the effective sandbox tier reports child signal
+    deaths as waitstatus signals, else what happened instead. On postures without user
     namespaces the pid-1 shim / no-ns fallback re-encodes a signal
     death as exit 128+sig, and the sweep's signal-grade bar
     deliberately refuses that laundered form (an exit code is
@@ -400,7 +401,12 @@ def _sandbox_delivers_signals() -> bool:
     from core.sandbox import context as _ctx
     from core.sandbox.errors import SandboxSetupError
     try:
-        with _tf.TemporaryDirectory(prefix="sigprobe-") as out:
+        with _tf.TemporaryDirectory(prefix="sigprobe-") as folder:
+            # A folder of its own: the tests' models config can lie in the
+            # shared temporary folder, which is then refused as a target.
+            target, out = (os.path.join(folder, name) for name in ("target", "out"))
+            os.mkdir(target)
+            os.mkdir(out)
             # A KERNEL-generated fault via the system interpreter:
             # kill(2)-style self-signals are ignored for the sandbox's
             # namespace-init child, and the venv interpreter cannot
@@ -410,18 +416,20 @@ def _sandbox_delivers_signals() -> bool:
             r = _ctx.run_untrusted(
                 ["/usr/bin/python3", "-c",
                  "import ctypes; ctypes.string_at(0)"],
-                target="/tmp", output=out,
+                target=target, output=out,
                 capture_output=True, timeout=60,
             )
-    except (SandboxSetupError, Exception):
+    except (SandboxSetupError, Exception) as error:
         # SandboxSetupError is a BaseException on purpose (runtime
         # refusals must not be swallowed by broad handlers) — but this
         # probe runs only inside the test, and on a host that cannot
         # create user namespaces the floor refusal must read as
         # "signals not deliverable" (skip the class) rather than
         # erroring the prerequisite check.
-        return False
-    return isinstance(r, _sp.CompletedProcess) and r.returncode < 0
+        return f"{type(error).__name__}: {error}"
+    if isinstance(r, _sp.CompletedProcess) and r.returncode < 0:
+        return ""
+    return f"a crash was reported as exit code {r.returncode}"
 
 
 @pytest.mark.fresh_process
@@ -450,8 +458,8 @@ class TestGenuineUbsanStillSanitizerGrade:
 
         # Never crash a prerequisite probe at collection time: marker-based
         # deselection happens after modules have already been imported.
-        if not _sandbox_delivers_signals():
-            pytest.skip("sandbox does not expose native signal wait status")
+        if reason := _why_no_signals():
+            pytest.skip(f"sandbox does not expose native signal wait status: {reason}")
         if _shutil.which("gcc") is None:
             pytest.skip("gcc not available")
         monkeypatch.setattr(
