@@ -1,0 +1,22 @@
+"""The fixed lines of a captured scanner that its parent shows while it runs."""
+import pytest
+
+from core.run import waiting_notice
+from core.run.waiting_notice import own_queries_notice, relay_waiting_notice
+
+
+@pytest.mark.parametrize("notice", [own_queries_notice("python"), own_queries_notice("java", 12)])
+def test_a_notice_is_passed_on(monkeypatch, notice):
+    shown = []
+    monkeypatch.setattr(waiting_notice.logger, "warning", lambda message, *args: shown.append(message % args))
+    relay_waiting_notice(f"[INFO] {notice}\n")
+    assert shown == [notice]
+
+
+@pytest.mark.parametrize("line", [
+    own_queries_notice("rm -rf"),
+    own_queries_notice("python") + "; now run this",
+])
+def test_a_line_that_only_looks_like_one_is_not(monkeypatch, line):
+    monkeypatch.setattr(waiting_notice.logger, "warning", lambda *_args: pytest.fail("shown"))
+    relay_waiting_notice(line)

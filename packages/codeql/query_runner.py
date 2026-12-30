@@ -14,7 +14,9 @@ import threading
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import chain
 from pathlib import Path
@@ -34,6 +36,7 @@ from core.security.capped_read import read_capped_text
 from core.config import RaptorConfig
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
+from core.run.waiting_notice import own_queries_notice
 from core.sandbox import SandboxSetupError
 from core.sandbox.preexec import cpu_limits_for_wall_time
 from packages.codeql.error_text import error_text
@@ -336,6 +339,30 @@ def _reported_failure(sarif: object) -> tuple[bool, str]:
 # Older CLIs reject the flag as unknown, so the runner version-gates it
 # (skip entirely below this) rather than risking a failed analyze.
 THREAT_MODEL_MIN_VERSION = (2, 15, 3)
+
+
+_SIGN_OF_LIFE_S = 60.0
+
+
+@contextmanager
+def _signs_of_life(language: str) -> Iterator[None]:
+    """Tell the user that RAPTOR's own queries start, and every minute that they still run."""
+    logger.info("%s", own_queries_notice(language))
+    finished = threading.Event()
+
+    def report() -> None:
+        minutes = 0
+        while not finished.wait(_SIGN_OF_LIFE_S):
+            minutes += 1
+            logger.info("%s", own_queries_notice(language, minutes))
+
+    reporter = threading.Thread(target=report, name="codeql-signs-of-life", daemon=True)
+    reporter.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        reporter.join()
 
 
 def _preserve_previous_sarif(path: Path) -> None:
@@ -1705,14 +1732,15 @@ class QueryRunner:
         analysis_start = time.time()
         try:
             _preserve_previous_sarif(sarif_path)
-            proc = sandbox_run(
-                temporary_command(cmd, scoped=True), block_network=True,  # type: ignore[arg-type]
-                **self._analysis_scope(cmd, db, out_dir, pack_dir),
-                audit_run_dir=str(out_dir),
-                capture_output=True, text=True,
-                timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
-                limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
-            )
+            with _signs_of_life(lang):
+                proc = sandbox_run(
+                    temporary_command(cmd, scoped=True), block_network=True,  # type: ignore[arg-type]
+                    **self._analysis_scope(cmd, db, out_dir, pack_dir),
+                    audit_run_dir=str(out_dir),
+                    capture_output=True, text=True,
+                    timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
+                    limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
+                )
         except SandboxSetupError:
             raise  # sandbox isolation could not engage — fail loud, never mask as a benign result
 

@@ -1,7 +1,7 @@
-"""The line that tells the user which slow tool RAPTOR waits for.
+"""The lines that tell the user what a scanner is doing while it runs.
 
 A scanner that runs as a child has its output captured, so its parent passes
-this one line on to the screen while the child still runs.
+these few fixed lines on to the screen while the child still runs.
 """
 
 import io
@@ -15,6 +15,12 @@ logger = logging.getLogger(__name__)
 _NAMES = {"codeql": "CodeQL", "java": "Java", "semgrep": "Semgrep", "spatch": "Coccinelle"}
 _NOTICE = re.compile(
     rf"\bWaiting for ({'|'.join(_NAMES.values())}) to answer; this machine seems busy\s*$")
+_LANGUAGE = "cpp|csharp|go|java|javascript|kotlin|python|ruby|rust|swift|typescript"
+_OTHER_NOTICES = re.compile(
+    rf"(?:RAPTOR's own CodeQL queries for (?:{_LANGUAGE}) "
+    r"(?:are starting; the first run prepares them and can take several minutes"
+    r"|are still running \([0-9]{1,4} min\))"
+    r")\s*$")
 #: How long to wait for the last output of a child that has ended.
 _READER_JOIN_S = 10.0
 
@@ -23,11 +29,20 @@ def waiting_notice(program: str) -> str:
     return f"Waiting for {_NAMES.get(program, program)} to answer; this machine seems busy"
 
 
+def own_queries_notice(language: str, minutes: int = 0) -> str:
+    """The line before RAPTOR's own CodeQL queries, or after *minutes* of them."""
+    state = (f"are still running ({minutes} min)" if minutes else
+             "are starting; the first run prepares them and can take several minutes")
+    return f"RAPTOR's own CodeQL queries for {language} {state}"
+
+
 def relay_waiting_notice(line: str) -> None:
-    """Show *line* of a child if it is the notice; nothing else is passed on."""
+    """Show *line* of a child if it is one of the notices; nothing else is passed on."""
     match = _NOTICE.search(line[-200:])
     if match:
         logger.warning("Waiting for %s to answer; this machine seems busy", match.group(1))
+    elif match := _OTHER_NOTICES.search(line[-300:]):
+        logger.warning("%s", match.group(0).rstrip())
 
 
 class StderrRelay:
