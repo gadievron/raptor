@@ -555,31 +555,37 @@ def check_llm() -> tuple[list, list]:
             else Path.home() / ".config/raptor/models.json"
         )
         models = []
-        if config_path.exists():
-            # Auto-tighten if readable by others (contains API keys).
-            notice = _tighten_config_perms(config_path)
-            if notice:
-                warnings.append(notice)
-            from core.json import load_json_with_comments
-            # models.json legitimately carries ``//`` comments (the
-            # dialect core.llm parses); a plain JSON parse rejects
-            # those and this scan then saw an empty model list for a
-            # perfectly valid config. The comment-tolerant loader
-            # carries load_json's refusal semantics (regular files
-            # only, byte budget) so a planted FIFO or oversize file
-            # cannot hang or bloat banner generation.
+        # Auto-tighten if readable by others (contains API keys).
+        notice = _tighten_config_perms(config_path)
+        if notice:
+            warnings.append(notice)
+        from core.json import load_json_with_comments
+        from core.llm._models_config_custody import (
+            UnusableModelsConfigError, refuse_models_config,
+        )
+        # models.json legitimately carries ``//`` comments (the
+        # dialect core.llm parses); a plain JSON parse rejects
+        # those and this scan then saw an empty model list for a
+        # perfectly valid config. The comment-tolerant loader
+        # carries load_json's refusal semantics (regular files
+        # only, byte budget) so a planted FIFO or oversize file
+        # cannot hang or bloat banner generation.
+        try:
             data = load_json_with_comments(
                 config_path, max_bytes=_MAX_CONFIG_BYTES,
+                on_error=lambda error: refuse_models_config(config_path, error),
             )
-            if data is not None:
-                models = data.get("models", []) if isinstance(data, dict) else data
-            from core.llm.entry_endpoint import (
-                UnsupportedEndpointError, require_usable_endpoints,
-            )
-            try:
-                require_usable_endpoints(models)
-            except UnsupportedEndpointError as unsupported:
-                return ["   llm: models.json has to be changed"], [str(unsupported)]
+        except UnusableModelsConfigError as unusable:
+            return ["   llm: none until models.json is corrected"], [*warnings, unusable.brief]
+        if data is not None:
+            models = data.get("models", []) if isinstance(data, dict) else data
+        from core.llm.entry_endpoint import (
+            UnsupportedEndpointError, require_usable_endpoints,
+        )
+        try:
+            require_usable_endpoints(models)
+        except UnsupportedEndpointError as unsupported:
+            return ["   llm: models.json has to be changed"], [str(unsupported)]
 
         # Also check env vars for providers not in models.json
         env_keys = _PROVIDER_ENV_KEYS

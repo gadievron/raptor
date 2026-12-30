@@ -50,8 +50,9 @@ def default_model_id() -> str:
         mc = _get_default_primary_model()
         if mc is not None and mc.model_name:
             return mc.model_name
-    except Exception:  # noqa: BLE001 — registry trouble must never break the CLI
-        pass
+    except Exception as exc:  # noqa: BLE001 — other trouble must not break the CLI
+        if isinstance(exc, SystemExit):
+            raise  # The user's list of models is refused: no other model instead.
     return FALLBACK_MODEL_ID
 
 

@@ -13,6 +13,7 @@ from core.llm.config import (
     _get_default_fallback_models,
     _model_config_from_entry,
 )
+from core.llm._models_config_custody import UnusableModelsConfigError
 from core.llm.model_data import MODEL_COSTS, MODEL_LIMITS, PROVIDER_DEFAULT_MODELS
 
 
@@ -150,13 +151,13 @@ class TestGetConfiguredModels:
             result = _get_configured_models()
         assert result == []
 
-    def test_invalid_json_returns_empty(self, tmp_path):
-        """Invalid JSON returns empty list, no crash."""
+    def test_invalid_json_is_refused(self, tmp_path):
+        """No other model is chosen for a file that cannot be parsed."""
         config = tmp_path / "models.json"
         config.write_text("{not valid json")
-        with patch.dict(os.environ, {"RAPTOR_CONFIG": str(config)}):
-            result = _get_configured_models()
-        assert result == []
+        with patch.dict(os.environ, {"RAPTOR_CONFIG": str(config)}), \
+             pytest.raises(UnusableModelsConfigError, match="line 1, column 2"):
+            _get_configured_models()
 
     def test_missing_file_returns_empty(self):
         """Missing file returns empty list."""

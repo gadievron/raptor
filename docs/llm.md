@@ -519,6 +519,10 @@ or patch is correct.
 8. Shorthand resolution: bare tokens like `haiku`, `opus`, `sonnet` match against
    configured model names. Ambiguous matches raise an error.
 
+If `models.json` cannot be read or is not valid JSON, RAPTOR uses no model
+instead of choosing another one. The message names the line and column.
+Commands that need no model, such as `/scan`, go on.
+
 ### Fast-Tier Models
 
 Certain task types (`verdict_binary`, `classify`) automatically use cheaper models:

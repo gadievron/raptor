@@ -627,7 +627,10 @@ def build_llm_config_from_flags(
     elif auto_detect:
         try:
             llm_config = LLMConfig()
-        except Exception as exc:  # noqa: BLE001 — any config error means "no models"
+        except Exception as exc:  # noqa: BLE001 — any other error means "no models"
+            from core.llm.models_config_perm import WorldReadableModelsConfigError
+            if isinstance(exc, (SystemExit, WorldReadableModelsConfigError)):
+                raise  # The user's list of models is refused: Claude Code is no substitute.
             # Pre-fix this swallowed silently, leaving ``llm_config``
             # at its prior value (potentially None) and the next
             # code path crashed deeper without a breadcrumb. Log

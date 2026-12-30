@@ -3704,7 +3704,13 @@ def main() -> int:
     # From here on a stage may launch a sandboxed command, the first of them
     # for a target without .git. (The detection is cached for the process.)
     from core.run import agentic_keys
+    from core.llm.config import get_configured_models
+    from core.llm.models_config_perm import WorldReadableModelsConfigError
     from packages.llm_analysis import detect_llm_availability
+    try:
+        get_configured_models()  # A refused models.json stops the run before the scan.
+    except WorldReadableModelsConfigError as refusal:
+        sys.exit(str(refusal))
     _available = detect_llm_availability()
     agentic_keys.prepare_main(
         analysis=_available.llm_available, models=_available.external_llm,

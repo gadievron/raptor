@@ -279,9 +279,9 @@ def test_check_llm_escapes_hostile_config_values(
     cfg = cfg_dir / "models.json"
     cfg.write_text(
         '{"models": ['
-        '{"provider": "bed\u001b[2Jrock", "model": "claude\r\nX"},'
-        '{"provider": "gemini", "model": "gem\u001b[2Jini-x",'
-        ' "role": "fall\u001b[2Jback", "api_key": "k"}'
+        r'{"provider": "bed\u001b[2Jrock", "model": "claude\r\nX"},'
+        r'{"provider": "gemini", "model": "gem\u001b[2Jini-x",'
+        r' "role": "fall\u001b[2Jback", "api_key": "k"}'
         ']}\n',
         encoding="utf-8",
     )
@@ -297,6 +297,7 @@ def test_check_llm_escapes_hostile_config_values(
     assert "\x1b" not in banner
     assert "\r" not in banner
     assert "\\x1b" in banner  # escaped literal, value still visible
+    assert "gem\\x1b[2Jini-x (fall\\x1b[2Jback" in banner
 
 
 @pytest.mark.parametrize("own_key", ["", "own"])

@@ -529,6 +529,7 @@ def load_json_with_comments(
     max_bytes: int | None | _DefaultBudget = _USE_DEFAULT_BUDGET,
     object_pairs_hook=None,
     _descriptor_validator=None,
+    on_error=None,
 ) -> Any | None:
     """Load a JSON file that may contain ``//`` or ``#`` comments.
 
@@ -557,11 +558,15 @@ def load_json_with_comments(
 
     Both refusals warn and return ``None`` — the same contract as a
     parse failure, which every caller already tolerates.
+
+    ``on_error`` is called with the exception of a file that exists but
+    cannot be read or parsed, instead of the warning. What it raises
+    reaches the caller.
     """
     if isinstance(max_bytes, _DefaultBudget):
         max_bytes = DEFAULT_JSON_MAX_BYTES
     p = Path(path)
-    if not p.exists():
+    if on_error is None and not p.exists():
         return None
     try:
         # Gated read on the OPEN fd (shared with load_json): the
@@ -589,7 +594,10 @@ def load_json_with_comments(
                               parse_float=_parse_finite_float)
         return _loads(stripped, parse_constant=_reject_non_finite)
     except (json.JSONDecodeError, ValueError, OSError, RecursionError) as e:
-        logger.warning("load_json_with_comments: failed to parse %s: %s", p, e)
+        if on_error is None:
+            logger.warning("load_json_with_comments: failed to parse %s: %s", p, e)
+        elif not isinstance(e, (FileNotFoundError, NotADirectoryError)):
+            on_error(e)
         return None
 
 

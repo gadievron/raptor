@@ -677,8 +677,11 @@ def _read_config_models() -> list:
             remedy) behind whatever downstream fallback runs next.
         UnsupportedEndpointError: an entry sets an ``api_base`` that its
             provider's client does not use. Raised for the same reason.
+        UnusableModelsConfigError: the file cannot be read or parsed.
+            Raised for the same reason.
     """
     from core.llm.budget_errors import LLMBudgetExceededError
+    from core.llm._models_config_custody import UnusableModelsConfigError
     from core.security._journal_refusal import JournalProtectionRefused
 
     require_migrated()
@@ -716,7 +719,8 @@ def _read_config_models() -> list:
         return _apply_anthropic_resolution(model_list)
     except (LLMBudgetExceededError, JournalProtectionRefused):
         raise  # A protected consumption refusal must not become parse fallback.
-    except (WorldReadableModelsConfigError, UnsupportedEndpointError):
+    except (WorldReadableModelsConfigError, UnsupportedEndpointError,
+            UnusableModelsConfigError):
         # The refusal must surface — swallowing it into the return-[]
         # posture turns a named, remediable exposure into a silent
         # zero-model brick.

@@ -1296,11 +1296,12 @@ def seed_from_config(store: CredentialStore) -> None:
     Path resolution matches ``core/llm/detection.py:_read_config_models``:
     ``$RAPTOR_CONFIG`` if set, else ``~/.config/raptor/models.json``.
 
-    Silent on file-missing, parse-error, or schema-error — same posture
+    Silent on file-missing or schema-error — same posture
     as the rest of the config-reading path. A misconfigured file looks
     the same as no file at all and surfaces later as the dispatcher's
-    own ``503 provider not configured``. Two deliberate exceptions:
+    own ``503 provider not configured``. Three deliberate exceptions:
 
+    * A file that cannot be read or parsed warns in one line.
     * A file shaped like ``packages/exploit_feasibility``'s
       AnalysisConfig JSON (which historically shared ``RAPTOR_CONFIG``
       before moving to ``RAPTOR_EF_CONFIG``) warns actionably — that
@@ -1317,7 +1318,10 @@ def seed_from_config(store: CredentialStore) -> None:
         WorldReadableModelsConfigError: see above.
     """
     try:
-        from core.llm._models_config_custody import load_models_config
+        from core.llm._models_config_custody import (
+            UnusableModelsConfigError,
+            load_models_config,
+        )
     except ImportError:
         return
 
@@ -1338,7 +1342,12 @@ def seed_from_config(store: CredentialStore) -> None:
     # case is handled by load_json_with_comments below).
     loose_mode = loose_mode_bits(config_path)
 
-    data = load_models_config(config_path)
+    try:
+        data = load_models_config(config_path)
+    except UnusableModelsConfigError as unusable:
+        # Commands without a model go on; the others stop when they choose one.
+        logging.getLogger(__name__).warning("%s", unusable.brief)
+        return
     if data is None:
         return
 
