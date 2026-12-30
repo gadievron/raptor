@@ -62,6 +62,22 @@ class TestDisplayRuleId(unittest.TestCase):
         )
         self.assertEqual(result, "x")
 
+    def test_the_folder_of_the_installation_is_no_part_of_the_name(self):
+        for folder in ("", "home.tester.raptor.", "opt.tools.engine."):
+            self.assertEqual(
+                display_rule_id(folder + "engine.semgrep.rules.injection.raptor.injection.sql-concat"),
+                "injection.raptor.injection.sql-concat")
+        # Only a whole part of the name counts as the folder.
+        self.assertEqual(display_rule_id("my-engine.semgrep.rules.x"), "my-engine.semgrep.rules.x")
+        self.assertEqual(display_rule_id("engine.semgrep.rules."), "engine.semgrep.rules.")
+
+    def test_a_long_name_keeps_its_last_part(self):
+        name = "python.flask.security.injection.subprocess-injection"
+        self.assertEqual(display_rule_id(name, 40), "…security.injection.subprocess-injection")
+        self.assertEqual(display_rule_id(name, 10), "…subprocess-injection")
+        self.assertEqual(display_rule_id(name, len(name)), name)
+        self.assertEqual(display_rule_id("one-single-part", 5), "one-single-part")
+
     def test_does_not_overcollapse_substrings(self):
         # The leaf-dup collapse must split on '.', not substring.
         # `foo.foobar` is NOT a leaf-dup (the segments differ).

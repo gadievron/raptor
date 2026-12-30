@@ -3,10 +3,13 @@
 from typing import Any
 
 
-_SEMGREP_REGISTRY_CACHE_PREFIX = "engine.semgrep.rules.registry-cache."
+# Semgrep builds a rule's name from the folder of its file, so an installation
+# in /home/me/raptor puts "home.me.raptor." in front of it.
+_SEMGREP_RULES = "engine.semgrep.rules."
+_REGISTRY_CACHE = "registry-cache."
 
 
-def display_rule_id(rule_id: str | None) -> str:
+def display_rule_id(rule_id: str | None, max_len: int | None = None) -> str:
     """Operator-facing short form of a SARIF rule id.
 
     Semgrep rule ids in RAPTOR carry a long internal prefix
@@ -18,7 +21,10 @@ def display_rule_id(rule_id: str | None) -> str:
     while leaving stored/serialised ids untouched (SARIF + provenance
     keep the full id for back-reference and grep-ability).
 
-    - Strips the ``engine.semgrep.rules.registry-cache.`` prefix.
+    - Strips the ``engine.semgrep.rules.`` prefix, the folder of the
+      installation in front of it and ``registry-cache.`` after it.
+    - With *max_len*, leaves out leading parts of a longer dotted name:
+      the last part names the rule.
     - Collapses a trailing ``foo.foo`` duplication to a single ``foo``.
     - CodeQL ``lang/rule-id`` and Coccinelle ``snake_case`` rule ids
       pass through unchanged (already short).
@@ -32,7 +38,9 @@ def display_rule_id(rule_id: str | None) -> str:
     if not rule_id:
         return "unknown"
     short = rule_id
-    short = short.removeprefix(_SEMGREP_REGISTRY_CACHE_PREFIX)
+    before, found, after = short.partition(_SEMGREP_RULES)
+    if found and after and (not before or before.endswith(".")):
+        short = after.removeprefix(_REGISTRY_CACHE) or after
     # Collapse trailing leaf-duplication: `...foo.foo` -> `...foo`.
     # Split on '.' so it only fires on the rule-id structure, not
     # if the trailing segment happens to repeat a substring within
@@ -40,6 +48,12 @@ def display_rule_id(rule_id: str | None) -> str:
     parts = short.split(".")
     if len(parts) >= 2 and parts[-1] == parts[-2]:
         short = ".".join(parts[:-1])
+    if max_len is not None and len(short) > max_len:
+        parts = short.split(".")
+        while len(parts) > 1 and len(".".join(parts)) + 1 > max_len:
+            del parts[0]
+        last = ".".join(parts)
+        short = last if last == short else "…" + last
     return short
 
 

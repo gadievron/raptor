@@ -300,6 +300,17 @@ class TestReader:
         assert [r["finding_id"] for r in d.exploitable_unverified] == ["S-0"]
         assert "No verified" not in render_run_digest(d)
 
+    def test_the_list_names_the_rule_and_not_the_installation(self, tmp_path):
+        rule = "injection.raptor.injection.command-shell"
+        d = self._agentic_run(tmp_path, [], [
+            {"finding_id": "S-0", "status": "analysed", "file_path": "a.c", "is_exploitable": True,
+             "rule_id": f"home.tester.raptor.engine.semgrep.rules.{rule}"},
+            {"finding_id": "S-1", "status": "analysed", "file_path": "a.c", "is_exploitable": True,
+             "rule_id": f"{'long.' * 40}last-part"}])
+        text = render_run_digest(d)
+        assert f"  {rule}\n" in text and "home.tester" not in text
+        assert text.rstrip().endswith(".last-part")
+
     def test_sequential_verdicts_feed_the_digest(self, tmp_path):
         d = self._agentic_run(tmp_path, [
             {"finding_id": "S-0", "file_path": "a.c", "exploitable": True,

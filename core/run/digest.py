@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from core.logging import get_logger
+from core.reporting.formatting import display_rule_id
 from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = get_logger()
@@ -861,7 +862,7 @@ def render_run_digest(digest: RunDigest) -> str:
                 loc += f":{row['line']}"
             lines.append(
                 f"    ⚠️ {_line(row.get('finding_id'), max_len=60)}  {loc}"
-                + (f"  {_line(row.get('vuln_type'), max_len=50)}"
+                + (f"  {_line(display_rule_id(row['vuln_type'], 60), max_len=80)}"
                    if row.get("vuln_type") else ""))
         if len(digest.exploitable_unverified) > _MAX_LISTED:
             lines.append(
