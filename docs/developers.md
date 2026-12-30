@@ -82,6 +82,10 @@ references such as this guide, the architecture reference, and CI controls.
 Follow each page's stated audience and purpose; link to the appropriate
 reference instead of duplicating its detail in user instructions.
 
+A setting documented in the [environment reference](environment.md) also needs
+an entry in `core/startup/operator_settings.py`, which decides whether the
+programs that RAPTOR starts get it. The check of that page fails without one.
+
 ## Working on the development version
 
 End-user [installation instructions](installation.md) use the stable RAPTOR

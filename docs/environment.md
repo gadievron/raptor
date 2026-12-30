@@ -53,10 +53,8 @@ Conventions used below:
 
 ## Settings in the programs that RAPTOR starts
 
-RAPTOR starts its own programs with a cleaned environment. Which settings
-they get is decided in one place, `core/startup/operator_settings.py`. External
-tools and scanned code get none of them. The CI check fails when a setting
-documented here is missing there.
+RAPTOR starts its own programs with a cleaned environment. External tools and
+scanned code get none of these settings.
 
 - Most settings are passed on as they are.
 - A setting that adds protection always counts, whoever set it, for example
