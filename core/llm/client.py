@@ -5054,6 +5054,7 @@ class LLMClient:
                     # no request-hook reset of their own).
                     _clear_attempt_spend_signal()
                     prepared_hold: dict[str, Any] = {"outer_error": None, "attempt_start": attempt_start}
+                    prepared_mode = getattr(self, "_prepared_admission_enabled", False)
                     try:
                         if attempt > 0:
                             # DEBUG, not INFO — see ``generate`` above
@@ -5067,7 +5068,6 @@ class LLMClient:
                         # History-sized reservation: overshoot bounded
                         # by one call's estimate error.
                         # Non-dollar governor first (see generate()).
-                        prepared_mode = getattr(self, "_prepared_admission_enabled", False)
                         if (accounting_attempt_observer is not None or accounting_attempt_preparation is not None) and not prepared_mode:
                             raise LLMCallAdmissionRefused("original attempt observation requires prepared admission")
                         if not prepared_mode:

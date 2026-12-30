@@ -282,7 +282,7 @@ def test_a_local_main_model_also_does_the_short_tasks(servers, task, structured)
 
 
 @pytest.mark.parametrize("fault, structured", [
-    ("no package", False),
+    ("no package", False), ("no package", True),
     ("server down", False), ("server down", True),
     ("error in the middle", False), ("error in the middle", True),
 ])
