@@ -1126,7 +1126,7 @@
     "packages/diagram/tests/test_raptor_render_diagrams.py": "da99a6c205b4fa24a416adda4275bb15b63a43ee4837f56cdaf4353bc2c7acbe",
     "packages/diagram/tests/test_renderer_graph_fallback.py": "355ebc48cd24bfea2e9623e204f39fb93006e777cd27fc3223b0915c04db0ac8",
     "packages/exploit_feasibility/tests/test_api_functions.py": "4d39c5dcd6f7d2aec0831c02e3c04a4297f7919a4bb20e8e29755902c575b5a7",
-    "packages/exploit_feasibility/tests/test_bugfixes.py": "404953186539f4eca30b5148ead36a34e7b91779ee98dc9fbfb0467d9f5b1eb8",
+    "packages/exploit_feasibility/tests/test_bugfixes.py": "1b822fc9dfba35dd9ac2c7575e92df4eb61e5b35c1c175228107acb6b33ce6ed",
     "packages/exploit_feasibility/tests/test_gadget_parser_native.py": "992eeb40a79938fd34eb4b7db7e38ecd908e1f60e38a603ba6cf9753e3fbe9e5",
     "packages/exploit_feasibility/tests/test_integration.py": "f7c88accfa8eb5806a521bb6a6414501b89cb55a9383f4d60f75b89059bd3bb1",
     "packages/exploit_feasibility/tests/test_loader_execution_native.py": "d5298776f5d5d386c8de81fa8526925c3a5a85bf18539d24ac256eb7d3d9f993",
