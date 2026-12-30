@@ -101,6 +101,9 @@ scan  →  dedup  →  prep  →  analyse (per finding)
    dependency findings, which does not mean that the dependencies are safe.
 2. **Dedup** -- collapse duplicate and overlapping findings so the same bug is
    not analysed twice.  Skip with `--skip-dedup`.
+   Results of the informational level `note`, and results without a file or
+   line, are left out here.  The run says how many and why, and names the
+   result files that still hold them.
 3. **Prep** -- read the code around each finding, pull surrounding context, and
    extract dataflow.  This is the ground truth the analysis reasons over.
 4. **Analyse** -- each finding runs the exploitation-validator chain (Stages

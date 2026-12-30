@@ -49,6 +49,7 @@ from core.reporting.outcome import (
     count_states,
     findings_overview,
     left_out,
+    left_out_text,
     mark_left_out,
     merge_findings,
 )
@@ -5668,7 +5669,7 @@ def main() -> int:
     if validation_result and validation_result.get("completed"):
         dupes = validation_result.get("duplicates_removed", 0)
         if dupes > 0:
-            _enrichment_lines.append(f"  Dedup: {dupes} duplicates removed")
+            _enrichment_lines.append(f"  Dedup: {dupes} duplicate{'s' if dupes != 1 else ''} removed")
         sca_m = validation_result.get("sca_merged", 0)
         if sca_m > 0:
             _enrichment_lines.append(f"  SCA: {sca_m} dependency findings merged")
@@ -6215,6 +6216,8 @@ def main() -> int:
                     "skipped_reason": "--skip-dedup" if args.skip_dedup else "no findings"}),
                 "original_findings": total_findings,
                 "validated_findings": validated_findings,
+                "duplicates_removed": (validation_result or {}).get("duplicates_removed", 0),
+                "left_out": (validation_result or {}).get("left_out", {}),
                 "noise_reduction_percent": ((total_findings - validated_findings) / total_findings * 100) if total_findings > 0 else 0,
             },
             "autonomous_analysis": _analysis_phase(
@@ -6479,9 +6482,11 @@ def main() -> int:
     # Findings funnel
     if validation_result:
         print(f"   After dedup: {validated_findings}")
-        if total_findings > validated_findings:
-            reduction = ((total_findings - validated_findings) / total_findings) * 100
-            print(f"   Duplicates removed: {reduction:.0f}%")
+        if validation_result.get("duplicates_removed"):
+            print(f"   Duplicates removed: {validation_result['duplicates_removed']}")
+        reasons = left_out_text(validation_result.get("left_out", {}))
+        if reasons:
+            print(f"   Not analysed, {reasons}")
     print(f"   Analysed: {analysed_count} of {outcome.counts['total']}")
     if outcome.counts["settled"]:
         print(f"   Settled without a model: {outcome.counts['settled']}")
@@ -6805,6 +6810,8 @@ def main() -> int:
         extra_summary["SCA"] = sca_findings_count
     if validation.get("completed"):
         extra_summary["After deduplication"] = validation.get("validated_findings", 0)
+        if validation.get("left_out"):
+            extra_summary["Left out"] = left_out_text(validation["left_out"])
     extra_summary["Analysed"] = analysed_count
     if outcome.counts["settled"]:
         extra_summary["Settled without a model"] = outcome.counts["settled"]

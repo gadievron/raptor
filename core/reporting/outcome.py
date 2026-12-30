@@ -328,6 +328,22 @@ def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
     return gaps
 
 
-__all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS", "LEFT_OUT",
-           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "mark_left_out",
+# Why a SARIF result other than a duplicate is not analysed; the conversion in
+# packages/exploitability_validation counts them under these names.
+LEFT_OUT_REASONS = {
+    "note": 'of the informational level "note"',
+    "no_line": "without a line number",
+    "no_file": "without a file",
+    "unreadable": "that could not be read",
+}
+
+
+def left_out_text(left_out: dict[str, int]) -> str:
+    """How many findings were left out, and why; empty when there are none."""
+    reasons = [f"{left_out[key]} {text}" for key, text in LEFT_OUT_REASONS.items() if left_out.get(key)]
+    return f"{sum(left_out.values())} left out: {', '.join(reasons)}" if reasons else ""
+
+
+__all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "LEFT_OUT_REASONS", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS", "LEFT_OUT",
+           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "left_out_text", "mark_left_out",
            "findings_overview", "finding_state", "merge_findings"]
