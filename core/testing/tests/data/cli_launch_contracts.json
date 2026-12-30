@@ -478,7 +478,7 @@
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "146b9a013cd1943b1dfafed30440f50e4de14174437a679b8d3f84ad944afdd2",
-    "core/run/tests/test_scanner_failures_end_to_end.py": "294d5848939c8978c8b2eb52cac10be9956c54cccfd8f966bd001d144c62be52",
+    "core/run/tests/test_scanner_failures_end_to_end.py": "b9f3082c90de152c541ae7af991e686a8fcb3073e6cb89fb8dfb5442a9b12b35",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
     "core/run/tests/test_supervisor.py": "74f57d421c550c7ec11021c2d2e59783a8c3eb3f44c9fc7c40a78da42cba809a",
@@ -58259,6 +58259,14 @@
     },
     {
       "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_file_list",
+      "signature": "f9742464a35cceccf58066411399e96f0607ce30790990e685c185df5edd1c3d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare the file list of a project in a separate Python process with the temporary home and stand-in account, for at most 120 seconds."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
       "scope": "_runs",
       "signature": "50b416d3ac1aa9dff9bf11019ccc355bf3862450e55c6055f150c06631f904e6",
       "count": 1,
@@ -58291,11 +58299,67 @@
     },
     {
       "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_a_damaged_file_list_is_never_taken_as_it_is",
+      "signature": "ee2413cd77283cb04f804d553423d640e7c63658b42d6242deb9283a6b977e01",
+      "count": 2,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare the file list before and after the stored one is damaged, and check that both results are the same."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_a_file_list_follows_the_project",
+      "signature": "3c881e450d55f309de680830df9b0bd8d5b8079aa1cbaca170d1716d8726fdae",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare the file list again after the project has changed, and then for another project in the same output folder."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_a_file_list_follows_the_project",
+      "signature": "ee2413cd77283cb04f804d553423d640e7c63658b42d6242deb9283a6b977e01",
+      "count": 2,
+      "contract": "owned-custom-launch",
+      "purpose": "Prepare the file list again after the project has changed, and then for another project in the same output folder."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_a_run_after_a_stopped_one_in_the_same_folder_works",
+      "signature": "2feda2e01c75080f991dd0fb8ec97fc60692f9f8051265afb28375c698ec254c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Interrupt a scan during CodeQL, then run it again into the same output folder and check that it completes."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_a_second_run_into_the_same_folder_works",
+      "signature": "fcb6a03de0f11213749d0526981984d745414ed97438326900e1a83dc0beb9ef",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Create an empty Git repository in the temporary project before the command runs twice into the same output folder."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_agentic_runs_again_into_the_same_folder",
+      "signature": "593958a873c428a7a0fdab268e4cf2a23100d9870beeb16e967e73434902078a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Make the file list of an earlier run, then run the agentic command with stand-in scanner programs into the same output folder, for at most 300 seconds each, and check that both end normally."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
       "scope": "test_ctrl_c_during_a_scanner_is_no_result",
       "signature": "ff5c0e2afe21ae333644dba484b4ce69e0d0b2da537d0271b0027830f9d73034",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Interrupt a command during one of its scanners and check that it does not report a complete result."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_what_an_earlier_run_left_is_not_taken_for_this_run",
+      "signature": "ee2413cd77283cb04f804d553423d640e7c63658b42d6242deb9283a6b977e01",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a command into an output folder that holds the results of an earlier run, and check that it reports only its own results."
     },
     {
       "path": "core/witness/tests/test_witness_key_after_launch.py",

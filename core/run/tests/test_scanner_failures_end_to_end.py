@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from core.run.tests.test_agentic_final_report import _CODEQL as _CODEQL_RUNS
+from core.run.tests.test_agentic_final_report import _SCANNERS
 from core.testing.stand_in_account import stand_in_interpreter
 
 _REPO = Path(__file__).resolve().parents[3]
@@ -303,6 +305,151 @@ def test_errors_that_codeql_declares_beside_results_are_not_hidden(lab):
     assert "     CodeQL: at least 1 (not complete)\n" in out
     assert "Extraction failed in app.py" in lab.record["extra"]["missing_coverage"]
     assert (lab.scanning["codeql"]["completed"], lab.scanning["codeql"]["findings"]) == (True, 1)
+
+
+@pytest.mark.slow
+def test_an_earlier_run_in_the_same_folder_does_not_answer_for_this_one(lab):
+    lab.install("no core", "found")
+    assert lab.agentic()[0] == 0
+    assert lab.record["extra"]["findings_count"] == 1
+
+    lab.install("clean", "clean")
+    code, out, err = lab.agentic()
+    assert code == 0, err[-3000:]
+    assert "WORKFLOW COMPLETE" in out, out[-3000:]
+    extra = lab.record["extra"]
+    assert extra["findings_count"] == 0
+    assert "semgrep_failed" not in extra
+
+    (lab.bin / "codeql").unlink()
+    code, out, _err = lab.agentic()
+    assert "CodeQL is not installed" in out
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("command", ["agentic", "scan", "codeql"])
+def test_a_second_run_into_the_same_folder_works(lab, command):
+    """With a repository; the other tests scan a plain folder."""
+    subprocess.run(["git", "init", "-q", str(lab.target)], env=lab.env, check=True)
+    lab.install("clean", "clean")
+    options = ("--codeql", "--no-joern-scan") if command == "agentic" else ()
+    for _ in range(2):
+        code, _out, err = lab.run(command, *options)
+        assert code == 0, err[-3000:]
+        assert lab.record["status"] == "completed"
+        assert "missing_coverage" not in (lab.record.get("extra") or {})
+
+
+@pytest.mark.wall_budget(60)  # A whole real command: about ten seconds, twice that on a busy runner.
+@pytest.mark.parametrize(("command", "options"), [
+    ("scan", ("--policy_groups", "secrets")),
+    ("codeql", ()),
+])
+def test_what_an_earlier_run_left_is_not_taken_for_this_run(lab, command, options):
+    lab.install("clean", "clean")
+    lab.out.mkdir(mode=0o755)
+    _file_list(lab)
+    (lab.out / "scan_metrics.json").write_text('{"semgrep_failed_packs": ["old"], "execution_status": "partial"}')
+    (lab.out / "codeql_report.json").write_text('{"execution_status": "not_installed"}')
+    (lab.out / ".semgrep_failed").write_text('{"reason": "old"}')
+
+    code, _out, err = lab.run(command, *options)
+
+    assert code == 0, err[-3000:]
+    assert lab.record["status"] == "completed"
+    assert "missing_coverage" not in (lab.record.get("extra") or {})
+    assert "semgrep_failed" not in (lab.record.get("extra") or {})
+
+
+_EARLIER_LIST = "import sys, core.inventory; core.inventory.build_inventory(*sys.argv[1:])"
+_AGENTIC = """
+import subprocess, sys, raptor_agentic
+real, stand_ins = subprocess.Popen, {"static-analysis/scanner.py": (%r, "scan"), "codeql/agent.py": (%r, "codeql")}
+def popen(command, *args, **options):
+    for script, (program, folder) in stand_ins.items():
+        if isinstance(command, list) and any(script in str(part) for part in command):
+            command = [sys.executable, "-c", program, sys.argv[4] + "/" + folder]
+    return real(command, *args, **options)
+raptor_agentic.subprocess.Popen = popen
+import packages.sca.agent
+packages.sca.agent._find_sca_agent = lambda: None
+sys.exit(raptor_agentic.main())
+""" % (_SCANNERS["ok"], _CODEQL_RUNS["ok"])
+
+
+@pytest.mark.wall_budget(60)  # A whole real command: about ten seconds, twice that on a busy runner.
+def test_agentic_runs_again_into_the_same_folder(lab):
+    """In processes of their own: what a tool started earlier rules out holds for a whole process."""
+    lab.install("clean", "clean")
+    for program, *arguments in (
+            (_EARLIER_LIST, lab.target, lab.out),
+            (_AGENTIC, "--repo", lab.target, "--out", lab.out, "--codeql", "--no-joern-scan")):
+        done = subprocess.run(
+            [str(lab.python), "-c", program, *map(str, arguments)],
+            env={**lab.env, "PYTHONPATH": str(_REPO), "RAPTOR_DIR": str(_REPO), "_RAPTOR_TRUSTED": "1"},
+            cwd=lab.home, capture_output=True, text=True, timeout=300)
+        assert done.returncode == 0, done.stderr[-3000:]
+        assert "refused" not in done.stdout + done.stderr
+        assert [entry["path"] for entry in lab.json("checklist.json")["files"]] == ["app.py"]
+
+
+_PREPARE = "import sys, raptor_agentic, pathlib; raptor_agentic._prepare_file_list(*map(pathlib.Path, sys.argv[1:]))"
+
+
+def _file_list(lab, target=None):
+    """What /agentic does with the folder before its scanners start."""
+    done = subprocess.run(
+        [str(lab.python), "-c", _PREPARE, str(target or lab.target), str(lab.out)],
+        env={**lab.env, "PYTHONPATH": str(_REPO), "RAPTOR_DIR": str(_REPO), "_RAPTOR_TRUSTED": "1"},
+        cwd=lab.home, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-3000:]
+    data = lab.json("checklist.json")
+    return {entry["path"]: entry["sha256"] for entry in data["files"]}, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("damage", ["forged", "unsigned", "cut off"])
+def test_a_damaged_file_list_is_never_taken_as_it_is(lab, damage):
+    lab.out.mkdir(mode=0o755)
+    whole, _said = _file_list(lab)
+    path = lab.out / "checklist.json"
+    data = json.loads(path.read_text())
+    data["files"].append({**data["files"][0], "path": "ghost.py"})
+    if damage == "unsigned":
+        from core.inventory.checklist_frame_mac import FRAME_TOKEN_KEY
+        del data[FRAME_TOKEN_KEY]
+    path.write_text(json.dumps(data)[:100 if damage == "cut off" else None])
+    again, said = _file_list(lab)
+    assert again == whole
+    assert {"forged": "FAILED frame authentication", "unsigned": "no integrity token", "cut off": ""}[damage] in said
+
+
+def test_a_file_list_follows_the_project(lab):
+    lab.out.mkdir(mode=0o755)
+    before, _said = _file_list(lab)
+    (lab.target / "app.py").write_text("print('changed since')\n")
+    (lab.target / "new.py").write_text("print('new')\n")
+    after, _said = _file_list(lab)
+    assert set(after) - set(before) == {"new.py"}
+    assert after["app.py"] != before["app.py"]
+
+    other = lab.folder / "other"
+    other.mkdir(mode=0o755)
+    (other / "only.py").write_text("print('other')\n")
+    listed, said = _file_list(lab, other)
+    assert set(listed) == {"only.py"}
+    assert f"the file list of another project ({lab.target})" in said
+    assert (lab.out / "checklist.json.previous").exists()
+
+
+@pytest.mark.slow
+def test_a_run_after_a_stopped_one_in_the_same_folder_works(lab):
+    lab.install("clean", "slow")
+    _stop_during(lab, "agentic", "codeql")
+    lab.install("clean", "clean")
+    code, out, err = lab.agentic()
+    assert code == 0, err[-3000:]
+    assert "WORKFLOW COMPLETE" in out, out[-3000:]
+    assert lab.record["status"] == "completed"
 
 
 def test_only_plain_files_of_an_earlier_run_are_set_aside(tmp_path):

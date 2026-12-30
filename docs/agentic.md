@@ -457,6 +457,9 @@ fail then, because nothing else was to run.
 
 A run into the folder of an earlier run does not use its results. RAPTOR
 renames its own result files there to `<name>.previous`.
+The list of source files in that folder is brought up to date first. A list
+that fails its signature check is made again, and the list of another project
+is set aside in the same way.
 
 `/project status` shows such a run as "completed (partial)".
 

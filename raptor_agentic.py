@@ -386,6 +386,26 @@ def _set_aside_earlier_run(out_dir: Path, imported_files: list[str]) -> None:
         name for name in (*_EARLIER_RESULTS, *single) if (out_dir / name).resolve() not in imported))
 
 
+def _prepare_file_list(target: Path, out_dir: Path) -> None:
+    """Bring the file list of this run up to date, also in a folder that has one.
+
+    An earlier run may have left a list. Its unchanged files are taken over, the
+    others read again; a list that fails its signature check is replaced. The
+    list of another project is set aside. The key for the signature is prepared
+    first, because it is refused once sandboxed tools have started.
+    """
+    from core.inventory import build_inventory, read_checklist_meta
+    from core.inventory.checklist_frame_mac import prepare_frame_key
+    prepare_frame_key()
+    recorded = read_checklist_meta(out_dir).get("target_path")
+    if isinstance(recorded, str) and recorded and os.path.realpath(recorded) != os.path.realpath(target):
+        print(f"The output folder has the file list of another project ({sanitise_for_terminal(recorded, max_len=300)}). "
+              "It is not used; a new one is made.")
+        set_aside_earlier_results(out_dir, ("checklist.json", "checklist/index.json"))
+    build_inventory(str(target), str(out_dir))
+    logger.debug("Inventory checklist built: %s", out_dir / "checklist.json")
+
+
 def _semgrep_failure(rc: int, stderr: str | None, metrics_file: Path) -> tuple[str, str]:
     """(one sentence, next step) about a Semgrep scan that gave no result.
 
@@ -3966,10 +3986,7 @@ def main() -> int:
 
     # Build inventory checklist (independent of scanning, available to all phases)
     try:
-        from core.inventory import build_inventory, checklist_exists
-        if not checklist_exists(out_dir):
-            build_inventory(str(original_repo_path), str(out_dir))
-            logger.debug("Inventory checklist built: %s", out_dir / "checklist.json")
+        _prepare_file_list(original_repo_path, out_dir)
     except Exception as e:  # noqa: BLE001
         logger.warning("Inventory build failed (continuing without metadata): %s", e)
 
