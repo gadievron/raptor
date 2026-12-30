@@ -874,6 +874,7 @@ Other values are ignored, with a line that says so.
 |---|---|---|
 | `RAPTOR_WEB_BROWSER_EXECUTABLE` | Playwright default; `/usr/bin/chromium` in the Linux container | Absolute path to the Chromium executable used by web scanning and its availability check. Set only to a browser installation you trust. An invalid override fails rather than falling back to a bundled browser. |
 | `RAPTOR_WEB_REQUIRED_HOSTS` | unset | Comma-separated exact public DNS hosts admitted to the active web transport proxy for login. The target host is admitted automatically. `--required-host` adds hosts; grants do not expand scan or browser navigation scope. The proxy is CONNECT-only, so ordinary HTTP clients may still need a tunneled transport. |
+| `RAPTOR_WEB_INTERNAL_TARGETS` | unset | For scheduled and CI jobs: the internal targets that `raptor.py web` may scan without a terminal, as comma-separated `host:port` pairs, for example `staging.corp:8443,10.0.0.5:8080`. An IPv6 address with a port goes in brackets. Without a port the normal one of the scheme counts. Wildcards, address ranges and web addresses are refused. Only the target in `--url` is opened; see [commands.md](commands.md). |
 | `RAPTOR_ORIGIN_VERIFY_FILE` | unset | Owner-only regular file holding the target's `X-Origin-Verify` value. `--origin-verify-file` overrides it. The value is sent only on target requests and stays out of command arguments. |
 
 ## External-standard variables

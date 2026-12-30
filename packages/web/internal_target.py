@@ -38,6 +38,10 @@ _METADATA_NAMES = frozenset((
     "instance-data.ec2.internal", "metadata.tencentyun.com", "metadata.platformequinix.com"))
 
 
+#: Internal targets that whoever runs a job allows, as exact host:port pairs.
+JOB_SETTING = "RAPTOR_WEB_INTERNAL_TARGETS"
+
+
 @dataclass(frozen=True)
 class InternalTarget:
     host: str
@@ -49,6 +53,11 @@ class InternalTarget:
     def addresses(self) -> str:
         found = [row[4][0] for row in self.pinned[2]] if self.pinned else [self.host]
         return ", ".join(dict.fromkeys(found))
+
+    @property
+    def for_the_job(self) -> str:
+        """The value of the setting that allows this target."""
+        return f"[{self.host}]:{self.port}" if ":" in self.host else f"{self.host}:{self.port}"
 
     def covers(self, url: str) -> bool:
         """Host and port must both be the ones of ``--url``."""
@@ -118,6 +127,67 @@ def internal_target(url: str) -> InternalTarget | None:
     # internal target, and the client refuses its internal address.
     internal = [_is_internal(ipaddress.ip_address(row[4][0]), by_name=True) for row in found]
     return InternalTarget(host, port, (name, port, found)) if internal and all(internal) else None
+
+
+def _allowed_target(entry: str, scheme: str) -> tuple[str, int]:
+    """Host and port of one entry; raises ValueError for anything but an exact target."""
+    if entry.lower() == "all" or entry.endswith(":") or re.search(r"[^\w.:\[\]-]", entry):
+        raise ValueError("not a host")
+    _scheme, host, port = origin_of(f"{scheme}://{entry}")
+    if port < 1:
+        raise ValueError("no such port")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        # A last part of digits only belongs to an address, or to a range of them.
+        if not _canonical_pin_host(host) or host.rstrip(".").rpartition(".")[2].isdigit():
+            raise ValueError("not a host") from None
+        metadata = _canonical_pin_host(host) in _METADATA_NAMES
+    else:
+        metadata = _is_metadata(address)
+    if metadata:
+        raise ValueError("metadata")
+    return host, port
+
+
+def targets_of_the_job(url: str, *, agent: bool) -> frozenset[tuple[str, int]]:
+    """The targets in RAPTOR_WEB_INTERNAL_TARGETS; raises ValueError for a wrong entry.
+
+    In an agent session the variable counts only if the session was started
+    with it. It is taken out of the environment, so that no tool inherits it.
+    """
+    from core.security.session_variables import SetBy, set_by
+    if not os.environ.get(JOB_SETTING):
+        return frozenset()
+    counts = not agent or set_by(JOB_SETTING) is SetBy.FRONT_END
+    value = os.environ.pop(JOB_SETTING)
+    if not counts:
+        print(f"raptor web: {JOB_SETTING} is ignored. In an agent session it counts only if the session was "
+              "started with it.", file=sys.stderr)
+        return frozenset()
+    allowed = set()
+    for entry in map(str.strip, value.split(",")):
+        try:
+            allowed.add(_allowed_target(entry, urlsplit(url).scheme))
+        except ValueError as error:
+            raise ValueError(
+                f"{JOB_SETTING} names {entry!r}, the metadata service of a cloud provider, which is never scanned"
+                if str(error) == "metadata" else
+                f"{JOB_SETTING} has the entry {entry!r}. Each entry is one host or address, with a port if it is "
+                "not the normal one, for example staging.corp:8443,10.0.0.5:8080. Web addresses, wildcards and "
+                "address ranges are not accepted") from error
+    return frozenset(allowed)
+
+
+def is_internal_host(name: str) -> bool:
+    """Whether *name* leads to an address that is not one of the internet."""
+    try:
+        return any(_is_internal(ipaddress.ip_address(row[4][0]), by_name=True)
+                   for row in socket.getaddrinfo(name, None, proto=socket.IPPROTO_TCP))
+    except OSError:
+        return False  # Unknown here. The connection to it is judged again.
+    except ValueError:
+        return True
 
 
 def started_by_the_user() -> bool:

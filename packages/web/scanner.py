@@ -3864,12 +3864,21 @@ def main():
     args = parser.parse_args()
     if args.allow_unsandboxed_chromium and not args.browser:
         parser.error("--allow-unsandboxed-chromium requires --browser")
-    from packages.web.internal_target import command_for_the_user, internal_target, started_by_the_user
+    from core.security.operator_folders import in_agent_session
+    from packages.web.internal_target import (
+        JOB_SETTING, command_for_the_user, internal_target, is_internal_host, started_by_the_user, targets_of_the_job,
+    )
+    agent = args.agent_session is not None or in_agent_session()
+    try:
+        allowed = targets_of_the_job(args.url, agent=agent)
+    except ValueError as exc:
+        parser.error(str(exc))
     try:
         target = internal_target(args.url)
     except ValueError as exc:
         parser.error(f"--url: {exc}")
-    if target is not None and (args.agent_session is not None or not started_by_the_user()):
+    by_the_job = target is not None and (target.host, target.port) in allowed
+    if target is not None and not by_the_job and (agent or not started_by_the_user()):
         import shlex
         given = sys.argv[1:] if args.agent_session is None else shlex.split(args.agent_session)
         print(sanitise_for_terminal(
@@ -3885,7 +3894,17 @@ def main():
             print("  " + shown, file=sys.stderr)
             if "YOUR_VALUE" in command or "[REDACTED" in command:
                 print("  Put your own values in the places of YOUR_VALUE and [REDACTED].", file=sys.stderr)
+        if not agent:
+            print(sanitise_for_terminal(
+                "For a scheduled or CI job, allow this target in the settings of the job: "
+                f"{JOB_SETTING}={target.for_the_job}", max_len=2000), file=sys.stderr)
         return 2
+    for host in args.required_host:
+        if is_internal_host(host):
+            parser.error(
+                f"the login host {host} is on this computer or an internal network. RAPTOR reaches such a host only "
+                "as the target in --url, started from a terminal of your own"
+                + ("" if agent else f" or with an entry of its own in {JOB_SETTING}"))
     if target is not None and args.browser:
         parser.error(_NO_BROWSER)
     origin_verify = None
@@ -4003,6 +4022,8 @@ def main():
     if target is not None:
         print(f"Internal target: {target.host}, port {target.port}, at {target.addresses}. "
               "Every other internal address stays blocked.")
+        if by_the_job:
+            print(f"It is allowed by {JOB_SETTING}.")
     print(f"Output: {out_dir}")
     print(f"User-Agent: {wire_profile.user_agent} "
           f"(mode: {wire_profile.ua_mode})")

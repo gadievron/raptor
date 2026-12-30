@@ -454,7 +454,37 @@ is refused. The metadata services of cloud providers are never scanned.
 An agent cannot start a scan of an internal target. `/web` in an agent session,
 and a command typed there, refuse before anything is sent, and show the
 command for your own terminal, written for bash and zsh. Without a terminal, for
-example in a scheduled job, an internal target is refused as well.
+example in a scheduled job, an internal target is refused as well, unless the
+job allows it.
+
+**Internal targets in scheduled and CI jobs**
+
+Name the exact target in the environment of the job. In a workflow:
+
+```yaml
+- run: bin/raptor web --url https://staging.corp:8443 --out results
+  env:
+    RAPTOR_WEB_INTERNAL_TARGETS: staging.corp:8443
+```
+
+In a crontab:
+
+```
+RAPTOR_WEB_INTERNAL_TARGETS=10.0.0.5:8080
+0 3 * * * /opt/raptor/bin/raptor web --url http://10.0.0.5:8080
+```
+
+Several targets are separated by commas. A wrong entry stops the scan at the
+start. The setting opens only what `--url` names as well, and everything else
+stays as described above. A login host on an internal network is not opened by
+`RAPTOR_WEB_REQUIRED_HOSTS`; it can only be a target of its own.
+
+In an agent session the setting counts only if the session was started with it,
+so allow only targets that the agent may scan too. On macOS, and inside Codex's
+own sandbox, RAPTOR cannot see how the session was started and ignores it. A
+process that an agent with a free shell detaches from its session looks like a
+job, and RAPTOR does not recognise it. The permissions that you give the agent
+for its commands are the protection against that.
 
 ffuf and nuclei are left out for an internal target, and `--browser` is refused.
 

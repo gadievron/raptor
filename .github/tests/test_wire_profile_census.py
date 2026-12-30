@@ -182,6 +182,8 @@ _ALLOWED_MARKERS: dict[str, dict[str, str]] = {
     "packages/web/internal_target.py": {
         "raptor":
             "name of the launcher in the command shown to the user",
+        "RAPTOR_WEB_INTERNAL_TARGETS":
+            "environment variable name (operator-side configuration)",
     },
     "packages/web/poc.py": {
         ",raptor-replay":

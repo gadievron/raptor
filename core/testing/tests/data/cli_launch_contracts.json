@@ -1362,6 +1362,7 @@
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
     "packages/web/tests/test_internal_target.py": "304c31fce2c94d340ab4ac95f6244b1b3cd6002eadbfd44fa8aad69ef5dd3cab",
+    "packages/web/tests/test_internal_target_of_a_job.py": "f67b44fc39959fbc99adf34fc0406a403ecccb0e4209bc77a9b311d395aec2fa",
     "packages/web/tests/test_nuclei_live.py": "32ec449bad2ed8827453757b520ca5c354014f0d1c73cc9baf97654771f8b686",
     "packages/web/tests/test_origin_verify_fifo.py": "8d93667af112b13b47536a1fbf1c87a46893a36678cb7237d3323460d0153116",
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
@@ -51106,6 +51107,14 @@
       "count": 1,
       "contract": "owned-session-or-refusal",
       "purpose": "Open a test terminal for one web scan of a local test server. Close it when the scan ends or has shown nothing for 60 seconds."
+    },
+    {
+      "path": "packages/web/tests/test_internal_target_of_a_job.py",
+      "scope": "test_the_real_command_in_a_job",
+      "signature": "77621044096ec674a870e4dc896c2365d262c35ae2a2bad7015be5e14442b6a7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a web scan of a local server as a job without a terminal, in a temporary home and for at most 300 seconds, once with the target allowed by the job and once without. Require a scan or a refusal."
     },
     {
       "path": "packages/web/tests/test_nuclei_live.py",
