@@ -203,6 +203,7 @@ def test_resolves_distribution_before_sandbox_and_aborts_on_failure(tmp_path, mo
     wrapper = tmp_path / 'raptor-codeql-bootstrap'
     wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "' + str(binary) + '"\n')
     wrapper.chmod(0o755)
+    monkeypatch.setenv('CODEQL_CLI', str(wrapper))
     assert resolve_bootstrap(str(wrapper)) == str(binary)
     wrapper.write_text('#!/bin/sh\nexit 1\n')
     with pytest.raises(RuntimeError, match='first-use installation failed'):
@@ -222,6 +223,7 @@ def test_operator_opt_out_survives_subprocess_environment(tmp_path, monkeypatch)
     wrapper = tmp_path / 'raptor-codeql-bootstrap'
     wrapper.write_text('#!/bin/sh\ntest "$RAPTOR_CODEQL_AUTO_INSTALL" != 0\n')
     wrapper.chmod(0o755)
+    monkeypatch.setenv('CODEQL_CLI', str(wrapper))
     monkeypatch.setenv('RAPTOR_CODEQL_AUTO_INSTALL', '0')
     with pytest.raises(RuntimeError, match='first-use installation failed'):
         resolve_bootstrap(str(wrapper))

@@ -2064,28 +2064,6 @@
     "ordinal": 0
   },
   {
-    "file": "packages/codeql/tests/test_threat_models.py",
-    "anchor": [
-      "TestVersionProbe",
-      "test_probe_parses_dotted_version"
-    ],
-    "owner": "packages.codeql.query_runner",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/codeql/tests/test_threat_models.py",
-    "anchor": [
-      "TestVersionProbe",
-      "test_probe_failure_remains_retryable"
-    ],
-    "owner": "packages.codeql.query_runner",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
     "file": "packages/cve_env/tests/unit/test_migration_resilience.py",
     "anchor": [
       "test_inspect_state_returns_error_on_timeout"

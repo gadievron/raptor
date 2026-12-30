@@ -58,6 +58,7 @@ Version probes also avoid downloads; run `codeql --raptor-install` first if
 you want to check the version before running an analysis.
 Set `RAPTOR_CODEQL_AUTO_INSTALL=0` to require explicit installation. Existing
 installations selected with `CODEQL_CLI` or `--codeql-cli` remain supported.
+`--codeql-cli` takes an installed CodeQL, not another copy of the installer.
 The default cache is `~/.cache/raptor/codeql`; set `XDG_CACHE_HOME` to an
 absolute path to relocate it, or persist that cache across container rebuilds.
 

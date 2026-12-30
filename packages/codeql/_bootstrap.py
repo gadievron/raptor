@@ -10,6 +10,14 @@ def resolve_bootstrap(cli: str | None, *, install: bool = True) -> str | None:
     """Ordinary installations pass through; bootstrap errors abort the caller."""
     if not cli or Path(os.path.realpath(cli)).name != "raptor-codeql-bootstrap":
         return cli
+    from . import _resolve_cli
+    found = _resolve_cli()
+    if found is None or os.path.realpath(found) != os.path.realpath(cli):
+        # It runs before any sandbox, so a caller cannot choose the file.
+        raise ValueError(
+            "The CodeQL installer is used only where RAPTOR finds it itself, on PATH or in "
+            f"CODEQL_CLI. This one is somewhere else: {cli}. Leave out --codeql-cli, or name "
+            "an installed CodeQL program.")
     from core.config import RaptorConfig
 
     env = RaptorConfig.get_safe_env(preserve_proxy=True)

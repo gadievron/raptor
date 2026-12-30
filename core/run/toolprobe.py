@@ -36,6 +36,7 @@ about this module's state. :func:`_reset_probe_cache` is the test hook.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 import logging
 import os
@@ -148,6 +149,7 @@ def probe(
     timeout: float = 10,
     use_cache: bool = False,
     isolated_home: bool = False,
+    run: Callable[..., subprocess.CompletedProcess] | None = None,
 ) -> ToolInfo | None:
     """Locate *name* on PATH and run it with *args*.
 
@@ -158,11 +160,15 @@ def probe(
     ``isolated_home=True`` gives stateful tools a temporary HOME and XDG
     directories, removed after the probe (including timeout/error paths).
 
+    ``run`` starts the program instead of ``subprocess.run`` and gets the same
+    arguments, for a tool that needs a sandbox. Such a result is never cached.
+
     ``use_cache=True`` memoises per ``(name, args, isolated_home)`` — including the
     not-on-PATH result — for hot call sites; leave it off where tests
     patch ``shutil.which`` / ``subprocess.run`` per-test.
     """
     key = (name, args, isolated_home)
+    use_cache = use_cache and run is None
     if use_cache:
         with _CACHE_LOCK:
             if key in _CACHE:
@@ -174,7 +180,7 @@ def probe(
         try:
             path = os.path.abspath(path)
             with _probe_environment(isolated_home) as env:
-                proc = subprocess.run(
+                proc = (run or subprocess.run)(
                     [path, *args],
                     capture_output=True,
                     text=True,

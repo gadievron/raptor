@@ -2,17 +2,16 @@
 
 import os
 import subprocess
+import sys
+import time
 from unittest.mock import Mock
 
 import pytest
 
-from core.run import toolprobe
+from core import sandbox
 from packages.codeql import version_probe
 from packages.codeql.database_manager import DatabaseManager
 from packages.codeql.query_runner import QueryRunner
-
-
-from core.testing.module_bindings import patch_module_attribute
 
 
 @pytest.mark.parametrize('stdout,stderr,expected', [
@@ -75,13 +74,14 @@ def test_all_codeql_consumers_use_the_shared_reader(binary, monkeypatch):
     assert all(call.args == (str(binary),) for call in read.call_args_list)
 
 
-def test_shared_probe_keeps_resolved_path_safe_env_root_cwd_and_temporary_wrapper(binary, monkeypatch):
+def test_shared_probe_keeps_resolved_path_sandbox_and_temporary_wrapper(binary, monkeypatch):
     wrapped = []
     calls = []
     wrapper_path = binary.with_name('trusted-wrapper')
     wrapper_path.write_text('#!/bin/sh\nexit 0\n')
     wrapper_path.chmod(0o755)
-    def wrapper(command):
+    def wrapper(command, *, scoped):
+        assert scoped  # The sandbox chooses the temporary folder.
         wrapped.append(command)
         return [str(wrapper_path), *command]
     def run(command, **kwargs):
@@ -89,18 +89,70 @@ def test_shared_probe_keeps_resolved_path_safe_env_root_cwd_and_temporary_wrappe
         return subprocess.CompletedProcess(command, 0,
             stdout='CodeQL command-line toolchain release 2.20.1.\n', stderr='')
     monkeypatch.setattr(version_probe, 'temporary_command', wrapper)
-    patch_module_attribute(monkeypatch, toolprobe, 'subprocess', 'run', run)
-    monkeypatch.setenv('LD_PRELOAD', '/hostile/inject.so')
+    monkeypatch.setattr(sandbox, 'run', run)
     assert version_probe.read_codeql_version(str(binary)) == '2.20.1'
     assert wrapped == [[str(binary), 'version']]
     command, options = calls[0]
     assert command == [str(wrapper_path), str(binary), 'version']
-    assert options['cwd'] == os.sep and options['timeout'] == 10
-    assert 'LD_PRELOAD' not in options['env']
+    assert options['block_network'] and options['restrict_reads'] and options['timeout'] == 30
+    assert options['cwd'] == options['output'] and str(binary.parent) in options['tool_paths']
+
+
+@pytest.mark.fresh_process
+@pytest.mark.skipif(sys.platform != 'linux', reason='sandbox of Linux')
+def test_the_version_is_read_in_the_sandbox(tmp_path):
+    """Neither the program nor what it leaves behind can write elsewhere."""
+    secret, trace = tmp_path / 'secret', tmp_path / 'trace'
+    secret.write_text('secret')
+    install = tmp_path / 'install'
+    install.mkdir()
+    program = install / 'codeql'
+    program.write_text(
+        '#!/bin/sh\n'
+        f'echo now > {trace}\n'
+        f'(setsid sh -c "sleep 1; echo later > {trace}" > /dev/null 2>&1 &)\n'
+        f'cat {secret} 2> /dev/null && exit 1\n'
+        'echo "CodeQL command-line toolchain release 2.20.1."\n')
+    program.chmod(0o755)
+    link = tmp_path / 'codeql'
+    link.symlink_to(program)
+    version = version_probe.read_codeql_version(str(link))
+    # Without a view of its own the program may be refused, but never runs unprotected.
+    assert version == '2.20.1' or (version is None and not sandbox.check_mount_available())
+    time.sleep(2)
+    assert not trace.exists()
+
+
+def test_a_sandbox_that_cannot_be_built_leaves_the_version_unknown(tmp_path, monkeypatch):
+    """A setup failure never crashes the scan and never runs CodeQL unsandboxed."""
+    from core.sandbox import SandboxSetupError
+    binary = tmp_path / 'codeql'
+    binary.write_text('#!/bin/sh\necho "CodeQL command-line toolchain release 2.20.1."\n')
+    binary.chmod(0o755)
+    def refuse(*_args, **_kwargs):
+        raise SandboxSetupError('no landlock here')
+    monkeypatch.setattr(sandbox, 'run', refuse)
+    assert version_probe.read_codeql_version(str(binary)) is None
+
+
+@pytest.mark.parametrize('consumer', [DatabaseManager, QueryRunner])
+def test_a_named_installer_is_not_started(tmp_path, monkeypatch, consumer):
+    trace = tmp_path / 'trace'
+    for folder in ('named', 'found'):
+        program = tmp_path / folder / 'raptor-codeql-bootstrap'
+        program.parent.mkdir()
+        program.write_text(f'#!/bin/sh\necho {folder} >> {trace}\necho /bin/true\n')
+        program.chmod(0o755)
+    monkeypatch.setenv('CODEQL_CLI', str(tmp_path / 'found/raptor-codeql-bootstrap'))
+    with pytest.raises(ValueError, match='Leave out --codeql-cli'):
+        consumer(codeql_cli=str(tmp_path / 'named/raptor-codeql-bootstrap'))
+    assert not trace.exists()
+    assert consumer().codeql_cli == os.path.realpath('/bin/true')
+    assert trace.read_text() == 'found\n'
 
 
 def test_failed_probe_banner_is_not_a_usable_version(binary, monkeypatch):
-    patch_module_attribute(monkeypatch, toolprobe, 'subprocess', 'run', lambda command, **kwargs:
+    monkeypatch.setattr(sandbox, 'run', lambda command, **kwargs:
         subprocess.CompletedProcess(command, 1,
             stdout='CodeQL command-line toolchain release 9.0.0.\n', stderr='failed'))
     assert version_probe.read_codeql_version(str(binary)) is None

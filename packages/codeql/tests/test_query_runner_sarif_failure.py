@@ -29,7 +29,7 @@ def _fake_sandbox(write_sarif=None):
     """A sandbox stub: rc=0 and optionally writes SARIF via callback."""
 
     def _run(cmd, **kwargs):
-        if write_sarif is not None:
+        if write_sarif is not None and cmd[-1] != "version":
             write_sarif(cmd)
         return subprocess.CompletedProcess(
             args=cmd, returncode=0, stdout="", stderr="",
