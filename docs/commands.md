@@ -1149,7 +1149,7 @@ Named workspaces that corral analysis runs into a shared directory.
 | `annotations-diff` | Diff annotations between two runs |
 | `clean` | Delete old runs (`--keep <n>` retains the N most recent, `--dry-run` previews) |
 | `export` | Export project to a portable archive (`--force` overwrites) |
-| `import` | Import a project archive (`--force` overwrites, `--sha256` verifies integrity) |
+| `import` | Restore a project from a ZIP file. Use `--sha256 <hash>` to check the file before restoring. See the warning below before using `--force`. |
 | `binary add` | Persist a debug binary path for the active project |
 | `binary list` | List persisted binaries |
 | `binary remove` | Remove a persisted binary |
@@ -1176,6 +1176,21 @@ copy.
 
 Project archives can contain up to 10,000 files and 10 GiB of uncompressed data.
 If an export fails, an existing archive at the destination is left intact.
+
+**Risk of data loss.** Back up the existing project and destination folder
+before using `/project import <path> --force`. This can replace the registration
+of a project with the same name and the entire destination folder, including
+files absent from the ZIP. This applies even to an unregistered folder.
+
+Even with `--force`, RAPTOR refuses to restore if it detects an active run
+for the project or in the destination folder. Wait for the run to finish
+before trying again. RAPTOR also refuses to restore if the destination
+overlaps another project's output folder.
+
+If RAPTOR reports `previous output`, it has left the old output in a different
+folder. Keep that folder and any `output recovery backup` or
+`registration recovery backup` until you have checked the restored project
+and copied out any files you still need.
 
 Persisted binaries are auto-loaded by `/agentic`, `/codeql`, and `/validate`
 runs.  See [architecture](architecture.md) for run lifecycle and output
