@@ -66,6 +66,7 @@ def test_a_target_out_of_reach_is_named_in_the_summary_and_the_reports(
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     start_http_server(server, lambda done, *args: request.addfinalizer(partial(done, *args)))
     monkeypatch.setattr(scanner_mod, "WebScanner", partial(scanner_mod.WebScanner, block_private_ips=False))
+    monkeypatch.setattr("packages.web.internal_target.internal_target", lambda _url: None)  # As on the internet.
     out = tmp_path / "out"
     monkeypatch.setattr(sys, "argv", [
         "scanner.py", "--url", f"http://127.0.0.1:{server.server_address[1]}", "--out", str(out), "--no-llm",

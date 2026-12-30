@@ -179,6 +179,10 @@ _ALLOWED_MARKERS: dict[str, dict[str, str]] = {
         "raptor-http":
             "tool-approval id in the execution-policy ledger",
     },
+    "packages/web/internal_target.py": {
+        "raptor":
+            "name of the launcher in the command shown to the user",
+    },
     "packages/web/poc.py": {
         ",raptor-replay":
             "tag inside a GENERATED nuclei-template artifact — PoC "

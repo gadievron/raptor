@@ -31,6 +31,10 @@ python3 raptor.py web --url https://target.example.com --no-llm \
   --max-depth 1 --max-pages 10 \
   --max-fuzz-urls 2 --max-fuzz-params 8 --max-fuzz-forms 1
 
+# An application on this computer or an internal network: in a terminal of your
+# own, not in an agent session (see docs/commands.md)
+python3 raptor.py web --url http://localhost:3000
+
 # With a project (results go into the project output directory)
 python3 raptor.py project create myapp --target https://target.example.com
 python3 raptor.py project use myapp

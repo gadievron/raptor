@@ -1361,6 +1361,7 @@
     "packages/web/tests/test_browser_sandbox_policy.py": "75efa8b9c1c0e5c56127cdc04954f9fe7d2266f22e52cbf2dd323c547e5d6b15",
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
+    "packages/web/tests/test_internal_target.py": "304c31fce2c94d340ab4ac95f6244b1b3cd6002eadbfd44fa8aad69ef5dd3cab",
     "packages/web/tests/test_nuclei_live.py": "32ec449bad2ed8827453757b520ca5c354014f0d1c73cc9baf97654771f8b686",
     "packages/web/tests/test_origin_verify_fifo.py": "8d93667af112b13b47536a1fbf1c87a46893a36678cb7237d3323460d0153116",
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
@@ -51089,6 +51090,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the request reader check in a separate process group. Allow eight seconds to collect the child’s output and wait for it to exit. Check that the reader rejects a named pipe without waiting for a writer."
+    },
+    {
+      "path": "packages/web/tests/test_internal_target.py",
+      "scope": "test_the_real_command_in_a_terminal",
+      "signature": "58f2561e33af5d7544643e988ee0059eff0cd56faafe2b4e3ddb50e0d2b87704",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Type the web scan at a shell in the test terminal, in a temporary home folder. Expect a finished scan, or a refusal with exit code 2 when the variables show an agent session."
+    },
+    {
+      "path": "packages/web/tests/test_internal_target.py",
+      "scope": "test_the_real_command_in_a_terminal",
+      "signature": "f001429a46a6d2108886579da04dc3628e44bff8c471d3472093043c1bdfe10f",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Open a test terminal for one web scan of a local test server. Close it when the scan ends or has shown nothing for 60 seconds."
     },
     {
       "path": "packages/web/tests/test_nuclei_live.py",

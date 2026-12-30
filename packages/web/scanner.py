@@ -51,7 +51,7 @@ from core.run.wire_profile import (
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
 from packages.web.auth import AuthenticationError, make_auth_manager
 from packages.web.checks import registry
-from packages.web.client import ScopeRedirectBlockedError, WebClient
+from packages.web.client import InternalAddressBlockedError, ScopeRedirectBlockedError, WebClient
 from packages.web.crawler import WebCrawler
 from packages.web.discovery import Discoverer, DiscoveryResult
 from packages.web.evidence import build_web_evidence_ledger
@@ -75,8 +75,14 @@ if TYPE_CHECKING:
     from core.llm.client import LLMClient
     from packages.web.auth import AuthManager, AuthSession
     from packages.web.checks.base import CheckResult
+    from packages.web.internal_target import InternalTarget
 
 logger = get_logger()
+
+_LONGEST_COMMAND = 8000
+_NO_BROWSER = (
+    "--browser cannot be used for a target on this computer or an internal network: "
+    "RAPTOR cannot keep the browser away from other internal addresses. Run the scan without it")
 
 
 _NO_BROWSER_HERE = "the browser cannot be started in RAPTOR's sandbox; the message before this one says why"
@@ -197,8 +203,13 @@ class WebScanner:
         allow_unsandboxed_chromium: bool = False,
         report_options=None,
         wire_profile: WireProfile | None = None,
+        internal_target: InternalTarget | None = None,
     ) -> None:
         import time
+
+        if internal_target is not None and browser:
+            raise ValueError(_NO_BROWSER)
+        self.internal_target = internal_target
 
         self.base_url = base_url.rstrip("/")
         self.llm = llm
@@ -255,6 +266,8 @@ class WebScanner:
             "reveal_secrets": reveal_secrets,
             "block_private_ips": block_private_ips,
         }
+        # Given only when it is set: test doubles pin the constructor's signature.
+        self._client_target: dict[str, Any] = {} if internal_target is None else {"internal_target": internal_target}
         self._client_rate_limit = rate_limit
 
         self.execution_policy = WebExecutionPolicy.for_target(
@@ -270,7 +283,7 @@ class WebScanner:
 
         self.client = WebClient(
             base_url, verify_ssl=verify_ssl, reveal_secrets=reveal_secrets,
-            block_private_ips=block_private_ips,
+            block_private_ips=block_private_ips, **self._client_target,
         )
         # Set after construction so test doubles that pin the WebClient
         # constructor signature stay valid; the client treats a missing
@@ -447,6 +460,10 @@ class WebScanner:
                 logger.error("%s", self._preflight_failure)
             else:
                 logger.error("Preflight failed: %s", self._redact(str(e)))
+            return False
+        except InternalAddressBlockedError as e:
+            self._preflight_failure = f"Preflight failed -- {self._redact(str(e))}"
+            logger.error("%s", self._preflight_failure)
             return False
         except Exception as e:
             logger.error("Preflight failed: %s", self._redact(str(e)))
@@ -668,7 +685,7 @@ class WebScanner:
                            {"partial": "incomplete"}.get(state, state), entry["reason"])
 
     def _tool_left_out(self, phase: str, tool: str) -> bool:
-        reason = left_out_reason(tool, self.base_url)
+        reason = left_out_reason(tool, self.base_url, internal=self.internal_target is not None)
         if reason is None:
             return False
         self._note_incomplete(phase, tool, reason, "skipped")
@@ -1066,6 +1083,7 @@ class WebScanner:
             verify_ssl=self._client_kwargs["verify_ssl"],
             reveal_secrets=self._client_kwargs["reveal_secrets"],
             block_private_ips=self._client_kwargs["block_private_ips"],
+            **self._client_target,
         )
         client.execution_policy = self.execution_policy
         client.rate_limit = self._client_rate_limit
@@ -2626,6 +2644,7 @@ class WebScanner:
             reveal_secrets=self.reveal_secrets,
             nuclei_config=nuclei_config,
             user_agent=self.wire_profile.user_agent,
+            internal=self.internal_target is not None,
         )
         self._external_validation_results = runner.run(
             findings, self.external_validators,
@@ -3313,7 +3332,10 @@ Examples:
   python3 scanner.py --url https://example.com
 
   # Scan with custom output directory
-  python3 scanner.py --url http://localhost:3000 --out /path/to/output
+  python3 scanner.py --url https://example.com --out /path/to/output
+
+  # Scan an application on this computer
+  python3 scanner.py --url http://localhost:3000
         """
     )
 
@@ -3339,6 +3361,9 @@ Examples:
     parser.add_argument("--max-depth", type=int, default=3, help="Maximum crawl depth (default: 3)")
     parser.add_argument("--max-pages", type=int, default=100, help="Maximum pages to crawl (default: 100)")
     parser.add_argument("--insecure", action="store_true", help="Skip SSL/TLS certificate verification (INSECURE but you know what you are doing, right?)")
+    # From raptor.py, with its own arguments, when an agent may have started
+    # it. The option can only refuse.
+    parser.add_argument("--agent-session", help=argparse.SUPPRESS)
     parser.add_argument(
         "--user-agent",
         default=None,
@@ -3833,11 +3858,36 @@ def main():
     import time
 
     from core.config import RaptorConfig
+    from core.security.log_sanitisation import sanitise_for_terminal
 
     parser = build_arg_parser()
     args = parser.parse_args()
     if args.allow_unsandboxed_chromium and not args.browser:
         parser.error("--allow-unsandboxed-chromium requires --browser")
+    from packages.web.internal_target import command_for_the_user, internal_target, started_by_the_user
+    try:
+        target = internal_target(args.url)
+    except ValueError as exc:
+        parser.error(f"--url: {exc}")
+    if target is not None and (args.agent_session is not None or not started_by_the_user()):
+        import shlex
+        given = sys.argv[1:] if args.agent_session is None else shlex.split(args.agent_session)
+        print(sanitise_for_terminal(
+            f"raptor web: {target.host}, port {target.port}, is on this computer or an internal network "
+            f"({target.addresses}). Only the user can start such a scan, in a terminal of their own outside "
+            "every agent session; nothing was sent. The command for that terminal:", max_len=2000), file=sys.stderr)
+        command = command_for_the_user(given, parser._option_string_actions)
+        # An unprintable character grows to ten at most.
+        shown = sanitise_for_terminal(command, max_len=10 * len(command) + 1)
+        if len(shown) > _LONGEST_COMMAND:
+            print("  It is too long to be shown here. Start the scan with the same options.", file=sys.stderr)
+        else:
+            print("  " + shown, file=sys.stderr)
+            if "YOUR_VALUE" in command or "[REDACTED" in command:
+                print("  Put your own values in the places of YOUR_VALUE and [REDACTED].", file=sys.stderr)
+        return 2
+    if target is not None and args.browser:
+        parser.error(_NO_BROWSER)
     origin_verify = None
     if args.origin_verify_file:
         from packages.web.origin_verify import read_value
@@ -3950,6 +4000,9 @@ def main():
     print("RAPTOR WEB APPLICATION SECURITY SCANNER")
     print("=" * 70)
     print(f"Target: {args.url}")
+    if target is not None:
+        print(f"Internal target: {target.host}, port {target.port}, at {target.addresses}. "
+              "Every other internal address stays blocked.")
     print(f"Output: {out_dir}")
     print(f"User-Agent: {wire_profile.user_agent} "
           f"(mode: {wire_profile.ua_mode})")
@@ -4019,6 +4072,7 @@ def main():
         allow_unsandboxed_chromium=bool(args.allow_unsandboxed_chromium),
         report_options=report_options,
         wire_profile=wire_profile,
+        internal_target=target,
     )
 
     try:
@@ -4030,7 +4084,6 @@ def main():
         print(f"✓ Pages crawled: {results['discovery'].get('total_pages', 0)}")
         print(f"✓ Parameters found: {results['discovery'].get('total_parameters', 0)}")
         print(f"✓ Vulnerabilities found: {results['total_vulnerabilities']}")
-        from core.security.log_sanitisation import sanitise_for_terminal
         for gap in results.get("phases_incomplete", []):
             line = f"{gap['phase']} ({gap['tool']}): {gap['reason']}"
             print(f"✗ Not covered: {sanitise_for_terminal(line, max_len=600)}")
@@ -4065,7 +4118,6 @@ def main():
         logger.warning("Scan interrupted by user")
         return 130
     except Exception as e:
-        from core.security.log_sanitisation import sanitise_for_terminal
         print(f"\n✗ Scan failed: {sanitise_for_terminal(str(e), max_len=500)}", file=sys.stderr)
         logger.exception("Scan failed")
         return 1

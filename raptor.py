@@ -1550,6 +1550,12 @@ def mode_web(args: list) -> int:
         file=sys.stderr,
     )
 
+    from core.security.operator_folders import in_agent_session
+    if in_agent_session():
+        # The scanner starts without the variables that show this.
+        import shlex
+        args = [*args, f"--agent-session={shlex.join(args)}"]
+
     return _run_with_lifecycle("web", web_script, args,
                               "Running web application scanner...")
 

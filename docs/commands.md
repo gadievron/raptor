@@ -433,6 +433,31 @@ is set. See `.claude/commands/web.md` for recipes.
 ffuf and nuclei can only reach `https` targets on port 443. For any other target
 they are not started, and the closing summary says "Not covered" with the reason.
 
+**Applications on your own computer or network**
+
+The target in `--url` may be on this computer or an internal network, for
+example `http://localhost:3000` or `https://10.1.2.3`. Start such a scan in a
+terminal of your own:
+
+```
+bin/raptor web --url http://localhost:3000
+```
+
+RAPTOR looks up the name once, says at the start which address it uses, and
+stays with it for the whole scan. It connects directly, not through a proxy.
+Only the host and port in `--url` may be internal. Every other internal address
+stays blocked, also after a redirect or a link. Another port on the same
+computer is another service: RAPTOR names it, and you can scan it with its own
+`--url`. A name that leads to both an internal address and one of the internet
+is refused. The metadata services of cloud providers are never scanned.
+
+An agent cannot start a scan of an internal target. `/web` in an agent session,
+and a command typed there, refuse before anything is sent, and show the
+command for your own terminal, written for bash and zsh. Without a terminal, for
+example in a scheduled job, an internal target is refused as well.
+
+ffuf and nuclei are left out for an internal target, and `--browser` is refused.
+
 ---
 
 ### /analyze

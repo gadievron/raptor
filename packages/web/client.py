@@ -21,6 +21,7 @@ from urllib.parse import urljoin, urlparse
 
 if TYPE_CHECKING:
     from packages.web.execution_policy import WebExecutionPolicy
+    from packages.web.internal_target import InternalTarget
 
 import requests
 import urllib3
@@ -50,6 +51,14 @@ class ScopeRedirectBlockedError(ValueError):
     def __init__(self, message: str, next_url: str) -> None:
         super().__init__(message)
         self.next_url = next_url
+
+
+class InternalAddressBlockedError(ValueError):
+    """The request would go to this computer or to an internal network."""
+
+
+_ONLY_THE_TARGET = "only the host and port in --url may be internal, if the host has internal addresses only"
+_MAX_NAMED_PORTS = 10
 
 # What closing a Response/Session can legitimately raise: socket/SSL
 # teardown (OSError family) plus the requests/urllib3 error trees a
@@ -252,7 +261,8 @@ class WebClient:
                  verify_ssl: bool = True, reveal_secrets: bool = False,
                  block_private_ips: bool = True,
                  execution_policy: "WebExecutionPolicy | None" = None,
-                 wire_profile: "WireProfile | None" = None) -> None:
+                 wire_profile: "WireProfile | None" = None,
+                 internal_target: "InternalTarget | None" = None) -> None:
         self.base_url = base_url.rstrip('/')
         self.timeout = timeout
         self.rate_limit = rate_limit  # Seconds between requests
@@ -282,6 +292,9 @@ class WebClient:
         self.verify_ssl = verify_ssl
         self.reveal_secrets = reveal_secrets
         self.block_private_ips = block_private_ips
+        # The only internal address that may be reached; see internal_target.py.
+        self.internal_target = internal_target
+        self._other_ports: set[int] = set()
         self.execution_policy = execution_policy
 
         # The run's sealed wire profile drives the session's
@@ -302,7 +315,7 @@ class WebClient:
         # for those targets; internet targets keep trust_env so
         # mandatory-proxy hosts can reach them.
         _host = (urlparse(self.base_url).hostname or '').lower()
-        _local = _host in ('localhost',)
+        _local = internal_target is not None or _host in ('localhost',)
         if not _local:
             try:
                 _ip = ipaddress.ip_address(_host)
@@ -337,7 +350,14 @@ class WebClient:
 
     def _is_in_scope(self, url: str) -> bool:
         """Check whether URL stays within the configured base origin."""
-        return self._origin(url) == self._origin(self.base_url)
+        origin, base = self._origin(url), self._origin(self.base_url)
+        if (self.internal_target is not None and origin[1] == base[1] and origin[2] != base[2]
+                and origin[2] > 0 and origin[2] not in self._other_ports
+                and len(self._other_ports) < _MAX_NAMED_PORTS):
+            self._other_ports.add(origin[2])
+            logger.info("Not scanned: port %d of %s is another service. To scan it, name it in --url.",
+                        origin[2], origin[1])
+        return origin == base
 
     def _resolve_and_validate(self, url: str):
         """Resolve URL hostname, reject non-global IPs, return pinned addrs.
@@ -350,6 +370,8 @@ class WebClient:
         """
         if not self.block_private_ips:
             return None
+        if self.internal_target is not None and self.internal_target.covers(url):
+            return self.internal_target.pinned
         parsed = urlparse(url)
         hostname = parsed.hostname
         if not hostname:
@@ -371,9 +393,9 @@ class WebClient:
                 )
                 msg = (
                     f"Blocked request to non-global IP {hostname}{detail} — "
-                    f"set block_private_ips=False to scan internal targets"
+                    f"{_ONLY_THE_TARGET}"
                 )
-                raise ValueError(msg)
+                raise InternalAddressBlockedError(msg)
             return None
         default_port = 443 if parsed.scheme == "https" else 80
         port = parsed.port or default_port
@@ -422,8 +444,8 @@ class WebClient:
                         "Web client: local DNS cannot resolve %s (%s); "
                         "deferring to the configured proxy %s, whose "
                         "resolver is authoritative for this request — "
-                        "local SSRF vetting (block_private_ips) cannot "
-                        "screen this host's addresses",
+                        "RAPTOR cannot check whether this host has an "
+                        "internal address",
                         hostname, exc, proxy_disp,
                     )
                 return None
@@ -431,8 +453,7 @@ class WebClient:
                 f"DNS resolution failed for {hostname}: {exc}. If this "
                 f"host only resolves at a mandatory egress proxy, "
                 f"configure the proxy environment "
-                f"(https_proxy/http_proxy) so requests ride it; set "
-                f"block_private_ips=False only to scan internal targets."
+                f"(https_proxy/http_proxy) so requests ride it."
             )
             raise ValueError(msg) from exc
         for _family, _type, _proto, _canonname, sockaddr in addrs:
@@ -451,10 +472,9 @@ class WebClient:
                 )
                 msg = (
                     f"DNS for {hostname} {reason} — "
-                    f"blocked to prevent SSRF (set block_private_ips=False "
-                    f"to scan internal targets)"
+                    f"blocked to prevent SSRF ({_ONLY_THE_TARGET})"
                 )
-                raise ValueError(msg)
+                raise InternalAddressBlockedError(msg)
         return (pin_key, port, addrs)
 
     def checked_addresses(self, url: str) -> tuple[str, ...]:

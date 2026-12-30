@@ -14,10 +14,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse, urlunparse
 
+from core.logging import get_logger
 from packages.web.checks.base import Check, CheckCategory, registry
 
 if TYPE_CHECKING:
     pass
+
+logger = get_logger()
 
 
 @registry.register(CheckCategory.TLS, "V9.1.1", "HTTP not redirected to HTTPS")
@@ -38,6 +41,13 @@ class HttpsRedirectCheck(Check):
             import requests
 
             from packages.web.checks.base import checked_connection, note_transport_error
+            from packages.web.internal_target import InternalTarget
+            _internal = getattr(client, "internal_target", None)
+            if isinstance(_internal, InternalTarget) and not _internal.covers(http_url):
+                # Only the port of --url may be internal.
+                logger.info("HTTP version of %s not checked: it is on another port of an internal address",
+                            _internal.host)
+                return []
             # Mirror WebClient's rule: loopback/private targets must
             # not route through a corporate proxy (requests honours
             # proxy env; NO_PROXY rarely covers loopback) — the
@@ -45,7 +55,7 @@ class HttpsRedirectCheck(Check):
             # silently lost coverage on proxied hosts scanning local
             # fixtures.
             _host = (_urlparse(http_url).hostname or "").lower()
-            _local = _host == "localhost"
+            _local = _host == "localhost" or isinstance(_internal, InternalTarget)
             if not _local:
                 try:
                     _local = ipaddress.ip_address(_host).is_loopback \
