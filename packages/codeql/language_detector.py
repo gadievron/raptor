@@ -1140,6 +1140,13 @@ class LanguageDetector:
         return language in cls._extractor_langs
 
 
+def has_codeql_language(repo_path: Path, languages: str | None = None) -> bool:
+    """Whether a CodeQL stage has work: a language was given or is detected."""
+    if languages and languages.strip(" ,"):
+        return True
+    return bool(LanguageDetector(repo_path).detect_languages_tiered(codeql_filter=True))
+
+
 def main() -> None:
     """CLI entry point for testing."""
     import argparse

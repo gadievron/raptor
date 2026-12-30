@@ -114,6 +114,14 @@ class LiveKeyModeRefused(SandboxSetupError):
     """
 
 
+class PrivateViewRefused(LiveKeyModeRefused):
+    """The call asked for everything a key needs, but this host cannot give it."""
+
+
+class StreamRefused(SandboxSetupError):
+    """An input or output that a command beside a key must not get."""
+
+
 class SandboxDisableRefusedError(SandboxSetupError):
     """A CLI sandbox disable (``--no-sandbox`` / ``--sandbox none``)
     was requested without a matching-authority consent — refused.

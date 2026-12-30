@@ -490,15 +490,6 @@ _TEARDOWN_SWEEP_GRACE_S = 3.0
 _TEARDOWN_KILL_GRACE_S = 5.0
 
 
-_NO_PRIVATE_VIEW_ADVICE = (
-    "A models config is present, and this host could not give the command its "
-    "own view of the filesystem to keep it away from the API keys. Allow "
-    "unprivileged user namespaces and install newuidmap and newgidmap; a "
-    "container must allow user namespaces and mounts too. See \"Mount "
-    "namespace unavailable\" in docs/sandbox.md."
-)
-
-
 def _validate_output_redirections(kwargs: dict) -> None:
     """Refuse invalid output sources before setup can reuse their fd numbers."""
     if (kwargs.get("capture_output")
@@ -4336,12 +4327,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         if _key_launch_exclusions and (
                 not restrict_reads or effectively_disabled
                 or not use_sandbox or sys.platform != "linux"):
-            raise _errors.LiveKeyModeRefused(
-                "live key custody requires an enforced read-restricted backend",
-                # The caller asked for everything a key needs; the host lacks it.
-                _NO_PRIVATE_VIEW_ADVICE if (
-                    restrict_reads and not effectively_disabled
-                    and sys.platform == "linux") else "")
+            reason = "live key custody requires an enforced read-restricted backend"
+            if restrict_reads and not effectively_disabled and sys.platform == "linux":
+                from ._private_view import refusal
+                raise refusal(reason)
+            raise _errors.LiveKeyModeRefused(reason)
         if _key_launch_exclusions and map_root:
             raise _errors.SandboxSetupError(
                 "map_root is not available beside a models config or signing key: a protected "
@@ -8167,9 +8157,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     )
             if not used_spawn:
                 if _key_launch_exclusions:
-                    raise _errors.SandboxSetupError(
-                        "live key custody cannot use an unaudited fallback backend",
-                        _NO_PRIVATE_VIEW_ADVICE if (target or output) else "")
+                    reason = "live key custody cannot use an unaudited fallback backend"
+                    if target or output:
+                        from ._private_view import refusal
+                        # Only a refused namespace is the host's doing. Any other
+                        # failure, such as too many open files, is not.
+                        raise refusal(reason, host_failed=getattr(
+                            _spawn_ladder_err, "setup_category", None) == "U")
+                    raise _errors.SandboxSetupError(reason)
                 # Grant-identity re-check for the demotion ladder: the
                 # fallback lanes below re-consume the caller's grants
                 # on the HOST filesystem (no bind tree), so a grant

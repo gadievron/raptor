@@ -71,6 +71,7 @@ logger = cast(RaptorLogger, get_logger())
 # SARIF budget class.
 _MAX_PACK_CACHE_BYTES = 64 * 1024 * 1024
 _MAX_TOOL_JSON_BYTES = 100 * 1024 * 1024
+_AGENT_ADVICE_LIMIT = 2000  # characters
 
 
 def _sarif_result_uri(result: dict) -> str:
@@ -1717,7 +1718,8 @@ def run_codeql(
         # — paired with start_new_session below by contract.
         agent_env["RAPTOR_PARENT_WATCHDOG"] = str(os.getpid())
         proc = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cmd, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, start_new_session=True,
             env=agent_env,
             # Parent-death signaling: without it, a SIGKILLed scanner
@@ -1789,11 +1791,15 @@ def run_codeql(
             "the codeql agent subprocess reported the sandbox could not "
             f"engage (exit {SANDBOX_ENGAGE_EXIT_CODE})"
         )
-        raise SandboxSetupError(
-            msg,
-            "re-run with --sandbox network-only (or --sandbox none). "
-            "RAPTOR will not silently downgrade.",
-        )
+        # The agent has said what to do; its output is not shown otherwise.
+        _before, marker, told = stderr.rpartition("sandbox isolation could not engage.\n")
+        told = told.strip()
+        if not marker or not told:
+            raise SandboxSetupError(
+                msg, "It gave no reason. Run the CodeQL scan by itself to see its output.")
+        if len(told) > _AGENT_ADVICE_LIMIT:
+            told = f"{told[:_AGENT_ADVICE_LIMIT]} [...]"
+        raise SandboxSetupError(msg, f"The agent says: {told}")
 
     diagnostic_reports = []
     # Only a report of this invocation counts; an earlier one may still be there.
@@ -4020,6 +4026,9 @@ def main() -> None:
             _resolved_extra.append(resolved)
         args.extra_config = _resolved_extra
 
+    from core.sandbox._private_view import require_private_view
+    require_private_view()
+
     start_time = time.time()
     repo_path = None
     with scratch_dir("raptor_auto_", keep=args.keep) as tmp:
@@ -4036,6 +4045,11 @@ def main() -> None:
             clone_repository(args.repo, repo_path)
         else:
             repo_path = _require_existing_repo(args.repo)
+
+        if args.codeql and not args.no_codeql and codeql.is_available():
+            from core.sandbox._private_view import require_codeql_view
+            from packages.codeql.language_detector import has_codeql_language
+            require_codeql_view(lambda: has_codeql_language(repo_path, args.languages))
 
         # Determine local rule directories
         groups = [g.strip() for g in args.policy_groups.split(",") if g.strip()]

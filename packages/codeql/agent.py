@@ -532,6 +532,10 @@ class CodeQLAgent:
             # here; anything else is a wiring bug and must propagate.
             pass
 
+        from core.sandbox._private_view import require_private_view
+        if languages:
+            require_private_view(stdin=None, key="codeql")
+
         try:
             # PHASE 1: Language Detection
             logger.info("\n%s", '=' * 70)
@@ -596,6 +600,10 @@ class CodeQLAgent:
                     errors=[error],
                     not_applicable=not_applicable,
                 )
+
+            # Without any language no command is started and none is refused.
+            if not languages:
+                require_private_view(stdin=None, key="codeql")
 
             logger.info("\n✓ Detected %d language(s):", len(detected))
             for lang, info in detected.items():
@@ -1869,7 +1877,7 @@ Examples:
         # (/agentic, /scan) translates it back into a fail-loud abort rather
         # than treating it as a generic codeql failure. The analysis did NOT
         # run — never let it look like a clean "0 findings".
-        print(f"\n✗ Analysis aborted — sandbox isolation could not engage.\n{sanitise_for_terminal(str(e), max_len=2000)}",
+        print(f"\n✗ Analysis aborted — sandbox isolation could not engage.\n{sanitise_for_terminal(str(e), max_len=2000, preserve_newlines=True)}",
               file=sys.stderr)
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)
     except Exception as e:

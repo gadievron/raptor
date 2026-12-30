@@ -3688,6 +3688,15 @@ def main() -> int:
         analysis=_available.llm_available, models=_available.external_llm,
         sequential=args.sequential, sca_review=args.sca,
         exploits=not args.no_exploits, journal=not args.no_journal)
+    from core.sandbox._private_view import require_codeql_view, require_private_view
+    from packages.codeql import is_available as _codeql_available
+    from packages.codeql.language_detector import has_codeql_language
+    require_private_view()
+    if ((args.codeql or args.codeql_only) and not args.no_codeql
+            and not (args.sarif and not args.also_scan)
+            and not getattr(args, "openant_only", False)
+            and (args.codeql_cli or _codeql_available())):
+        require_codeql_view(lambda: has_codeql_language(repo_path, args.languages))
 
     # Check for .git directory (required for semgrep)
     git_dir = repo_path / ".git"
@@ -4861,7 +4870,7 @@ def main() -> int:
             )
             raise SandboxSetupError(
                 msg,
-                "re-run with --sandbox network-only (or --sandbox none). "
+                "its message names what to do. "
                 "RAPTOR will not silently downgrade.",
             )
 
@@ -4948,7 +4957,7 @@ def main() -> int:
             )
             raise SandboxSetupError(
                 msg,
-                "re-run with --sandbox network-only (or --sandbox none). "
+                "its message names what to do. "
                 "RAPTOR will not silently downgrade.",
             )
 
@@ -5905,7 +5914,7 @@ def main() -> int:
             )
             raise SandboxSetupError(
                 msg,
-                "re-run with --sandbox network-only (or --sandbox none). "
+                "its message names what to do. "
                 "RAPTOR will not silently downgrade.",
             )
 

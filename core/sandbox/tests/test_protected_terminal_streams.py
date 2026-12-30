@@ -59,4 +59,7 @@ def test_inherited_terminal_input_is_replaced_not_shared(tmp_path):
     assert report["terminal"] is True
     assert report["inherited"] == ["/dev/null", "end"]
     refusal = "child descriptor capability is not admitted under key protection"
-    assert report["explicit_stdin"] == report["inherited_output"] == refusal
+    assert report["explicit_stdin"].startswith(refusal)
+    assert "The input (stdin) is a terminal" in report["explicit_stdin"]
+    assert report["inherited_output"].startswith(refusal)
+    assert "The output (stdout) is a terminal" in report["inherited_output"]

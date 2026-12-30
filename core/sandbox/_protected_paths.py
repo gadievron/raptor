@@ -11,7 +11,25 @@ import sys
 from dataclasses import dataclass
 
 
-def require_key_descriptor_exclusion(descriptors, identities) -> None:
+def _stream_advice(name: str | None, descriptor: int, info) -> str:
+    """Name the refused stream of RAPTOR or of the command, and a way out."""
+    mode = info.st_mode
+    kind = ("a socket" if stat.S_ISSOCK(mode)
+            else "a terminal" if stat.S_ISCHR(mode) and os.isatty(descriptor)
+            else "a device" if stat.S_ISCHR(mode) or stat.S_ISBLK(mode)
+            else "a folder" if stat.S_ISDIR(mode)
+            else "a file outside the local disks")
+    if name == "stdin":
+        return (f"The input (stdin) is {kind}, which a sandboxed command must not get beside "
+                "a models config or signing key. Start RAPTOR again with `< /dev/null`.")
+    if name in ("stdout", "stderr"):
+        return (f"The output ({name}) is {kind}, which a sandboxed command must not get beside "
+                "a models config or signing key. Send it to a file on a local disk or through "
+                "a pipe.")
+    return ""
+
+
+def require_key_descriptor_exclusion(descriptors, identities, *, names=None) -> None:
     """Refuse actual descriptors for held keys or their directory ancestors.
 
     The trusted parent obtains identities from original key custody, never
@@ -20,7 +38,7 @@ def require_key_descriptor_exclusion(descriptors, identities) -> None:
     """
     if not identities:
         return
-    from .errors import SandboxSetupError
+    from .errors import SandboxSetupError, StreamRefused
     from ._fd_sweep import require_plain_data_descriptor
 
     for descriptor in descriptors:
@@ -37,8 +55,9 @@ def require_key_descriptor_exclusion(descriptors, identities) -> None:
         try:
             require_plain_data_descriptor(descriptor)
         except (OSError, TypeError, ValueError, OverflowError, MemoryError) as error:
-            raise SandboxSetupError(
-                "child descriptor capability is not admitted under key protection"
+            raise StreamRefused(
+                "child descriptor capability is not admitted under key protection",
+                _stream_advice((names or {}).get(descriptor), descriptor, info)
             ) from error
 
 
@@ -126,6 +145,7 @@ def prepare_key_descriptor_exclusion(kwargs):
     if "pass_fds" in kwargs:
         kwargs["pass_fds"] = descriptors
     descriptors = list(descriptors)
+    names: dict[int, str] = {}
     if (kwargs.get("stdin") is None and kwargs.get("input") is None
             and os.isatty(0)):
         # An operator's terminal is never admitted. A caller that merely
@@ -140,9 +160,11 @@ def prepare_key_descriptor_exclusion(kwargs):
             if name == "stdin" and kwargs.get("input") is not None:
                 continue
             descriptors.append(index)
+            names.setdefault(index, name)
         elif type(value) is int:
             if value >= 0:
                 descriptors.append(value)
+                names.setdefault(value, name)
         else:
             try:
                 descriptor = value.fileno()
@@ -154,7 +176,8 @@ def prepare_key_descriptor_exclusion(kwargs):
                 ) from error
             kwargs[name] = descriptor
             descriptors.append(descriptor)
-    require_key_descriptor_exclusion(descriptors, identities)
+            names.setdefault(descriptor, name)
+    require_key_descriptor_exclusion(descriptors, identities, names=names)
     return identities
 
 

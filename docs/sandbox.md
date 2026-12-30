@@ -1739,10 +1739,53 @@ landlock` (this run), `/project set sandbox-floor landlock` (standing
 for the project), or `RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1` (host-wide;
 see [environment.md](environment.md)).
 
-None of these consents applies while a models config is present. Without a
-private mount namespace every sandboxed command is then refused, because it
-could otherwise reach the API keys. Stock docker denies these namespaces to
-unprivileged users, so a container needs a security policy that allows them.
+None of these consents applies beside a models config or one of RAPTOR's own
+signing keys. RAPTOR creates such keys itself to protect its saved results, for example for a
+CodeQL scan. Without a private mount namespace every sandboxed
+command is then refused, because it could otherwise reach the keys. `scan`,
+`codeql` and `agentic` say so before they start working.
+
+Stock Docker denies these namespaces to unprivileged users. A container needs
+all three of these options:
+
+```bash
+docker run -it \
+  --security-opt seccomp=unconfined \
+  --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined \
+  ...
+```
+
+They switch off Docker's system call filter, its AppArmor profile and its
+protection of `/proc` and `/sys` for everything in the container, not only for
+RAPTOR. RAPTOR's own limits still apply to each command that it runs in its
+sandbox. The host must allow unprivileged user namespaces as well. On Ubuntu
+24.04 the host's setting `kernel.apparmor_restrict_unprivileged_userns` is 1 by
+default and can prevent them in a container too.
+
+Beside a config or key, RAPTOR also has to run as an ordinary user. Many images
+start as root; RAPTOR's own image does not. Choose a user with `--user`, and
+give it a home folder that belongs to it, for example one on the host:
+
+```bash
+mkdir -p raptor-home
+docker run -it \
+  --user "$(id -u):$(id -g)" \
+  -v "$PWD/raptor-home:/home/me" -e HOME=/home/me \
+  ...
+```
+
+A home folder below `/tmp` is not enough: `/tmp` belongs to root, so RAPTOR does
+not keep its signing keys there and leaves its records unsigned.
+
+Podman documents `seccomp=unconfined`, `apparmor=unconfined` and `unmask=ALL` for
+`--security-opt`, which switch off the same kinds of limits. RAPTOR has not been
+tried with them. If you cannot start the container with them, for example under
+Distrobox, or RAPTOR still refuses, run it on the host or in a virtual machine.
+
+Beside a config or key, a sandboxed command also gets no socket and no file on a
+network share as its input or output. If RAPTOR names its input, start it with
+`< /dev/null`.
 
 Container runtimes also mount files into `/etc` (`hosts`, `hostname`,
 `resolv.conf`). Beside a config a program then gets a read-only copy of `/etc`.

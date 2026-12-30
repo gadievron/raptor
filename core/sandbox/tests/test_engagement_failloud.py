@@ -161,7 +161,16 @@ class TestSubprocessBoundaryTranslation:
     SANDBOX_ENGAGE_EXIT_CODE; the parent must translate that into a raised
     SandboxSetupError (BaseException can't cross a process boundary)."""
 
-    def test_run_codeql_translates_engage_exit_code(self, monkeypatch, tmp_path):
+    _MARKER = "\n✗ Analysis aborted — sandbox isolation could not engage.\n"
+
+    @pytest.mark.parametrize("told, shown", [
+        (f"INFO: noise\n{_MARKER}the reason\n  → the way out\n",
+         "The agent says: the reason\n  → the way out"),
+        ("INFO: noise\n",
+         "It gave no reason. Run the CodeQL scan by itself to see its output."),
+        (f"{_MARKER}{'x' * 5000}", f"The agent says: {'x' * 2000} [...]"),
+    ])
+    def test_run_codeql_translates_engage_exit_code(self, monkeypatch, tmp_path, told, shown):
         import importlib.util as iu
         from pathlib import Path as _P
 
@@ -180,7 +189,7 @@ class TestSubprocessBoundaryTranslation:
             pid = 4242
             stderr = None
             def communicate(self, timeout=None):
-                return ("", "RAPTOR: sandbox could not engage")
+                return ("", told)
 
         launches = []
 
@@ -198,7 +207,7 @@ class TestSubprocessBoundaryTranslation:
         with pytest.raises(SandboxSetupError) as ei:
             scanner.run_codeql(repo, out)
         assert len(launches) == 1
-        assert "network-only" in str(ei.value)
+        assert ei.value.instructions == shown
 
     def test_engage_exit_code_value(self):
         from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE

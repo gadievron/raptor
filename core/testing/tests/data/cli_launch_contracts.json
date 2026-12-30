@@ -557,7 +557,7 @@
     "core/sandbox/tests/test_disable_consent_read_io.py": "4d4705074c0fae1f0eefe558224691b7d653103d5eb77194dfd3b3216c9e957e",
     "core/sandbox/tests/test_e2e_sandbox.py": "316d44a27c99dce95cbd05aed77002fd144933205c692dd6efb5c6efa765c5dc",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "601be89b5c5b3f8c63edf263620899bfa4ed263b1f78a00bae8489717f50b30b",
-    "core/sandbox/tests/test_engagement_failloud.py": "0dc17d96d7e0a46778d963c1bccb167356bb0d5e009ed95366700199ddf3c9e7",
+    "core/sandbox/tests/test_engagement_failloud.py": "48bfa28e49fdc7a3dbd064056ab3a15d4a785dafc5e783302fb7a974734f4962",
     "core/sandbox/tests/test_evidence_lifecycle.py": "d9c74599d19c62a98671ed7195bdccdb1ad9b8e0243633bfb973add08a4d8321",
     "core/sandbox/tests/test_fake_home_boundaries.py": "70bf1d25a66bb521a9a8136838ac7b0b33669074d7462b614710d8715d3716d2",
     "core/sandbox/tests/test_fallback_bounded_capture.py": "f7c326bb1126441e612329fb6e94e0d31c4cc8cc076c7b42ca140051b256e31e",
@@ -607,12 +607,13 @@
     "core/sandbox/tests/test_pidns_proc_mount.py": "3d0073b0ad5b2640e4b6a80b491a0d3f9c87b26637a2b2fa45bda848ca9a8d48",
     "core/sandbox/tests/test_preexec_oom.py": "e8a59c805817ef71d25c5ece651c8d2ca8380929f99eaa41c7ae6fad00f5f80c",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
+    "core/sandbox/tests/test_private_view_message.py": "b84c9b4f69f950e6aa1ecd4cbd50c56f08ee3ff9c21d5ea792c41ebb7b007560",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_programs_below_home.py": "c09ad46a8c115552ca66e5456140437b05bd254538fb9e450885f66dd7c25846",
     "core/sandbox/tests/test_programs_left_out_of_path.py": "ba218f4a031d8c55f45e8d7397c64b05f33199bef39c0b2b5e26cad4934e9337",
     "core/sandbox/tests/test_protected_file_locations.py": "b37050348e02df5e4057fccff3bcb7420d3cb820358004609dd29724b5144013",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "545b77be9891ae80bb8887e05587ad55054dd5de7eaf931fff8c1beacb4b3420",
-    "core/sandbox/tests/test_protected_terminal_streams.py": "3493d9e9274d5c7fda5ba3f019f26947f61925846c87957cc1463a4b66f13f84",
+    "core/sandbox/tests/test_protected_terminal_streams.py": "b55b9030c40dfa42a2d4ee8562127e03a1cabec8e89ae9c7553a9f7ac76a4623",
     "core/sandbox/tests/test_proxy_beside_live_keys.py": "677517ff35bc0dc54480f8de86f834d7593ff76d76f55210a0c0d2e30496cb7b",
     "core/sandbox/tests/test_proxy_netns_enforcement.py": "b709677e4d9e1a501cfd56874a8428cb996187432374c28c6cae5bb2994d51ef",
     "core/sandbox/tests/test_proxy_sigterm.py": "ffdfd39cb28f8fba35b3697cdd920ea298dc79a9946086b616b26cf50e15bad1",
@@ -664,6 +665,7 @@
     "core/sandbox/tests/test_telemetry_mac_io.py": "52d6f4eca5640aefc1231ad60d7155f92299561116e4cc856f68dfde023403e0",
     "core/sandbox/tests/test_telemetry_marker_io.py": "058adf7cfc7aa111f3b3f2065f24fa946527730f1d460a90e427753215f219a0",
     "core/sandbox/tests/test_timeout_snapshot_encoding.py": "519828b5506fe0ccbf90a82e500cd0e02ad4906345ecc23715816df4728c4840",
+    "core/sandbox/tests/test_tool_folders.py": "13b2bba03fd825913ed31895ca60ab9f4ba7452ee722441fbb223c9fa8d83ec8",
     "core/sandbox/tests/test_tracer.py": "4cb85c6c71c49b5b562ea11d451ce905cdf286ada7c3057bf33f8d8d2c298dcc",
     "core/sandbox/tests/test_tracer_startup_identity.py": "fe488732235541beae70f7a47949fc852df106e43ade5d4853815f5cf0447c97",
     "core/sandbox/tests/test_tracer_wait_loop.py": "3d49dc82dd87c16ea54cbe1f4afceed3f8d3a5cc041aa80a354c1793093ef02c",
@@ -1349,8 +1351,7 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/sandbox/tests/test_tool_folders.py": "13b2bba03fd825913ed31895ca60ab9f4ba7452ee722441fbb223c9fa8d83ec8"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
   },
   "sites": [
     {
@@ -26096,6 +26097,86 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Confirm that the parent-death hook alone sets the child's out-of-memory score adjustment to 500."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "_command",
+      "signature": "537172417af769766bb397e6e85968cca38ac6b32e89893e82c90daaef732453",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start the real scan, CodeQL or agentic command on a sample project as a user with a temporary home folder."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_command_stops_before_it_works",
+      "signature": "46794a2c650874fa77fcace4a22dc42261b8588f1f869b57c57bab185fdf7728",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start each command on a host without a private file view. Check that it stops with exit code 3 before it works, and that no other warning about the sandbox appears."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_lower_floor_without_a_config_is_not_refused",
+      "signature": "f17878fb632a4cddfe94aa14d41fa7a48a89b88ad7e324b127ae9232a04902d4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a scan with a lower containment floor and without a models configuration on a host without a private file view. Check that it is not refused."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_project_without_a_codeql_language",
+      "signature": "cc5d54913ec9e78f74ddaab3c2e0d991442d50d8f24b00700bbdb1ce5f998888",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a scan with a CodeQL stage on a project that holds only a text file, on a host without a private file view. Check that it continues to Semgrep, and that it stops if a language is given."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_scan_with_a_codeql_stage_says_it_before_semgrep",
+      "signature": "597d770c2aa0ab9c1fada8797022adf30a335a17ccc9c4e99b13c8de82c6f1da",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a scan with a CodeQL stage on a host without a private file view. Check that it names the signing key and stops before Semgrep runs."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_socket_as_input_does_not_stop_a_command_that_does_not_pass_it_on",
+      "signature": "661da735b250308416e015f6f8b0de1b7b88644ebc7b289c801aa7c5770cbe75",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start the scan and agentic commands with a socket as input beside a models configuration. Check that the early check lets them continue."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_start_that_failed_for_another_reason_is_not_blamed_on_the_host",
+      "signature": "ee1ca99b5a88d48b370266037fe1a7020685805e35b45d4f064259dce46f3ba7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Let the start of a command fail because too many files are open. Check that it is refused and that the message does not blame the host."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_an_undeclared_program_is_not_blamed_on_a_healthy_host",
+      "signature": "f54927f3874ec38b00f61ccf8f3685a6eeb3145c1bc22be3eedcc4de9c30ec94",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a program from the home folder without declaring that folder. Check that it is refused and that the message does not blame the host."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_codeql_alone_names_a_missing_language_and_not_the_host",
+      "signature": "4cbd846b87174b214faaa50c74b923154669b7a240a92528c278a82bdbb135cf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start the CodeQL command on a project that holds only a text file, on a host without a private file view. Check that it reports the missing language and does not blame the host."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_every_signing_key_can_still_be_loaded_after_the_check",
+      "signature": "6fb123aae277b0156c324a06736bc0294cf4ba7717f3225d2ff864f553d5cc3c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the early check on a host with a private file view, and then load every signing key that a run can need. Check that none is refused."
     },
     {
       "path": "core/sandbox/tests/test_programs_left_out_of_path.py",
@@ -59264,6 +59345,46 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start a sample Python program that prints the waiting line and other text, and check that only the waiting line is shown while the program still runs."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "python.start",
+      "signature": "46a3f702fe5950c983d423e4e36eefa13dab7e4f2e0be01f6cbb2f8a3aacd339",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start sample code within 180 seconds as a user with an own temporary home folder. If the test asks for it, that home holds an empty models configuration."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_host_that_can_protect_the_keys_gets_no_message",
+      "signature": "38aa3504886c560404b0a2013450001ef601b8da61aecbe8a2fe73dfc46a3fe5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that a host with a private file view starts the real command without any message."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_refused_input_alone",
+      "signature": "1752a7ae67f49370d8f91afed558ef809a30c2d482f526aff3a39cf7397a2019",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give the program a socket as input on a host with a private file view, and check that the message names only the input."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_refused_input_is_named_together_with_the_host",
+      "signature": "0c15674d20fb5e2a069ae78fae50d5ada42cfec54d09a58a4d1f9343bc6a10b7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give the program a socket as input on a host without a private file view, and check that one message names both problems."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_the_early_answer_is_the_later_one_and_names_the_reason",
+      "signature": "53e7c0c0c7e4af8d0b450a1c109d401d2a01e741f18eaddaf6a370f93c79219e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check on a host without a private file view that the early message equals the later refusal, and that it names the models configuration, the signing key or both."
     },
     {
       "path": "core/sandbox/tests/test_tool_folders.py",

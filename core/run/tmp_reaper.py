@@ -105,6 +105,8 @@ _DIR_PREFIXES = (
     # runs; TemporaryDirectory cleans them, a killed run leaves one behind.
     "raptor-probe-",
     "raptor-corpus-tool-",
+    # The harmless command that tries the sandbox before a run starts.
+    "raptor-view-",
     # One debugger run on a crash input, and one replay of it: minutes each.
     "raptor-crash-",
     "raptor-replay-",

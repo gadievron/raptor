@@ -859,11 +859,10 @@ def _require_key_mapping_identity() -> None:
     path denies setgroups. Existing supplementary groups are not claimed to
     have been erased by this check or by the namespace mapping.
     """
-    from .errors import SandboxSetupError
-
     uid, gid = os.getuid(), os.getgid()
     if uid == 0 or uid != os.geteuid() or gid != os.getegid():
-        raise SandboxSetupError(
+        from ._private_view import refusal_of_root
+        raise refusal_of_root(
             "protected keys require non-root matching real/effective mapping identities")
 
 
@@ -3089,7 +3088,11 @@ def run_sandboxed(
         if skip_mount_ns or not (target or output or rootfs):
             # Landlock alone cannot deny chmod/chown/xattr on host objects.
             # Do not let a child weaken key metadata for another process.
-            raise SandboxSetupError("live keys require a private filesystem view")
+            reason = "live keys require a private filesystem view"
+            if target or output:
+                from ._private_view import refusal
+                raise refusal(reason)
+            raise SandboxSetupError(reason)
         if not readable_paths:
             raise SandboxSetupError("live keys require explicit read grants")
         if persona is not None:
