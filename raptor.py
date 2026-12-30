@@ -48,6 +48,7 @@ Examples:
 
 import argparse
 import contextlib
+import errno
 import logging
 import os
 import subprocess
@@ -84,7 +85,7 @@ from core.run.output import (
     get_output_dir,
     resolve_default_target,
 )
-from core.run.safe_io import safe_run_mkdir
+from core.run.safe_io import UnsafeRunDirError, cannot_write, safe_run_mkdir
 
 
 def _extract_target(args: list) -> str | None:
@@ -792,9 +793,20 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
     # Subprocesses re-verify on their side (defence in depth) but the parent
     # is the first writer and has to gate too — start_run below would
     # otherwise create .raptor-run.json along an attacker symlink.
-    out_dir.parent.mkdir(parents=True, exist_ok=True)
-    _dir_preexisted = out_dir.exists()
-    safe_run_mkdir(out_dir)
+    try:
+        out_dir.parent.mkdir(parents=True, exist_ok=True)
+        _dir_preexisted = out_dir.exists()
+        safe_run_mkdir(out_dir)
+    except UnsafeRunDirError:
+        raise
+    except OSError as e:
+        if e.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise
+        from core.security.log_sanitisation import sanitise_for_terminal
+        print("✗ " + sanitise_for_terminal(cannot_write(
+            out_dir.parent, "where the results go", e,
+            "Choose another folder with --out or the variable RAPTOR_OUT_DIR."), max_len=2000), file=sys.stderr)
+        return 1
 
     # Archive target: unpack into the content-addressed shared cache
     # (<out_dir.parent>/_sources/<sha>), scan the extracted tree, and record the

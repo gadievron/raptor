@@ -233,3 +233,23 @@ class TestExtractAndStripProject:
             ["--repo", "/x", "--project"])
         assert val is None
         assert rest == ["--repo", "/x", "--project"]
+
+
+def test_an_output_folder_without_access_is_named_with_the_way_out(monkeypatch, tmp_path, capsys):
+    import errno
+
+    raptor = _import_raptor()
+
+    def refused(_path):
+        raise OSError(errno.EROFS, "Read-only file system")
+
+    monkeypatch.setattr(raptor, "safe_run_mkdir", refused)
+    (tmp_path / "project").mkdir()
+    code = raptor._run_with_lifecycle("scan", tmp_path / "scanner.py", [
+        "--repo", str(tmp_path / "project"), "--out", str(tmp_path / "out" / "run")], "Running")
+    said = capsys.readouterr().err
+    assert code == 1
+    assert f"RAPTOR cannot write to {tmp_path / 'out'}, where the results go (Read-only file system)" in said
+    assert "--out" in said and "RAPTOR_OUT_DIR" in said and "docs/installation.md" in said
+    guide = (_RAPTOR_ROOT / "docs/installation.md").read_text(encoding="utf-8")
+    assert "#### If the container cannot write to the checkout\n" in guide

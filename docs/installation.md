@@ -190,6 +190,29 @@ provisioning.
 
 Either way, once you're inside the container, run `raptor` to get started.
 
+#### If the container cannot write to the checkout
+
+The container runs as user number 1000. If `id -u` on a Linux computer shows another
+number, RAPTOR in the container may read your checkout but not write to it. Results go
+to `out` and CodeQL databases to `codeql_dbs`, both in the checkout, so start the
+container with another place for them:
+```bash
+mkdir -p codeql_dbs
+docker run -it \
+  -v "$(pwd):/workspaces/raptor" \
+  -v raptor-home:/home/vscode \
+  -e RAPTOR_OUT_DIR=/home/vscode/raptor-out \
+  --tmpfs /workspaces/raptor/codeql_dbs:exec,mode=1777 \
+  docker.io/danielcuthbert/raptor:latest@sha256:1a7c8888b61c98c9ec3bced8ca22b14c2a6af9967096579e84931ebf58466589
+```
+
+The volume `raptor-home` keeps the results and your logins from one container to the
+next, and does not take over what a newer image has in that folder. While the
+container runs, `docker cp CONTAINER:/home/vscode/raptor-out .` copies the results
+to your computer. The databases are held in memory and built again in the next
+container. These options only give RAPTOR places to write: `/codeql` also needs the
+container options under "Mount namespace unavailable" in [the sandbox
+guide](sandbox.md).
 
 For optional Python dependency groups, see [Python
 packages](dependencies.md#python-packages). After setup, return to [your first

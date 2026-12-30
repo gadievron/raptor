@@ -39,6 +39,7 @@ from core.build.build_detector import BuildSystem
 from core.config import RaptorConfig
 from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.settings import bind_settings
+from core.run.safe_io import cannot_write
 from core.run.scratch import write_temp_text
 from core.git import get_safe_git_env
 from packages.codeql.temp_env import temporary_command
@@ -639,7 +640,20 @@ class DatabaseManager:
             raise CodeQLNotInstalled(msg)
 
         # Refused/unavailable tools must not create an otherwise unused cache.
-        self.db_root.mkdir(parents=True, exist_ok=True)
+        # Docker's default for --tmpfs is noexec, but a build script in there is run.
+        advice = (f"In a container, add --tmpfs {self.db_root}:exec,mode=1777 to docker run; "
+                  "otherwise make the folder writable for your user.")
+        try:
+            self.db_root.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                raise
+            raise PermissionError(cannot_write(
+                self.db_root, "where the CodeQL databases go", error, advice)) from error
+        if not os.access(self.db_root, os.W_OK | os.X_OK):
+            # Databases that are already there may still be of use.
+            logger.warning("%s", cannot_write(
+                self.db_root, "where the CodeQL databases go", PermissionError(errno.EACCES, "Permission denied"), advice))
 
         logger.info("Database manager initialized: %s", self.db_root)
         logger.info("CodeQL CLI: %s", self.codeql_cli)

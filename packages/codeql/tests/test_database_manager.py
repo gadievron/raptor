@@ -1772,3 +1772,34 @@ def test_explicit_owned_cli_still_creates_database_root_without_running_cli(tmp_
     assert manager.db_root == root and root.is_dir()
     assert manager.codeql_cli == str(cli.resolve())
     assert not marker.exists()
+
+
+@pytest.mark.parametrize("already_there", [False, True])
+def test_a_database_folder_without_access_is_named_with_the_way_out(tmp_path, monkeypatch, already_there):
+    import errno
+
+    import packages.codeql.database_manager as manager_mod
+
+    folder = tmp_path / "codeql_dbs"
+    program = tmp_path / "codeql"
+    program.write_text("#!/bin/sh\n")
+    program.chmod(0o755)
+    if already_there:
+        folder.mkdir()
+        # Not by file mode: the tests may run as root.
+        access = os.access
+        monkeypatch.setattr(manager_mod.os, "access", lambda path, mode, **more: Path(path) != folder and access(path, mode, **more))
+        warnings = []
+        monkeypatch.setattr(manager_mod.logger, "warning", lambda text, *values: warnings.append(text % values))
+        DatabaseManager(db_root=folder, codeql_cli=str(program))
+        said = "\n".join(warnings)
+    else:
+        def refused(self, *_args, **_options):
+            raise PermissionError(errno.EACCES, "Permission denied")
+
+        monkeypatch.setattr(Path, "mkdir", refused)
+        with pytest.raises(PermissionError) as caught:
+            DatabaseManager(db_root=folder, codeql_cli=str(program))
+        said = str(caught.value)
+    assert f"RAPTOR cannot write to {folder}, where the CodeQL databases go (Permission denied)" in said
+    assert f"--tmpfs {folder}:exec,mode=1777" in said

@@ -48,6 +48,12 @@ class UnsafeRunDirError(PermissionError):
     """Raised when an output dir cannot be created or used safely."""
 
 
+def cannot_write(folder: Path | str, purpose: str, error: OSError, advice: str) -> str:
+    """What to tell the user if RAPTOR may not write to one of its folders."""
+    return (f"RAPTOR cannot write to {folder}, {purpose} ({error.strerror or error}). {advice} See "
+            '"If the container cannot write to the checkout" in docs/installation.md.')
+
+
 def safe_run_mkdir(path: Path | str) -> None:
     """Create *path* if absent, or accept it if already present and safe.
 

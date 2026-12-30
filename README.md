@@ -199,7 +199,9 @@ docker run -it \
 ```
 
 Replace the target path with your own, or omit that mount. For an existing
-checkout, switch to `v3.1.0` first. Inside the container, run `raptor`.
+checkout, switch to `v3.1.0` first. Inside the container, run `raptor`. If `id -u`
+on a Linux computer shows a number other than 1000, RAPTOR needs
+[other options to write its results](docs/installation.md#if-the-container-cannot-write-to-the-checkout).
 
 For setup without Docker, see [manual installation](docs/installation.md#option-1-install-manually).
 Local builds, VS Code devcontainers and debugger requirements are covered in
