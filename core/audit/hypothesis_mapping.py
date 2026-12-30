@@ -398,7 +398,9 @@ def hypothesis_to_cocci_check(hypothesis: str) -> str | None:
     if not _COCCI_RULES_DIR.is_dir():
         return None
 
-    hyp_lower = hypothesis.lower()
+    # People and models write "double-fetch" and "double fetch". The phrases
+    # below are written without a hyphen.
+    hyp_lower = hypothesis.lower().replace("-", " ")
 
     if "unchecked return" in hyp_lower or "return value" in hyp_lower:
         rule = _COCCI_RULES_DIR / "unchecked_return.cocci"
@@ -463,7 +465,7 @@ def hypothesis_to_cocci_check(hypothesis: str) -> str | None:
             return str(rule)
 
     if any(kw in hyp_lower for kw in (
-        "bounds check", "out of bounds", "out-of-bounds",
+        "bounds check", "out of bounds",
         "array index", "without validation",
     )):
         rule = _COCCI_RULES_DIR / "missing_bounds_check.cocci"
@@ -478,9 +480,9 @@ def hypothesis_to_cocci_check(hypothesis: str) -> str | None:
             return str(rule)
 
     if any(kw in hyp_lower for kw in (
-        "toctou", "time-of-check", "time of check",
-        "check-then-use", "check-use",
-    )) or re.search(r"check.{0,200}then.{0,200}use", hyp_lower):
+        "toctou", "time of check",
+    )) or "check-use" in hypothesis.lower() or re.search(
+            r"check.{0,200}then.{0,200}use", hyp_lower):
         rule = _COCCI_RULES_DIR / "toctou_check_use.cocci"
         if rule.exists():
             return str(rule)
@@ -524,9 +526,9 @@ def hypothesis_to_cocci_check(hypothesis: str) -> str | None:
             return str(rule)
 
     if any(kw in hyp_lower for kw in (
-        "race condition", "use-after-free", "use after free",
+        "race condition", "use after free",
         "after unlock", "freed while",
-        "concurrent", "non-atomic",
+        "concurrent", "non atomic",
     )) or re.search(r"after.{0,200}lock.{0,200}released", hyp_lower):
         rule = _COCCI_RULES_DIR / "use_after_unlock.cocci"
         if rule.exists():
