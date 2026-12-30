@@ -41,6 +41,7 @@ from core.config import RaptorConfig
 from core.json import load_json, save_json
 from core.logging import CONSOLE_LOG_LEVELS, configure_run_logging, get_logger
 from core.run.safe_io import safe_run_mkdir
+from core.run.waiting_notice import relay_waiting_notice
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig
 from core.sandbox.disable_consent import (
     export_disable_consent as _export_disable_consent,
@@ -1624,7 +1625,7 @@ class _PipeDrainer:
                 continue
             t = threading.Thread(
                 target=self._read,
-                args=(stream, self._chunks[name]),
+                args=(stream, self._chunks[name], name == "stderr"),
                 name=f"pipe-drain-{name}",
                 daemon=True,
             )
@@ -1632,12 +1633,14 @@ class _PipeDrainer:
             self._threads.append(t)
 
     @staticmethod
-    def _read(stream, chunks: list[str]) -> None:
+    def _read(stream, chunks: list[str], relay: bool = False) -> None:
         try:
             # Incremental line reads (not readlines()/list()) so a
             # killed child's partial output is kept up to the error.
             for line in stream:
-                chunks.append(line)  # noqa: PERF402 — incremental drain, not a copy
+                chunks.append(line)
+                if relay:
+                    relay_waiting_notice(line)
         except (OSError, ValueError):
             # Pipe closed under us (child killed) — keep what we have.
             pass

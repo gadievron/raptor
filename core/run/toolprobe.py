@@ -56,6 +56,7 @@ import time
 from dataclasses import dataclass, field
 from core.security.env_sanitisation import safe_subprocess_env
 from core.run.scratch import scratch_dir
+from core.run.waiting_notice import waiting_notice
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,6 @@ PATIENT_ATTEMPTS = 2
 NO_ANSWER_KEPT_S = 300.0
 #: After this long without an answer the user is told what RAPTOR waits for.
 WAITING_NOTICE_AFTER_S = 10.0
-_DISPLAY_NAMES = {"codeql": "CodeQL", "java": "Java", "semgrep": "Semgrep", "spatch": "Coccinelle"}
 _WAITING_SAID: set[str] = set()
 
 _PATIENT_LOCK = threading.Lock()
@@ -274,8 +274,7 @@ def _say_waiting(executable: str) -> None:
         if name in _WAITING_SAID:
             return
         _WAITING_SAID.add(name)
-    logger.warning("Waiting for %s to answer; this machine seems busy",
-                   _DISPLAY_NAMES.get(name, name))
+    logger.warning("%s", waiting_notice(name))
 
 
 @contextmanager

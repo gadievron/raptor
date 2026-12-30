@@ -493,6 +493,7 @@
     "core/run/tests/test_validation_helper_parts_fid_gate.py": "334f56f30e59eca4e11f625c64a834b933e593c4e5f9920cff898a5cb7fae58f",
     "core/run/tests/test_validation_helper_poc_build.py": "39e73f1ecbd4633abf874d1897a98c74a14b1e5071c898008f4e9434ccc2b9fe",
     "core/run/tests/test_validation_helper_stage_guards.py": "9b06dd5685c04f4b65fbd3fd305411006ed35ad164155b70383d50ad7a76a23b",
+    "core/run/tests/test_waiting_notice.py": "5e40b95b44f83a794a054981d66e4a3b7fb9131e34a6f03dcf62f6e3f4fccedd",
     "core/run/tests/test_workdir.py": "39fe6c985972d783752e3fe82fe49278fb3ee246a41b8eff4ee224427be7c9be",
     "core/run/tests/test_worker_liveness.py": "08062c136382cc400c38f7c2410b4d71ff68c3e4a08a759c833d7a9e7db190a0",
     "core/sage/tests/conftest.py": "697d12f4f01d4816ec440925d2939caa71fc8c94b69108854743929751a6b55a",
@@ -554,7 +555,7 @@
     "core/sandbox/tests/test_disable_consent_read_io.py": "4d4705074c0fae1f0eefe558224691b7d653103d5eb77194dfd3b3216c9e957e",
     "core/sandbox/tests/test_e2e_sandbox.py": "316d44a27c99dce95cbd05aed77002fd144933205c692dd6efb5c6efa765c5dc",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "601be89b5c5b3f8c63edf263620899bfa4ed263b1f78a00bae8489717f50b30b",
-    "core/sandbox/tests/test_engagement_failloud.py": "07bb1f7e9eda5461c4d96e461a4365b1903987eb9749d54e3b6ebc0732424994",
+    "core/sandbox/tests/test_engagement_failloud.py": "0dc17d96d7e0a46778d963c1bccb167356bb0d5e009ed95366700199ddf3c9e7",
     "core/sandbox/tests/test_evidence_lifecycle.py": "d9c74599d19c62a98671ed7195bdccdb1ad9b8e0243633bfb973add08a4d8321",
     "core/sandbox/tests/test_fake_home_boundaries.py": "70bf1d25a66bb521a9a8136838ac7b0b33669074d7462b614710d8715d3716d2",
     "core/sandbox/tests/test_fallback_bounded_capture.py": "f7c326bb1126441e612329fb6e94e0d31c4cc8cc076c7b42ca140051b256e31e",
@@ -59109,6 +59110,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the validation helper in the test process and copy a sample findings file over a symbolic link. Check that the destination is no longer a link, contains the exact source text and leaves the original target unchanged."
+    },
+    {
+      "path": "core/run/tests/test_waiting_notice.py",
+      "scope": "test_the_notice_of_a_running_child_is_shown",
+      "signature": "8f743ba6ca77250d0618100cb9d40796012f2030d290fe6374c5eea44d030b32",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Start a sample Python program that prints the waiting line and other text, and check that only the waiting line is shown while the program still runs."
     },
     {
       "path": "core/sandbox/tests/test_tool_folders.py",

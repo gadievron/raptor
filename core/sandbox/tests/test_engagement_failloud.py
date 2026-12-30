@@ -178,6 +178,7 @@ class TestSubprocessBoundaryTranslation:
         class _FakeProc:
             returncode = SANDBOX_ENGAGE_EXIT_CODE
             pid = 4242
+            stderr = None
             def communicate(self, timeout=None):
                 return ("", "RAPTOR: sandbox could not engage")
 

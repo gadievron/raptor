@@ -49,6 +49,7 @@ from core.run.output import unique_run_suffix
 from core.run.scratch import scratch_dir
 from core.run.parent_liveness import maybe_start_orphan_watchdog
 from core.run.safe_io import safe_run_mkdir
+from core.run.waiting_notice import StderrRelay
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig, state
 
 # Parent-death preexec for detached child spawns, built once at import:
@@ -1713,8 +1714,10 @@ def run_codeql(
         )
         if stage_handle is not None:
             stage_handle.register(proc)
+        relay = StderrRelay(proc)
         try:
             stdout, stderr = proc.communicate(timeout=3600)
+            stderr = relay.text(stderr)
             returncode = proc.returncode
         except subprocess.TimeoutExpired:
             try:
