@@ -94,6 +94,8 @@ for logger in (logging.getLogger('raptor'), logging.getLogger()):
             assert isinstance(handler.formatter, EscapingConsoleFormatter), logger.name
             checked += 1
 assert checked >= 1
+logging.getLogger('packages.any_module').info('from a plain name')
+logging.getLogger('raptor.any_module').info('from a name of RAPTOR')
 '''
         result = subprocess.run(
             [sys.executable, "-I", "-c", code,
@@ -101,8 +103,9 @@ assert checked >= 1
             capture_output=True, text=True, timeout=10,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-
-
+        # Both ways to name a logger reach the user, and only once.
+        assert result.stderr.count("from a plain name") == 1, result.stderr
+        assert result.stderr.count("from a name of RAPTOR") == 1, result.stderr
 
 
 class TestConfigureCliLogging:

@@ -415,7 +415,7 @@
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
     "core/llm/tests/test_warm_cache_sdk_code_witness.py": "fb9e4acdfefd914b922892365d0583c35523f3c231b45e0a5f1f126a752ddb06",
-    "core/logging/tests/test_console_escaping.py": "fdead2e5e9766236cd558704d142dcef375753fb10b317db26e6825b7ba6b67e",
+    "core/logging/tests/test_console_escaping.py": "8844935c6d805853d5184515c0872198572c0b6d96464765007cc4166b7fca99",
     "core/logging/tests/test_file_handler_noise.py": "5f407c5ea95255d7738cacf96ffe21c889a973868cded807ee1e98d70753e3be",
     "core/logging/tests/test_third_party_quiet.py": "fbdfddde711ff56ede61dc2ecc864b79040fdaa440fdb442ccdffe981d8b9531",
     "core/oci/tests/conftest.py": "1da3bc816602e3c1cfef4a934208973dd2ee13e56d12294b8abda37969b9c607",
