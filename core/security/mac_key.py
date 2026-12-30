@@ -1699,6 +1699,11 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
                     raise ExistingKeyRefused("new key identity requires verified child retirement")
                 retired_publication = True
             if len(_NORMAL_DENIAL_RECORDS) >= _NORMAL_DENIAL_CAP:
+                _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
+                    f"RAPTOR protects at most {_NORMAL_DENIAL_CAP} key and config files in one process, "
+                    f"and {path} is one more. A file replaced while RAPTOR runs counts again. No "
+                    "further sandboxed tool can start in this process. Start RAPTOR again, and do not "
+                    "replace its keys or models config while it runs")
                 raise ExistingKeyRefused("normal key denial registry is full")
             value.pin(path, source_fd)
             # This publication precedes the caller's first os.read/os.write.

@@ -288,6 +288,11 @@ running launch it is refused at once, before any key file is opened, and later
 launches go on. No later try in the same process can succeed: start RAPTOR again
 to use the key.
 
+One process protects at most 16 key and config files. No command needs more. If
+one more is loaded, for instance because key files are replaced while RAPTOR
+runs, the next launch is refused with a message that names this limit; start
+RAPTOR again.
+
 ## Isolation layers
 
 The sandbox composes up to six layers. Backend selection and the requested
