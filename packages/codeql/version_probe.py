@@ -10,7 +10,8 @@ from core.logging import get_logger
 
 from core.analysis.rule_versions import version_tuple
 from core.run.scratch import scratch_dir
-from core.run.toolprobe import PATIENT_TIMEOUT_S, ToolInfo, probe_patiently
+from core.config import RaptorConfig
+from core.run.toolprobe import PATIENT_TIMEOUT_S, ToolInfo, ask_patiently, probe_patiently
 from .temp_env import temporary_command
 
 logger = get_logger()
@@ -125,6 +126,27 @@ def read_codeql_version(executable: str) -> str | None:
     if version is None:
         _WHY_UNKNOWN[os.path.realpath(resolved)] = _describe_missing_version(info)
     return version
+
+
+def listed_languages(executable: str) -> frozenset[str] | None:
+    """The languages that the CLI has an extractor for; ``None`` without a usable answer."""
+    question = ("resolve", "languages")
+
+    def ask(timeout: float) -> ToolInfo:
+        try:
+            done = subprocess.run([executable, *question], capture_output=True, text=True,
+                                  timeout=timeout, check=False, env=RaptorConfig.get_safe_env())
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            return ToolInfo(name="codeql", path=executable, args=question,
+                            error=f"{type(exc).__name__}: {exc}")
+        return ToolInfo(name="codeql", path=executable, args=question,
+                        returncode=done.returncode, stdout=done.stdout or "", stderr=done.stderr or "")
+
+    info = ask_patiently(executable, question, ask)
+    if info is None or info.returncode != 0:
+        return None
+    # Lines look like: "rust (/path/to/extractor)"
+    return frozenset(re.findall(r"^[ \t]*([a-z][\w+-]*)[ \t]*\(", info.stdout, re.MULTILINE)) or None
 
 
 def build_free_option_refused(executable: str | None) -> bool:

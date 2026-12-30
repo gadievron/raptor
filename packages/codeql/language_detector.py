@@ -1073,7 +1073,13 @@ class LanguageDetector:
         }
 
         for lang in sorted(set(supported) & self.EXTRACTOR_PROBED):
-            if not self._extractor_available(lang):
+            available = self._extractor_available(lang)
+            if available is None:
+                logger.warning(
+                    "%s: CodeQL did not say whether it supports this language; "
+                    "trying to create the database", lang,
+                )
+            elif not available:
                 del supported[lang]
                 logger.warning(
                     "%s detected but the installed CodeQL CLI has no %s "
@@ -1091,72 +1097,34 @@ class LanguageDetector:
 
         return supported
 
-    # Class-level cache: the installed CLI's extractor set doesn't
-    # change mid-process. None = not probed yet. Only SUCCESSFUL
-    # probes are cached: a transient `codeql resolve languages`
-    # failure used to lock in frozenset() for the process lifetime,
-    # silently dropping every probed language (rust) for the whole
-    # run — the current call still answers unavailable
-    # (conservative), but the next call re-probes.
+    # Class-level cache of a complete answer: the installed CLI's extractor
+    # set doesn't change mid-process. None = no answer yet.
     _extractor_langs: "frozenset[str] | None" = None
 
-    def _extractor_available(self, language: str) -> bool:
-        """True when `codeql resolve languages` lists *language*.
+    def _extractor_available(self, language: str) -> bool | None:
+        """Whether `codeql resolve languages` lists *language*.
 
-        Never raises: an absent/failed CLI reads as unavailable so
-        callers degrade with a clear skip instead of a crash. Same
-        env-hygiene posture as DatabaseManager's version probe (the
-        codeql launcher is a JVM that honours JAVA_TOOL_OPTIONS-class
-        env vars).
+        ``None`` means that CodeQL gave no usable answer, which is not a "no".
+        Never raises: an absent CLI reads as unavailable, so callers degrade
+        with a clear skip instead of a crash.
         """
         cls = type(self)
         if cls._extractor_langs is None:
-            langs: set[str] = set()
-            probe_ok = False
-            try:
-                import re
-                import subprocess
+            # Resolve the SAME binary the run will spawn: the documented
+            # CODEQL_CLI operator override first, then PATH
+            # (packages.codeql._resolve_cli, the resolution DatabaseManager
+            # mirrors).
+            from packages.codeql import _resolve_cli
 
-                from core.config import RaptorConfig
+            from .version_probe import listed_languages
 
-                # Resolve the SAME binary the run will spawn: the
-                # documented CODEQL_CLI operator override first, then
-                # PATH (packages.codeql._resolve_cli, the resolution
-                # DatabaseManager mirrors). A bare shutil.which here
-                # probed whichever codeql was first on PATH, so on a
-                # multi-install host a CODEQL_CLI bundle with the rust
-                # extractor was ignored and rust silently dropped.
-                from packages.codeql import _resolve_cli
-
-                cli = _resolve_cli()
-                if cli:
-                    result = subprocess.run(
-                        [cli, "resolve", "languages"],
-                        capture_output=True, text=True, timeout=60,
-                        check=False, env=RaptorConfig.get_safe_env(),
-                    )
-                    if result.returncode == 0:
-                        probe_ok = True
-                        # Lines look like: "rust (/path/to/extractor)"
-                        for line in result.stdout.splitlines():
-                            m = re.match(r"^\s*([a-z][\w+-]*)\s*\(", line)
-                            if m:
-                                langs.add(m.group(1))
-                    else:
-                        logger.warning(
-                            "codeql resolve languages exited %s — "
-                            "probed languages read as unavailable for "
-                            "this call; will re-probe",
-                            result.returncode,
-                        )
-            except Exception as e:  # noqa: BLE001 — probe must never crash detection
-                logger.debug("codeql extractor probe failed: %s", e)
-                langs = set()
-            if probe_ok:
-                cls._extractor_langs = frozenset(langs)
-            # Failed probes are NOT cached (see the class attribute
-            # comment): answer conservatively now, re-probe next call.
-            return language in langs
+            cli = _resolve_cli()
+            if not cli:
+                return False
+            languages = listed_languages(cli)
+            if languages is None:
+                return None
+            cls._extractor_langs = languages
         return language in cls._extractor_langs
 
 

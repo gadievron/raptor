@@ -1070,7 +1070,7 @@
     "packages/codeql/tests/test_first_use_install.py": "5ab4499f48afeba8b297fdf23298eefdce60e4cdef960ddc556faa5ba5d2e114",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",
     "packages/codeql/tests/test_iris_pack_killswitch.py": "dd4fd60b3f054594b8d021cf688315a8f90238c4089e9dc2e6c6d3834a3d4c63",
-    "packages/codeql/tests/test_language_detector.py": "e03c9b3d1ab71e3fa5b3352c135462cea2eae898ccc40f3e3e9c46a631407ab8",
+    "packages/codeql/tests/test_language_detector.py": "eabe523e755ce33616a44d11519384052c612e4f2605addae49cb0b32c5263b8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
     "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286",
     "packages/codeql/tests/test_offline.py": "c410b31e82a09dda6bcedb641dc4da5de245a8112f72619d946b9997941213ba",

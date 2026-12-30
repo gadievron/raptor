@@ -726,6 +726,27 @@ class TestExtractorProbeCliResolution:
         finally:
             self._reset_probe_cache()
 
+    @pytest.mark.parametrize("answer", ["exit 1", "exit 0", "exec sleep 600"])
+    def test_without_an_answer_rust_is_kept(self, tmp_path: Path, monkeypatch, answer):
+        from core.run import toolprobe
+        self._reset_probe_cache()
+        toolprobe._reset_probe_cache()
+        stub = tmp_path / "codeql-stub"
+        stub.write_text(f"#!/bin/sh\n{answer}\n")
+        stub.chmod(0o755)
+        monkeypatch.setenv("CODEQL_CLI", str(stub))
+        monkeypatch.setattr(toolprobe, "PATIENT_TIMEOUT_S", 0.5)
+        for name in ("a", "b", "c"):
+            _write(tmp_path, f"src/{name}.rs", "pub fn f() {}\n")
+        _write(tmp_path, "Cargo.toml", "[package]\nname = \"x\"\n")
+        try:
+            det = LanguageDetector(tmp_path)
+            assert "rust" in det.filter_codeql_supported(det.detect_languages())
+            assert LanguageDetector._extractor_langs is None
+        finally:
+            self._reset_probe_cache()
+            toolprobe._reset_probe_cache()
+
     def test_without_override_path_miss_reads_unavailable(
         self, tmp_path: Path, monkeypatch,
     ):
@@ -955,8 +976,8 @@ class TestExtractorProbeFailureNotCached:
         try:
             det = LanguageDetector(tmp_path)
             monkeypatch.setenv("CODEQL_CLI", str(self._cli(tmp_path, ok=False)))
-            # Failed probe: conservative answer, nothing cached.
-            assert det._extractor_available("rust") is False
+            # Failed probe: no answer is not a "no", and nothing is cached.
+            assert det._extractor_available("rust") is None
             assert LanguageDetector._extractor_langs is None
             # Transient failure cleared — the next call recovers.
             monkeypatch.setenv("CODEQL_CLI", str(self._cli(tmp_path, ok=True)))
