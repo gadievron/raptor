@@ -20,7 +20,7 @@ def project(tmp_path, monkeypatch):
         'demo', str(tmp_path / 'missing-target'), output_dir=str(root), resolve_target=False)
 
 
-def prepared(project):
+def _prepared(project):
     root = project.output_path
     first = run(root, 'scan-first', age=30)
     second = run(root, 'scan-second', age=60)
@@ -35,7 +35,7 @@ def prepared(project):
 
 @pytest.mark.parametrize('retained', [False, True], ids=['all-links-deleted', 'surviving-link'])
 def test_planned_and_completed_cleanup_count_linked_data_only_once(project, retained):
-    first, second, newest = prepared(project)
+    first, second, newest = _prepared(project)
     if retained:
         os.link(first / 'payload', newest / 'retained-link')
     plan = clean.plan_clean(project)
@@ -53,7 +53,7 @@ def test_planned_and_completed_cleanup_count_linked_data_only_once(project, reta
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize('phase', ['before', 'partial', 'complete', 'false-after-complete'])
 def test_failed_removal_receipts_match_effects_and_preserve_error(project, monkeypatch, failure, phase):
-    first, second, newest = prepared(project)
+    first, second, newest = _prepared(project)
     plan = clean.plan_clean(project)
     plan['delete_dirs'] = [first]
     before = disk.scan_usage(first)
@@ -88,7 +88,7 @@ def test_failed_removal_receipts_match_effects_and_preserve_error(project, monke
 
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_incomplete_after_scan_cannot_turn_unobserved_files_into_freed_bytes(project, monkeypatch, failure):
-    first, _, _ = prepared(project)
+    first, _, _ = _prepared(project)
     plan = clean.plan_clean(project)
     plan['delete_dirs'] = [first]
     observed = iter([disk.scan_usage(first), disk.Usage(incomplete=True)])
@@ -106,7 +106,7 @@ def test_incomplete_after_scan_cannot_turn_unobserved_files_into_freed_bytes(pro
 
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_secondary_measurement_failure_keeps_original_removal_error(project, monkeypatch, failure):
-    first, _, _ = prepared(project)
+    first, _, _ = _prepared(project)
     plan = clean.plan_clean(project)
     plan['delete_dirs'] = [first]
     original = clean._run_inventory
@@ -127,7 +127,7 @@ def test_secondary_measurement_failure_keeps_original_removal_error(project, mon
 
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_cli_reports_proven_partial_progress_before_propagating_error(project, monkeypatch, capsys, failure):
-    first, _, _ = prepared(project)
+    first, _, _ = _prepared(project)
     def remove(path):
         (path / '.raptor-run.json').unlink()
         raise failure('cleanup stopped')
@@ -158,7 +158,7 @@ def test_cache_sweep_uses_the_same_forest_accounting(project):
 @pytest.mark.parametrize('primary', [OSError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize('report_error', [BrokenPipeError, KeyboardInterrupt, SystemExit])
 def test_progress_reporting_failure_never_masks_cleanup_error(project, monkeypatch, primary, report_error):
-    prepared(project)
+    _prepared(project)
     def remove(path):
         raise primary('primary cleanup failure')
     def report(plan):
