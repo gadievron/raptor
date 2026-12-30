@@ -8,6 +8,7 @@ from typing import Any
 from core.sarif.parser import (
     get_result_rule, get_tool_name, load_sarif, parse_sarif_document,
 )
+from core.sarif.order import in_place_order
 from .document import MAX_FINDINGS, ReportContext, StageEnvelope, digest, json_value
 from core.run.finding_status import read_verdict
 from .scan_coverage import scan_gaps
@@ -265,6 +266,9 @@ def context_from_sarif(paths: list[Path], *, kind: str = "scan", target: str = "
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
             context.diagnostics.append(f"{path.name}: could not capture SARIF ({type(exc).__name__})")
             skipped += 1
+    # The numbers of a report are positions in this list. Each occurrence
+    # reference still names the position in its own file.
+    context.findings = in_place_order(context.findings)
     if not paths:
         context.diagnostics.append("No SARIF artifacts available; scanner coverage is unknown")
     if skipped:

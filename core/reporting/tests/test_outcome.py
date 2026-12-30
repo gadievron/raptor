@@ -132,3 +132,13 @@ def test_the_wrapper_keeps_the_reason_a_command_recorded(tmp_path, capsys):
         _record_failure("agentic", out, 3)
         assert load_run_metadata(out)["extra"]["error"] == kept
     assert "The run failed: The Semgrep scan broke off." in capsys.readouterr().err
+
+
+def test_the_column_stays_with_the_finding():
+    from core.sarif.order import in_place_order
+    row = {"file": "a.c", "line": 1, "rule_id": "r1"}
+    scanned = [{**row, "id": "late", "message": "a", "start_column": 20, "end_column": 25},
+               {**row, "id": "early", "message": "b", "startColumn": 5}]
+    rows = merge_findings(scanned)
+    assert [finding["finding_id"] for finding in in_place_order(rows)] == ["early", "late"]
+    assert [finding.get("end_column") for finding in rows] == [25, None]

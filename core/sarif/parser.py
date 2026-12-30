@@ -11,6 +11,7 @@ import math
 import os
 import re
 import stat as stat_mod
+from functools import partial
 from itertools import chain
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -22,6 +23,7 @@ from core.detectors.compiler_paths import PathBudget, PATH_KIND, attach_paths
 from core.config import RaptorConfig
 from core.json import dumps_canonical, iterencode_canonical, load_json, loads
 from core.logging import get_logger
+from core.sarif.order import place_key, placed
 from core.sarif.rule_names import current_rule_name
 from core.security.log_sanitisation import (
     escape_nonprintable,
@@ -743,6 +745,34 @@ def scope_conflicting_driver_rules(runs: list[Any]) -> list[Any]:
     return output
 
 
+def _result_place(run: dict[str, Any], result: dict[str, Any]) -> tuple:
+    """Where a raw SARIF result stands in the fixed order of findings."""
+    locations = result.get("locations")
+    first = _as_dict(locations[0]) if isinstance(locations, list) and locations else {}
+    physical = _as_dict(first.get("physicalLocation"))
+    region = _as_dict(physical.get("region"))
+    message = _as_dict(result.get("message"))
+    return place_key({
+        "file": _as_dict(physical.get("artifactLocation")).get("uri"),
+        "line": region.get("startLine"), "end_line": region.get("endLine"),
+        "start_column": region.get("startColumn"), "end_column": region.get("endColumn"),
+        "rule_id": result.get("ruleId") or _as_dict(result.get("rule")).get("id")
+        or get_result_rule(run, result).get("id"),
+        "message": message.get("text") or message.get("markdown") or message.get("id"),
+    })
+
+
+def _result_content(run: dict[str, Any], result: dict[str, Any]) -> tuple:
+    """What orders results at one place: all that they and their rules say.
+
+    The index of the rule comes last. It depends on the order of the inputs.
+    """
+    lasting = {name: value for name, value in result.items() if name != "ruleIndex"}
+    if isinstance(result.get("rule"), dict):
+        lasting["rule"] = {name: value for name, value in result["rule"].items() if name != "index"}
+    return (dumps_canonical([lasting, get_result_rule(run, result)]), dumps_canonical(result))
+
+
 def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
     """
     Merge multiple SARIF files into a single SARIF dict.
@@ -752,6 +782,9 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
     URI-base tables, referenced artifacts, cached logical/dataflow locations or
     qualified rules retain their metadata;
     only identical contexts and exact reports are coalesced.
+
+    The results of each run are sorted by place. Which duplicate is kept
+    depends on the order of ``sarif_paths``, so pass them in a fixed order.
 
     Args:
         sarif_paths: List of paths to SARIF files
@@ -919,6 +952,10 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
             results.append({**latest, "codeFlows": flows})
         run_out["results"] = results
         merged_runs.append(run_out)
+    for run in merged_runs:
+        results = run["results"]
+        run["results"] = [results[index] for index in placed(
+            results, partial(_result_place, run), partial(_result_content, run))]
 
     return {
         "version": "2.1.0",

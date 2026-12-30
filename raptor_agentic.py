@@ -468,7 +468,7 @@ def _semgrep_results(folder: Path) -> tuple[dict, list[Path], str]:
         return {}, [], ("Semgrep did not finish: its record scan_metrics.json is missing or not complete. "
                         + _SEMGREP_LOST)
     if metrics.get("sarif_merge_failed"):
-        return metrics, list(folder.glob("semgrep_*.sarif")), ""
+        return metrics, sorted(folder.glob("semgrep_*.sarif")), ""
     combined = folder / "combined.sarif"
     broken = _broken_sarif(combined, metrics["total_findings"])
     if broken:
@@ -6495,11 +6495,12 @@ def main() -> int:
     sarif_out_path = getattr(args, "sarif_out", None)
     if sarif_out_path:
         from core.sarif.enriched_writer import write_enriched_sarif
+        from core.sarif.order import in_place_order
         if all_findings:
             sarif_out_resolved = Path(sarif_out_path)
             if not sarif_out_resolved.is_absolute():
                 sarif_out_resolved = out_dir / sarif_out_resolved
-            n = write_enriched_sarif(all_findings, sarif_out_resolved)
+            n = write_enriched_sarif(in_place_order(all_findings), sarif_out_resolved)
             print(f"\n✓ Enriched SARIF written: {sarif_out_resolved} ({n} findings)")
             final_report["outputs"]["enriched_sarif"] = str(sarif_out_resolved)
             save_json(report_file, final_report)
@@ -6715,6 +6716,9 @@ def main() -> int:
             print(f"   {label}: {final_report['outputs'][folder]}/")
 
     # Results at a Glance: every finding, those without an answer included.
+    # The tables show the strongest evidence first; the numbers go by place.
+    from core.sarif.order import in_place_order, place_numbers
+    finding_numbers = place_numbers(all_findings)
     if all_findings:
         shown = all_findings[:max(_CONSOLE_FINDINGS, analysed_count + outcome.counts["failed"])]
         footer = findings_summary_line(build_findings_summary(all_findings))
@@ -6722,7 +6726,8 @@ def main() -> int:
             footer += f"\n  {len(all_findings) - len(shown)} more findings are in the report."
         if analysed_count:
             footer += "\n\n  CVSS scores reflect inherent vulnerability impact — not binary mitigations."
-        print(render_console_table(FINDINGS_COLUMNS, build_findings_rows(shown, filename_only=True),
+        print(render_console_table(FINDINGS_COLUMNS, build_findings_rows(
+            shown, filename_only=True, numbers=finding_numbers[:len(shown)]),
                                    max_widths={3: 28, 4: 25}, footer=footer))
 
     print("\n" + "=" * 70)
@@ -6967,6 +6972,7 @@ def main() -> int:
         extra_sections=extra_sections,
         output_files=output_files,
         include_details=False,
+        numbers=finding_numbers,
     )
 
     from core.reporting.adapters import native_findings, stages_from_phases
@@ -6975,7 +6981,7 @@ def main() -> int:
     from core.reporting.service import complete_reporting
     report_context = ReportContext(
         "agentic", out_dir.name, target=str(repo_path), state="unknown",
-        findings=native_findings(all_findings, run_id=out_dir.name, producer="agentic", legacy_occurrence_refs=True),
+        findings=native_findings(in_place_order(all_findings), run_id=out_dir.name, producer="agentic", legacy_occurrence_refs=True),
         diagnostics=list(warnings), extensions={"raptor.metadata": metadata, "raptor.metrics": extra_summary,
                                                "raptor.outcome": outcome.to_dict(),
                                                "raptor.agentic": final_report,

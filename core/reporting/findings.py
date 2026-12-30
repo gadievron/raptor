@@ -13,17 +13,20 @@ from .outcome import SCANNER_LEVELS
 from .spec import ReportSection, ReportSpec
 
 
-def build_findings_rows(findings: list[dict[str, Any]], filename_only: bool = False) -> list[tuple]:
+def build_findings_rows(findings: list[dict[str, Any]], filename_only: bool = False,
+                        numbers: list[int] | None = None) -> list[tuple]:
     """Build table rows from findings. One shared implementation for all pipelines.
 
     Args:
         findings: List of finding dicts
         filename_only: If True, show only filename (for console). If False, show full path (for markdown).
+        numbers: The number of each finding in the report, if the rows are shown in
+            another order than the one that gave the numbers.
 
     Returns list of tuples: (index, type, cwe, file_loc, status, severity, cvss)
     """
     rows = []
-    for i, f in enumerate(findings, 1):
+    for i, f in zip(numbers or range(1, len(findings) + 1), findings, strict=True):
         vtype = title_case_type(f.get("vuln_type", ""))
         if vtype == "—" and f.get("rule_id"):
             vtype = display_rule_id(str(f["rule_id"]))
@@ -452,18 +455,20 @@ def build_findings_spec(
     extra_sections: list[ReportSection] | None = None,
     output_files: list[str] | None = None,
     include_details: bool = True,
+    numbers: list[int] | None = None,
 ) -> ReportSpec:
     """Build a ReportSpec from findings data.
 
     This is the main entry point for both pipelines. Domain knowledge
     (what columns, how to count, what note to show) lives here.
     Pipeline-specific data goes in metadata, extra_summary, extra_sections.
+    ``numbers`` is described at :func:`build_findings_rows`.
     """
     # RAW rows: the spec renderer defangs every table cell exactly
     # once at its own chokepoint (escaping here double-escaped — see
     # _markdown_rows). Cell markup like code spans cannot survive
     # that defang, so none is added.
-    rows = build_findings_rows(findings)
+    rows = build_findings_rows(findings, numbers=numbers)
     counts = build_findings_summary(findings)
 
     # Build summary metrics — extra_summary first (caller controls order),
@@ -490,7 +495,7 @@ def build_findings_spec(
     # Build detail sections
     details = []
     if include_details:
-        for i, f in enumerate(findings, 1):
+        for i, f in zip(numbers or range(1, len(findings) + 1), findings, strict=True):
             details.append(_build_finding_detail(f, i))
 
     return ReportSpec(

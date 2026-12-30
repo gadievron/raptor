@@ -148,6 +148,9 @@ def merge_findings(scanned: list[dict[str, Any]], *results: list[dict[str, Any]]
             "finding_id": _first(raw, "finding_id", "id"),
             "file_path": _first(raw, "file_path", "file"),
             "start_line": _first(raw, "start_line", "startLine", "line"),
+            **{key: value for key, value in (("start_column", _first(raw, "start_column", "startColumn")),
+                                             ("end_column", _first(raw, "end_column", "endColumn")))
+               if value is not None},
             **{key: raw[key] for key in ("rule_id", "message", "tool", "cwe_id", "vuln_type",
                                          "end_line", "source_type") if raw.get(key) is not None},
         }
