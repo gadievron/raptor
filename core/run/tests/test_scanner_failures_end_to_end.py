@@ -276,6 +276,21 @@ def test_the_reason_of_a_lost_semgrep_is_told_everywhere(lab, semgrep, said, nex
     assert said in lab.record["extra"]["error"]
 
 
+@pytest.mark.wall_budget(60)  # A whole real scan takes seconds, and more on a busy runner.
+@pytest.mark.parametrize("options", [(), pytest.param(("--sequential",), marks=pytest.mark.slow)])
+def test_a_scan_that_cannot_start_semgrep_fails(lab, options):
+    lab.install("found")
+    lab.out.mkdir(mode=0o755)
+    (lab.out / "semgrep-child").write_text("")  # Semgrep's own files belong in a folder of this name.
+
+    code, _out, err = lab.run("scan", "--policy_groups", "secrets", *options)
+
+    assert code == 4, err[-3000:]
+    assert "rule packs failed" in err
+    assert "File exists" in lab.record["extra"]["error"]
+    assert lab.json("scan_metrics.json")["execution_status"] == "error"
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(("codeql", "said"), [
     (None, "CodeQL is not installed"),

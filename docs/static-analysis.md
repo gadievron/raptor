@@ -820,8 +820,9 @@ empty report as a completed scan.
 A sandbox setup failure aborts the scan rather than continuing without the
 requested isolation. See [sandbox troubleshooting](sandbox.md#troubleshooting).
 
-If every dispatched Semgrep pack fails, the command exits with code 4. Sandbox
-engagement failure uses exit code 3. Other incomplete scans can retain the
+If no Semgrep pack gives a usable result, because every one of them failed or
+there was none to run, the command exits with code 4. Sandbox engagement
+failure uses exit code 3. Other incomplete scans can retain the
 existing exit-code behavior; check the saved execution status as well.
 
 

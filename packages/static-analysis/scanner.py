@@ -1223,6 +1223,26 @@ def run_single_semgrep(
         return str(sarif), False
 
 
+def _note_pack_error(out_dir: Path, name: str, error: Exception) -> None:
+    """Leave the reason where the summary looks for it, as for a Semgrep that failed."""
+    stem = f"semgrep_{_sanitize_pack_name(name)}"
+    for suffix, text in ((".stderr.log", str(error)), (".exit", "-1")):
+        try:
+            (out_dir / f"{stem}{suffix}").write_text(text, encoding="utf-8", errors="replace")
+        except OSError:
+            logger.warning("Could not save why the Semgrep scan '%s' failed", name)
+
+
+def _finished_packs(sarif_paths: list[str], failed_packs: list[str]) -> int:
+    """How many rule packs gave a usable report.
+
+    A failed pack is always named in *failed_packs*, but may or may not have
+    left a report, so the lengths of the two lists say nothing.
+    """
+    failed_reports = {f"semgrep_{_sanitize_pack_name(name)}.sarif" for name in failed_packs}
+    return len({Path(path).name for path in sarif_paths} - failed_reports)
+
+
 def _append_extra_configs(
     configs: list[tuple[str, str]],
     extra_configs: list[str] | None,
@@ -1421,6 +1441,7 @@ def semgrep_scan_parallel(
             except Exception as exc:  # noqa: BLE001
                 logger.error("Semgrep scan '%s' raised exception: %s", name, exc)
                 failed_scans.append(name)
+                _note_pack_error(out_dir, name, exc)
     finally:
         # An abort escaping the collection loop — the SandboxSetupError
         # re-raise above, or a Ctrl-C landing in as_completed/result() —
@@ -1544,6 +1565,7 @@ def semgrep_scan_sequential(
         except Exception as exc:  # noqa: BLE001 — match parallel per-pack recovery
             logger.error("Semgrep scan '%s' raised exception: %s", name, exc)
             failed_scans.append(name)
+            _note_pack_error(out_dir, name, exc)
 
     # Detect silent drops the same way semgrep_scan_parallel does —
     # worker may report success while no SARIF actually exists on
@@ -4314,39 +4336,24 @@ def main() -> None:
         # Read now: the cleanup below removes some of the files it needs.
         semgrep_failure = _semgrep_failure_reason(semgrep_failed, out_dir, args.extra_config or ())
 
-        # Surface failed-pack count on stderr — at scan-level so the
-        # operator sees it without trawling the run's log file. The
-        # logger.warning inside semgrep_scan_parallel writes to the
-        # configured log handler (DEBUG/INFO level depending on -v);
-        # the stderr line below is unconditional and operator-facing.
+        finished_packs = _finished_packs(semgrep_sarifs, semgrep_failed)
+        planned_packs = finished_packs + len(semgrep_failed)
         if semgrep_failed:
             print(
-                f"⚠️  Semgrep: {len(semgrep_failed)} of {max(len(semgrep_sarifs), len(semgrep_failed))} "
+                f"⚠️  Semgrep: {len(semgrep_failed)} of {planned_packs} "
                 f"rule packs failed: {', '.join(semgrep_failed)}",
                 file=sys.stderr,
             )
 
-        # CI-gate signal — "every dispatched semgrep pack failed" means
-        # the scan produced no useful output. Pre-fix this exited 0
-        # regardless: an operator running ``raptor scan`` as a pre-merge
-        # gate on a broken sandbox would silently false-pass with "0
-        # findings". Detect at the dispatch boundary (sarif_paths has
-        # one entry per dispatched pack — success or fail; failed_scans
-        # is the failure subset). When the two lengths match and packs
-        # were attempted, surface as a distinct exit code at the final
-        # sys.exit below. The reserved SANDBOX_ENGAGE_EXIT_CODE stays
-        # for the actual sandbox-engagement-failure path (raised as
-        # SandboxSetupError); ``4`` is the all-packs-failed signal.
-        all_semgrep_failed = (
-            len(semgrep_sarifs) > 0
-            and len(semgrep_failed) == len(semgrep_sarifs)
-        )
-        if semgrep_missing:
-            all_semgrep_failed = True  # the same exit code as a scan in which every pack failed
-        elif all_semgrep_failed:
+        # Without one finished pack the scan looked at nothing: exit code 4, so
+        # that it cannot pass as "0 findings". SANDBOX_ENGAGE_EXIT_CODE stays
+        # for a sandbox that cannot engage (SandboxSetupError).
+        all_semgrep_failed = finished_packs == 0
+        if all_semgrep_failed and not semgrep_missing:
+            what = (f"all {planned_packs} dispatched pack(s) failed" if planned_packs
+                    else "there was no rule pack to run")
             print(
-                f"\nRAPTOR: scan produced no useful semgrep output — "
-                f"all {len(semgrep_sarifs)} dispatched pack(s) failed. "
+                f"\nRAPTOR: scan produced no useful semgrep output — {what}. "
                 f"Exiting 4 (CI-gate signal — distinct from "
                 f"sandbox-engagement-failure exit "
                 f"{SANDBOX_ENGAGE_EXIT_CODE}).",

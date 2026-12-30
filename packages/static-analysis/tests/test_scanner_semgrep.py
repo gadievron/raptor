@@ -342,59 +342,37 @@ class TestExtraConfigDedupAndCollision:
         )
 
 
-class TestAllSemgrepPacksFailedExitCode:
-    """Regression guard for the CI-gate-false-pass class. Pre-fix
-    ``raptor scan`` exited 0 even when every dispatched semgrep pack
-    failed (e.g. broken sandbox / network down / semgrep binary
-    crash). An operator running raptor as a pre-merge gate silently
-    got "0 findings = clean PR" when in fact NO pack ran. Surface as
-    exit code 4 at the dispatch boundary.
+@pytest.mark.parametrize("scan", ["semgrep_scan_parallel", "semgrep_scan_sequential"])
+@pytest.mark.parametrize(("outcomes", "finished"), [
+    (["good", "good"], 2),
+    (["good", "raises", "fails", "no report"], 1),
+    (["fails", "fails"], 0),
+    (["raises", "raises"], 0),
+    (["no report", "no report"], 0),
+    (["raises", "fails", "no report"], 0),
+    ([], 0),
+])
+def test_only_packs_with_a_usable_report_count_as_finished(
+    tmp_path, monkeypatch, scan, outcomes, finished,
+):
+    packs = {f"pack-{number}": outcome for number, outcome in enumerate(outcomes)}
 
-    These tests assert the FLAG-COMPUTATION logic (sarif/failed
-    length equality + non-empty); the end-to-end sys.exit(4) wiring
-    is covered by integration."""
+    def one_pack(name, config, repo_path, out_dir, timeout, *args, **kwargs):
+        if packs[name] == "raises":
+            raise OSError("no space left")
+        report = out_dir / f"semgrep_{name}.sarif"
+        if packs[name] != "no report":
+            report.write_text('{"runs": []}')
+        return str(report), packs[name] != "fails"
 
-    def test_all_failed_when_failed_equals_sarif_lengths(self):
-        """All N packs dispatched, all N in failed list → all-failed."""
-        sarif_paths = ["a.sarif", "b.sarif", "c.sarif"]
-        failed = ["a", "b", "c"]
-        all_failed = (
-            len(sarif_paths) > 0 and len(failed) == len(sarif_paths)
-        )
-        assert all_failed is True
+    monkeypatch.setattr(_scanner_mod, "run_single_semgrep", one_pack)
+    reports, failed = getattr(_scanner_mod, scan)(
+        tmp_path, [], tmp_path, 1, baseline_packs=[(name, f"{name}.yaml") for name in packs])
 
-    def test_partial_failure_does_not_trigger(self):
-        """1 of 3 failed → 2 produced useful output → don't exit 4."""
-        sarif_paths = ["a.sarif", "b.sarif", "c.sarif"]
-        failed = ["a"]
-        all_failed = (
-            len(sarif_paths) > 0 and len(failed) == len(sarif_paths)
-        )
-        assert all_failed is False
-
-    def test_empty_dispatch_does_not_trigger(self):
-        """Operator passed no policy groups + no extra-config → no
-        packs dispatched. That's an operator-input issue, not a
-        scan-failure; don't exit 4 (would mask the real misuse)."""
-        sarif_paths = []
-        failed = []
-        all_failed = (
-            len(sarif_paths) > 0 and len(failed) == len(sarif_paths)
-        )
-        assert all_failed is False
-
-    def test_failure_with_zero_sarif_paths_does_not_trigger(self):
-        """Edge case: failed list populated but sarif_paths empty
-        (shouldn't happen in practice — every dispatched pack
-        appends a sarif_path even on failure — but defensive: we
-        gate on ``sarif_paths > 0`` so a malformed return value
-        doesn't crash here)."""
-        sarif_paths = []
-        failed = ["mystery"]
-        all_failed = (
-            len(sarif_paths) > 0 and len(failed) == len(sarif_paths)
-        )
-        assert all_failed is False
+    assert set(failed) == {name for name, outcome in packs.items() if outcome != "good"}
+    assert _scanner_mod._finished_packs(reports, failed) == finished
+    for name in (name for name, outcome in packs.items() if outcome == "raises"):
+        assert (tmp_path / f"semgrep_{name}.stderr.log").read_text() == "no space left"
 
 
 class TestChildJsonPromotion:

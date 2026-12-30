@@ -695,7 +695,7 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
                  'locations': [{'physicalLocation': {
                      'artifactLocation': {'uri': 'source.py'}, 'region': {'startLine': line},
                  }}]} for line in (1, 2)]
-        path = out / f'pack-{index}.sarif'
+        path = out / f'semgrep_pack-{index}.sarif'
         path.write_text(json.dumps({'version': '2.1.0', 'runs': [{
             'tool': {'driver': {'name': 'Semgrep', 'rules': [{'id': 'rule-a'}]}},
             'artifacts': [{'location': {'uri': f'pack-{index}.py'}}], 'results': rows,
@@ -784,7 +784,7 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
     monkeypatch.setattr(_scanner_mod.semgrep_pkg, 'scope_limitation', lambda *a: limitation)
     monkeypatch.setattr(_scanner_mod, '_semgrep_program', lambda: 'semgrep')
     monkeypatch.setattr(_scanner_mod, 'semgrep_scan_sequential',
-                        lambda *a, **kw: (inputs, ['failed'] * failed_count))
+                        lambda *a, **kw: (inputs, ['pack-0', 'pack-1'][:failed_count]))
     monkeypatch.setattr(_scanner_mod, '_dropped_registry_packs', ['uncached'] if dropped else [])
     monkeypatch.setattr(_scanner_mod.RaptorConfig, 'SEMGREP_OFFLINE', offline)
     monkeypatch.setattr(core.run.gaps, 'gap_summary', lambda *a: gaps)
