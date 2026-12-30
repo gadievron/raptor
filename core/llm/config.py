@@ -27,6 +27,7 @@ from .detection import (
     _validate_ollama_url,
     bedrock_sigv4_intent,
     detect_llm_availability,
+    main_model_entries,
 )
 
 
@@ -180,7 +181,7 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
         best_model = None
         best_score = -1
 
-        for model_entry in models:
+        for model_entry in main_model_entries(models):
             if not isinstance(model_entry, dict):
                 logger.debug("Skipping malformed model entry (not a dict): %s", type(model_entry))
                 continue
@@ -1321,6 +1322,25 @@ def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
     return False
 
 
+def why_not_claude_code(main: Optional['ModelConfig']) -> str:
+    """Why Claude Code may not take over work from *main*, else an empty string.
+
+    A local main model permits it only by a models.json entry for Claude Code
+    with the role ``fallback``.
+    """
+    from .detection import _CLI_TRANSPORT_PROVIDERS
+    from .egress import is_local_main_model
+
+    if main is None or not is_local_main_model(main) or any(
+            entry.get("provider") in _CLI_TRANSPORT_PROVIDERS
+            and str(entry.get("role") or "").strip().lower() == "fallback"
+            for entry in get_configured_models() if isinstance(entry, dict)):
+        return ""
+    return (f"RAPTOR did not move to Claude Code because the main model "
+            f"{main.provider}/{main.model_name} is local. To permit that, models.json "
+            'needs this entry: {"provider": "claudecode", "role": "fallback"}')
+
+
 def _get_default_fallback_models() -> list['ModelConfig']:
     """
     Get default fallback models based on primary model tier.
@@ -1332,7 +1352,8 @@ def _get_default_fallback_models() -> list['ModelConfig']:
     For providers not covered by the config file, falls back to env var
     detection (original behaviour).
 
-    Returns ALL available models; client.py filters to same tier as primary.
+    Returns ALL available models; ``egress.may_take_over`` says which of them
+    may stand in for the main model.
     """
     from core.config import RaptorConfig
 

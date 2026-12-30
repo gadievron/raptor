@@ -338,7 +338,8 @@ class TestDailyQuotaLatchNeedsTransport:
 
     def test_hostile_extra_key_does_not_latch_primary(self) -> None:
         primary = ModelConfig(
-            provider="openai", model_name="gpt-primary", api_key="k")
+            provider="openai", model_name="gpt-primary", api_key="k",
+            api_base="https://api.openai.com/v1")
         fallback = ModelConfig(
             provider="anthropic", model_name="claude-fallback", api_key="k")
         cfg = LLMConfig(

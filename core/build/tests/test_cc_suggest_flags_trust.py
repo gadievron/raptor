@@ -16,8 +16,11 @@ import subprocess
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 import core.security.cc_trust as cc_trust
 from core.build.build_detector import BuildDetector
+from core.llm.config import ModelConfig
 
 _FAILURES = [{"file": "a.c", "error": "missing header"}]
 
@@ -47,6 +50,8 @@ def _staged_dispatch(swap=None):
         return []
 
     with mock.patch("shutil.which", return_value="/usr/bin/claude"), \
+         mock.patch("core.llm.config._get_default_primary_model",
+                    return_value=None), \
          mock.patch("core.llm.cc_adapter.cc_subprocess_env",
                     return_value={}), \
          mock.patch("core.llm.cc_adapter.build_cc_command",
@@ -111,3 +116,21 @@ def test_dirty_config_refused_before_staging(tmp_path, caplog):
     assert result is None
     assert not spy.called
     assert "dangerous" in caplog.text
+
+
+@pytest.mark.parametrize("main, reason", [
+    ({"return_value": ModelConfig(provider="openai", model_name="local-model", api_key="dummy",
+                                  api_base="http://127.0.0.1:8000/v1")}, "openai/local-model is local"),
+    ({"side_effect": RuntimeError("no answer")}, "could not be determined (RuntimeError)"),
+], ids=["local", "unknown"])
+def test_claude_code_is_not_asked_without_a_cloud_main_model(tmp_path, caplog, main, reason):
+    detector = BuildDetector(_target(tmp_path))
+    with _staged_dispatch(), \
+         mock.patch("core.llm.config._get_default_primary_model", **main), \
+         mock.patch("core.llm.config.get_configured_models", return_value=[]), \
+         mock.patch("core.build.build_detector._sandbox_run") as spy, \
+         caplog.at_level(logging.INFO):
+        result = detector._cc_suggest_flags(list(_FAILURES), "cpp")
+    assert result is None
+    assert not spy.called
+    assert reason in caplog.text

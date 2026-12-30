@@ -113,6 +113,8 @@ def test_cc_suggest_flags_passes_read_confinement(tmp_path, monkeypatch):
             stderr="",
         )
 
+    monkeypatch.setattr("core.llm.config._get_default_primary_model",
+                        lambda: None)
     monkeypatch.setattr(cc_trust, "check_repo_claude_trust",
                         lambda p: False)
     monkeypatch.setattr(cc_adapter, "cc_subprocess_env",

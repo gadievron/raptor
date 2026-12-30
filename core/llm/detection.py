@@ -789,6 +789,21 @@ def bedrock_sigv4_intent() -> bool:
     )
 
 
+# An entry with one of these roles is not the main model.
+_AUXILIARY_ROLES = frozenset({"fallback", "consensus", "judge", "aggregate", "exploit"})
+
+
+def has_auxiliary_role(entry: object) -> bool:
+    """Whether a models.json entry has a role that keeps it from being the main model."""
+    return (isinstance(entry, dict)
+            and str(entry.get("role") or "").strip().lower() in _AUXILIARY_ROLES)
+
+
+def main_model_entries(entries: list) -> list:
+    """The entries that can be the main model; all of them if every one is auxiliary."""
+    return [entry for entry in entries if not has_auxiliary_role(entry)] or entries
+
+
 def _config_has_keyed_models() -> bool:
     """Check if the RAPTOR config file has any usable model.
 
@@ -799,7 +814,7 @@ def _config_has_keyed_models() -> bool:
 
     from .model_data import PROVIDER_ENV_KEYS
 
-    for entry in _read_config_models():
+    for entry in main_model_entries(_read_config_models()):
         if not isinstance(entry, dict):
             continue
 

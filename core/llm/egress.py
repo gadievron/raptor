@@ -389,6 +389,111 @@ def is_local_inference(provider: str, api_base: str | None = None) -> bool:
     return False
 
 
+# Endings of host names that public DNS never resolves.
+_PRIVATE_NAMES = (".local", ".localhost", ".lan", ".internal", ".home.arpa")
+
+
+def _is_private_address(address: str) -> bool:
+    """Whether *address* (URL or ``host[:port]``) is this machine or a private one.
+
+    The host name is not looked up: a name counts only if public DNS cannot
+    know it, that is a name without a dot or with a reserved ending.
+    """
+    import socket
+    from ipaddress import ip_address
+    from urllib.parse import urlsplit
+
+    try:
+        host = (urlsplit(address if "://" in address else f"//{address}").hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    if not host:
+        return False
+    if _is_loopback(host):
+        return True
+    try:
+        literal = ip_address(host.partition("%")[0])
+    except ValueError:
+        try:
+            # Short and numeric forms such as 127.1, as the system reads them.
+            literal = ip_address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            # Other scripts have dots of their own, which the client reads as dots.
+            return host.isascii() and ("." not in host or host.endswith(_PRIVATE_NAMES))
+    return not (getattr(literal, "ipv4_mapped", None) or literal).is_global
+
+
+def is_local_model(model: ModelConfig | None) -> bool:
+    """Whether *model* runs on this machine, at a private address or in the user's Ollama."""
+    if model is None:
+        return False
+    if (model.provider or "").lower() == "ollama":
+        address = model.api_base or ""
+        host = _hostname_of(address if "://" in address else f"//{address}") or ""
+        # Ollama's hosted models are asked through the local server too.
+        return not (model.model_name.lower().endswith(("-cloud", ":cloud"))
+                    or host == "ollama.com" or host.endswith(".ollama.com"))
+    return isinstance(model.api_base, str) and _is_private_address(model.api_base)
+
+
+def configured_address(model: ModelConfig) -> tuple[str, str]:
+    """The address given for *model* and where it stands, or two empty strings.
+
+    Without ``api_base`` the SDK may take the address from the environment.
+    """
+    if isinstance(model.api_base, str) and model.api_base:
+        return model.api_base, "api_base"
+    variable = {"anthropic": "ANTHROPIC_BASE_URL", "openai": "OPENAI_BASE_URL"}.get(
+        (model.provider or "").lower(), "")
+    address = os.environ.get(variable, "") if variable else ""
+    return address, variable if address else ""
+
+
+def is_local_main_model(model: ModelConfig | None) -> bool:
+    """As ``is_local_model``, but in doubt True, and also for an address from the environment."""
+    if model is None or not getattr(model, "provider", ""):
+        return False
+    if model.provider.lower() == "ollama":
+        return is_local_model(model)
+    address, _where = configured_address(model)
+    if not address:
+        return False
+    try:
+        unclear = not urlparse(address if "://" in address else f"//{address}").hostname
+    except ValueError:
+        unclear = True
+    return unclear or _is_private_address(address)
+
+
+def may_take_over(fallback: ModelConfig, model: ModelConfig, main: ModelConfig | None) -> bool:
+    """Whether *fallback* may answer when *model* fails; *main* is the main model.
+
+    What was meant for a local model goes only to another local model, or to a
+    cloud model that has the role ``fallback`` in models.json. Without a local
+    model, Ollama and the cloud do not stand in for each other.
+    """
+    is_local = is_local_main_model(model)
+    if is_local or is_local_main_model(main):
+        if not (is_local_model(fallback)
+                or str(fallback.role or "").strip().lower() == "fallback"):
+            return False
+        if is_local:
+            return True
+    return ((model.provider or "").lower() == "ollama") == ((fallback.provider or "").lower() == "ollama")
+
+
+def why_not_moved(main: ModelConfig, kept_back: list[ModelConfig]) -> str:
+    """Say that no cloud model took over from the local *main*, and what permits it."""
+    import json
+
+    first = kept_back[0]
+    names = " or ".join(dict.fromkeys(model.provider for model in kept_back))
+    entry = {"provider": first.provider, "model": first.model_name, "role": "fallback"}
+    return (f"RAPTOR did not move to {names} because the main model "
+            f"{main.provider}/{main.model_name} is local. "
+            f"To permit that, models.json needs this entry: {json.dumps(entry)}")
+
+
 def loopback_safe_get(url: str, timeout: float):
     """``requests.get`` that bypasses proxy env for loopback targets.
 

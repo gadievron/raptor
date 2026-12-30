@@ -490,7 +490,24 @@ or patch is correct.
 5. Provider auto-detect: first configured provider in the default order
    wins. For Ollama with no primary-eligible entry, this falls through
    to the probe's own preference order (see [Ollama](#ollama-offline--airgapped)).
-6. Shorthand resolution: bare tokens like `haiku`, `opus`, `sonnet` match against
+6. When the main model fails, the other models of `models.json` and the
+   providers with a key in the environment take over. If the main model is
+   local, that is Ollama (but not a hosted Ollama model, whose name ends in
+   `cloud`) or any provider whose `api_base` is this machine or a private
+   address, only another local model takes over, or a cloud model that is in
+   `models.json` with the role `fallback`. If no model is left, RAPTOR
+   names the entry that would permit it, for example
+   `{"provider": "anthropic", "model": "claude-opus-4-6", "role": "fallback"}`.
+   RAPTOR does not look up host names, so give a private server by its address
+   or by a local name such as `gpu.lan`; a name such as `gpu.corp` counts as
+   cloud. A gateway on this machine that forwards
+   to a cloud provider counts as local: RAPTOR cannot see where it sends your
+   code. `/cve-diff` and `/cve-env` do not follow this rule yet: they
+   take only the name of the main model and choose the provider by that name,
+   so with a local main model they can send their work to a cloud provider. The
+   `/understand` and `/validate` passes of `/agentic`, which `--gap-audit` can
+   turn on, and `/web --validate` always run with Claude Code.
+7. Shorthand resolution: bare tokens like `haiku`, `opus`, `sonnet` match against
    configured model names. Ambiguous matches raise an error.
 
 ### Fast-Tier Models

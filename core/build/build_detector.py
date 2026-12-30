@@ -1881,6 +1881,14 @@ print(f"Compiled {{ok}}/{{total}} files ({{fail}} failed)")
         claude_bin = _shutil.which("claude")
         if not claude_bin:
             return None
+        from core.llm.config import _get_default_primary_model, why_not_claude_code
+        try:
+            kept_local = why_not_claude_code(_get_default_primary_model())
+        except Exception as exc:  # noqa: BLE001 — without a clear answer the code stays here
+            kept_local = f"The main model could not be determined ({type(exc).__name__})."
+        if kept_local:
+            logger.warning("Compiler flags are not suggested by a model. %s", kept_local)
+            return None
         # Path allowlist for the resolved claude binary. `which` walks
         # PATH, which an untrusted target repo could influence —
         # `direnv`-style `.envrc`, a `pyproject.toml` build hook, or

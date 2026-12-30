@@ -1,0 +1,228 @@
+"""Code for a local main model goes to a cloud provider only on the user's word."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import pytest
+
+from core.llm import egress
+from core.llm.config import ModelConfig
+from core.testing.fake_llm import FakeStructuredProvider, make_test_client
+from core.testing.stand_in_model import StandInModel
+
+_SCHEMA = {"type": "object", "properties": {"verdict": {"type": "string"}},
+           "required": ["verdict"]}
+_LOCAL = "http://127.0.0.1:8000/v1"
+
+
+def _model(name="m", provider="openai", api_base=None, role=None) -> ModelConfig:
+    return ModelConfig(provider=provider, model_name=name, api_key="dummy",
+                       api_base=api_base, role=role)
+
+
+@pytest.fixture(autouse=True)
+def _no_address_from_the_environment(monkeypatch):
+    for name in ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize("address, private", [
+    ("http://127.0.0.1:8000/v1", True), ("http://localhost:1234/v1", True),
+    ("http://[::1]:8000/v1", True), ("http://0.0.0.0:8000", True),
+    ("http://127.1:8000/v1", True), ("http://2130706433/v1", True),
+    ("http://10.1.2.3:8000/v1", True), ("https://192.168.1.4/v1", True),
+    ("http://172.16.0.9/v1", True), ("http://172.32.0.9/v1", False),
+    ("http://100.64.0.1/v1", True), ("http://[fd00::1]/v1", True),
+    ("http://[fe80::1%25eth0]/v1", True), ("http://[::ffff:10.0.0.1]/v1", True),
+    ("http://gpu:8000/v1", True), ("http://gpu.lan:8000/v1", True),
+    ("http://GPU.Local./v1", True), ("http://host.docker.internal:8000/v1", True),
+    ("https://api\u3002openai\u3002com/v1", False), ("http://gpu.corp/v1", False),
+    ("https://api.openai.com/v1", False), ("https://8.8.8.8/v1", False),
+    ("https://127.0.0.1.example.com/v1", False), ("https://10.example.com/v1", False),
+    ("https://user:10.0.0.1@example.com/v1", False), ("http://[bad/v1", False), ("", False),
+])
+def test_which_addresses_are_private(address, private):
+    assert egress.is_local_model(_model(api_base=address)) is private
+
+
+@pytest.mark.parametrize("name, address, local", [
+    ("llama3:8b", None, True), ("llama3:8b", "https://ollama.example.com/v1", True),
+    ("gpt-oss:120b-cloud", "http://localhost:11434/v1", False),
+    ("glm-4.6:cloud", None, False), ("llama3:8b", "https://ollama.com/v1", False),
+])
+def test_which_ollama_models_are_local(name, address, local):
+    assert egress.is_local_model(_model(name, "ollama", address)) is local
+
+
+def test_a_main_model_with_an_unreadable_address_counts_as_local():
+    main, spare = _model(api_base="http://[bad/v1"), _model("spare", "anthropic")
+    assert egress.is_local_main_model(main) and not egress.may_take_over(spare, main, main)
+
+
+def test_an_address_from_the_environment_makes_the_main_model_local(monkeypatch):
+    main = _model("claude-opus-4-6", "anthropic")
+    assert not egress.is_local_main_model(main)
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://10.0.0.7:4000")
+    assert egress.is_local_main_model(main)
+    # A provider known only from the environment was not named as a local model.
+    assert not egress.may_take_over(_model("claude-sonnet-4-6", "anthropic"), main, main)
+
+
+@pytest.mark.parametrize("role", ["fallback", "judge", "consensus", "aggregate", "exploit"])
+def test_an_entry_with_an_auxiliary_role_is_not_the_main_model(tmp_path, monkeypatch, role):
+    from core.llm import config, detection
+
+    file = tmp_path / "models.json"
+    file.write_text(json.dumps({"models": [
+        {"provider": "openai", "model": "gpt-5.4-pro", "api_key": "dummy", "role": role},
+        {"provider": "openai", "model": "gpt-5.4", "api_key": "dummy", "api_base": _LOCAL}]}))
+    monkeypatch.setenv("RAPTOR_CONFIG", str(file))
+    monkeypatch.setattr(config, "_operator_primary_override", None)
+    monkeypatch.setattr(config, "_cached_thinking_model", None)
+    monkeypatch.setattr(config, "_thinking_model_checked", False)
+    monkeypatch.setattr(detection, "_cached_llm_availability", None)
+    assert config._get_best_thinking_model().api_base == _LOCAL
+    # A file without any other entry is used as it is.
+    file.write_text(json.dumps({"models": json.loads(file.read_text())["models"][:1]}))
+    monkeypatch.setattr(config, "_cached_thinking_model", None)
+    monkeypatch.setattr(config, "_thinking_model_checked", False)
+    assert config._get_best_thinking_model().model_name == "gpt-5.4-pro"
+    assert detection._config_has_keyed_models()
+
+
+@pytest.mark.parametrize("address, starts", [(_LOCAL, False), (None, True)])
+def test_a_local_main_model_gets_no_compiler_flags_from_claude_code(
+        tmp_path, monkeypatch, address, starts):
+    import shutil
+
+    from core.build.build_detector import BuildDetector
+    from core.llm import config
+
+    looked_at = []
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("os.path.realpath", lambda path, **_: looked_at.append(path) or "/elsewhere")
+    monkeypatch.setattr(config, "get_configured_models", list)
+    monkeypatch.setattr(config, "_get_default_primary_model",
+                        lambda **_: _model(api_base=address))
+    assert BuildDetector(tmp_path)._cc_suggest_flags([{"file": "a.c", "error": "x"}], "cpp") is None
+    assert ("/usr/bin/claude" in looked_at) == starts
+
+
+@pytest.mark.parametrize("main, tried", [
+    (("openai", _LOCAL), ["main", "near", "named", "ollama"]),
+    (("vllm", "http://10.0.0.5:8000/v1"), ["main", "near", "named", "ollama"]),
+    (("ollama", None), ["main", "near", "named", "ollama"]),
+    (("mistral", None), ["main", "near", "far", "named"]),
+], ids=["this-machine", "private-address", "ollama", "cloud"])
+@pytest.mark.parametrize("structured", [False, True])
+def test_who_takes_over(tmp_path, monkeypatch, main, tried, structured):
+    asked = []
+
+    class Unreachable(FakeStructuredProvider):
+        def __init__(self, config):
+            super().__init__({})
+            self.config = config
+
+        def generate(self, *_args, **_kwargs):
+            asked.append(self.config.model_name)
+            raise RuntimeError("not reachable")
+
+        generate_structured = generate
+
+    monkeypatch.setattr("core.llm.client.create_provider", Unreachable)
+    client = make_test_client(tmp_path, enable_caching=False)
+    client.config.enable_fallback = True
+    client.config.primary_model = _model("main", *main)
+    client.config.fallback_models = [
+        _model("near", "openai", "http://localhost:8001/v1"),
+        _model("far", "anthropic"),
+        _model("named", "openai", "https://api.openai.com/v1", " Fallback "),
+        _model("ollama", "ollama")]
+    with pytest.raises(RuntimeError) as failure:
+        _ask(client, structured)
+    assert asked == tried
+    assert ("did not move to anthropic" in str(failure.value)) == ("far" not in tried)
+
+
+def test_a_second_cloud_opinion_does_not_move_on_either(tmp_path):
+    client = make_test_client(tmp_path, enable_caching=False)
+    client.config.enable_fallback = True
+    client.config.primary_model = _model("main", "openai", _LOCAL)
+    judge, spare = _model("judge", "gemini", role="judge"), _model("spare", "anthropic")
+    client.config.fallback_models = [judge, spare]
+    assert client._models_to_try(judge) == ([judge], [spare])
+
+
+def _ask(client, structured):
+    if structured:
+        return client.generate_structured("question", _SCHEMA)
+    return client.generate("question")
+
+
+@pytest.fixture
+def servers(tmp_path, monkeypatch):
+    """A client with a local main model and a cloud key, both served on loopback."""
+    from core.llm import client as module
+
+    pytest.importorskip("openai")
+    with StandInModel() as local, StandInModel() as cloud:
+        create = module.create_provider
+
+        def cloud_goes_to_its_stand_in(config):
+            if config.provider == "anthropic":
+                config = replace(config, provider="openai", api_base=cloud.url)
+            return create(config)
+
+        monkeypatch.setattr(module, "create_provider", cloud_goes_to_its_stand_in)
+        client = make_test_client(tmp_path, enable_caching=False)
+        client.config.enable_fallback = True
+        client.config.primary_model = _model("qwen", "openai", local.url)
+        client.config.fallback_models = [_model("claude-opus-4-6", "anthropic")]
+        yield client, local, cloud
+
+
+@pytest.mark.parametrize("fault, structured", [
+    ("no package", False),
+    ("server down", False), ("server down", True),
+    ("error in the middle", False), ("error in the middle", True),
+])
+def test_nothing_reaches_the_cloud(servers, monkeypatch, fault, structured):
+    from core.llm import client as module
+
+    client, local, cloud = servers
+    if fault == "no package":
+        create = module.create_provider
+
+        def without_the_package(config):
+            if config.provider == "openai":
+                raise RuntimeError("the openai package is not installed")
+            return create(config)
+
+        monkeypatch.setattr(module, "create_provider", without_the_package)
+    elif fault == "server down":
+        client.config.primary_model = _model("qwen", "openai", "http://127.0.0.1:9/v1")
+    else:
+        _ask(client, structured)
+        assert local.requests == 1
+        local.mode = "http"
+    with pytest.raises(RuntimeError) as failure:
+        _ask(client, structured)
+    assert cloud.requests == 0
+    text = str(failure.value)
+    assert "Failed: openai/qwen." in text
+    assert "did not move to anthropic because the main model openai/qwen is local" in text
+    assert ('{"provider": "anthropic", "model": "claude-opus-4-6", "role": "fallback"}'
+            in text)
+    if fault == "no package":
+        assert "the openai package is not installed" in text
+
+
+@pytest.mark.parametrize("structured", [False, True])
+def test_a_cloud_model_named_as_fallback_answers(servers, structured):
+    client, local, cloud = servers
+    local.mode = "http"
+    client.config.fallback_models[0].role = "fallback"
+    assert _ask(client, structured).model == "claude-opus-4-6"
+    assert cloud.requests == 1

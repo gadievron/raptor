@@ -24,6 +24,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -265,6 +266,17 @@ def _cc_fallback_role_resolution(role_resolution: dict) -> dict:
         "analysis_models": [],
         "analysis_model": None,
     }
+
+
+def _local_main_model(llm_config: Any | None, role_resolution: dict) -> Any | None:
+    """The main or analysis model if it is a local one, else None."""
+    from core.llm.egress import is_local_main_model
+
+    for model in (getattr(llm_config, "primary_model", None),
+                  role_resolution.get("analysis_model")):
+        if is_local_main_model(model):
+            return model
+    return None
 
 
 def _classify_absent_consensus(
@@ -1433,7 +1445,12 @@ def orchestrate(
             and all("error" in r for r in analysis_results)):
         from core.llm.cc_adapter import resolve_claude_cli
         claude_bin = resolve_claude_cli()
-        if claude_bin:
+        from core.llm.config import why_not_claude_code
+        kept_local = why_not_claude_code(
+            _local_main_model(llm_config, role_resolution)) if claude_bin else ""
+        if kept_local:
+            print(f"\n  ✗ The analysis failed. {kept_local}", file=sys.stderr)
+        elif claude_bin:
             print("\n  ⚠️  All external LLM calls failed — falling back to Claude Code", file=sys.stderr)
             dispatch_mode = "cc_fallback"
 
@@ -1549,7 +1566,7 @@ def orchestrate(
             role_resolution=role_resolution,
             dispatch_mode=dispatch_mode,
             cost_tracker=cost_tracker,
-            cross_family_resolver=_resolve_cross_family_checker,
+            cross_family_resolver=partial(_resolve_cross_family_checker, llm_config=llm_config),
             budget_threshold=deep_validate_budget,
             deep_validate=deep_validate,
             deep_validate_disabled=deep_validate_disabled,
@@ -1613,7 +1630,7 @@ def orchestrate(
     # re-dispatched through a model from a different training lineage.
     if dispatch_mode == "external_llm" and analysis_model:
         checker_model = _resolve_cross_family_checker(
-            analysis_model, role_resolution,
+            analysis_model, role_resolution, llm_config,
         )
         if checker_model:
             checker_name = checker_model.model_name
@@ -2355,6 +2372,7 @@ def _intersect_profiles(profiles: list) -> Any:
 def _resolve_cross_family_checker(
     analysis_model: Any,
     role_resolution: dict[str, Any],
+    llm_config: Any | None = None,
 ) -> Any | None:
     """Pick a cross-family checker model from resolved roles or env auto-detect.
 
@@ -2370,6 +2388,10 @@ def _resolve_cross_family_checker(
 
     primary_name = analysis_model.model_name
     primary_family = family_of(primary_name)
+    # A local main model is checked only by a model that the user named for
+    # it, never by a provider known from a key in the environment.
+    from core.llm.egress import may_take_over
+    local_main = _local_main_model(llm_config, {"analysis_model": analysis_model})
 
     # Include `analysis_models[1:]` so the SECONDARY analysis
     # models from a multi-model run are eligible as cross-family
@@ -2386,7 +2408,8 @@ def _resolve_cross_family_checker(
     candidates = (
         role_resolution.get("analysis_models", [])[1:]
         + role_resolution.get("consensus_models", [])
-        + role_resolution.get("fallback_models", [])
+        + [model for model in role_resolution.get("fallback_models", [])
+           if local_main is None or may_take_over(model, local_main, local_main)]
     )
     # One selector, one rule: llm_family.select_cross_family_checker
     # owns the cross-family semantics (unknown producer → None,
@@ -2419,6 +2442,8 @@ def _resolve_cross_family_checker(
         )
         return None
 
+    if local_main is not None:
+        return None
     return _auto_detect_cross_family_checker(primary_family)
 
 

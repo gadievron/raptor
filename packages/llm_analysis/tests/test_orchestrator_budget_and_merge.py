@@ -30,6 +30,7 @@ from packages.llm_analysis.orchestrator import (  # noqa: E402
     _cap_findings,
     _cc_fallback_role_resolution,
     _classify_absent_consensus,
+    _local_main_model,
     _merge_results,
     _panel_summary_parts,
 )
@@ -60,6 +61,39 @@ class TestEstimateCost:
         tracker = CostTracker(max_cost=1.0)
         assert tracker.should_skip_phase(10, "", 0.7, "test", is_cc=True)
         assert not tracker.should_skip_phase(10, "", 0.7, "test")
+
+
+class TestClaudeCodeForALocalMainModel:
+
+    @staticmethod
+    def _reason(monkeypatch, entries, *, api_base=None, analysis=None):
+        from types import SimpleNamespace
+
+        from core.llm.config import ModelConfig, why_not_claude_code
+
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        monkeypatch.setattr("core.llm.config.get_configured_models", lambda: entries)
+        main = ModelConfig(provider="openai", model_name="main", api_base=api_base)
+        return why_not_claude_code(_local_main_model(
+            SimpleNamespace(primary_model=main), {"analysis_model": analysis or main}))
+
+    def test_a_cloud_main_model_may_be_replaced(self, monkeypatch):
+        assert self._reason(monkeypatch, []) == ""
+
+    def test_a_local_one_only_with_an_entry_of_that_role(self, monkeypatch):
+        local = "http://10.0.0.5:8000/v1"
+        for entries in ([], [{"provider": "claudecode"}],
+                        [{"provider": "anthropic", "role": "fallback"}]):
+            reason = self._reason(monkeypatch, entries, api_base=local)
+            assert "did not move to Claude Code because the main model openai/main" in reason
+            assert '{"provider": "claudecode", "role": "fallback"}' in reason
+        assert self._reason(
+            monkeypatch, [{"provider": "claudecode", "role": "fallback"}], api_base=local) == ""
+
+    def test_a_local_analysis_model_counts_too(self, monkeypatch):
+        from core.llm.config import ModelConfig
+        analysis = ModelConfig(provider="ollama", model_name="llama3")
+        assert "ollama/llama3" in self._reason(monkeypatch, [], analysis=analysis)
 
 
 class TestCcFallbackRoleResolution:

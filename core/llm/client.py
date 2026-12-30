@@ -34,6 +34,7 @@ from core.logging import get_logger
 
 from .config import DEFAULT_CACHE_MAX_ENTRIES, LLMConfig, ModelConfig
 from .catalog import PublicCatalog, model_config_from_catalog
+from .egress import is_local_main_model, is_local_model, may_take_over, why_not_moved
 from .providers import LLMProvider, LLMResponse, StructuredResponse, create_provider
 from .response_validation import SchemaUnknownFieldError, unknown_response_fields
 from .budget_errors import (
@@ -2051,7 +2052,7 @@ class LLMClient:
             elif self.config.primary_model:
                 logger.info("Primary model: %s/%s", self.config.primary_model.provider, self.config.primary_model.model_name)
                 if self.config.enable_fallback:
-                    logger.info("Fallback models: %d", len(self.config.fallback_models))
+                    logger.info("Fallback models: %d", len(self._models_to_try(self.config.primary_model)[0]) - 1)
             else:
                 logger.warning("LLM Client initialized with no primary model — all calls will fail")
 
@@ -2107,6 +2108,38 @@ class LLMClient:
             if model_config == route:
                 return replace(route)
         raise LLMCallAdmissionRefused("Responses experimental client cannot select another route")
+
+    def _models_to_try(
+        self, model: ModelConfig, exclude: Any = None,
+    ) -> tuple[list[ModelConfig], list[ModelConfig]]:
+        """*model* and those that may take over, then the cloud models kept back.
+
+        *exclude* has the names that already answer in a parallel dispatch.
+        """
+        policy = self._responses_fallback_policy
+        enabled, routes = (
+            (self.config.enable_fallback, self.config.fallback_models) if policy is None else policy)
+        main = self.config.primary_model
+        local = is_local_main_model(main) or is_local_main_model(model)
+        chosen, kept_back = [model], []
+        for route in (routes or ()) if enabled else ():
+            if (not route.enabled or route.model_name == model.model_name
+                    or exclude and route.model_name in exclude):
+                continue
+            if may_take_over(route, model, main):
+                chosen.append(route)
+            elif local and not is_local_model(route):
+                kept_back.append(route)
+        return chosen, kept_back
+
+    def _local_only_note(self, tried: list[ModelConfig], kept_back: list[ModelConfig]) -> str:
+        """The part of a failure message about cloud models that were kept back."""
+        if not kept_back:
+            return ""
+        main = self.config.primary_model
+        local = main if main is not None and is_local_main_model(main) else tried[0]
+        names = ", ".join(f"{model.provider}/{model.model_name}" for model in tried)
+        return _sanitize_log_message(f"\nFailed: {names}. {why_not_moved(local, kept_back)}")
 
     def _get_provider(self, model_config: ModelConfig) -> LLMProvider:
         """Get or create provider for model config.
@@ -4245,27 +4278,8 @@ class LLMClient:
                 )
                 return cached_response
 
-            # Try models in order with fallback (same tier only: local→local, cloud→cloud)
-            models_to_try = [model_config]
-            policy = self._responses_fallback_policy
-            fallback_enabled = self.config.enable_fallback if policy is None else policy[0]
-            fallback_routes = self.config.fallback_models if policy is None else policy[1]
-            if fallback_enabled:
-                # Filter fallbacks to same tier as primary
-                is_local_primary = model_config.provider.lower() == "ollama"
-                for fallback in fallback_routes:
-                    if not fallback.enabled:
-                        continue
-                    # Skip if different tier (don't mix local and cloud)
-                    is_local_fallback = fallback.provider.lower() == "ollama"
-                    if is_local_primary == is_local_fallback:  # noqa: SIM102
-                        # Skip if same as primary (already trying it)
-                        if fallback.model_name != model_config.model_name:
-                            # Skip if caller marked this name as already-active
-                            # in a parallel dispatch (multi-model duplicate guard).
-                            if exclude_fallback_to and fallback.model_name in exclude_fallback_to:
-                                continue
-                            models_to_try.append(fallback)
+            # Try models in order with fallback (see egress.may_take_over)
+            models_to_try, kept_back = self._models_to_try(model_config, exclude_fallback_to)
 
             last_error = None
             attempts_count = 0
@@ -4721,6 +4735,8 @@ class LLMClient:
                 tier = "local (Ollama)"
             elif _prov.startswith("claudecode"):
                 tier = "claude CLI"
+            elif is_local_main_model(model_config):
+                tier = "local"
             else:
                 tier = "cloud"
             error_msg = f"All {tier} models failed (tried {attempts_count} model(s))."
@@ -4753,6 +4769,8 @@ class LLMClient:
                     )
                 else:
                     error_msg += "\n→ Inspect the reported cause and selected model configuration"
+
+            error_msg += self._local_only_note(models_to_try, kept_back)
 
             logger.error(error_msg)
             # ``from last_error`` preserves the causal chain: consumers
@@ -4993,23 +5011,8 @@ class LLMClient:
                 original_cached_structured_return(self,cache_key,cached_response)
                 return cached_response
 
-            # Try models in order (same tier only: local→local, cloud→cloud)
-            models_to_try = [model_config]
-            policy = self._responses_fallback_policy
-            fallback_enabled = self.config.enable_fallback if policy is None else policy[0]
-            fallback_routes = self.config.fallback_models if policy is None else policy[1]
-            if fallback_enabled:
-                is_local_primary = model_config.provider.lower() == "ollama"
-                for fallback in fallback_routes:
-                    if not fallback.enabled:
-                        continue
-                    is_local_fallback = fallback.provider.lower() == "ollama"
-                    if is_local_primary == is_local_fallback:  # noqa: SIM102
-                        if fallback.model_name != model_config.model_name:
-                            # Multi-model duplicate guard — see ``generate``.
-                            if exclude_fallback_to and fallback.model_name in exclude_fallback_to:
-                                continue
-                            models_to_try.append(fallback)
+            # Try models in order with fallback (see egress.may_take_over)
+            models_to_try, kept_back = self._models_to_try(model_config, exclude_fallback_to)
 
             last_error = None
             attempts_count = 0
@@ -5563,6 +5566,8 @@ class LLMClient:
                 tier = "local (Ollama)"
             elif _prov.startswith("claudecode"):
                 tier = "claude CLI"
+            elif is_local_main_model(model_config):
+                tier = "local"
             else:
                 tier = "cloud"
             error_msg = f"Structured generation failed for all {tier} models (tried {attempts_count} model(s))."
@@ -5594,6 +5599,8 @@ class LLMClient:
                     )
                 else:
                     error_msg += "\n→ Inspect the reported cause and selected model configuration"
+
+            error_msg += self._local_only_note(models_to_try, kept_back)
 
             logger.error(error_msg)
             # ``from last_error`` preserves the causal chain: consumers

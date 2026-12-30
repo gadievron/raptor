@@ -275,7 +275,7 @@
     "core/binary/tests/test_radare2_policy_native.py": "363a80451256091d9752d527a6b3f2cc41d2dfe8afd092f4c1aa2f0594d39b64",
     "core/build/tests/test_build_script_modules.py": "363b0735a5405739bb7d23c208de070c6b93b76d6d0543399836dec73fc90db6",
     "core/build/tests/test_build_script_timeout.py": "642f84e59dfe04e99619fe6f4292411427f0786e3146013a8417136f6c1c1452",
-    "core/build/tests/test_synthesised_javac_hardening.py": "31ee761086093f561a5b9cc89dbd30cbaf4a8310a12393e2560ec78817a4ef5f",
+    "core/build/tests/test_synthesised_javac_hardening.py": "014683202c146c9535d420d462290c44fc31b2c51459b661b6696ff8db7f069d",
     "core/build/tests/test_tool_probe_beside_config.py": "da4fe28416801be921f438e8336e6254550f066bd0b95b08443e1e307302bc4e",
     "core/build/tests/test_validate_probe_cwd.py": "5c53483e0d82410bc7892624d5e7e3d26d00362a2da2554128cdab0100b1cc40",
     "core/concepts/tests/_study_cli.py": "a123febd0398fb11845db18a35e03df2237efbf7a0718d92e8134c50f5ff9710",

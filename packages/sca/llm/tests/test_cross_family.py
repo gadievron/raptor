@@ -221,3 +221,21 @@ def test_cost_aggregated_on_disagreement():
             client=MagicMock(), primary_result=primary, **_checker_kwargs(),
         )
     assert abs(result.cost - 0.08) < 0.001
+
+
+def test_a_local_main_model_is_checked_only_by_a_named_model(monkeypatch):
+    from types import SimpleNamespace
+
+    from core.llm.config import ModelConfig
+    from packages.sca.llm import _select_checker
+
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    spare = ModelConfig(provider="anthropic", model_name="claude-haiku-4-5")
+    config = SimpleNamespace(fallback_models=[spare], primary_model=ModelConfig(
+        provider="openai", model_name="gpt-oss-20b", api_base="http://127.0.0.1:8000/v1"))
+    client = SimpleNamespace(config=config)
+    assert _select_checker(client) is None
+    spare.role = "fallback"
+    assert _select_checker(client) == "anthropic/claude-haiku-4-5"
+    spare.role, config.primary_model.api_base = None, None
+    assert _select_checker(client) == "anthropic/claude-haiku-4-5"

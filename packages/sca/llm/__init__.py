@@ -343,6 +343,7 @@ def cross_family_check(
 def _select_checker(client) -> str | None:
     """Pick a cross-family model from the client's config."""
     try:
+        from core.llm.egress import is_local_main_model, may_take_over
         from core.security.llm_family import select_cross_family_checker
         primary = _resolve_model_id(client)
         candidates: list[str] = []
@@ -355,7 +356,9 @@ def _select_checker(client) -> str | None:
         if hasattr(cfg, "fallback_models"):
             candidates.extend(
                 f"{m.provider}/{m.model_name}" for m in cfg.fallback_models
-                if m.enabled
+                if m.enabled and (
+                    not is_local_main_model(cfg.primary_model)
+                    or may_take_over(m, cfg.primary_model, cfg.primary_model))
             )
         return select_cross_family_checker(primary, candidates)
     except Exception:  # noqa: BLE001

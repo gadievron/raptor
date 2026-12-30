@@ -686,6 +686,20 @@ class TestResolveCrossFamilyChecker:
         assert result.provider == "gemini"
         assert result.model_name == "gemini-2.5-flash"
 
+    def test_a_local_main_model_is_checked_only_by_a_named_model(self):
+        from packages.llm_analysis.orchestrator import _resolve_cross_family_checker
+        local = ModelConfig(provider="openai", model_name="gpt-oss-20b",
+                            api_base="http://127.0.0.1:8000/v1")
+        role_res = {"analysis_model": local, "consensus_models": [],
+                    "fallback_models": [ANTHROPIC_CHECKER]}
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"}, clear=True):
+            assert _resolve_cross_family_checker(local, role_res) is None
+            named = _model("anthropic", "claude-haiku-4-5", role="fallback")
+            role_res["fallback_models"].append(named)
+            assert _resolve_cross_family_checker(local, role_res) is named
+            role_res["consensus_models"].append(ANTHROPIC_CHECKER)
+            assert _resolve_cross_family_checker(local, role_res) is ANTHROPIC_CHECKER
+
     def test_no_cross_family_available(self):
         from packages.llm_analysis.orchestrator import _resolve_cross_family_checker
         role_res = {
