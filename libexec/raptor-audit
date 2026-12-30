@@ -2811,13 +2811,9 @@ def _finalize_run(
               flush=True)
     blocked = getattr(result, "reuse_blocked_reasons", None) or {}
     if blocked:
-        # Per-reason split: context_reduced re-reviews are by design;
-        # a strategy_changed mass-fire points at unstable strategy
-        # inference inputs and deserves investigation, not silence.
-        split = ", ".join(
-            f"{cls}={n}" for cls, n in sorted(blocked.items()))
-        print(f"{sum(blocked.values())} hash-verified prior review(s) "
-              f"not reused ({split}) — re-reviewed at full cost",
+        from core.audit.gaps import reuse_block_text
+        print(f"{sum(blocked.values())} earlier review(s) of unchanged functions not "
+              f"taken over, due again at normal cost ({reuse_block_text(blocked)})",
               flush=True)
     vend_skipped = getattr(result, "vendored_skipped", 0)
     vend_glanced = getattr(result, "vendored_glanced", 0)

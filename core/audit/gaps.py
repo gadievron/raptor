@@ -3525,6 +3525,10 @@ def _reuse_block_class(reason: str) -> str:
         return "retired_prose_clean"
     if reason.startswith("model changed"):
         return "model_changed"
+    if reason in ("source_review_only", "knowledge_request_loss"):
+        return reason
+    if reason == "ordinary_G_cached_completion_unsupported":
+        return "completion_unverified"
     if reason.startswith("strategy set"):
         return "strategy_changed"
     if reason.startswith("context offloaded"):
@@ -3533,7 +3537,45 @@ def _reuse_block_class(reason: str) -> str:
         return "heuristic_derived"
     if reason.startswith(("legacy silence-derived", "resolution tool coverage")):
         return "resolution_stale"
-    return "domain_model_context"
+    if reason.startswith("domain model"):
+        return "domain_model_context"
+    return "other"
+
+
+#: What the user reads for each class of :func:`_reuse_block_class` and of the
+#: checks in the fold.
+_REUSE_BLOCK_TEXT = {
+    "completion_unverified": "the record of the finished review could not be checked",
+    "context_offloaded": "the stored context of the review is not available",
+    "context_reduced": "the model had seen only part of the context",
+    "dark_unresolved": "the earlier result was left open",
+    "diagnostic_smt": "a solver result has to be made again",
+    "domain_model_context": "RAPTOR has learned more about this code",
+    "heuristic_derived": "the earlier result came from a heuristic",
+    "integer_abi_unbound": "an integer result has to be made again",
+    "knowledge_request_loss": "the model had asked for information in a form RAPTOR cannot use",
+    "legacy_guard_model": "a guard check has to be made again",
+    "literal_caller": "a check of the callers has to be made again",
+    "model_changed": "another model was used",
+    "predicate_consistency": "a comparison of conditions has to be made again",
+    "provisional": "the earlier result was not final",
+    "reference_foundation": "the language rules shown to the model could not be confirmed",
+    "resolution_stale": "a tool result has to be made again",
+    "retired_prose_clean": "the earlier clean result came from an outdated check",
+    "review_context_inputs": "code shown with the function has changed",
+    "silence_derived_clean": "the earlier clean result came only from tools without findings",
+    "source_binding": "the reviewed source could not be confirmed",
+    "source_review_only": "the function had been reviewed from unparsed source",
+    "strategy_changed": "other review questions apply now",
+    "unbound_bounds_demotion": "a bounds check has to be made again",
+}
+
+
+def reuse_block_text(blocked: dict[str, int]) -> str:
+    """``the model had seen only part of the context: 2, other reason: 1``"""
+    return ", ".join(
+        f"{_REUSE_BLOCK_TEXT.get(name, 'other reason')}: {count}"
+        for name, count in sorted(blocked.items(), key=lambda row: (-row[1], row[0])))
 
 
 def _strategy_backfill_from(
@@ -3943,7 +3985,7 @@ def _verify_entries_fold(
         if (_review_context_preceded(entry, barriers)
                 or not _review_context_current(entry, target_path, source_roots, follow_ups)):
             reuse_blocked["review_context_inputs"] = reuse_blocked.get("review_context_inputs", 0) + 1
-            if reuse_stats is not None:
+            if reuse_stats is not None and not left_out_reason(entry):
                 reuse_stats.setdefault(key, "review_context_inputs")
             return False
         if require_c_foundation:
@@ -3969,7 +4011,7 @@ def _verify_entries_fold(
                         or not review_has_current_foundation(getattr(entry, "review_claims", None),
                                                             source=source, file=entry.file)):
                     reuse_blocked["reference_foundation"] = reuse_blocked.get("reference_foundation", 0) + 1
-                    if reuse_stats is not None:
+                    if reuse_stats is not None and not left_out_reason(entry):
                         reuse_stats.setdefault(key, "reference_foundation")
                     return False
         return True
@@ -4126,7 +4168,7 @@ def _verify_entries_fold(
         if isinstance(entry.source_hash, str) and entry.source_hash.startswith(SOURCE_ANCHOR_PREFIX):
             if parse_source_anchor(entry.source_hash) is None or target_path is None or not spans:
                 reuse_blocked["source_binding"] = reuse_blocked.get("source_binding", 0) + 1
-                if reuse_stats is not None:
+                if reuse_stats is not None and not left_out_reason(entry):
                     reuse_stats.setdefault(key, "source_binding")
                 continue
         producer = getattr(entry, "producer", None)
@@ -4168,7 +4210,7 @@ def _verify_entries_fold(
         if not entry.source_hash and is_generated(entry.file):
             # Older versions reviewed generated assembly without its text.
             reuse_blocked["source_binding"] = reuse_blocked.get("source_binding", 0) + 1
-            if reuse_stats is not None:
+            if reuse_stats is not None and not left_out_reason(entry):
                 reuse_stats.setdefault(key, "source_binding")
             continue
         if not entry.source_hash or target_path is None or not spans:
@@ -4282,7 +4324,7 @@ def _verify_entries_fold(
                 if source_digest is None or source_digest != bound_parts[0]:
                     stale += 1
                     reuse_blocked["source_binding"] = reuse_blocked.get("source_binding", 0) + 1
-                    if reuse_stats is not None:
+                    if reuse_stats is not None and not left_out_reason(entry):
                         reuse_stats.setdefault(key, "source_binding")
                     continue
                 stored = bound_parts[1]
@@ -4394,7 +4436,7 @@ def _verify_entries_fold(
                 if reason is not None:
                     cls = _reuse_block_class(reason)
                     reuse_blocked[cls] = reuse_blocked.get(cls, 0) + 1
-                    if reuse_stats is not None:
+                    if reuse_stats is not None and not left_out_reason(entry):
                         # Keyed by function so a key refused in BOTH
                         # folds (own journal + project index — normal
                         # for a resumed project run) counts once: it
