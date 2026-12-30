@@ -100,6 +100,7 @@ class _BuildPolicy(TypedDict, total=False):
 from core.json import JsonBudgetExceededError, load_json, load_json_bounded, save_json
 from core.logging import get_logger
 from core.sandbox import SandboxSetupError
+from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import open_regular_gated
 from core.security.mac_key import ExistingKeyRefused, ParentDataExclusionRefused
 from core.security.credential_env import (
@@ -2477,7 +2478,10 @@ class DatabaseManager:
             # written binaries before dying.
             _build_ledger: ModuleType | None = None
             _ledger_pre: dict[str, str] | None = None
+            built_before: earlier_builds.BuildFiles | None = None
             if executes_build:
+                if language == "cpp":
+                    built_before = earlier_builds.build_files(repo_path)
                 from core.analysis import binary_build_ledger
                 _build_ledger = binary_build_ledger
                 _ledger_pre = binary_build_ledger.snapshot_repo_binaries(
@@ -2712,10 +2716,11 @@ class DatabaseManager:
                 used_cached = False
                 own = self._copy_of_new(staging_path, language, canonical_path)
                 after = source_manifest(repo_path, self.db_root, audit_run_dir)
+                built = earlier_builds.build_files(repo_path) if executes_build and language == "cpp" else None
                 missing = earlier_builds.missing_files(
                     self.db_root, repo_path, language,
                     build_system.command if build_system else "",
-                    own or staging_path, source, after, new_list=force) if executes_build else []
+                    own or staging_path, built_before, built, new_list=force) if executes_build else []
                 if missing:
                     logger.warning("%d source file(s) are not in the new %s database: the build did not "
                                    "compile them. It is used for this scan only",
@@ -2723,6 +2728,11 @@ class DatabaseManager:
                 elif missing is None:
                     logger.warning("Could not check whether the build compiled all source files of the new "
                                    "%s database. It is used for this scan only", language)
+                elif built is not None and built.outside:
+                    logger.info("The project has links to folders outside it, for example %s. RAPTOR does not "
+                                "look for object files of an earlier build there. If there are any, clean the "
+                                "project before a scan, so that all files are compiled",
+                                sanitise_for_terminal(built.outside[0], max_len=200))
                 try:
                     if own is None:
                         raise OSError(errno.ENOSPC, "this scan has no copy of its own")
@@ -2947,7 +2957,7 @@ class DatabaseManager:
                             logger.warning("The build or another program changed files of the project "
                                            "while the CodeQL database was made; it is used for this "
                                            "scan only")
-                        elif own is not None and not missing:
+                        elif own is not None and missing == []:
                             logger.warning(
                                 "Could not promote staging to canonical (%s); using staging path", e
                             )

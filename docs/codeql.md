@@ -357,11 +357,12 @@ of one project at the same time. RAPTOR looks for C and C++ object files that
 the build left as they were and whose source CodeQL has not read, and compares
 the files with those of the last complete build. If files seem to be missing, the
 result is incomplete and names their number, and the database is not saved. The
-same goes if RAPTOR cannot check this, because files of the project cannot be
+same goes if RAPTOR cannot check this, because a folder of the project cannot be
 read after the build; the result then says so. Clean the project first, for
 example with `make clean`, for complete results.
 
-There are limits. An object file with a name that fits no source file is taken
+There are limits. RAPTOR does not follow links to folders outside the project,
+such as `bazel-out`, and says so in one line. An object file with a name that fits no source file is taken
 as part of the project. If a build only makes such files, or keeps its object
 files outside the project, only the list of the last complete build helps, so the
 first scan of a project that is already built can miss files without notice. In

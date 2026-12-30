@@ -12,17 +12,14 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import stat
 import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from core.json import load_json, save_json
 from core.logging import get_logger
 from core.zip import bomb_shaped_reason, peek_eocd
-
-if TYPE_CHECKING:
-    from packages.codeql.source_identity import SourceManifest
 
 logger = get_logger()
 
@@ -37,6 +34,60 @@ _SOURCES = {
 #: Sources that also give object files, but that CodeQL does not read.
 _OTHER_SOURCES = (".S", ".s", ".sx", ".asm", ".m", ".mm", ".cu", ".f", ".for", ".f90", ".f95", ".F", ".F90")
 _MAX_RECORD_BYTES = 200 * 1024 * 1024
+
+
+class BuildFiles(dict[str, tuple[int, ...]]):
+    """The source and object files of a project with their size, inode and times.
+
+    *outside* names the links to folders outside the project, which are not
+    followed.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.outside: list[str] = []
+
+
+def _leads_outside(link: str, root: str) -> bool:
+    """Whether *link* is one to a folder outside *root*, or to one that may not be entered."""
+    try:
+        if not stat.S_ISDIR(os.stat(link).st_mode):
+            return False
+    except PermissionError:
+        pass
+    except OSError:
+        return False  # leads nowhere or to itself
+    return os.path.commonpath((root, os.path.realpath(link))) != root
+
+
+def build_files(project: Path) -> BuildFiles | None:
+    """List them without reading any content; ``None`` if a folder cannot be read."""
+    root = os.path.realpath(project)
+    wanted = (*_SOURCES["cpp"], *_OTHER_SOURCES, *_OBJECTS)
+    files = BuildFiles()
+    folders = [""]
+    try:
+        while folders:
+            folder = folders.pop()
+            with os.scandir(os.path.join(root, folder)) as entries:
+                for entry in entries:
+                    name = os.path.join(folder, entry.name)
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.name != ".git":
+                            folders.append(name)
+                    elif entry.is_symlink() and _leads_outside(entry.path, root):
+                        files.outside.append(name)
+                    elif name.endswith(wanted):
+                        try:
+                            info = entry.stat(follow_symlinks=False)
+                        except FileNotFoundError:
+                            continue  # removed meanwhile, for example by another build
+                        files[name] = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    except OSError as exc:
+        logger.debug("files of the build not listed: %s", exc)
+        return None
+    files.outside.sort()
+    return files
 
 
 def _files_of_project(database: Path, project: Path) -> set[str] | None:
@@ -100,13 +151,13 @@ class _Sources:
                 for name in self._by_name.get(ending, ())}
 
 
-def _is_old(output: str, before: SourceManifest | None, after: SourceManifest) -> bool:
+def _is_old(output: str, before: BuildFiles | None, after: BuildFiles) -> bool:
     """Whether the build left this file as it was."""
-    return output in after and (before is None or before.marks.get(output) == after.marks.get(output))
+    return output in after and (before is None or before.get(output) == after[output])
 
 
-def _passed_over(made: dict[str, set[str]], present: set[str], before: SourceManifest | None,
-                 after: SourceManifest) -> set[str]:
+def _passed_over(made: dict[str, set[str]], present: set[str], before: BuildFiles | None,
+                 after: BuildFiles) -> set[str]:
     """The C and C++ sources of the object files in *made* that were not read."""
     missing: set[str] = set()
     for output, possible in made.items():
@@ -119,7 +170,7 @@ def _passed_over(made: dict[str, set[str]], present: set[str], before: SourceMan
 
 
 def missing_files(db_root: Path, project: Path, language: str, command: str, database: Path,
-                  before: SourceManifest | None, after: SourceManifest | None, *,
+                  before: BuildFiles | None, after: BuildFiles | None, *,
                   new_list: bool = False) -> list[str] | None:
     """The source files that a build passed over; without any, remember what it compiled.
 

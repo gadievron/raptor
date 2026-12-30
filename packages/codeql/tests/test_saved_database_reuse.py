@@ -10,7 +10,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from packages.codeql import database_manager, earlier_builds
-from packages.codeql.source_identity import SourceManifest
 from packages.codeql.database_manager import DatabaseManager
 
 pytestmark = pytest.mark.usefixtures("_owned_codeql_writer_metadata")
@@ -251,10 +250,9 @@ def test_a_clean_build_is_complete(tmp_path, outputs):
 
 
 def _files(*names, written=0):
-    files = SourceManifest()
+    files = earlier_builds.BuildFiles()
     for name in names:
-        files[name] = ""
-        files.marks[name] = (0, 0, 0, written, written)
+        files[name] = (0, 0, 0, written, written)
     return files
 
 
@@ -274,6 +272,41 @@ def test_a_project_that_cannot_be_read_after_the_build(make, project, caplog):
     assert result.not_compiled == []
     assert "Could not check whether the build compiled all source files of the new cpp database" in caplog.text
     assert not (make.manager.db_root / earlier_builds.FOLDER).exists()
+    assert "Could not promote" not in caplog.text
+
+
+@pytest.mark.parametrize("too_large", [False, True])
+def test_a_healthy_project_that_is_not_compared_is_complete(make, project, tmp_path, monkeypatch, caplog, too_large):
+    """A link that leads outside, as Bazel makes it, or a very large project."""
+    caplog.set_level("INFO")
+    if too_large:
+        monkeypatch.setattr("packages.codeql.source_identity._MAX_BYTES", 1)
+    else:
+        (tmp_path / "output").mkdir()
+        (project / "bazel-out").symlink_to(tmp_path / "output")
+    first = make("cpp")["cpp"]
+    assert first.not_compiled == [] and not first.build_unchecked
+    assert ("for example bazel-out. RAPTOR does not look for object files" in caplog.text) is not too_large
+    # A gap is still seen.
+    (project / "main.c").write_text("int changed;\n")
+    assert make("cpp")["cpp"].not_compiled == ["other.c"]
+
+
+def test_links_are_listed_but_not_followed(tmp_path):
+    project, closed = tmp_path / "links", tmp_path / "closed"
+    (project / "src").mkdir(parents=True)
+    (closed / "inner").mkdir(parents=True)
+    (project / "src" / "one.c").write_text("")
+    for name, target in (("loop", "loop"), ("loop.c", "loop.c"), ("gone", "nowhere"), ("here", "."),
+                         ("inside", "src"), ("out", tmp_path), ("barred", closed / "inner")):
+        (project / name).symlink_to(target)
+    closed.chmod(0)
+    try:
+        files = earlier_builds.build_files(project)
+    finally:
+        closed.chmod(0o700)
+    assert files is not None
+    assert (sorted(files), files.outside) == (["loop.c", "src/one.c"], ["barred", "out"])
 
 
 def test_a_damaged_source_archive_is_not_taken_as_complete(tmp_path):

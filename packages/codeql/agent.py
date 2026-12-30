@@ -238,9 +238,9 @@ class CodeQLWorkflowResult:
                              "and scan again. If the message stays, delete object files of other builds in the project, "
                              "or run /codeql once with --force")
             elif database.build_unchecked:
-                parts.append(f"Could not check whether all {lang} source files were read, because the project or "
-                             "the database could not be read completely after the build. Make sure that you can read "
-                             "all files of the project, clean it, for example with make clean, and scan again")
+                parts.append(f"Could not check whether all {lang} source files were read, because a folder of the "
+                             "project or the database could not be read after the build. Make sure that you can read "
+                             "all folders of the project, clean it, for example with make clean, and scan again")
         return "; ".join(parts)
 
     @property
