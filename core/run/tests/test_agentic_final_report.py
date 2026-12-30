@@ -166,6 +166,24 @@ def test_the_limit_of_findings_reaches_both_parts_of_the_analysis(tmp_path, monk
 
 
 @_whole_command
+def test_the_spending_limit_reaches_the_first_and_the_last_pass(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    limits = {}
+
+    def stand_in(name):
+        def helper_pass(**given):
+            limits[name] = given["max_cost_usd"]
+            return SimpleNamespace(ran=False, skipped_reason="stand-in", nothing_to_do=False)
+        return helper_pass
+
+    for name in ("run_understand_prepass", "run_validate_postpass"):
+        monkeypatch.setattr(f"core.orchestration.{name}", stand_in(name))
+    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--understand", "--validate",
+               "--max-cost-usd", "2.5")
+    assert limits == {"run_understand_prepass": 2.5, "run_validate_postpass": 2.5}
+
+
+@_whole_command
 def test_an_answer_without_a_verdict_is_no_true_positive(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     record = {"answer": {"is_true_positive": None, "is_exploitable": None}}

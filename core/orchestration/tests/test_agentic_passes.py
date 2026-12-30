@@ -1607,6 +1607,22 @@ class RuleOfTwoTests(unittest.TestCase):
         self.assertNotIn("Rule of Two", result.skipped_reason or "")
 
 
+@pytest.mark.parametrize("limit", [None, 2.5])
+def test_the_spending_limit_reaches_the_program(tmp_path, limit):
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps({"results": [{"id": "a", "is_exploitable": True}]}))
+    for number, start in enumerate((
+            lambda **given: run_understand_prepass(**given),
+            lambda **given: run_validate_postpass(analysis_report=report, **given))):
+        dispatcher = _make_lifecycle_dispatcher(
+            start_dir=tmp_path / f"run{number}", claude_writes=_VALIDATE_REPORT_WRITES)
+        with _patch_passes(dispatcher) as calls:
+            start(target=tmp_path, agentic_out_dir=tmp_path, claude_bin="/fake/claude", max_cost_usd=limit)
+        [command] = [call.args[0] for call in calls.call_args_list if "--max-budget-usd" in call.args[0]]
+        budget = float(command[command.index("--max-budget-usd") + 1])
+        assert budget == limit if limit else budget > 0
+
+
 def test_prepass_ingests_context_map_into_graph_store(tmp_path):
     """The --understand prepass map is queryable from the graph store.
 
