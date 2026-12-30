@@ -76,7 +76,7 @@
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
-    ".github/tests/test_libexec_marker_coverage.py": "b01418a86abf13262de97d7978308d491642d89dd1d684f8c2f4c7a6b1045154",
+    ".github/tests/test_libexec_marker_coverage.py": "cb4bfe401c52f8fbbeb0a58cdaf6ce1ead3bd1e0a2a2e47742a4b5d4d527353c",
     ".github/tests/test_metadata_capacity_process_isolation.py": "54ee423ccace699a3e7e8d9ae2bf2f4510c6235e3f853b9d4ed8f7d3f910ebf2",
     ".github/tests/test_orchestration_owner_process_isolation.py": "4e8a3d668205bf1e44d1eda9b0991dbaa28d18dc4d6824d7bd4232bc94b594b4",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
@@ -895,7 +895,7 @@
     "core/testing/tests/test_sanwit_pid_fixture_ownership.py": "927fbc329c45f885f0bab75701d14e6b3c1f3b41b3e53cd10c00ef2ed53159c2",
     "core/testing/tests/test_sdk_stub_state.py": "4128cccd48c2c8dda5ad1bd962853f75df649553f8a49250695cff05cef8cf01",
     "core/testing/tests/test_security_mock_scope.py": "c0155726ac53064b00336b2742728e92c669c2bb909a24194f53510c815adcb2",
-    "core/testing/tests/test_selftest_harness.py": "697d903eae423b6913298fb0a959eec0725acca9bd091e640cd6290fa0d21d5b",
+    "core/testing/tests/test_selftest_harness.py": "8132bb94b901de1b6099bcfa3796e6c7ac8df90a246d4ac5d5a6e66377d64cd3",
     "core/testing/tests/test_semantic_prep_launch_ownership.py": "68ac2bd6063f4564b41ebb924005da6a1ffa6c870aa5b4fc34d66a8e3489dd57",
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
     "core/testing/tests/test_shared_process_fixture_scope.py": "2750a7ad010da33e86267a73546af55872bed3d2f09d3849050c64e01bae640f",
@@ -910,11 +910,13 @@
     "core/testing/tests/test_thread_worker_ownership.py": "9e1486888dfc04fc02a9a78ea50085e9c85b0c183e3c1b4d1adba88d4fc6254d",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
+    "core/testing/tests/test_tool_callers.py": "3450365a7980738f31a91ee0aba850e3644527898e852bfbd0347adcf5f679bf",
     "core/testing/tests/test_wallclock.py": "569fc6c79ab60d22eded663387748b2f251dca46c0c612e4d1672064ec434cba",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
     "core/testing/tests/test_worker_setup_publication_ownership.py": "560e8b65051a8af47117e804af9edb45e468ed9082ef251b140a90943543ee4d",
     "core/testing/threads.py": "5979dc920da1c5bb85d0b0c59a5b545265c758decb1efd7770ccaf89092522c7",
     "core/testing/timing.py": "02b27dce43fdc1597d02cdd93e3c33439f869e6d94761a47977c52bcc3c91995",
+    "core/testing/tool_callers.py": "62477e628538eabe3e7508e0b5161023331505de4cdb10fb06464665f4f3ccf9",
     "core/testing/treesitter.py": "979e65bb7915619aba8aa9f38ce4dd2d4daa7a06358dda678c65b9bfc7118e81",
     "core/testing/wallclock.py": "c3ab4c72986dc2bc34c9669e32df54515daa869c2f863c322e7bde48fadc4629",
     "core/threat_model/tests/test_raptor_threat_model_wrapper.py": "895d0502961ae797f3d82e9701b4533f57a1585742f0f091e7991e079a976632",
@@ -58499,6 +58501,38 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give the library detection child a temporary home and scratch directory so the test leaves the caller's launch settings alone."
+    },
+    {
+      "path": "core/testing/tests/test_tool_callers.py",
+      "scope": "test_real_tools_start_beside_a_models_config",
+      "signature": "11a651b0fc1f3ee7d70b7ac85e4d493e341350f66e5c2078060295634e773e1b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Prepare a small committed Git repository, which the tool reads later."
+    },
+    {
+      "path": "core/testing/tests/test_tool_callers.py",
+      "scope": "test_real_tools_start_beside_a_models_config",
+      "signature": "307eb4b6cf4662a66c52242fbf06a43f77a949dd82b0de00b3985a591d68cb80",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Prepare a small committed Git repository, which the tool reads later."
+    },
+    {
+      "path": "core/testing/tests/test_tool_callers.py",
+      "scope": "test_real_tools_start_beside_a_models_config",
+      "signature": "e1c4057ce460812b8381b12ec407cab14bcf7091bf3ea377030f610ccae5a153",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Prepare a small committed Git repository, which the tool reads later."
+    },
+    {
+      "path": "core/testing/tests/test_tool_callers.py",
+      "scope": "test_real_tools_start_beside_a_models_config",
+      "signature": "f51ab9d004c380eb91c272eb85bf4f24c75753dead028192a1451fe2dcc3f64b",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start one installed tool through the RAPTOR function that uses it, in a process of its own beside the tests' own models config, and check that it ran. It is ended after 100 seconds."
     },
     {
       "path": "packages/coccinelle/tests/test_socket_input_beside_config.py",

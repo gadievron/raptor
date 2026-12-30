@@ -924,184 +924,65 @@ def case_binary_oracle_e2e(ctx: Ctx) -> None:
 
 # ─── tool-sandbox matrix ────────────────────────────────────────────────
 
-_MATRIX_HARNESS = r"""
-import io, json, logging, os, shutil, sys
-buf = io.StringIO()
-logging.basicConfig(level=logging.INFO, stream=buf)
-spec = json.loads(sys.argv[1])
-sys.path.insert(0, spec["raptor_dir"])
-os.environ.setdefault("RAPTOR_DIR", spec["raptor_dir"])
-from core.sandbox import run
-kwargs = spec["kwargs"]
-tps = kwargs.get("tool_paths")
-if tps and "__PY_RUNTIME__" in tps:
-    from core.sandbox.python_paths import python_runtime_tool_paths
-    kwargs["tool_paths"] = (
-        [t for t in tps if t != "__PY_RUNTIME__"]
-        + list(python_runtime_tool_paths())
-    )
-r = run(spec["argv"], capture_output=True, text=True,
-        timeout=spec.get("timeout", 120), **kwargs)
-log = buf.getvalue()
-print(json.dumps({
-    "rc": r.returncode,
-    "fallback": "Landlock-only" in log,
-    "stdout_head": (r.stdout or "")[:200],
-    "stderr_tail": (r.stderr or "")[-400:],
-    "stderr": r.stderr or "",
-}))
-"""
-
-
 def _matrix_specs(ctx: Ctx) -> list[dict]:
-    """One entry per external tool, in its production sandbox shape.
+    """One entry per external tool that is installed here.
 
-    require: binary that must exist (which) or path; missing -> SKIP.
-    strict_tier: True -> a Landlock-only fallback is a FAILURE (tools
-    whose full-isolation path we explicitly fixed); False -> fallback
-    is reported but tolerated (documented at-risk installs).
+    How a tool is started is not described here: core/testing/tool_callers.py
+    calls the RAPTOR function that starts it in a real command.
+    strict_tier: True -> a Landlock-only fallback is a FAILURE; False ->
+    it is reported but tolerated (documented at-risk installs).
     """
-    fx = str(ctx.fixture)
-    out = str(ctx.out_dir("tool-matrix"))
-    rp = os.path.realpath
+    from core.audit.compiler_sweep import _clang_path, _gcc_analyzer
+    from packages.binary_analysis.radare2_understand import probe_capability
+    from packages.joern.prereqs import _joern_parse_path
     specs: list[dict] = []
 
-    def spec(name, require, argv, kwargs, *, strict_tier=False,
-             expect_rc=(0,), timeout=180):
-        specs.append({
-            "name": name, "require": require, "argv": argv,
-            "kwargs": kwargs, "strict_tier": strict_tier,
-            "expect_rc": list(expect_rc), "timeout": timeout,
-        })
+    def spec(name, tool, present, *, strict_tier=False, expect_rc=(0,), timeout=180):
+        if present:
+            specs.append({"name": name, "tool": tool, "strict_tier": strict_tier,
+                          "expect_rc": list(expect_rc), "timeout": timeout})
 
-    # scanner shape (fixed): realpath'd semgrep, python runtime binds,
-    # local rule config via tool_paths.
-    sg = shutil.which("semgrep")
-    if sg:
-        rules = ctx.scratch / "matrix-rules"
-        rules.mkdir(exist_ok=True)
-        (rules / "r.yml").write_text(
-            "rules:\n"
-            "  - id: m1\n    languages: [python]\n"
-            "    severity: WARNING\n    message: m\n"
-            "    pattern: os.system(...)\n"
-        )
-        spec("semgrep-local-rules", sg,
-             [rp(sg), "--config", str(rules), "--sarif", "--metrics=off",
-              fx],
-             {"block_network": True, "target": fx, "output": out,
-              "tool_paths": ["python-runtime", str(rules)],
-              "fake_home": True},
-             strict_tier=True, expect_rc=(0, 1))
-    # coccinelle runner shape: tool_paths=[dirname(which(spatch))].
-    sp = shutil.which("spatch")
-    if sp:
-        cocci = ctx.scratch / "m.cocci"
-        cocci.write_text("@@\nexpression E;\n@@\n- gets(E)\n+ fgets(E)\n")
-        spec("coccinelle-spatch", sp,
-             [sp, "--sp-file", str(cocci), str(ctx.fixture / "native")],
-             {"block_network": True, "target": fx, "output": out,
-              "tool_paths": [os.path.dirname(sp), str(ctx.scratch)]},
-             expect_rc=(0, 1))
-    # codeql resolve (query_runner shape: no target/output, tool_paths
-    # = resolved CLI parent).
-    if ctx.codeql_cli:
-        cli = rp(ctx.codeql_cli)
-        spec("codeql-resolve", cli, [cli, "resolve", "languages"],
-             {"block_network": True,
-              "tool_paths": [os.path.dirname(cli)]},
-             expect_rc=(0,))
-    # binary-oracle binutils shape.
-    if ctx.fixture_bin is not None:
-        for tool in ("readelf", "nm", "objdump"):
-            tb = shutil.which(tool)
-            if tb:
-                arg = {"readelf": "-h", "nm": "-C", "objdump": "-f"}[tool]
-                spec(f"binutils-{tool}", tb,
-                     [tb, arg, str(ctx.fixture_bin)],
-                     {"block_network": True,
-                      "target": str(ctx.fixture_bin.parent),
-                      "output": out})
-    # compiler_sweep shape.
-    cc = shutil.which("gcc") or shutil.which("clang")
-    if cc:
-        spec("compiler-cc", cc,
-             [cc, "-fsyntax-only", str(ctx.fixture / "native" / "main.c")],
-             {"block_network": True, "target": fx, "output": out})
-    # gdb (debugger.py shape: ptrace-permitting profile).
-    gdb = shutil.which("gdb")
-    if gdb and ctx.fixture_bin is not None:
-        spec("gdb-batch", gdb,
-             [gdb, "-batch", "-ex", "info functions main",
-              str(ctx.fixture_bin)],
-             {"block_network": True, "profile": "debug",
-              "target": str(ctx.fixture_bin.parent), "output": out})
-    # dark-verify interpreter matrix shape.
-    interp_progs = {
-        "node": ["-e", "console.log(42)"],
-        "ruby": ["-e", "puts 42"],
-        "perl": ["-e", "print 42"],
-        "php": ["-r", "echo 42;"],
-        "lua": ["-e", "print(42)"],
-    }
-    for name, args in interp_progs.items():
-        b = shutil.which(name)
-        if b:
-            spec(f"interp-{name}", b, [rp(b), *args],
-                 {"block_network": True, "target": fx, "output": out,
-                  "tool_paths": [os.path.dirname(rp(b))]})
-    # python3 in the dark-verify production shape: which()-resolved
-    # argv, no tool_paths — a venv/user python is EXPECTED to drop to
-    # the fallback tier (reported as degraded), it must still run.
-    py = shutil.which("python3")
-    if py:
-        spec("interp-python3-dark-verify", py, [py, "-c", "print(42)"],
-             {"block_network": True, "target": fx, "output": out})
-    # git_oracle shape (sandboxed local git).
-    gitb = shutil.which("git")
-    if gitb:
-        spec("git-local-log", gitb,
-             [gitb, "-C", fx, "log", "--oneline", "-1"],
-             {"block_network": True, "target": fx, "output": out})
-    # r2 via the sandboxed wrapper's shape.
-    r2 = shutil.which("r2") or shutil.which("radare2")
-    if r2 and ctx.fixture_bin is not None:
-        spec("radare2-info", r2,
-             [r2, "-2", "-q", "-c", "i", str(ctx.fixture_bin)],
-             {"block_network": True,
-              "target": str(ctx.fixture_bin.parent), "output": out})
-    # afl-showmap shape (afl_runner.py:999).
-    showmap = shutil.which("afl-showmap")
-    aflcc = shutil.which("afl-clang-fast") or shutil.which("afl-gcc")
-    if showmap and aflcc:
-        # rc=2 = "target crashed" — the fixture binary is
-        # deliberately vulnerable, so a crash IS the working outcome.
-        specs.append({"name": "afl-showmap", "require": showmap,
-                      "argv": None, "kwargs": None, "strict_tier": False,
-                      "expect_rc": [0, 2], "timeout": 300,
-                      "builder": "afl"})
-    # joern CPG build in the runner shape (target=src, output=cpg
-    # dir, block_network). joern-parse is a shell wrapper spawning a
-    # JVM. Use production's scratch environment and declared tool paths.
-    from packages.joern.prereqs import _joern_parse_path, joern_tool_paths
-    jp = _joern_parse_path()
-    if jp:
-        from packages.joern.runner import _jvm_scratch_command
-        command = _jvm_scratch_command(
-            [jp, f"-J-Djava.io.tmpdir={out}", fx, "--output", f"{out}/cpg.bin"], Path(out))
-        spec("joern-parse", jp, command,
-             {"block_network": True, "target": fx, "output": out,
-              "tool_paths": joern_tool_paths()},
-             expect_rc=(0,), timeout=300)
-    # frida CLI smoke under its dedicated profile.
-    fr = shutil.which("frida")
-    if fr:
-        spec("frida-version", fr, [rp(fr), "--version"],
-             {"block_network": True, "profile": "frida",
-              "skip_mount_ns": True, "output": out,
-              "tool_paths": [os.path.dirname(rp(fr))]},
-             expect_rc=(0,))
+    which = shutil.which
+    built = ctx.fixture_bin is not None
+    spec("semgrep-local-rules", "semgrep", which("semgrep"), strict_tier=True, expect_rc=(0, 1))
+    spec("coccinelle-spatch", "coccinelle", which("spatch"))
+    spec("codeql-resolve", "codeql", ctx.codeql_cli)
+    for tool in ("readelf", "nm", "objdump"):
+        spec(f"binutils-{tool}", tool, built and which(tool))
+    spec("compiler-cc", "compiler", _gcc_analyzer() or _clang_path())
+    spec("gdb-batch", "gdb", built and which("gdb"))
+    for tool in ("node", "ruby", "perl", "php", "lua"):
+        spec(f"interp-{tool}", tool, which(tool))
+    spec("interp-python3-dark-verify", "python3", which("python3"))
+    spec("git-local-log", "git", which("git"))
+    spec("radare2-info", "radare2", built and probe_capability()["available"])
+    # rc=2 = "target crashed" — the fixture binary is deliberately
+    # vulnerable, so a crash IS the working outcome.
+    spec("afl-showmap", "afl-showmap",
+         which("afl-showmap") and (which("afl-clang-fast") or which("afl-gcc")),
+         expect_rc=(0, 2), timeout=300)
+    spec("joern-parse", "joern", _joern_parse_path(), timeout=300)
+    spec("frida-version", "frida", which("frida"))
     return specs
+
+
+def _run_matrix_entry(ctx: Ctx, env: dict, sp: dict, binary: "Path | None") -> dict:
+    """Start one tool in a process of its own and read its verdict."""
+    order = json.dumps({
+        "tool": sp["tool"], "fixture": str(ctx.fixture),
+        "out": str(ctx.out_dir(f"tool-matrix-{sp['tool']}")),
+        "binary": str(binary or ""), "expect_rc": sp["expect_rc"],
+    })
+    proc = subprocess.run(
+        [sys.executable, str(_RAPTOR_DIR / "core" / "testing" / "tool_callers.py"), order],
+        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        timeout=sp["timeout"] + 60, cwd=str(_RAPTOR_DIR), check=False,
+    )
+    try:
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"rc": -1, "fallback": False, "stderr": proc.stderr or "",
+                "stderr_tail": (proc.stderr or "")[-300:]}
 
 
 def _term(value: str) -> str:
@@ -1111,7 +992,7 @@ def _term(value: str) -> str:
 
 
 def case_tool_sandbox_matrix(ctx: Ctx) -> None:
-    """Run every present external tool in its production sandbox shape.
+    """Run every present external tool as RAPTOR's commands start it.
 
     A tool missing from the host is skipped silently (reported in the
     detail line); rc outside the expected set fails; a Landlock-only
@@ -1125,26 +1006,10 @@ def case_tool_sandbox_matrix(ctx: Ctx) -> None:
     results, failures, degraded, skipped = [], [], [], []
     for sp in specs:
         name = sp["name"]
-        if sp.get("builder") == "afl":
-            verdict = _run_afl_matrix(ctx, env)
+        if sp["tool"] == "afl-showmap":
+            verdict = _run_afl_matrix(ctx, env, sp)
         else:
-            payload = json.dumps({
-                "raptor_dir": str(_RAPTOR_DIR),
-                "argv": sp["argv"],
-                "kwargs": _expand_matrix_kwargs(sp["kwargs"]),
-                "timeout": sp["timeout"],
-            })
-            proc = subprocess.run(
-                [sys.executable, "-c", _MATRIX_HARNESS, payload],
-                env=env, capture_output=True, text=True,
-                timeout=sp["timeout"] + 60, cwd=str(_RAPTOR_DIR),
-                check=False,
-            )
-            try:
-                verdict = json.loads(proc.stdout.strip().splitlines()[-1])
-            except (ValueError, IndexError):
-                verdict = {"rc": -1, "fallback": False,
-                           "stderr_tail": (proc.stderr or "")[-300:]}
+            verdict = _run_matrix_entry(ctx, env, sp, ctx.fixture_bin)
         if verdict.get("stderr"):
             (ctx.logs / (name + ".stderr.log")).write_text(_term(verdict["stderr"]))
         status = _matrix_entry_status(verdict, sp["expect_rc"],
@@ -1170,8 +1035,8 @@ def case_tool_sandbox_matrix(ctx: Ctx) -> None:
         print(f"      tool-matrix not exercised: {', '.join(skipped)}")
     if failures:
         raise AssertionError(
-            f"{len(failures)} tool(s) broken under sandbox: "
-            + " | ".join(failures[:3])
+            f"{len(failures)} tool(s) did not work as RAPTOR starts them: "
+            + " | ".join(failures)
         )
 
 
@@ -1188,19 +1053,8 @@ def _matrix_entry_status(verdict: dict, expect_rc: list,
     return "degraded" if fell else "pass"
 
 
-def _expand_matrix_kwargs(kwargs: dict) -> dict:
-    """Replace the 'python-runtime' tool_paths placeholder."""
-    out = dict(kwargs)
-    tps = out.get("tool_paths")
-    if tps and "python-runtime" in tps:
-        expanded = [t for t in tps if t != "python-runtime"]
-        out["tool_paths"] = expanded + ["__PY_RUNTIME__"]
-    return out
-
-
-def _run_afl_matrix(ctx: Ctx, env: dict) -> dict:
-    """Compile an instrumented target and run afl-showmap in the
-    afl_runner sandbox shape."""
+def _run_afl_matrix(ctx: Ctx, env: dict, sp: dict) -> dict:
+    """Compile an instrumented target and measure its coverage."""
     work = str(ctx.out_dir("tool-matrix-afl"))
     aflcc = shutil.which("afl-clang-fast") or shutil.which("afl-gcc")
     if aflcc is None:
@@ -1219,30 +1073,7 @@ def _run_afl_matrix(ctx: Ctx, env: dict) -> dict:
         return {"rc": None, "fallback": False,
                 "skip": "afl instrumented build failed",
                 "stderr_tail": (build.stderr or "")[-300:]}
-    seed = f"{work}/seed"
-    with open(seed, "w") as fh:
-        fh.write("hi")
-    harness = json.dumps({
-        "raptor_dir": str(_RAPTOR_DIR),
-        "argv": [shutil.which("afl-showmap"), "-o", f"{work}/map",
-                 "-t", "2000", "--", binp, "@@"],
-        "kwargs": {"block_network": True, "target": work,
-                   "output": work,
-                   "readable_paths": [work]},
-        "timeout": 120,
-    })
-    proc = subprocess.run(
-        [sys.executable, "-c", _MATRIX_HARNESS, harness.replace("@@", seed)],
-        env=env, capture_output=True, text=True, timeout=240,
-        cwd=str(_RAPTOR_DIR), check=False,
-    )
-    try:
-        return json.loads(proc.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        return {"rc": -1, "fallback": False,
-                "stderr_tail": (proc.stderr or "")[-300:]}
-
-
+    return _run_matrix_entry(ctx, env, sp, Path(binp))
 
 
 # ─── cases: subcommand coverage sweep ───────────────────────────────────

@@ -277,10 +277,6 @@ SYSPATH_VARIANTS = {
     "raptor-r2-sandboxed": ("sys.path.insert(0, str(_RAPTOR_DIR))",),
     "raptor-self-test": (
         "sys.path.insert(0, str(_RAPTOR_DIR))",
-        # embedded tool-sandbox-matrix harness child snippet — the
-        # child's repo root arrives via the trusted spec argument (the
-        # harness also pins the child's RAPTOR_DIR from the same spec).
-        'sys.path.insert(0, spec["raptor_dir"])',
         # embedded egress-deny harness child snippet — hard lookup of
         # RAPTOR_DIR (KeyError if unset), the sanctioned sys.path form;
         # the parent case pins RAPTOR_DIR before spawning it.

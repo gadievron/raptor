@@ -304,6 +304,7 @@ class TestProjectLifecycleCase:
 
 
 class TestRunLifecycleCase:
+    @pytest.mark.wall_budget(60.0)  # A whole self-test run.
     def test_fail_leg_asserted_end_to_end(
         self, selftest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -342,7 +343,7 @@ class TestToolMatrixSkip:
         native = ctx.fixture / "native"
         native.mkdir(parents=True)
         (native / "main.c").write_text("int main(void){return 0;}\n")
-        verdict = selftest._run_afl_matrix(ctx, dict(os.environ))
+        verdict = selftest._run_afl_matrix(ctx, dict(os.environ), {"expect_rc": [0, 2], "timeout": 10})
         assert verdict.get("skip"), "build failure must yield a skip verdict"
         # The old shape returned rc=0, which sat inside afl-showmap's
         # expected set and read as a clean pass forever.
@@ -412,6 +413,7 @@ class TestHelpTextTruthful:
 
 
 def test_joern_matrix_resolves_host_launcher_symlink(selftest, tmp_path, monkeypatch):
+    from core.testing import tool_callers
     from packages.joern import prereqs, runner
 
     installation = tmp_path / "installation"
@@ -426,14 +428,24 @@ def test_joern_matrix_resolves_host_launcher_symlink(selftest, tmp_path, monkeyp
                         lambda name: str(alias) if name == "joern-parse" else None)
     monkeypatch.setattr(prereqs, "_joern_parse_resolved", False)
     monkeypatch.setattr(prereqs, "_resolved_joern_parse", None)
-    monkeypatch.setattr(prereqs, "joern_tool_paths", lambda: [str(installation)])
-    monkeypatch.setattr(runner, "_jvm_scratch_command", lambda command, directory: command)
     ctx = _make_ctx(selftest, tmp_path / "scratch")
-    entry = next(spec for spec in selftest._matrix_specs(ctx) if spec["name"] == "joern-parse")
-    assert entry["argv"][0] == str(launcher)
-    assert entry["require"] == str(launcher)
-    assert str(alias) not in entry["argv"]
-    assert entry["kwargs"]["tool_paths"] == [str(installation)]
+    assert "joern" in [spec["tool"] for spec in selftest._matrix_specs(ctx)]
+
+    started = []
+
+    def run(command, **options):
+        started.append((command, options))
+        return subprocess.CompletedProcess(command, 1, "", "")
+
+    (tmp_path / "fixture" / "native").mkdir(parents=True)
+    (tmp_path / "fixture" / "native" / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "out").mkdir()
+    with runner.bound_sandbox_runner(run):
+        tool_callers.CALLERS["joern"](tmp_path / "fixture", tmp_path / "out", tmp_path)
+    command, options = started[0]
+    assert str(launcher) in command
+    assert str(alias) not in command
+    assert str(installation) in options["tool_paths"]
 
 
 @pytest.mark.parametrize(("change", "found"), [
