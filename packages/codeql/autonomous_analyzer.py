@@ -1056,7 +1056,7 @@ class AutonomousCodeQLAnalyzer:
             )
 
             # Extract code from response
-            exploit_code = response.strip()
+            exploit_code = (response.content or "").strip()
 
             # Remove markdown code blocks if present
             if "```" in exploit_code:

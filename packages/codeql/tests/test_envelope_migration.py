@@ -8,6 +8,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 
+from core.llm.providers import LLMResponse
 from packages.codeql.autonomous_analyzer import (
     AutonomousCodeQLAnalyzer,
     CodeQLFinding,
@@ -66,7 +67,9 @@ class TestAutonomousAnalyzerEnvelope:
             },
             "raw response",
         )
-        mock_llm.generate.return_value = "```python\nprint('exploit')\n```"
+        mock_llm.generate.return_value = LLMResponse(
+            content="```python\nprint('exploit')\n```", model="m", provider="p",
+            tokens_used=1, cost=0.0, finish_reason="stop")
         return AutonomousCodeQLAnalyzer(
             llm_client=mock_llm,
             exploit_validator=None,
@@ -100,7 +103,8 @@ class TestAutonomousAnalyzerEnvelope:
 
     def test_generate_exploit_quarantines_prior_llm_output(self):
         analyzer, mock_llm = self._make_analyzer()
-        analyzer.generate_exploit(_finding(), _analysis(), "some code")
+        code = analyzer.generate_exploit(_finding(), _analysis(), "some code")
+        assert code == "print('exploit')"
 
         call_kwargs = mock_llm.generate.call_args.kwargs
         assert "PRIOR_LLM_REASONING_MARKER" in call_kwargs["prompt"]

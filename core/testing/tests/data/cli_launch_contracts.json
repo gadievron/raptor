@@ -1359,7 +1359,7 @@
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
     "packages/codeql/tests/test_command_keys_before_builds.py": "3dd5db56e1257e91ec4312a38008f6e2d9187edfc89d705ec050fca1318aed63",
-    "packages/codeql/tests/test_findings_without_a_verdict.py": "d85b6184e3391a99898f03cea284003465b9b586e9b479f2bb1d722ae5f32b8a",
+    "packages/codeql/tests/test_findings_without_a_verdict.py": "88dc4cf33d761397e4ad3fff6481ca0bb45f36d29a62de2e6610a48b2baac5f4",
     "packages/codeql/tests/test_finding_selection.py": "874e773f7c5b581cfaae2e55581af8b9993bdc5d7e59e3f379de2697e1054f6a"
   },
   "sites": [

@@ -240,3 +240,14 @@ def test_the_command_says_so_when_the_model_refuses(codeql):
     run = json.loads((codeql.out / ".raptor-run.json").read_text())
     assert (run["status"], run["extra"]["execution_status"]) == ("completed", "partial")
     assert "Not analysed" in run["extra"]["missing_coverage"]
+
+
+@pytest.mark.slow
+@pytest.mark.wall_budget(120.0)
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+def test_the_command_saves_the_exploit_the_model_wrote(codeql):
+    status, log, summary = codeql.run()
+    assert status == 0, log[-3000:]
+    assert (summary["exploitable"], summary["exploits_generated"], summary["not_analysed"]) == (1, 1, [])
+    exploit, = (codeql.out / "autonomous").glob("*_exploit.c")
+    assert exploit.read_text() == "Nothing more to add."
