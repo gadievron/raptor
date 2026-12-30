@@ -649,13 +649,13 @@ def main() -> None:
     p_delete = sub.add_parser("delete", help="Delete a project",
                               usage="raptor project delete <name> [--purge] [--yes] [--force]", **_F)
     p_delete.add_argument("name", help="Project name")
-    p_delete.add_argument("--purge", action="store_true", help="Also delete output directory")
-    p_delete.add_argument("--yes", action="store_true", help="Skip confirmation")
+    p_delete.add_argument("--purge", action="store_true", help="Also delete the output directory")
+    p_delete.add_argument("--yes", action="store_true", help="Skip the purge confirmation")
     p_delete.add_argument("--force", action="store_true",
-                          help="Purge even when live runs exist under the "
-                               "project (default: refuse — another "
-                               "session's in-flight run would lose its "
-                               "directory)")
+                          help="Delete the project even if runs are active. "
+                               "This can leave another session's run without "
+                               "a project. With --purge it can also delete "
+                               "that run's files.")
 
     # rename
     p_rename = sub.add_parser("rename", help="Rename a project",

@@ -1084,7 +1084,7 @@ Named workspaces that corral analysis runs into a shared directory.
 /project use [<name>]
 /project sessions
 /project none
-/project delete <name> [--purge] [--yes]
+/project delete <name> [--purge] [--yes] [--force]
 /project rename <old> <new>
 /project notes <name> [<text>] [--file <path>]
 /project add <name> <dir> [--target <path>]
@@ -1128,7 +1128,7 @@ Named workspaces that corral analysis runs into a shared directory.
 | `use` | Bind this session to a project and update the last-activated default |
 | `sessions` | Show live sessions and their project bindings |
 | `none` | Clear this session's project (the default is untouched) |
-| `delete` | Delete a project (`--purge` removes output directory, `--yes` skips confirmation) |
+| `delete` | Remove the project from the registry and keep its output by default. `--purge` asks for confirmation before deleting an existing output directory. |
 | `rename` | Rename a project (a name-derived default output dir moves with it; custom dirs never move; existing/claimed destination refused; `--force` past live runs keeps the old path, warning) |
 | `notes` | View or set project notes (inline text or `--file`) |
 | `add` | Add a run directory to the project |
@@ -1159,6 +1159,12 @@ Named workspaces that corral analysis runs into a shared directory.
 | `set` | List settings, or set a registry key (`description`, `notes`, `threat-model`, `target-kind`, `build-command[.<lang>]`, `sandbox-floor`, `journal-checkpoint`) |
 | `unset` | Remove a setting |
 | `get` | Print one setting's bare value (exit 1 when unset — script-friendly) |
+
+> **Risk of data loss.** RAPTOR refuses to delete a project with active runs, with or
+> without `--purge`. `--yes` skips only the purge confirmation. `--force` overrides
+> only the active run check and can leave runs without a project or delete their
+> files during a purge. Wait for runs to finish and back up any output you need
+> before purging.
 
 `/project merge` replaces the source runs after the merged result is ready.
 If RAPTOR cannot finish building that result, it keeps the source runs.
