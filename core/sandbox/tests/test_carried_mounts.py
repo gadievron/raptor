@@ -127,7 +127,8 @@ def carry(place, source="source"):
         carried.carry_sealed_tree(descriptor, at(place), at("view"), "/name", known)
         return "carried"
     except OSError as error:
-        assert error.filename is None or error.filename.startswith("/name")
+        assert error.filename is None or error.filename.startswith(("/name", base))
+        assert "another mount lies on top" not in error.strerror or error.filename
         return error.strerror
     finally:
         os.close(descriptor)
@@ -173,6 +174,10 @@ print(json.dumps(verdict))
 '''
 
 _REFUSAL = "key protection refuses a nested mount: "
+_CROSSED = ("the path of a protected file crosses a bind mount from another place; "
+            "unmount it, or keep the models config and signing keys elsewhere")
+_COVERED = ("another mount lies on top of it, so it cannot be examined; "
+            "unmount one of the two")
 
 
 def _run(worker, *arguments, env=None):
@@ -212,9 +217,9 @@ def test_verified_mounts_are_carried_read_only(tmp_path, case, expected):
      "key or a folder above them; remove the mount"),
     ("protected-file", "it would show the sandboxed program the models config, a signing "
      "key or a folder above them; remove the mount"),
-    ("from-elsewhere", "the path of a protected file crosses a bind mount from another place"),
+    ("from-elsewhere", _CROSSED),
     ("in-place-elsewhere",
-     "the path of a protected file crosses a bind mount from another place"),
+     _CROSSED),
     ("overlay", "a protected file, or a folder above it, is on a filesystem whose "
                 "files may also be visible elsewhere; use ext4, XFS, F2FS or tmpfs"),
     ("file-storage", "a protected file is on storage that may itself be kept in a file"),
@@ -225,7 +230,7 @@ def test_verified_mounts_are_carried_read_only(tmp_path, case, expected):
      "protected one; remove the mount"),
     ("renamed-file", "it is a private file and may be an older version of a protected "
      "one; remove the mount"),
-    ("covered", "its mount point leads to a different mount"),
+    ("covered", _COVERED),
     ("covered-and-gone", "a mount point could not be examined: No such file or directory"),
     ("procfs", "only mounts on ext4, XFS, F2FS or tmpfs can be shown beside a "
      "models config or signing key; remove the mount"),
@@ -365,7 +370,7 @@ def test_launch_is_refused_for_a_nested_mount_that_fails_a_check(layout, place):
      "key or a folder above them; remove the mount"),
     # Found already while /usr is carried, before this folder's turn.
     ("{root}/tool/inner/extra",
-     "the path of a protected file crosses a bind mount from another place"),
+     _CROSSED),
 ])
 def test_launch_is_refused_when_a_nested_mount_would_show_the_config(layout, place, reason):
     root, env = layout

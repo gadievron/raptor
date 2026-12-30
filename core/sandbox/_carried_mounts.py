@@ -63,6 +63,10 @@ class _Mount(NamedTuple):
     detail: bytes = b""  # The filesystem's own options, still escaped.
 
 
+_COVERED = ("another mount lies on top of it, so it cannot be examined; "
+            "unmount one of the two")
+
+
 def _refuse(reason: str, name: str | None = None) -> NoReturn:
     raise OSError(errno.EACCES, "key protection refuses a nested mount: " + reason, name)
 
@@ -114,19 +118,19 @@ def _identity_of(info: os.stat_result) -> tuple[int, int, int]:
     return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
 
 
-def _open_to_verify(path: bytes, flags: int) -> int:
+def _open_to_verify(path: bytes, flags: int, name: str) -> int:
     try:
         return os.open(path, flags | os.O_CLOEXEC)
     except OSError as error:
-        _refuse(f"a mount point could not be examined: {error.strerror}")
+        _refuse(f"a mount point could not be examined: {error.strerror}", name)
 
 
-def _root_info(mount: _Mount) -> os.stat_result:
+def _root_info(mount: _Mount, name: str) -> os.stat_result:
     """Metadata of exactly this mount's root, not of what its path names now."""
-    descriptor = _open_to_verify(mount.point, os.O_PATH | os.O_NOFOLLOW)
+    descriptor = _open_to_verify(mount.point, os.O_PATH | os.O_NOFOLLOW, name)
     try:
         if _mount_id(descriptor) != mount.number:
-            _refuse("its mount point leads to a different mount")
+            _refuse(_COVERED, name)
         return os.fstat(descriptor)
     finally:
         os.close(descriptor)
@@ -172,14 +176,14 @@ def _require_direct_storage(device: str) -> None:
     _refuse("a protected file is on storage that may itself be kept in a file")
 
 
-def _sits_in_place(mount: _Mount, identity, identities) -> bool:
+def _sits_in_place(mount: _Mount, identity, identities, shown: str) -> bool:
     """Is the folder holding the mount point also the real parent of its root?
 
     A directory listing reports the inode that a mount point covers. A folder
     has one parent, and a protected file one link, so a match settles it.
     """
     folder, name = os.path.split(mount.point)
-    descriptor = _open_to_verify(folder, os.O_RDONLY | os.O_DIRECTORY)
+    descriptor = _open_to_verify(folder, os.O_RDONLY | os.O_DIRECTORY, shown)
     try:
         parent = _identity_of(os.fstat(descriptor))
         if parent not in identities or parent[0] != identity[0]:
@@ -206,17 +210,20 @@ def _require_complete(existing, identities) -> None:
                     "files may also be visible elsewhere; use ext4, XFS, F2FS or tmpfs")
         _require_direct_storage(device)
         devices.add(device)
-    crossed, in_place = set(), set()
+    crossed, in_place = {}, set()
     for mount in existing:
         if mount.device not in devices or mount.origin == b"/":
             continue  # Nothing lies above the root of a whole filesystem.
-        identity = _identity_of(_root_info(mount))
+        shown = os.fsdecode(mount.point)
+        identity = _identity_of(_root_info(mount, shown))
         if identity in identities:
-            crossed.add(identity)
-            if _sits_in_place(mount, identity, identities):
+            crossed.setdefault(identity, shown)
+            if _sits_in_place(mount, identity, identities, shown):
                 in_place.add(identity)
-    if crossed != in_place:
-        _refuse("the path of a protected file crosses a bind mount from another place")
+    for identity, shown in crossed.items():
+        if identity not in in_place:
+            _refuse("the path of a protected file crosses a bind mount from another place; "
+                    "unmount it, or keep the models config and signing keys elsewhere", shown)
 
 
 def _require_verified(tree: int, root: str, name: str, identities) -> None:
@@ -239,7 +246,7 @@ def _require_verified(tree: int, root: str, name: str, identities) -> None:
         if mount.kind not in _DIRECT_FILESYSTEMS:
             _refuse("only mounts on ext4, XFS, F2FS or tmpfs can be shown beside a "
                     "models config or signing key; remove the mount", shown)
-        info = _root_info(mount)
+        info = _root_info(mount, shown)
         if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
             _refuse("it is neither a folder nor a regular file; remove the mount", shown)
         if info.st_nlink == 0:
