@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from core.audit.tests._chain_source_inventory import _bind_chain_inventory
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 import json
 from pathlib import Path
@@ -4490,7 +4491,7 @@ class TestJoernLiveQuery:
 class TestIterativeReReview:
     """Re-review callers of findings with propagated callee knowledge."""
 
-    def test_caller_re_reviewed_when_callee_found_vulnerable(self, tmp_path: Path, monkeypatch):
+    def test_caller_re_reviewed_when_callee_found_vulnerable(self, tmp_path: Path, monkeypatch, sdk_clients):
         """When callee is found vulnerable, its callers are re-reviewed
         with the callee finding injected as context."""
         target = tmp_path / "target"
@@ -4536,32 +4537,20 @@ class TestIterativeReReview:
 
         call_log = []
 
-        from core.audit import orchestrator as orch
         from core.audit.llm_review import make_review_fn
-        from core.llm.providers import StructuredResponse
+        from core.audit.tests._scripted_client import scripted_client
 
         current: dict[str, dict[str, object]] = {}
-        class Client:
-            _attempt_admission_protocol = 1
 
-            def is_budget_exhausted(self):
-                return False
+        def answer(prompt):
+            ctx = current["ctx"]
+            concern = ctx["function"] == "dangerous" or bool(ctx.get("callee_contract_violation"))
+            return {
+                "status": "suspicious" if concern else "clean",
+                "body": "Possible unvalidated input propagation" if concern else "Provisional independent assessment",
+                "hypothesis": "Unresolved input validation concern" if concern else "",
+            }, 0
 
-            def generate_structured(self, prompt, schema, **kwargs):
-                admit = kwargs.pop("accounting_attempt_admission", None)
-                if admit is not None:
-                    assert admit() is True
-                ctx = current["ctx"]
-                concern = ctx["function"] == "dangerous" or bool(ctx.get("callee_contract_violation"))
-                return StructuredResponse(result={
-                    "status": "suspicious" if concern else "clean",
-                    "body": "Possible unvalidated input propagation" if concern else "Provisional independent assessment",
-                    "hypothesis": "Unresolved input validation concern" if concern else "",
-                }, raw="", cost=0, model="scripted")
-
-        client = Client()
-        rendered = make_review_fn(client, escalate_clean=False)
-        monkeypatch.setattr(orch, "_run_llm_client", lambda cfg: client)
         import core.audit.llm_summaries as llm_summaries
         monkeypatch.setattr(llm_summaries, "run_llm_summary_pass", lambda *a, **k: {})
 
@@ -4569,7 +4558,7 @@ class TestIterativeReReview:
             current["ctx"] = ctx
             call_log.append({"function": ctx["function"],
                              "has_callee_context": bool(ctx.get("callee_contract_violation"))})
-            return rendered(ctx, config)
+            return make_review_fn(config.llm_budget_client, escalate_clean=False)(ctx, config)
 
         setattr(review_fn, "_knowledge_observed_client_contract", True)
 
@@ -4580,10 +4569,11 @@ class TestIterativeReReview:
             validate=False,
             target_path=target, out_dir=out, resume=False,
             sweep_validate_findings=False, batch_sloc_threshold=0,
-            propagate_constraints=True, llm_budget_client=client, triage=False,
+            propagate_constraints=True, triage=False,
             prefilter=False, max_refinements=0,
         )
-        result = run_orchestrator(config, review_fn)
+        with scripted_client(sdk_clients, config, answer):
+            result = run_orchestrator(config, review_fn)
 
         re_reviews = [c for c in call_log if c["has_callee_context"]]
         assert len(re_reviews) == 1, f"expected one shared callee-context review, got {call_log}"
@@ -4862,7 +4852,7 @@ class TestSessionObservations:
 class TestDeepenSuspicious:
     """Deepen step: re-review suspicious verdicts with enriched context."""
 
-    def test_suspicious_gets_deepened(self, tmp_path: Path, monkeypatch):
+    def test_suspicious_gets_deepened(self, tmp_path: Path, sdk_clients):
         target = tmp_path / "target"
         target.mkdir()
         (target / "a.c").write_text("void big() {}\n" * 30)
@@ -4886,35 +4876,21 @@ class TestDeepenSuspicious:
         call_count = [0]
         contexts_seen = []
 
-        from core.audit import orchestrator as orch
         from core.audit.llm_review import make_review_fn
-        from core.llm.providers import StructuredResponse
+        from core.audit.tests._scripted_client import scripted_client
 
-        class Client:
-            _attempt_admission_protocol = 1
-
-            def is_budget_exhausted(self):
-                return False
-
-            def generate_structured(self, prompt, schema, **kwargs):
-                admit = kwargs.pop("accounting_attempt_admission", None)
-                if admit is not None:
-                    assert admit() is True
-                call_count[0] += 1
-                return StructuredResponse(result={
-                    "status": "suspicious",
-                    "body": "Possible aliasing issue in scatterlist" if call_count[0] == 1
-                            else "Reconsidered aliasing concern remains unresolved",
-                    "hypothesis": "scatterlist reuse",
-                }, raw="", cost=0, model="scripted")
-
-        client = Client()
-        rendered = make_review_fn(client, escalate_clean=False)
-        monkeypatch.setattr(orch, "_run_llm_client", lambda config: client)
+        def answer(prompt):
+            call_count[0] += 1
+            return {
+                "status": "suspicious",
+                "body": "Possible aliasing issue in scatterlist" if call_count[0] == 1
+                        else "Reconsidered aliasing concern remains unresolved",
+                "hypothesis": "scatterlist reuse",
+            }, 0
 
         def review_fn(ctx, config):
             contexts_seen.append(dict(ctx))
-            return rendered(ctx, config)
+            return make_review_fn(config.llm_budget_client, escalate_clean=False)(ctx, config)
 
         setattr(review_fn, "_knowledge_observed_client_contract", True)
 
@@ -4925,7 +4901,6 @@ class TestDeepenSuspicious:
             validate=False,
             target_path=target, out_dir=out,
             budget=10, batch_sloc_threshold=0,
-            llm_budget_client=client,
             deepen_suspicious=True,
             max_refinements=0,
             sweep_validate_findings=False,
@@ -4935,7 +4910,8 @@ class TestDeepenSuspicious:
             # host-dependent (deepen dispatch / suspicious tally).
             joern_overrides={"enabled": False},
         )
-        result = run_orchestrator(config, review_fn)
+        with scripted_client(sdk_clients, config, answer):
+            result = run_orchestrator(config, review_fn)
 
         assert call_count[0] == 2
         assert result.findings == 0

@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 from types import ModuleType
 
+from core.source import open_regular
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -26,7 +28,7 @@ def load_memory_module():
     sanitizer = ROOT / "packages/fuzzing/output_hygiene.py"
     module = ModuleType("owned_afl_tail_memory")
     module.__file__ = str(native)
-    module.__dict__.update(os=os, Path=Path, re=re)
+    module.__dict__.update(os=os, Path=Path, re=re, open_regular=open_regular)
     tree = ast.parse(sanitizer.read_text(), filename=str(sanitizer))
     selected = []
     for node in tree.body:

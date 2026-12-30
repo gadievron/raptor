@@ -629,15 +629,17 @@ def test_incident_replay_resume_refused_during_real_drain(tmp_path):
         finally:
             _finish(proc)
         # Holder exited: the next real resume gets PAST the lock (its
-        # stale stamp reclaims silently — the run status is terminal) and
-        # fails on run-config eligibility instead.
+        # stale stamp reclaims silently — the run status is terminal). This
+        # run has no saved settings and no review, so it cannot go on.
         r = run_standalone_cli(
             [sys.executable, cli, "resume", str(run_dir)],
             capture_output=True, text=True, timeout=120, env=child_env,
         )
         assert r.returncode != 0
         assert "live audit orchestrator" not in r.stderr
-        assert "no audit-run-config.json" in r.stderr
+        assert (f"the audit in {run_dir} was stopped while it was being prepared: "
+                "no model was called and nothing was reviewed. Start it with "
+                "the same command again") in r.stderr
         assert read_holder(run_lock_path(run_dir)).get("pid") != proc.pid
 
 

@@ -84,7 +84,9 @@ def _concurrent_create_worker(args):
         r.stderr = ""
         return r
 
+    # Only a CodeQL that tells its version can use a saved database again.
     with patch('core.sandbox.run', side_effect=fake_sandbox_run), \
+         patch.object(mgr, 'get_codeql_version', return_value="2.16.0"), \
          patch.object(mgr, '_count_database_files', return_value=4):
         result = mgr.create_database(repo_path, "python")
 

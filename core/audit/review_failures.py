@@ -14,7 +14,7 @@ from typing import Any
 
 from core.inventory.perlasm import is_generated
 from core.json import load_json, save_json
-from core.schema_constants import READY_STATUSES
+from core.schema_constants import AuditStatus, READY_STATUSES
 
 from .review_availability import REVIEW_NOT_RECORDED
 
@@ -42,7 +42,7 @@ _RENAMED_STOPS = frozenset({
 MAX_NAMED = 20
 _MAX_BYTES = 64 * 1024 * 1024
 _REASON = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}\Z")
-_SUCCESS = READY_STATUSES | {"dormant", "dark"}
+_SUCCESS = READY_STATUSES | {AuditStatus.DORMANT.value, AuditStatus.DARK.value}
 
 
 def _key(file: Any, function: Any, line: Any) -> tuple[str, str, int]:

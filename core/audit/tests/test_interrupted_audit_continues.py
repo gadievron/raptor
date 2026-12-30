@@ -137,7 +137,7 @@ def audit(tmp_path):
         with log.open("w") as stream:
             child = subprocess.Popen(
                 [sys.executable, str(script), *map(str, args)],
-                env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=stream,
+                env=env, cwd=script.parents[1], stdin=subprocess.DEVNULL, stdout=stream,
                 stderr=subprocess.STDOUT, start_new_session=True,
                 # A test run in the background ignores SIGINT and would pass that on.
                 preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
