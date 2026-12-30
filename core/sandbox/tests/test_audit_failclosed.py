@@ -71,6 +71,7 @@ def _audit_sandbox(audit_dir, **extra):
     )
 
 
+@pytest.mark.fresh_process
 @requires_landlock
 class TestEntryValidation:
     """Layer 1: caller-input errors raise at run() entry."""
