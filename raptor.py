@@ -1244,7 +1244,7 @@ def _announce_env_direct_downgrade(
 
 #: Settings of a web scan. The cleaned environment of the scan leaves them out.
 _WEB_SETTINGS = ("RAPTOR_WEB_REQUIRED_HOSTS", "RAPTOR_ORIGIN_VERIFY_FILE", "RAPTOR_WEB_BROWSER_EXECUTABLE",
-                 "RAPTOR_NAT64_PREFIXES", "RAPTOR_WEB_INTERNAL_TARGETS")
+                 "RAPTOR_WEB_INTERNAL_TARGETS")
 
 
 def _pass_on_web_settings(env: dict) -> None:

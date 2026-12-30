@@ -903,9 +903,9 @@ fd is a broken route.
 
 ## Browser automation
 
-In an agent session, `raptor.py web` takes these variables and
-`RAPTOR_NAT64_PREFIXES` only with the value that the session was started with.
-Other values are ignored, with a line that says so.
+In an agent session, `raptor.py web` takes these variables only with the value
+that the session was started with. Other values are ignored, with a line that
+says so.
 
 | Variable | Default | Meaning |
 |---|---|---|

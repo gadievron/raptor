@@ -9,7 +9,7 @@ from core.security.session_variables import SetBy
 
 _VALUES = {
     "RAPTOR_WEB_REQUIRED_HOSTS": "login.example", "RAPTOR_ORIGIN_VERIFY_FILE": "/run/value",
-    "RAPTOR_WEB_BROWSER_EXECUTABLE": "/usr/bin/chromium", "RAPTOR_NAT64_PREFIXES": "2001:db8:64::/96",
+    "RAPTOR_WEB_BROWSER_EXECUTABLE": "/usr/bin/chromium",
     "RAPTOR_WEB_INTERNAL_TARGETS": "staging.corp:8443"}
 
 

@@ -200,6 +200,7 @@ SETTINGS: dict[str, Setting] = {
     # For the web command alone, which deals with them itself.
     "RAPTOR_ORIGIN_VERIFY_FILE": _DIRECT,
     "RAPTOR_WEB_BROWSER_EXECUTABLE": _DIRECT,
+    "RAPTOR_WEB_INTERNAL_TARGETS": _DIRECT,
     "RAPTOR_WEB_REQUIRED_HOSTS": _DIRECT,
     # Dealt with elsewhere: core.config, the sandbox, Claude Code itself.
     "ANTHROPIC_API_KEY": _DIRECT,
