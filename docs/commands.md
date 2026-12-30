@@ -1115,8 +1115,16 @@ Named workspaces that corral analysis runs into a shared directory.
 /project set [<key> <value>]
 /project unset <key>
 /project get <key>
-/project help
+/project help [<subcommand>]
 ```
+
+Run `/project use` without a name to check this session’s project and the
+shared default for new sessions. In `/project list`, `*` marks the active
+project and `>` marks the shared default if it differs.
+
+In a session, `/project none` (or `/project use none`) clears the selection
+for this session only. In a bare shell with no session, `raptor project none`
+clears the shared default.
 
 **Subcommand summary**
 
