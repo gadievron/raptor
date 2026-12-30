@@ -360,6 +360,7 @@ _KEYS = (
 )
 
 
+@pytest.mark.wall_budget(30.0)  # Its process imports every module that has a key.
 def test_every_signing_key_can_still_be_loaded_after_the_check(python, tmp_path, mount_view):
     """A process that has started a sandboxed command may be refused a further key."""
     done = python("""

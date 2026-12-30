@@ -57,6 +57,8 @@ def cli(tmp_path, monkeypatch):
     toolprobe._reset_probe_cache()
 
 
+# The answer has to come later than the ordinary limit of ten seconds.
+@pytest.mark.wall_budget(45.0)
 def test_a_slow_answer_is_waited_for_and_asked_once(cli):
     manager, log = cli(delay=15)
     assert [manager.supports_buildless(language) for language in ("cpp", "java", "csharp")] == [

@@ -46,6 +46,8 @@ def semgrep(tmp_path, monkeypatch):
     runner._reset_scope_probe_cache()
 
 
+# The answer has to come later than the ordinary limit of ten seconds.
+@pytest.mark.wall_budget(45.0)
 def test_a_slow_answer_is_waited_for_and_asked_once(semgrep):
     log = semgrep(delay=15)
     assert runner.scope_isolation_available()
@@ -64,6 +66,7 @@ def test_without_a_version_semgrep_itself_decides(semgrep, old):
     assert any("--x-ignore-semgrepignore-files --version" in line for line in log.read_text().splitlines())
 
 
+@pytest.mark.wall_budget(45.0)  # Three limits of three seconds run out one after another.
 @pytest.mark.parametrize("hangs", ["version", "everything"])
 def test_a_wait_is_announced_during_the_first_question(semgrep, monkeypatch, hangs):
     log = semgrep(delay=600, old=hangs == "version", limit=3.0)

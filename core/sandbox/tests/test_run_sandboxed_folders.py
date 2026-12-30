@@ -160,6 +160,7 @@ def config(place):
     return path
 
 
+@pytest.mark.wall_budget(45.0)  # Several real starts of the wrapper; slow on macOS.
 @pytest.mark.usefixtures("mount_view")
 def test_works_beside_a_models_config_and_cannot_read_it(place, config):
     tmp, home, login = place
