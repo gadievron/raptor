@@ -32,8 +32,9 @@ class Rule(NamedTuple):
     strength: Callable[[str], Any]
     #: The strength without the variable.
     default: Any
-    #: What a value looks like, for the message about a wrong one.
-    accepts: str
+    #: What a value looks like, for the message about a wrong one. Empty: a
+    #: wrong value does not stop; its reader warns and takes the default.
+    accepts: str = ""
 
 
 def _switch(text: str) -> bool:
@@ -60,6 +61,29 @@ def _prefixes(text: str) -> frozenset[str]:
     if any(network.prefixlen != 96 for network in networks):
         raise ValueError
     return frozenset(map(str, networks))
+
+
+def _at_most(low: float, high: float = math.inf, *, whole: bool = False,
+             zero_is_off: bool = False) -> Callable[[str], float]:
+    """A limit where less is stricter. Its reader ignores other values."""
+    def strength(text: str) -> float:
+        limit = int(text) if whole else float(text)
+        if not low <= limit <= high:
+            raise ValueError
+        return -math.inf if zero_is_off and limit <= 0 else -limit
+    return strength
+
+
+def _at_least(text: str) -> float:
+    """A reserve where more is stricter."""
+    reserve = float(text)
+    if not reserve >= 0:
+        raise ValueError
+    return reserve
+
+
+def _at_least_whole(text: str) -> float:
+    return _at_least(str(int(text)))
 
 
 class Setting(NamedTuple):
@@ -98,6 +122,21 @@ SETTINGS: dict[str, Setting] = {
     "RAPTOR_NO_SESSION_FALLBACK": _SWITCH,
     "RAPTOR_PROXY_AUDIT_ENFORCE": _SWITCH,
     "RAPTOR_REACH_VERDICT_LOG_DISABLED": _ANY_VALUE,
+    # Limits.
+    "RAPTOR_ENV_FLOOR_MIB": Setting("protect", rule=Rule(_at_least, 64.0)),
+    "RAPTOR_FUZZ_SCRATCH_MAX_MB": Setting("protect", rule=Rule(
+        _at_most(0, whole=True, zero_is_off=True), -51200.0)),
+    "RAPTOR_LLM_BREAKER": Setting("protect", rule=Rule(_switch, True)),
+    "RAPTOR_LLM_BREAKER_MIN_SAMPLES": Setting("protect", rule=Rule(
+        _at_most(1, 100000, whole=True), -20.0)),
+    "RAPTOR_LLM_BREAKER_SUSTAIN_S": Setting("protect", rule=Rule(_at_most(0, 86400), -300.0)),
+    "RAPTOR_LLM_BREAKER_THRESHOLD": Setting("protect", rule=Rule(_at_most(0.05, 1), -0.5)),
+    "RAPTOR_PATCH_GATE_SCOPE_SLACK": Setting("protect", rule=Rule(
+        _at_most(0, whole=True), -40.0)),
+    "RAPTOR_SCAN_THIN_COVERAGE_THRESHOLD": Setting("protect", rule=Rule(
+        _at_least_whole, 25.0)),
+    "RAPTOR_TS_PARSE_BUDGET_S": Setting("protect", rule=Rule(
+        _at_most(-math.inf, zero_is_off=True), -20.0)),
     # How requests are sent, how long to wait, what is kept.
     "RAPTOR_CHECKLIST_BUILD_TIMEOUT_S": _PASS,
     "RAPTOR_HTTP2": _PASS,
@@ -124,9 +163,7 @@ SETTINGS: dict[str, Setting] = {
     "RAPTOR_LLM_STREAM_TRANSPORT": _PASS,
     "RAPTOR_LOCAL_MAX_WORKERS": _PASS,
     "RAPTOR_NO_PERLASM": _PASS,
-    "RAPTOR_PATCH_GATE_SCOPE_SLACK": _PASS,
     "RAPTOR_PROXY_UPSTREAM_HANDSHAKE_TIMEOUT_S": _PASS,
-    "RAPTOR_SCAN_THIN_COVERAGE_THRESHOLD": _PASS,
     "RAPTOR_STUDY_MAX_OUTPUT_TOKENS": _PASS,
     "RAPTOR_TMP_INODE_SOFT_PCT": _PASS,
     # Folders that RAPTOR writes to, and when it deletes old results.
@@ -187,6 +224,8 @@ def _strength(name: str, text: str) -> Any:
     try:
         return rule.strength(text)
     except ValueError:
+        if not rule.accepts:
+            return rule.default
         raise SettingError(
             f"{name} has a value that RAPTOR does not understand. It accepts "
             f"{rule.accepts}. RAPTOR stops, because without this setting it would "
@@ -224,7 +263,7 @@ def keep_protections() -> None:
             del os.environ[name]
     if _corrected and not (os.path.basename(sys.argv[0]) == "raptor.py"
                            and _command() in _PASSING_ON):
-        _say([], [], start_known=started is not None)
+        _say([], {}, start_known=started is not None)
 
 
 def _protected(name: str, given: str | None, started: str) -> tuple[str, bool]:

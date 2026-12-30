@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -111,6 +112,9 @@ def test_an_empty_value_is_not_a_setting(monkeypatch, capsys):
 _AGE = "RAPTOR_HITL_TTY_MAX_AGE_S"
 _STRICT = "RAPTOR_LLM_EGRESS_STRICT"
 _NETWORKS = "RAPTOR_NAT64_PREFIXES"
+_SCRATCH = "RAPTOR_FUZZ_SCRATCH_MAX_MB"
+_SLACK = "RAPTOR_PATCH_GATE_SCOPE_SLACK"
+_THIN = "RAPTOR_SCAN_THIN_COVERAGE_THRESHOLD"
 
 
 @pytest.mark.parametrize("name, started, now, passed, named", [
@@ -128,6 +132,23 @@ _NETWORKS = "RAPTOR_NAT64_PREFIXES"
     (_NETWORKS, "2001:db8:1::/96", "2001:db8:2::/96",
      "2001:db8:1::/96,2001:db8:2::/96", True),
     (_NETWORKS, None, "2001:db8:2::/96", "2001:db8:2::/96", False),
+    (_SCRATCH, None, "100", "100", False),
+    (_SCRATCH, None, "0", None, True),          # Zero means no limit.
+    (_SCRATCH, "0", "0", "0", False),
+    (_SLACK, None, "100000", None, True),       # Less strict about a patch.
+    (_SLACK, None, "10", "10", False),
+    (_THIN, None, "0", None, True),             # Zero takes the hint away.
+    (_THIN, "0", "0", "0", False),
+    (_THIN, None, "50", "50", False),
+    (_SCRATCH, "100", "much", "100", True),     # Its reader would take the default.
+    (_SCRATCH, "100", "", "100", True),
+    ("RAPTOR_LLM_BREAKER", None, "0", None, True),
+    ("RAPTOR_LLM_BREAKER_THRESHOLD", None, "0.2", "0.2", False),
+    ("RAPTOR_LLM_BREAKER_THRESHOLD", None, "1.0", None, True),
+    ("RAPTOR_LLM_BREAKER_THRESHOLD", "0.2", "0.01", "0.2", True),  # Out of range.
+    ("RAPTOR_ENV_FLOOR_MIB", None, "500", "500", False),
+    ("RAPTOR_ENV_FLOOR_MIB", None, "0", None, True),
+    ("RAPTOR_ENV_FLOOR_MIB", "500", "100", "500", True),
 ])
 def test_in_a_session_a_protection_only_gets_stricter(
         monkeypatch, capsys, session, name, started, now, passed, named):
@@ -215,6 +236,34 @@ def test_a_wrong_value_stops_and_is_not_shown(monkeypatch, name, value):
         with pytest.raises(SettingError) as stop:
             ask()
         assert name in str(stop.value) and value not in str(stop.value)
+
+
+def test_a_wrong_limit_is_left_to_its_reader(monkeypatch):
+    monkeypatch.setenv(_SCRATCH, "much")
+    check_protections()
+    assert for_own_programs() == {_SCRATCH: "much"}
+
+
+def test_the_table_knows_the_defaults_of_the_limits(monkeypatch):
+    from core.audit.environment import WATCHDOG_PAUSE_FREE_BYTES
+    from core.inventory._ts_cache import DEFAULT_PARSE_BUDGET_S
+    from core.llm import breaker
+    from core.security.rule_of_two import _TTY_MAX_AGE_DEFAULT_S
+    from packages.fuzzing.afl_runner import _DEFAULT_SCRATCH_MAX_MB
+    from packages.llm_analysis.patch_gate import _DEFAULT_SCOPE_SLACK
+    scanner = (_ROOT / "packages/static-analysis/scanner.py").read_text()
+    assert {name: SETTINGS[name].rule.default for name in SETTINGS
+            if SETTINGS[name].rule and isinstance(SETTINGS[name].rule.default, float)} == {
+        _AGE: -_TTY_MAX_AGE_DEFAULT_S,
+        "RAPTOR_ENV_FLOOR_MIB": WATCHDOG_PAUSE_FREE_BYTES / 1024 / 1024,
+        _SCRATCH: -_DEFAULT_SCRATCH_MAX_MB,
+        "RAPTOR_LLM_BREAKER_MIN_SAMPLES": -breaker._DEFAULT_MIN_SAMPLES,
+        "RAPTOR_LLM_BREAKER_SUSTAIN_S": -breaker._DEFAULT_SUSTAIN_S,
+        "RAPTOR_LLM_BREAKER_THRESHOLD": -breaker._DEFAULT_FAILURE_FRACTION,
+        "RAPTOR_TS_PARSE_BUDGET_S": -DEFAULT_PARSE_BUDGET_S,
+        _SLACK: -_DEFAULT_SCOPE_SLACK,
+        _THIN: float(re.search(r"^_DEFAULT_THIN_COVERAGE_RULE_THRESHOLD = (\d+)$", scanner, re.M)[1]),
+    }
 
 
 # --- Real starts. A stand-in for claude only notes that it was started. -------

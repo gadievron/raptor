@@ -63,6 +63,9 @@ tools and scanned code get none of them.
   agent cannot use it to get less protection than you chose: RAPTOR then keeps
   your value, in the running program too, and says so. If its value is
   wrong, RAPTOR stops at the start and says what the setting accepts.
+- Limits, such as `RAPTOR_FUZZ_SCRATCH_MAX_MB` or the ones of the breaker for
+  failing model requests, work in the same way: an agent can make them
+  stricter. A wrong value gives a warning and the default.
 - A setting that lowers a protection, or that names a folder RAPTOR writes to,
   has to come from you. In your own terminal it does. In a Claude Code or Codex
   session it counts if it was already set when you started the session, because
