@@ -1328,15 +1328,29 @@ Dry-run applies the same eligibility checks. Failed maintenance is retried on
 the next online scan; only successful passes refresh the ten-minute throttle.
 Unexpected or future-dated throttle markers do not prevent reclamation.
 
+To preview manual cleanup, add `--dry-run`. It reports what would be removed
+and the projected remaining size without deleting cache data. Check the
+projection before running the same command without `--dry-run`.
+
 ```bash
-raptor-sca clean-cache --dry-run
-raptor-sca clean-cache --max-size-mb 1024 --stress-max-size-mb 256
+raptor-sca clean-cache --max-size-mb 1024 --stress-max-size-mb 256 --dry-run
 ```
 
-`--max-age DAYS`, `--stress-max-age DAYS`, and `--cache-root PATH` override
-cleanup retention/location. Manual `--max-size-mb 0` disables overall size
-pruning while age/stress cleanup still applies. Exit code 1 means cleanup
-was busy, encountered deletion errors, or could not meet the requested budget.
+Use `--cache-root PATH` to select another cache directory. Specify ages in
+whole days (minimum 1) with `--max-age` for entries and `--stress-max-age`
+for idle stress projects. Size limits use whole MiB (minimum 0) and default
+to the values in `tuning.json`. For manual cleanup, `--max-size-mb 0`
+disables only overall size pruning. Age and stress limits still apply.
+`--stress-max-size-mb 0` removes all idle stress checkouts.
+
+Scripts can use the same exit codes for previews and cleanup.
+
+| Code | Meaning and action |
+| --- | --- |
+| 0 | Cleanup or preview completed within the requested budgets. |
+| 1 | If the cache was busy, nothing was removed. Retry later. Otherwise, check the error count and compare the remaining size with your limits. Without `--dry-run`, some entries may already have been removed. |
+| 2 | Invalid arguments. Check the options, ages and size limits. |
+| 3 | Cleanup failed unexpectedly. Read the diagnostic on standard error before retrying. |
 
 
 ## Limitations
