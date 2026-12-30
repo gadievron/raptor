@@ -239,6 +239,7 @@ class VerboseHttpMethodsCheck(Check):
         from urllib.parse import urlparse
 
         from packages.web.checks.base import checked_connection, note_transport_error
+        from packages.web.http_route import TargetSession
         parsed = urlparse(target_url)
         base = f"{parsed.scheme}://{parsed.netloc}"
         # Mirror WebClient's rule (the tls.py sibling implements the
@@ -254,7 +255,7 @@ class VerboseHttpMethodsCheck(Check):
                 _local = _ip.is_loopback or _ip.is_private
             except ValueError:
                 pass
-        _session = req_lib.Session()
+        _session = TargetSession()
         _session.trust_env = not _local
         authorities = getattr(client, "authorities", None)
         if authorities is not None:

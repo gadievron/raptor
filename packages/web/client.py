@@ -33,6 +33,7 @@ from core.logging import get_logger
 from core.run.wire_profile import WireProfile, default_wire_profile
 from core.security.redaction import redact_secrets
 
+from packages.web.http_route import TargetSession
 from packages.web.origin import origin_of
 
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
@@ -310,7 +311,7 @@ class WebClient:
         self.wire_profile = wire_profile or default_wire_profile()
 
         # Session for cookie management
-        self.session = requests.Session()
+        self.session: requests.Session = TargetSession()
         self.session.headers.update(
             dict(self.wire_profile.headers("document")))
 

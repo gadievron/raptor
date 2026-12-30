@@ -48,6 +48,7 @@ from urllib.parse import urlparse, urlsplit, urlunsplit
 from core.http.hosts import canonical_transport_host
 from core.logging import get_logger
 
+from packages.web.http_route import http_proxy, no_proxy, user_proxy_env
 from packages.web.origin import origin_of
 
 logger = get_logger()
@@ -273,16 +274,21 @@ class BrowserEngine:
             self._driver_scope.__exit__(None, None, None)
             self._driver_scope = None
 
-    @staticmethod
-    def _proxy_settings() -> dict[str, str] | None:
+    def _proxy_settings(self) -> dict[str, str] | None:
+        # The proxy for model requests does not serve a target on plain http.
+        plain = urlsplit(self._base_url).scheme.lower() == "http"
+        env = user_proxy_env() if plain else os.environ
         server = (
-            os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
-            or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy")
+            (http_proxy() if plain else None)
+            or env.get("HTTPS_PROXY") or env.get("https_proxy")
+            or env.get("HTTP_PROXY") or env.get("http_proxy")
         )
         if not server:
             return None
+        if server.startswith("socks5h://"):  # Chromium's socks5 leaves names to the proxy too.
+            server = "socks5://" + server.removeprefix("socks5h://")
         proxy: dict[str, str] = {"server": server}
-        bypass = os.environ.get("NO_PROXY") or os.environ.get("no_proxy")
+        bypass = no_proxy() if plain else env.get("NO_PROXY") or env.get("no_proxy")
         if bypass:
             proxy["bypass"] = bypass
         return proxy

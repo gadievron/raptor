@@ -7,6 +7,11 @@ before preflight. This permits connectivity to the configured target without
 changing the scanner's exact-origin scope. The target URL may use HTTP or HTTPS
 and any port supported by the configured transport.
 
+That proxy carries HTTPS only. Requests to an `http://` target follow the proxy
+settings that you started RAPTOR with (`HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`)
+and go directly to the target without them. With only `HTTPS_PROXY` set, the
+browser of `--browser` uses that one.
+
 Use repeatable `--required-host HOST` or comma-separated
 `RAPTOR_WEB_REQUIRED_HOSTS` for additional DNS hosts needed by a login flow.
 These hosts are admitted to the transport proxy and do not expand the scanner's

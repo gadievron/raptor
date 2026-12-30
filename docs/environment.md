@@ -957,7 +957,10 @@ RAPTOR-specific behavior:
   in-process to point at the loopback CONNECT proxy;
   the chokepoint chains upstream through the *original* operator
   proxy. Spawned `claude` CLI children receive the operator snapshot
-  (`operator_proxy_env()`), never RAPTOR's loopback pointer.
+  (`operator_proxy_env()`), never RAPTOR's loopback pointer. Requests of
+  `/web` to an `http://` target also follow the snapshot. While a cloud
+  model is configured, they do not follow the proxy in the system settings
+  of macOS: set `HTTP_PROXY` if you need it.
 - **`NO_PROXY` loopback augmentation**: RAPTOR unions the operator's
   `NO_PROXY` with `localhost, 127.0.0.1, ::1, 0.0.0.0,
   169.254.169.254` so loopback sidecars (Ollama, SAGE, Joern) and

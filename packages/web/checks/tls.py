@@ -62,7 +62,8 @@ class HttpsRedirectCheck(Check):
                         or ipaddress.ip_address(_host).is_private
                 except ValueError:
                     pass
-            _session = requests.Session()
+            from packages.web.http_route import TargetSession
+            _session = TargetSession()
             _session.trust_env = not _local
             # Off-client probe, same presentation: the fresh session
             # otherwise leaks requests' own UA mid-scan, splitting the
