@@ -111,7 +111,7 @@ class RaptorConfig:
     # Version-display convention (startup banner + doctor): a tool's
     # version is shown IF AND ONLY IF RAPTOR gates behaviour on that
     # version; presence-only otherwise. The version-gated set today:
-    #   * python  — 3.10+ floor (PEP 604 unions at import time)
+    #   * python  — floor in core/startup/python_version.py
     #   * z3      — SMT feature coverage varies by release
     #   * semgrep — rule semantics vary across releases; CI pins one
     #   * joern   — MIN_JOERN_VERSION floor (packages/joern/prereqs.py)

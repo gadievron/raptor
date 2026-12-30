@@ -27,6 +27,12 @@ import signal
 import sys
 from pathlib import Path
 
+from core.startup import python_version
+
+# Before anything that an older Python cannot even import.
+python_version.require()
+
+
 def _install_protection_active() -> bool:
     """True when this process runs inside the protected launch namespace.
 

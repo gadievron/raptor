@@ -65,6 +65,10 @@ export PATH="$PATH:$PWD/bin"
 raptor
 ```
 
+RAPTOR needs Python 3.13 or newer. `uv sync --locked` fetches one if the system has only an
+older one. Activate the environment in every new terminal; without it RAPTOR stops at once
+and names the `python3` it found.
+
 The `raptor` launcher is the recommended way to start a session, and it works from any
 directory -- it resolves the RAPTOR installation, remembers the directory you launched
 from (so commands like `/scan` default to it), runs the pre-flight trust and project

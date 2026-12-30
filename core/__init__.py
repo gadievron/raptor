@@ -36,6 +36,8 @@ class. Subsequent accesses hit the module's regular namespace
 because __getattr__ stores the resolved value.
 """
 
+from __future__ import annotations
+
 from typing import Any
 
 # Map of public name → (submodule, attribute_name). Keep in sync

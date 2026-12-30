@@ -17,6 +17,7 @@ from unittest import mock
 import pytest
 
 from core.startup import init as startup_init
+from core.startup import python_version
 from core.testing.module_bindings import patch_module_attribute
 
 
@@ -95,12 +96,7 @@ class TestRaptorDirCheck:
 
 
 class TestPythonVersionCheck:
-    """The check pings a real failure mode: ``packages/
-    exploitability_validation/schemas.py`` uses ``str | None``
-    at function-definition time without ``__future__``, so
-    importing the module on 3.9 raises ``TypeError``. We want
-    the operator to see the version mismatch BEFORE that import
-    trace."""
+    """The operator reads which Python is too old and what to do about it."""
 
     def test_runs_on_current_python_records_version(
         self, fake_repo, monkeypatch,
@@ -115,7 +111,7 @@ class TestPythonVersionCheck:
     def test_old_python_emits_failure_glyph_and_warning(
         self, fake_repo, monkeypatch,
     ):
-        # Force version_info < 3.10. NamedTuple-style replacement
+        # Force an older version_info. NamedTuple-style replacement
         # so sys.version_info comparisons still work.
         from collections import namedtuple
         VI = namedtuple(
@@ -132,15 +128,13 @@ class TestPythonVersionCheck:
         version_parts = [p for p in parts if p.startswith("Python ")]
         # Failure glyph ⇒ doctor classifies as failure.
         assert any("✗" in p for p in version_parts), version_parts
-        # Warning carries the reason (PEP 604 / schemas.py) so
-        # operator knows WHY 3.10 is required.
+        floor = "{}.{}".format(*python_version.FLOOR)
         match = [
             w for w in warnings
-            if "Python 3.9.18" in w and "3.10+" in w
+            if "this python3 is 3.9.18" in w and f"Python {floor} or newer" in w
         ]
         assert match, warnings
-        assert "PEP 604" in match[0]
-        assert "schemas.py" in match[0]
+        assert "uv sync --locked" in match[0]
 
     def test_current_python_emits_pass_glyph(
         self, fake_repo, monkeypatch,
@@ -148,11 +142,10 @@ class TestPythonVersionCheck:
         parts, warnings = _run_check_env(monkeypatch)
         version_parts = [p for p in parts if p.startswith("Python ")]
         assert version_parts
-        # On any 3.10+ host (which CI is), the part carries ✓.
         assert any("✓" in p for p in version_parts), version_parts
         # No Python-related warning.
         assert not any(
-            "Python" in w and "3.10+" in w for w in warnings
+            "or newer, but this python3" in w for w in warnings
         )
 
 

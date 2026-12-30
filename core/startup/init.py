@@ -848,24 +848,12 @@ def check_env(unavailable_features: set) -> tuple[list, list]:
     if os.getuid() == 0:
         warnings.append("Running as root is strongly discouraged — RAPTOR executes untrusted build commands, compiles PoCs, and runs fuzzing targets")
 
-    # Python version. RAPTOR requires 3.10+: ``packages/
-    # exploitability_validation/schemas.py`` (and other sites)
-    # uses PEP 604 union syntax (``str | None``) at function-
-    # definition time without ``from __future__ import
-    # annotations``, so the module fails to import on 3.9 with
-    # a confusing ``TypeError: unsupported operand type(s) for |``.
-    # Surface the version mismatch early so the operator sees
-    # "wrong Python" instead of a deep import trace.
     import platform
+    from core.startup import python_version
     py_version_str = platform.python_version()
-    if sys.version_info < (3, 10):  # noqa: UP036 — deliberate runtime guard: surface "wrong Python" to operators on old interpreters
+    if too_old := python_version.problem():
         parts.append(f"Python {py_version_str} ✗")
-        warnings.append(
-            f"Python {py_version_str} at {sys.executable} — RAPTOR "
-            f"requires Python 3.10+. PEP 604 union syntax used in "
-            f"packages/exploitability_validation/schemas.py fails "
-            f"to import on older versions."
-        )
+        warnings.append(too_old)
     else:
         parts.append(f"Python {py_version_str} ✓")
 

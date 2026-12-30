@@ -427,6 +427,11 @@ if ! command -v python3 >/dev/null 2>&1; then
     echo "raptor: python3 not found" >&2
     exit 1
 fi
+# The later stages of one launch run under the interpreter checked here.
+case "${1:-}" in
+    --_protected-install-stage|--_scratch-session-stage) ;;
+    *) python3 -I -S -B "$RAPTOR_DIR/core/startup/python_version.py" || exit 1 ;;
+esac
 
 # Inner dispatch inherits the already established launch boundary. Verify its
 # live ancestor credential before accepting any inherited scratch path.
