@@ -29,8 +29,8 @@ def fake_creds():
 
 
 @pytest.fixture
-def peer(tmp_path):
-    path = tmp_path / "peer"
+def peer(short_socket_dir):  # The path limit of a socket is 108 bytes.
+    path = short_socket_dir / "peer"
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
             listener.bind(str(path))
@@ -100,13 +100,13 @@ def test_startup_failure_closes_request_socket(stage, error, after, peer, monkey
             socket.socket.close(client)
 
 
-def test_actual_missing_peer_closes_request_socket(tmp_path, monkeypatch):
+def test_actual_missing_peer_closes_request_socket(short_socket_dir, monkeypatch):
     clients = []
     try:
         with monkeypatch.context() as patch:
             clients, _, _ = _instrument(patch)
             with pytest.raises(FileNotFoundError) as caught:
-                native._raw_worker_request(SimpleNamespace(socket_path=tmp_path / "absent"), "fixture-token")
+                native._raw_worker_request(SimpleNamespace(socket_path=short_socket_dir / "absent"), "fixture-token")
             assert caught.value.__traceback__ is not None
             assert len(clients) == 1 and clients[0].fileno() == -1
     finally:
