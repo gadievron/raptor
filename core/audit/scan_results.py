@@ -76,7 +76,7 @@ def _digests_in_database(database: Path, target_path: Path, names: Iterable[str]
             total += info.file_size
             if info.file_size > _MAX_FILE_BYTES or total > _MAX_TOTAL_BYTES:
                 continue
-            with archive.open(info) as content:
+            with archive.open(info) as content:  # raw-open: archive member, its size is checked above
                 found[name] = hashlib.file_digest(content, "sha256").hexdigest()  # type: ignore[arg-type]
     return found
 

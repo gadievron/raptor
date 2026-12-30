@@ -697,7 +697,7 @@ def _link_turn(root):
 
 def _link_bytes(root,key):
     """The present content of the link, only to notice a change."""
-    try:return (root/'ordinary-g-links'/(key+'.json')).read_bytes()
+    try:return (root/'ordinary-g-links'/(key+'.json')).read_bytes()  # raw-open: RAPTOR's own small cache link, only compared
     except OSError:return None
 
 

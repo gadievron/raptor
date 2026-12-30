@@ -17,7 +17,7 @@ def is_program(target: Path) -> bool:
     if target.suffix == ".gpr":
         return True
     try:
-        with open(target, "rb") as f:
+        with open(target, "rb") as f:  # raw-open: four bytes of the target that the user named
             magic = f.read(4)
     except OSError:
         return False
