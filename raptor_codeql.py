@@ -550,11 +550,11 @@ Examples:
     )
     parser.add_argument(
         "--force", action="store_true",
-        help="Delete and recreate the CodeQL database from scratch. Slow — "
-             "5-30min on real repos. Default is to reuse a cached database "
-             "keyed by repo + source SHA. Pass this only when the cache is "
-             "known stale (e.g. local edits the content hash didn't pick up); "
-             "do NOT pass it habitually as it throws away every cached build.",
+        help="Make the CodeQL database again even if a saved one fits. Slow: "
+             "5 to 30 minutes for a large project. Without it, a saved "
+             "database is used only if every file of the project has the same "
+             "content, so an edit never needs this. Use it when something "
+             "outside the project changed, such as system headers.",
     )
     parser.add_argument("--extended", action="store_true", help="Use extended security suites")
     parser.add_argument("--min-files", type=int, default=3, help="Min files to detect language")

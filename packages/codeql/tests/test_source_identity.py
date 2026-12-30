@@ -1,5 +1,6 @@
 """A saved database is used again only for the same source content."""
 
+import json
 import os
 import subprocess
 
@@ -194,13 +195,75 @@ def test_a_recently_changed_file_is_not_remembered(tree):
 
 def test_changes_during_a_build(tree):
     before = source_manifest(tree)
-    assert not changed_since(tree, before, new_files_allowed=False)
+
+    def changed(new_files_allowed):
+        return changed_since(before, source_manifest(tree), new_files_allowed=new_files_allowed)
+
+    assert not changed(False)
     (tree / "main.o").write_text("object")
-    assert changed_since(tree, before, new_files_allowed=False)
-    assert not changed_since(tree, before, new_files_allowed=True)
+    assert changed(False) and not changed(True)
     (tree / "src" / "main.c").write_text("int b;\n")
-    assert changed_since(tree, before, new_files_allowed=True)
-    assert changed_since(tree, None, new_files_allowed=True)
+    assert changed(True)
+    assert changed_since(None, before, new_files_allowed=True)
+    assert changed_since(before, None, new_files_allowed=True)
+
+
+def test_a_file_changed_and_changed_back_during_a_scan_counts(tree):
+    path = tree / "src" / "main.c"
+    content, before = path.read_bytes(), source_manifest(tree)
+    _rewrite(path, content.replace(b"int a = 1", b"int a = 2"))
+    _rewrite(path, content)
+    after = source_manifest(tree)
+    assert after == before
+    assert changed_since(before, after, new_files_allowed=False)
+    assert not changed_since(before, after, new_files_allowed=True)
+
+
+def test_names_of_branches_and_tags_do_not_count(tree):
+    git = tree / ".git"
+    for folder in ("refs/heads", "refs/tags", "logs/refs/heads"):
+        (git / folder).mkdir(parents=True)
+    key, commit = _key(tree), "0123456789abcdef0123456789abcdef01234567"
+    (git / "refs/heads/fix.py").write_text(commit + "\n")
+    (git / "refs/tags/release.final").write_text(commit + "\n")
+    (git / "refs/heads/other.js").write_text("ref: refs/heads/fix.py\n")
+    (git / "logs/refs/heads/fix.py").write_text(f"{'0' * 40} {commit} A <a@b> 1 +0000\tcommit: x\n")
+    assert _key(tree) == key
+    (git / "refs/heads/source.py").write_text("import os\n")
+    assert _key(tree) != key
+
+
+def test_a_project_that_is_too_large_is_not_compared(tree, monkeypatch):
+    lines = []
+    monkeypatch.setattr(source_identity.logger, "warning", lambda text, *args: lines.append(text % args))
+    monkeypatch.setattr(source_identity, "_MAX_BYTES", 9000)
+    assert source_manifest(tree) is None
+    assert source_manifest(tree) is None
+    assert len(lines) == 1 and "too much to compare" in lines[0]
+
+
+def test_results_inside_the_project_do_not_count(tree):
+    from core.run.metadata import RUN_METADATA_FILE
+
+    def key(out):
+        return manifest_digest(tree, source_manifest(tree, None, out))
+
+    first, second = tree / "results" / "one", tree / "results" / "two"
+    (first / "codeql").mkdir(parents=True)
+    (first / RUN_METADATA_FILE).write_text("{}")
+    empty = key(first / "codeql")
+    (first / "semgrep.sarif").write_text("{}")
+    (first / "codeql" / "report.json").write_text("{}")
+    assert key(first / "codeql") == empty
+    (second / "codeql").mkdir(parents=True)
+    (second / RUN_METADATA_FILE).write_text("{}")
+    assert key(second / "codeql") == empty
+    (first / "codeql" / "example.c").write_text("int e;\n")
+    assert key(first / "codeql") != empty
+    # The project itself is never left out.
+    whole = key(tree)
+    (tree / "page.html").write_text("<script></script>\n")
+    assert key(tree) != whole
 
 
 def test_a_recorded_database_of_other_source_is_recognised(tree, tmp_path, monkeypatch):
@@ -214,3 +277,29 @@ def test_a_recorded_database_of_other_source_is_recognised(tree, tmp_path, monke
     assert not saved_for_other_source(tmp_path / "own" / "cpp-db", tree)
     (tree / "src" / "main.c").write_text("int b;\n")
     assert saved_for_other_source(fits, tree)
+
+
+@pytest.mark.usefixtures("_owned_codeql_writer_metadata")
+def test_a_database_from_another_cache_folder_is_recognised(tree, tmp_path):
+    from packages.codeql import cache_integrity
+    folder = tmp_path / "earlier-cache"
+
+    def saved(slot, **fields):
+        place = folder / slot
+        place.mkdir(parents=True, exist_ok=True)
+        entry = {"repo_hash": slot, "language": "cpp", **fields}
+        entry = cache_integrity.stamp(f"{slot}/cpp", entry)
+        (place / "cpp-metadata.json").write_text(json.dumps(entry))
+        return place / "cpp-db"
+
+    before = _key(tree)
+    assert not saved_for_other_source(saved(before), tree)
+    (tree / "main.o").write_text("object")
+    after = _key(tree)
+    assert saved_for_other_source(saved(before), tree)
+    built = saved(before, source_after_build=after)
+    assert not saved_for_other_source(built, tree)
+    forged = json.loads((built.parent / "cpp-metadata.json").read_text())
+    forged["file_count"] = 7
+    (built.parent / "cpp-metadata.json").write_text(json.dumps(forged))
+    assert saved_for_other_source(built, tree)

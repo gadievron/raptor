@@ -144,7 +144,7 @@ if case["use"] == "codeql":
     from packages.codeql import database_manager, language_detector
 
     class Manager:
-        def get_cached_database(self, *_args):
+        def get_cached_database(self, *_args, **_kwargs):
             return None
 
     class Detector:

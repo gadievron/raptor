@@ -42,7 +42,7 @@ class _FakeManager:
         self.cache_probes: list[str] = []
         self.build_calls: list[dict] = []
 
-    def get_cached_database(self, repo_path, language, max_age_days=7):
+    def get_cached_database(self, repo_path, language, max_age_days=7, out_dir=None):
         self.cache_probes.append(language)
         return self.cached.get(language)
 
@@ -440,8 +440,8 @@ class TestResumeRevalidation:
             (db / "codeql-database.yml").write_text("primaryLanguage: cpp\n")
         build = Future()
         monkeypatch.setattr(source_identity, "saved_for_other_source",
-                            lambda path, _target: changed and path == saved)
-        monkeypatch.setattr(provision, "discover_codeql_dbs", lambda _target: [str(saved)])
+                            lambda path, _target, _out: changed and path == saved)
+        monkeypatch.setattr(provision, "discover_codeql_dbs", lambda _target, _out: [str(saved)])
         monkeypatch.setattr(provision, "load_key_for_builds", lambda *a, **k: None)
         monkeypatch.setattr(provision, "provision_codeql_dbs", lambda *a, **k:
                             provision.CodeqlProvision(build_future=build))

@@ -27,7 +27,7 @@ def test_both_databases_are_signed_and_the_key_is_kept_from_the_builds(tmp_path,
     key, tokens, seen = data / "raptor" / "codeql-cache-mac.key", {}, {}
 
     class Manager:
-        def get_cached_database(self, *_args):
+        def get_cached_database(self, *_args, **_kwargs):
             return None
 
         def supports_buildless(self, _language):
@@ -83,7 +83,7 @@ def test_without_a_build_the_key_is_not_loaded(tmp_path, monkeypatch):
     monkeypatch.setattr(RaptorConfig, "CODEQL_ENABLED", True)
 
     class Manager:
-        def get_cached_database(self, *_args):
+        def get_cached_database(self, *_args, **_kwargs):
             return tmp_path / "cached"
 
     class Detector:
@@ -113,7 +113,7 @@ def test_no_key_for_a_build_that_will_not_happen(tmp_path, monkeypatch, why):
                                      and language not in database_manager.BUILDLESS_MIN_VERSIONS)
 
     class Manager:
-        def get_cached_database(self, *_args):
+        def get_cached_database(self, *_args, **_kwargs):
             return None
 
     class Detector:

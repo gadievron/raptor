@@ -130,7 +130,7 @@ def _update_status(out_dir: Path | None, **fields: Any) -> None:
         logger.debug("codeql provision status update failed", exc_info=True)
 
 
-def discover_codeql_dbs(target_path: Path) -> list[str]:
+def discover_codeql_dbs(target_path: Path, out_dir: Path | None = None) -> list[str]:
     """Discovery-only probe of the shared cache (no builds, no trust).
 
     Used by resume to cheaply re-fill databases for the same tree:
@@ -151,7 +151,7 @@ def discover_codeql_dbs(target_path: Path) -> list[str]:
         found: list[str] = []
         for language in sorted(detected):
             cached = manager.get_cached_database(
-                Path(target_path), language,
+                Path(target_path), language, out_dir=out_dir,
             )
             if cached is not None:
                 found.append(str(cached))
@@ -190,9 +190,10 @@ def databases_for_resume(
     """
     from packages.codeql.source_identity import saved_for_other_source
     usable = validate_db_paths(recorded)
-    current = [p for p in usable if not saved_for_other_source(Path(p), target_path)]
+    current = [p for p in usable
+               if not saved_for_other_source(Path(p), target_path, out_dir)]
     if len(current) == len(usable):
-        return list(dict.fromkeys([*current, *discover_codeql_dbs(target_path)])), None
+        return list(dict.fromkeys([*current, *discover_codeql_dbs(target_path, out_dir)])), None
     print("CodeQL: the databases of the earlier part of this audit do not match the "
           "source as it is now; they are made again", flush=True)
     load_key_for_builds(target_path, out_dir=out_dir)
@@ -261,7 +262,7 @@ def load_key_for_builds(target_path: Path, *, out_dir: Path | None = None) -> No
         trusted = resolve_build_execution(None, target_path=target_path, run_dir=out_dir)
         needed = any(
             (trusted or language not in AUTOBUILD_LANGUAGES or language in BUILDLESS_MIN_VERSIONS)
-            and manager.get_cached_database(target_path, language) is None
+            and manager.get_cached_database(target_path, language, out_dir=out_dir) is None
             for language in sorted(detected))
     except Exception:  # noqa: BLE001 — the provisioning reports the same problem
         logger.debug("codeql provisioning: build not foreseen", exc_info=True)
@@ -374,7 +375,7 @@ def provision_codeql_dbs(
             # between. The consumers already degrade per-call on a
             # missing/invalid database (the run continues without the
             # channel), so the race costs receipts, never correctness.
-            cached = manager.get_cached_database(target_path, language)
+            cached = manager.get_cached_database(target_path, language, out_dir=out_dir)
         except Exception:  # noqa: BLE001
             logger.debug(
                 "codeql cache probe failed for %s", language, exc_info=True,

@@ -159,7 +159,7 @@ autonomous analysis pipeline.
 | `--traced-build` | off | Opt into traced-build C/C++ extraction (executes the repo's build system — asserts trust in the repo). Default is buildless |
 | `--no-traced-build` | off | Force buildless extraction for this run, overriding both `--traced-build` and the project's `build` trust marker |
 | `--out <dir>` | auto | Output directory |
-| `--force` | off | Delete and recreate the CodeQL database from scratch |
+| `--force` | off | Make the CodeQL database again even if a saved one fits |
 | `--extended` | off | Use `security-extended` suites instead of `security-and-quality` |
 | `--min-files <n>` | 3 | Minimum source files to consider a language present |
 | `--codeql-cli <path>` | auto | Path to the `codeql` binary |
@@ -318,17 +318,26 @@ keeps its existing policy.
 Databases are cached, validated for integrity, and expire after 7 days.
 A cached database is used again only if every file in the source folder
 has the same content. RAPTOR reads all files for this, also files that
-Git ignores or does not track and the files of submodules. Only Git's own
-data in `.git` is left out. For 20,000 files (240 MB) this takes about
-3 seconds of processor time. The CodeQL version and, for a traced build,
-the build command must also be the same. If a saved database does not fit,
-RAPTOR says why in one line and builds a new one. It also does so if it
-cannot read everything, for example because a link points to a folder
-outside the project. If the source changes while a database is built,
-that database is used for this run only. A resumed audit and `/validate`
-check databases from an earlier run in the same way. Files outside the
-project, such as system headers, are not compared; after changing those,
-use `--force`.
+Git ignores or does not track and the files of submodules. Git's own data
+in `.git` does not count. If the folder given with `--out` lies inside the
+project, reports in it do not count either, but source files in it do.
+For 20,000 files (240 MB) the comparison takes about 3 seconds of
+processor time. The CodeQL version and, for a traced build, the build
+command must also be the same.
+
+A traced build usually leaves files such as object files in the project.
+Its database is also used again for the project with those files, as long
+as the build changed none of the files that were there before.
+
+If a saved database does not fit, RAPTOR says why in one line and builds a
+new one. It also builds a new one for every scan if it cannot read
+everything, for example because a link points to a folder outside the
+project, or if the project has more than 20 GB or 2 million files. If the
+source changes while a database is built, that database is used for this
+scan only. A resumed audit and `/validate` check databases from an earlier
+run in the same way. Files outside the project, such as system headers,
+are not compared; after changing those, use `--force`.
+
 Multi-language targets build databases in parallel. Pass `--force` to
 bypass the cache and recreate from scratch.
 

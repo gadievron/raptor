@@ -106,7 +106,9 @@ from core.security.credential_env import (
     is_credential_redirect_shaped,
 )
 from packages.codeql.cache_integrity import EntryUnchecked
-from packages.codeql.source_identity import changed_since, manifest_digest, source_manifest
+from packages.codeql.source_identity import (
+    SourceManifest, changed_since, manifest_digest, source_manifest,
+)
 from packages.codeql.tunables import CodeQLTunables
 
 logger = get_logger()
@@ -555,6 +557,9 @@ class DatabaseMetadata:
     # database_content_digest). None only in legacy entries, which
     # read as serve misses and rebuild once.
     content_digest: str | None = None
+    # The project's own build leaves files in the project. The database also
+    # fits the source with those files.
+    source_after_build: str | None = None
 
     def to_dict(self):
         return asdict(self)
@@ -781,14 +786,17 @@ class DatabaseManager:
         """Back-compat wrapper: :meth:`supports_buildless` for cpp."""
         return self.supports_buildless("cpp")
 
-    def compute_repo_hash(self, repo_path: Path, source: dict[str, str] | None = None) -> str:
+    def compute_repo_hash(self, repo_path: Path, source: SourceManifest | None = None,
+                          out_dir: Path | None = None) -> str:
         """Cache key: the project's path and the content of all its files.
 
         See :mod:`packages.codeql.source_identity`. A tree that cannot be read
         completely gets a new key on every call, so nothing is reused for it.
         *source* is the manifest, if the caller has already read it.
         """
-        return manifest_digest(repo_path, source or source_manifest(repo_path, self.db_root))
+        if source is None:
+            source = source_manifest(repo_path, self.db_root, out_dir)
+        return manifest_digest(repo_path, source)
 
     def get_database_dir(self, repo_hash: str, language: str) -> Path:
         """Get database directory path."""
@@ -891,6 +899,7 @@ class DatabaseManager:
         traced_build: bool | None = None,
         repo_hash: str | None = None,
         build_command: str | None = None,
+        out_dir: Path | None = None,
     ) -> Path | None:
         """
         Check if valid cached database exists.
@@ -925,6 +934,8 @@ class DatabaseManager:
             build_command: The build command of a traced request. A
                 traced database made with another command is a miss.
                 ``None`` skips the check.
+            out_dir: The folder for the results of this run. It does not
+                count as source if it lies inside the project.
 
         Returns:
             Path to cached database or None
@@ -932,11 +943,45 @@ class DatabaseManager:
         if max_age_days is None:
             max_age_days = self._cache_ttl_days()
         if repo_hash is None:
-            repo_hash = self.compute_repo_hash(repo_path)
+            repo_hash = self.compute_repo_hash(repo_path, out_dir=out_dir)
+        for slot in (repo_hash, *self._slots_after_build(repo_hash, language)):
+            found = self._serve_slot(slot, repo_hash, language, max_age_days,
+                                     traced_build, build_command)
+            if found is not None:
+                return found
+        return None
+
+    #: How many saved entries are looked at when they are searched.
+    _MAX_SLOTS_SEARCHED = 1000
+
+    def _slots_after_build(self, source_key: str, language: str) -> list[str]:
+        """Entries whose build left the project as it is now, newest first.
+
+        Only candidates: their signature is checked before one is used.
+        """
+        found: list[tuple[str, str]] = []
+        try:
+            for slot in itertools.islice(self.db_root.iterdir(), self._MAX_SLOTS_SEARCHED):
+                if slot.name == source_key or not (slot / f"{language}-db").is_dir():
+                    continue
+                data = load_json(slot / f"{language}-metadata.json", max_bytes=1024 * 1024)
+                if isinstance(data, dict) and data.get("source_after_build") == source_key:
+                    found.append((str(data.get("created_at")), slot.name))
+        except OSError as exc:
+            logger.debug("saved databases not listed: %s", exc)
+        return [name for _created, name in sorted(found, reverse=True)]
+
+    def _serve_slot(
+        self, repo_hash: str, source_key: str, language: str, max_age_days: int,
+        traced_build: bool | None, build_command: str | None,
+    ) -> Path | None:
+        """The database of one entry, if it passes every check for this request."""
         db_path = self.get_database_dir(repo_hash, language)
         metadata = self.load_metadata(repo_hash, language)
 
         if not db_path.exists() or not metadata:
+            return None
+        if source_key not in (repo_hash, metadata.source_after_build):
             return None
 
         # Check if database is valid
@@ -1167,7 +1212,7 @@ class DatabaseManager:
         Only for the message: what is reused is decided by the key alone.
         """
         try:
-            for slot in itertools.islice(self.db_root.iterdir(), 1000):
+            for slot in itertools.islice(self.db_root.iterdir(), self._MAX_SLOTS_SEARCHED):
                 if slot.name == repo_hash or not (slot / f"{language}-db").is_dir():
                     continue
                 data = load_json(slot / f"{language}-metadata.json", max_bytes=1024 * 1024)
@@ -1774,7 +1819,7 @@ class DatabaseManager:
 
         # The content is read once for the whole create, and compared
         # again before the finished database becomes reusable.
-        source = source_manifest(repo_path, self.db_root)
+        source = source_manifest(repo_path, self.db_root, audit_run_dir)
         repo_hash = self.compute_repo_hash(repo_path, source)
         # An explicit build command is part of what a traced database is.
         build_command = (build_system.command if build_system else "") if traced_build else None
@@ -1791,7 +1836,7 @@ class DatabaseManager:
             if cached_db:
                 held.close()
                 duration = time.time() - start_time
-                metadata = self.load_metadata(repo_hash, language)
+                metadata = self.load_metadata(cached_db.parent.name, language)
                 return DatabaseResult(
                     success=True,
                     language=language,
@@ -1867,7 +1912,7 @@ class DatabaseManager:
             if cached:
                 held.close()
                 duration = time.time() - start_time
-                metadata = self.load_metadata(repo_hash, language)
+                metadata = self.load_metadata(cached.parent.name, language)
                 return DatabaseResult(
                     success=True, language=language,
                     database_path=cached, metadata=metadata,
@@ -2359,6 +2404,7 @@ class DatabaseManager:
             # build grant) and stamped into the MAC'd sidecar; stays
             # None on every non-promote outcome.
             content_digest: str | None = None
+            source_after_build: str | None = None
             if success and not staging_is_real:
                 success = False
                 errors.append(
@@ -2484,12 +2530,14 @@ class DatabaseManager:
                 did_promote = False
                 used_cached = False
                 try:
-                    if changed_since(repo_path, source, new_files_allowed=executes_build,
-                                     skip=self.db_root):
+                    after = source_manifest(repo_path, self.db_root, audit_run_dir)
+                    if changed_since(source, after, new_files_allowed=executes_build):
                         # Used for this run only: it may hold older or newer
                         # content than its key says.
                         raise OSError(errno.ECANCELED,
                                       "the source changed while the database was made")
+                    if executes_build:
+                        source_after_build = manifest_digest(repo_path, after)
                     # Pre-flight existence check. `os.rename` on Linux
                     # silently SUCCEEDS when the target is an empty
                     # directory — it replaces the empty dir without
@@ -2729,9 +2777,13 @@ class DatabaseManager:
                         # can still proceed. Future runs will rebuild. Rename
                         # out of the staging GC's scope first so a sibling's
                         # cache-miss GC can't delete it mid-analysis.
-                        logger.warning(
-                            "Could not promote staging to canonical (%s); using staging path", e
-                        )
+                        if e.errno == errno.ECANCELED:
+                            logger.warning("The source changed while the CodeQL database was made; "
+                                           "it is used for this scan only")
+                        else:
+                            logger.warning(
+                                "Could not promote staging to canonical (%s); using staging path", e
+                            )
                         final_path = self._detach_staging_from_gc(
                             staging_path, language,
                             slot_dir=canonical_path.parent,
@@ -2787,6 +2839,7 @@ class DatabaseManager:
                 errors=errors,
                 database_path=str(final_path) if final_path else "",
                 content_digest=content_digest,
+                source_after_build=source_after_build,
             )
 
             # Save metadata only when WE promoted to canonical. If we used
@@ -2937,6 +2990,8 @@ class DatabaseManager:
         # would each claim every core; divide instead (an explicit
         # numeric codeql_threads is respected inside from_tuning).
         _share = min(max_workers, len(language_build_map)) or 1
+        source = (source_manifest(repo_path, self.db_root, audit_run_dir)
+                  if len(language_build_map) > 1 else None)
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             # Submit all tasks
             future_to_lang = {
@@ -2975,7 +3030,35 @@ class DatabaseManager:
                         cached=False,
                     )
 
+        if source is not None:
+            self._record_source_after_all_builds(repo_path, source, results, audit_run_dir)
         return results
+
+    def _record_source_after_all_builds(
+        self, repo_path: Path, source: SourceManifest, results: dict[str, DatabaseResult],
+        out_dir: Path | None,
+    ) -> None:
+        """Let a traced database also fit the source as the last build left it.
+
+        The build of another language can add files after its own ended. A
+        database made without running a build may miss those files, so for it
+        nothing is recorded.
+        """
+        if all(result.cached or not result.success for result in results.values()):
+            return
+        after = source_manifest(repo_path, self.db_root, out_dir)
+        if changed_since(source, after, new_files_allowed=True):
+            return
+        before_key = manifest_digest(repo_path, source)
+        after_key = manifest_digest(repo_path, after)
+        for language, result in results.items():
+            saved = result.metadata
+            if (result.success and saved is not None and saved.source_after_build is not None
+                    and before_key in (saved.repo_hash, saved.source_after_build)
+                    and saved.source_after_build != after_key
+                    and result.database_path == self.get_database_dir(saved.repo_hash, language)):
+                saved.source_after_build = after_key
+                self.save_metadata(saved)
 
     def validate_database(self, db_path: Path) -> bool:
         """
