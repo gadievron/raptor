@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slow_partition: [main, caller-panel]
+        slow_partition: [main, sandboxed-programs, caller-panel]
     # Playwright 1.60.0 has no Ubuntu 26 dependency/browser support.
     # Keep the native browser lane on its supported LTS image.
     runs-on: ubuntu-24.04
@@ -348,6 +348,9 @@ jobs:
 
       # RAPTOR_MAX_SESSION_SECONDS: per-partition wallclock tripwire (root
       # conftest). Keep the complete caller-panel module on its own lane.
+      # core/sandbox and packages/exploit_feasibility also have their own:
+      # they start real sandboxed programs, some with faults on purpose, and
+      # a process may then refuse to load a signing key it has not used yet.
       # Allow 45 minutes for tests, with 15 additional minutes in the job
       # timeout for setup and report uploads. Keep the tripwire enabled so
       # further growth remains visible before the job is forcibly cancelled.
@@ -380,7 +383,17 @@ jobs:
             --diagnostic-prefix "$RUNNER_TEMP/slow-watchdog" -- \
             python -m pytest -p core.testing.pytest_progress -n 2 --dist loadfile --no-loadscope-reorder -m "slow and not integration" core packages engine .github/tests .github/scripts/tests \
             --ignore=engine/semgrep/tests \
-            --deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration --ignore=packages/codeql/tests/test_pack_dependency_resolution.py --ignore=core/audit/tests/test_original_caller_panel_continuation_sdk.py -q --durations=25 \
+            --deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration --ignore=packages/codeql/tests/test_pack_dependency_resolution.py --ignore=core/audit/tests/test_original_caller_panel_continuation_sdk.py --ignore=core/sandbox --ignore=packages/exploit_feasibility -q --durations=25 \
+            --junitxml="$RUNNER_TEMP/slow.xml"
+              ;;
+            sandboxed-programs)
+          python .github/scripts/pytest_session_watchdog.py \
+            --budget-seconds "$RAPTOR_MAX_SESSION_SECONDS" \
+            --progress "$RUNNER_TEMP/slow-progress.jsonl" \
+            --diagnostic-prefix "$RUNNER_TEMP/slow-watchdog" -- \
+            python -m pytest -p core.testing.pytest_progress -n 2 --dist loadfile --no-loadscope-reorder -m "slow and not integration" core/sandbox packages/exploit_feasibility \
+            --ignore=engine/semgrep/tests \
+            --deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration --ignore=packages/codeql/tests/test_pack_dependency_resolution.py -q --durations=25 \
             --junitxml="$RUNNER_TEMP/slow.xml"
               ;;
             caller-panel)
@@ -526,6 +539,11 @@ jobs:
         with:
           name: nightly-slow-integration-results-main
           path: ${{ runner.temp }}/slow-reports/main
+      - name: Download sandboxed-programs slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-sandboxed-programs
+          path: ${{ runner.temp }}/slow-reports/sandboxed-programs
       - name: Download caller-panel slow report
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -536,6 +554,7 @@ jobs:
           python3 .github/scripts/check_skip_budget.py \
             --lane nightly-slow --full \
             --junit-xml "$RUNNER_TEMP/slow-reports/main/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/sandboxed-programs/slow.xml" \
             --junit-xml "$RUNNER_TEMP/slow-reports/caller-panel/slow.xml"
 
   java-query-regressions:

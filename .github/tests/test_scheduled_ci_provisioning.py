@@ -219,7 +219,7 @@ DETECTOR_SELECTORS = (
 )
 
 
-def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
+def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0, pytest_fails='pytest',
                           cohort_status=0, cohort_variant='healthy',
                           detector_status=0, detector_variant='healthy'):
     """Execute the workflow shell with owned commands and no host changes."""
@@ -254,6 +254,8 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
         index = None
         if args[:5] == ['-m', 'pytest', 'core', 'packages', 'engine']:
             verb = 'pytest'
+        elif args[:2] == ['-m', 'pytest'] and args[2] in ('core/sandbox', 'packages/exploit_feasibility'):
+            verb = 'pytest-' + args[2].rpartition('/')[2]
         elif args[:3] == ['-m', 'pytest', '-n0'] and len(args) > 3 and args[3] in selectors:
             index = selectors.index(args[3]) + 1
             assert args == [
@@ -314,8 +316,8 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
         if verb == 'pristine-pytest' or detector_index is not None:
             entry['test_budget'] = os.environ.get('RAPTOR_MAX_TEST_SECONDS')
         (trace / (verb + '.json')).write_text(json.dumps(entry))
-        if verb == 'pytest':
-            raise SystemExit(int(os.environ['PYTEST_STATUS']))
+        if verb.startswith('pytest'):
+            raise SystemExit(int(os.environ['PYTEST_STATUS']) if verb == os.environ['PYTEST_FAILS'] else 0)
         if detector_index is not None:
             module, owner, name = detectors[detector_index].split('::')
             report = ET.Element('testsuite', tests='1')
@@ -411,6 +413,7 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
         env=dict(os.environ, VENV_PATH='.venv', RUNNER_TEMP=str(runner),
                  PATH=str(bin_dir) + os.pathsep + os.environ.get('PATH', ''),
                  GUARD_TRACE=str(trace), FAIL_VERB=fail_verb, PYTEST_STATUS=str(pytest_status),
+                 PYTEST_FAILS=pytest_fails,
                  KEY_SELECTORS=json.dumps(CORE_KEY_SELECTORS),
                  PRISTINE_MODULES=json.dumps(PRISTINE_ENTRY_MODULES),
                  COHORT_STATUS=str(cohort_status), COHORT_VARIANT=cohort_variant,
@@ -421,13 +424,15 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
     return result, calls, runner
 
 
-@pytest.mark.parametrize('status', [0, 1, 2], ids=['success', 'test-or-guard-failure', 'interrupted'])
-def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, status):
+@pytest.mark.parametrize(('status', 'session'), [
+    (0, 'pytest'), (1, 'pytest'), (2, 'pytest'), (1, 'pytest-sandbox'), (1, 'pytest-exploit_feasibility'),
+], ids=['success', 'test-or-guard-failure', 'interrupted', 'sandbox-failure', 'exploit-feasibility-failure'])
+def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, status, session):
     source = job('nightly_shuffled.yml', 'shuffled-fast')
     run = script(named_step(source, 'Shuffled default-tier tests (seed ${{ matrix.iteration }})'))
-    result, calls, runner = _shuffled_guard_shell(tmp_path, run, pytest_status=status)
+    result, calls, runner = _shuffled_guard_shell(tmp_path, run, pytest_status=status, pytest_fails=session)
     assert result.returncode == status, result.stdout + result.stderr
-    assert set(calls) == {'pytest', 'key-report'} | {f'key-pytest-{i}' for i in range(1, 9)}
+    assert set(calls) == {'pytest', 'pytest-sandbox', 'pytest-exploit_feasibility', 'key-report'} | {f'key-pytest-{i}' for i in range(1, 9)}
 
     # These are expected arguments only. The command above uses the real workflow.
     fixture = Path(__file__).with_name('data') / 'nightly_bulk_exclusions.toml'
@@ -438,21 +443,27 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
         assert isinstance(nodes, list) and nodes
         assert all(isinstance(node, str) and node for node in nodes)
 
-    assert calls['pytest'] == {
-        'args': ['-m', 'pytest', 'core', 'packages', 'engine',
-                 '-p', 'core.testing.llm_tripwire',
-                 '--llm-tripwire-dir', str(runner / 'llm-tripwire'),
-                 '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
-                 '-n', 'auto', '--dist', 'loadfile', '--no-loadscope-reorder',
-                 *('--deselect=' + node for node in CORE_KEY_SELECTORS),
-                 *('--deselect=' + node for node in exclusions['after_key']),
-                 *('--deselect=' + node for node in DETECTOR_SELECTORS),
-                 *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
-                 *('--deselect=' + node for node in exclusions['after_pristine']),
-                 '-q', '--durations=25', '--tb=short',
-                 '--junitxml=' + str(runner / 'fast-iter-2.xml')],
-        'seed': '12345-2', 'budget': '2400',
-    }
+    own = ('core/sandbox', 'packages/exploit_feasibility')
+    sessions = {'pytest': (['core', 'packages', 'engine', *('--ignore=' + folder for folder in own)], '', '')}
+    for folder in own:
+        name = folder.rpartition('/')[2]
+        sessions['pytest-' + name] = [folder], '/' + name, '-' + name
+    for call, (selection, journal, report) in sessions.items():
+        assert calls[call] == {
+            'args': ['-m', 'pytest', *selection,
+                     '-p', 'core.testing.llm_tripwire',
+                     '--llm-tripwire-dir', str(runner / 'llm-tripwire') + journal,
+                     '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
+                     '-n', 'auto', '--dist', 'loadfile', '--no-loadscope-reorder',
+                     *('--deselect=' + node for node in CORE_KEY_SELECTORS),
+                     *('--deselect=' + node for node in exclusions['after_key']),
+                     *('--deselect=' + node for node in DETECTOR_SELECTORS),
+                     *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
+                     *('--deselect=' + node for node in exclusions['after_pristine']),
+                     '-q', '--durations=25', '--tb=short',
+                     '--junitxml=' + str(runner / f'fast-iter-2{report}.xml')],
+            'seed': '12345-2', 'budget': '2400',
+        }
     for index, node in enumerate(CORE_KEY_SELECTORS, 1):
         assert calls[f'key-pytest-{index}'] == {
             'args': ['-m', 'pytest', '-n0', node, '-p', 'core.testing.llm_tripwire',

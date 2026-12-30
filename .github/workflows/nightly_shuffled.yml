@@ -85,6 +85,11 @@ jobs:
       #     accumulating cross-file coverage; the single-process shape
       #     stays one flag away (drop -n) when chasing a specific
       #     order bug;
+      #   * core/sandbox and packages/exploit_feasibility start real
+      #     sandboxed programs in nearly every file, some of them with
+      #     faults on purpose. After that a process may refuse to load a
+      #     signing key it has not used yet, so these folders get sessions
+      #     of their own, as in tests.yml;
       #   * the egress-leak guard is xdist-ENFORCED (workers report
       #     through the controller's marker dir — root conftest), so
       #     parallelism costs no guard power.
@@ -124,17 +129,22 @@ jobs:
           status=0
           seed="${{ github.run_id }}-${{ matrix.iteration }}"
           echo "seed=${seed}"
-          RAPTOR_RANDOMISE_TESTS="$seed" \
-          RAPTOR_MAX_SESSION_SECONDS=2400 \
-            python -m pytest core packages engine \
-            -p core.testing.llm_tripwire \
-            --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
-            --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
-            -n auto --dist loadfile --no-loadscope-reorder \
-            "${core_key_nodes[@]/#/--deselect=}" \
-            "${nightly_deselect[@]}" \
-            -q --durations=25 --tb=short \
-            --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml" || status=$?
+          for folder in "" core/sandbox packages/exploit_feasibility; do
+            selection=("$folder")
+            [ -n "$folder" ] || selection=(core packages engine
+              --ignore=core/sandbox --ignore=packages/exploit_feasibility)
+            RAPTOR_RANDOMISE_TESTS="$seed" \
+            RAPTOR_MAX_SESSION_SECONDS=2400 \
+              python -m pytest "${selection[@]}" \
+              -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire${folder:+/${folder##*/}}" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n auto --dist loadfile --no-loadscope-reorder \
+              "${core_key_nodes[@]/#/--deselect=}" \
+              "${nightly_deselect[@]}" \
+              -q --durations=25 --tb=short \
+              --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}${folder:+-${folder##*/}}.xml" || status=$?
+          done
           index=0
           : > "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}.pids.tsv"
           for node in "${core_key_nodes[@]}"; do
@@ -1674,6 +1684,9 @@ jobs:
       - name: Check default-tier skip count against its recorded budget
         run: |
           junit_args=(--junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml")
+          for folder in sandbox exploit_feasibility; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}-${folder}.xml")
+          done
           for index in {1..8}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml")
           done
@@ -1746,6 +1759,7 @@ jobs:
           name: nightly-shuffled-fast-iter-${{ matrix.iteration }}
           path: |
             ${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml
+            ${{ runner.temp }}/fast-iter-${{ matrix.iteration }}-*.xml
             ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml
             ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv
             ${{ runner.temp }}/pytest-detector-fresh-*.xml

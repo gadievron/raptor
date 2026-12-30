@@ -108,11 +108,23 @@ def test_owned_nightly_phase_owner_is_unique_actual_run(tmp_path, monkeypatch, v
             assert len(commands) == 2
 
 
+def test_slow_partitions_run_every_test_once():
+    main, *others = _commands("slow_tests")
+    assert {marker for marker, _, _ in (main, *others)} == {"slow and not integration"}
+    assert main[1] == TEST_ROOTS
+    assert [roots for _, roots, _ in others] == [["core/sandbox", "packages/exploit_feasibility"], [CALLER_PANEL]]
+    # The main part leaves out what the others run, and all leave out the same else.
+    for _, roots, _ in others:
+        assert {"--ignore=" + root for root in roots} <= main[2]
+    common = main[2] - {"--ignore=" + root for _, roots, _ in others for root in roots}
+    assert all(exclusions == common for _, _, exclusions in others)
+
+
 def test_slow_partition_runtime_and_single_aggregate_budget_contract():
     text = (ROOT / ".github/workflows/nightly.yml").read_text()
     slow = text.split("  slow-integration:\n", 1)[1].split("\n  slow-skip-budget:", 1)[0]
     assert "fail-fast: false" in slow
-    assert "slow_partition: [main, caller-panel]" in slow
+    assert "slow_partition: [main, sandboxed-programs, caller-panel]" in slow
     assert "RAPTOR_MAX_SESSION_SECONDS: '2700'" in slow
     assert 'case "$SLOW_PARTITION" in' in slow
     assert '*) echo "Unknown slow partition" >&2; exit 2 ;;' in slow
@@ -123,8 +135,9 @@ def test_slow_partition_runtime_and_single_aggregate_budget_contract():
     assert "needs: slow-integration" in aggregate
     assert "always() && !cancelled() && needs.slow-integration.result != 'skipped'" in aggregate
     assert '--lane nightly-slow --full' in aggregate
-    assert aggregate.count('--junit-xml ') == 2
+    assert aggregate.count('--junit-xml ') == 3
     assert 'slow-reports/main/slow.xml' in aggregate
+    assert 'slow-reports/sandboxed-programs/slow.xml' in aggregate
     assert 'slow-reports/caller-panel/slow.xml' in aggregate
     assert 'pytest_retry_reports.py merge' not in aggregate
 

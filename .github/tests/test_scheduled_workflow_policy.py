@@ -194,10 +194,14 @@ def test_shuffled_nightly_reuses_grammar_profile_and_keeps_order_coverage():
     run = script(named_step(source, 'Shuffled default-tier tests (seed ${{ matrix.iteration }})'))
     assert 'seed="${{ github.run_id }}-${{ matrix.iteration }}"' in run
     assert 'RAPTOR_RANDOMISE_TESTS="$seed"' in run
-    assert 'python -m pytest core packages engine' in run
+    assert 'selection=(core packages engine' in run and 'python -m pytest "${selection[@]}"' in run
     assert '-n auto --dist loadfile --no-loadscope-reorder' in run
     budget = script(named_step(source, 'Check default-tier skip count against its recorded budget'))
     assert '--lane nightly-default --full' in budget
+    # Every session's skips count: a folder with its own session has its own report.
+    assert 'for folder in "" core/sandbox packages/exploit_feasibility; do' in run
+    assert 'for folder in sandbox exploit_feasibility; do' in budget
+    assert '"$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}-${folder}.xml"' in budget
     # Keep grammar extras aligned; install methods remain separately keyed.
     other = named_step(job('nightly.yml', 'intentional-crashes'), 'Restore or rebuild venv')
     assert other['with'].get('cache-key-prefix') == 'venv-grammars'
@@ -398,6 +402,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
     assert upload['with'].get('retention-days') == '14'
     assert set(upload['with']['path'].splitlines()) == {
         '${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml',
+        '${{ runner.temp }}/fast-iter-${{ matrix.iteration }}-*.xml',
         '${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml',
         '${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv',
         '${{ runner.temp }}/pytest-detector-fresh-*.xml',
