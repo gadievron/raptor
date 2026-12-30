@@ -123,7 +123,7 @@ def test_clean_interrupt_transition_stays_quiet(
 
 @pytest.mark.parametrize("stop, limit", [
     ("max_cost_usd", "Spending"), ("llm_budget_exceeded", "Spending"), ("max_seconds", "Time")])
-@pytest.mark.parametrize("reviewed", [1, 2])
+@pytest.mark.parametrize("reviewed", [0, 1, 2])
 def test_a_limit_stop_is_resumable_while_reviews_are_open(
         finalize_env, monkeypatch, capsys, _private_finalize_run, stop, limit, reviewed):
     import core.audit.report as report_mod
@@ -136,16 +136,17 @@ def test_a_limit_stop_is_resumable_while_reviews_are_open(
     calls: list[list[str]] = []
     _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
     result.terminated_by = stop
-    assert mod._finalize_run(out_dir, result, "") == 0
-    shown = capsys.readouterr().out
+    assert mod._finalize_run(out_dir, result, "") == (0 if reviewed else 1)
+    streams = capsys.readouterr()
+    shown = streams.out + streams.err
     if reviewed == 2:
         assert statuses == ["completed"] and "complete" in calls[0] and "Audit complete" in shown
         assert "raptor-audit resume" not in shown
         return
     assert statuses == ["interrupted"] and "interrupt" in calls[0]
     assert "Audit NOT complete" in shown and "Audit complete" not in shown
-    assert f"{limit} limit reached with 1 of 2 functions reviewed" in shown
-    assert f"libexec/raptor-audit resume {out_dir}" in shown
+    assert f"{limit} limit reached with {reviewed} of 2 functions reviewed" in shown
+    assert f"libexec/raptor-audit resume {out_dir}" in (shown if reviewed else streams.err)
     assert ("--max-cost USD" in shown) is (limit == "Spending")
 
 
@@ -207,3 +208,17 @@ def test_the_report_of_a_limit_stop_with_held_cost_does_not_say_completed(
     expected = "interrupted" if held else "completed"
     assert written["completeness"]["run_status"] == expected
     assert ("interrupt" if held else "complete") in calls[0]
+
+
+def test_a_review_of_an_earlier_segment_counts_when_a_limit_is_reached(
+        finalize_env, monkeypatch, capsys, _private_finalize_run):
+    import core.audit.report as report_mod
+    from core.audit.tests.test_no_review_succeeded import _journal
+    mod = _load_cli()
+    out_dir, result = finalize_env
+    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out, **_: (0, 1))
+    _journal(out_dir, "finished")
+    _private_finalize_run(mod, _fake_lifecycle([], returncode=0))
+    result.terminated_by = "max_seconds"
+    assert mod._finalize_run(out_dir, result, "") == 0
+    assert "Time limit reached with 0 of 1 functions reviewed" in capsys.readouterr().out

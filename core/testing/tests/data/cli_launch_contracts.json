@@ -182,7 +182,7 @@
     "core/audit/tests/test_expanded_semgrep.py": "75628b772a66b7db38a3237ea68c579c2d3cbd42cb44b3ba0e4c2a135e319be5",
     "core/audit/tests/test_fail_open_census.py": "74660e6516cfa10f407a279747f0012b4bb568c988c94f4a57dafc3219a57c97",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
-    "core/audit/tests/test_finalize_interrupt_lifecycle.py": "e0b941b90d34a53ee5f7aa9699b0a40e6d53f4e893f8976fcc518bbe4d66c386",
+    "core/audit/tests/test_finalize_interrupt_lifecycle.py": "38504868eb0eb912a3f823a1b0a65a95d35584fcf658b811a1c181c637bd96aa",
     "core/audit/tests/test_finalize_report_delivery.py": "e5970ccdbb4f0f1f49d0755400c071153261d424041b097d6cb8b56f0188e982",
     "core/audit/tests/test_fix_history.py": "e5bf83ecacf5d3449ce5dae38d985b367f2f0f48b59c04a63e82b45f4947e4dd",
     "core/audit/tests/test_gaps_build_env.py": "5f76ae55b05fb9a0f0982066f7f45017a84eeaa3bff532ff0584957a339e1206",
@@ -207,7 +207,7 @@
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
     "core/audit/tests/test_model_body_markers.py": "00ec2fd0287a986740c9b930a269c647cdf3c6616c2115f7e96252fdb4303938",
     "core/audit/tests/test_named_functions.py": "1c9a1675ae77c415fbd9610360147cd43a804ee65bfb3f30e65fb97fda55da22",
-    "core/audit/tests/test_no_review_succeeded.py": "fc7887a59ab00cbbfcb0c13749d3d11e17c1ea01b38a1f1b52d47446358862e0",
+    "core/audit/tests/test_no_review_succeeded.py": "e8b4d9d9f41ced52b66929f1a3ddc934f4eee52166276823972a7af293c682b5",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
     "core/audit/tests/test_original_native_binary_actual_cli.py": "28eac0662e1e04e6a9d0ffaa0e716d84d099bafab313d3d87a4c13e11535e05e",
@@ -58270,6 +58270,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Use the imported audit command to finish a run that hit its spending limit. Check that the report and lifecycle request show an interruption if costs are still held and completion otherwise."
+    },
+    {
+      "path": "core/audit/tests/test_finalize_interrupt_lifecycle.py",
+      "scope": "test_a_review_of_an_earlier_segment_counts_when_a_limit_is_reached",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test calls the step that ends an audit, in the same process, for a resumed audit that reached its time limit without a new review. It checks that a review finished before the resume still counts, so the audit does not end with an error. The commands of the run lifecycle are replaced by a stand-in, so no other program is started and no model is contacted."
     },
     {
       "path": "core/audit/tests/test_git_oracle.py",

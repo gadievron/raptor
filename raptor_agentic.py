@@ -2647,7 +2647,7 @@ def run_audit_postpass(args: argparse.Namespace, target: Path, out_dir: Path) ->
                 # Stopped, but resumable: name the cause if the audit gave one.
                 cause = next(
                     (line[:1000] for line in reversed((stderr or "").splitlines())
-                     if line.startswith("error:") and "raptor-audit resume" in line),
+                     if "raptor-audit resume" in line),
                     "interrupted — resume with: libexec/raptor-audit "
                     f"resume {audit_dir}",
                 )

@@ -87,6 +87,17 @@ def _by_model(entry: Any) -> bool:
     return bool(entry.model or entry.review_claims)
 
 
+def _reviewed_here(reviews: list[Any]) -> set[tuple[str, str, int]]:
+    """A verdict imported from another run is not a review by this one."""
+    return {_key(entry.file, entry.function, entry.line_start) for entry in reviews
+            if _by_model(entry) and not (entry.reused and entry.reused_from_run != entry.run_id)}
+
+
+def has_finished_review(out_dir: Path) -> bool:
+    """Whether the model reviewed any function in this run, earlier segments included."""
+    return bool(_reviewed_here(function_reviews(Path(out_dir))))
+
+
 def load_review_failures(out_dir: Path) -> dict[str, Any] | None:
     """The recorded counts, or ``None`` when no review failed."""
     data = load_json(Path(out_dir) / FILENAME, max_bytes=_MAX_BYTES)
@@ -264,9 +275,7 @@ def conclude_reviews(out_dir: Path, result: Any, *, resumed: bool) -> None:
             else:
                 possible.setdefault(key, row["reason"])
     reviews = function_reviews(out_dir)
-    # A verdict imported from another run is not a review by this one.
-    reviewed = {_key(entry.file, entry.function, entry.line_start) for entry in reviews
-                if _by_model(entry) and not (entry.reused and entry.reused_from_run != entry.run_id)}
+    reviewed = _reviewed_here(reviews)
     current = [entry for entry in reviews if listing.is_about_present_lines(entry)]
     settled = {_key(entry.file, entry.function, entry.line_start) for entry in current}
     by_model = {_key(entry.file, entry.function, entry.line_start) for entry in current if _by_model(entry)}

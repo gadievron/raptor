@@ -242,9 +242,10 @@ def test_real_audit_stopped_by_its_cost_limit_can_be_resumed(tmp_path):
     tmp_path.chmod(0o700)
     with StandInModel("ok") as model:
         done, report = _run(tmp_path, model, "--max-cost", "0.10")
-        assert done.returncode == 0, done.stderr[-3000:]
+        assert done.returncode == 1, done.stderr[-3000:]
         assert _status(tmp_path) == "interrupted"
-        assert "Audit NOT complete" in done.stdout and "Spending limit reached" in done.stdout
+        assert "Audit NOT complete" in done.stdout
+        assert "Spending limit reached with 0 of 2 functions reviewed" in done.stderr
         assert report["completeness"]["resumable"]
         again = audit_command(tmp_path, model, "resume", str(tmp_path / "out"), "--max-cost", "5")
     assert again.returncode == 0, again.stderr[-3000:]

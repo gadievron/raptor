@@ -273,6 +273,9 @@ class TestRunAuditPostpass:
         ("error: no model review succeeded (2 failed: api_error 2). Resume with: "
          "libexec/raptor-audit resume /x\nscorecard: " + "x" * 400,
          "raptor-audit exited 1: error: no model review succeeded"),
+        ("a warning\nSpending limit reached with 0 of 4 functions reviewed. Resume with: "
+         "libexec/raptor-audit resume /x --max-cost USD",
+         "raptor-audit exited 1: Spending limit reached with 0 of 4 functions reviewed"),
         ("warnings only", "raptor-audit exited 1: interrupted"),
     ])
     def test_resumable_failure_names_cause_and_resume(

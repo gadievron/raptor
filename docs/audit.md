@@ -504,8 +504,8 @@ reviewed; the end of the audit and the report name the script and the reason.
 | At least one model review succeeded, others failed or were refused | 0 | Interrupted |
 | Model reviews were due and none succeeded | 1 | Interrupted |
 | Nothing to review, or everything skipped on purpose | 0 | Completed |
-| Stopped by a cost or time limit with reviews still open | 0 | Interrupted |
-| Stopped by a cost or time limit after some reviews failed and none succeeded | 1 | Interrupted |
+| Stopped by a cost or time limit with some reviews finished and others still open | 0 | Interrupted |
+| Stopped by a cost or time limit before any review was finished | 1 | Interrupted |
 
 A run is completed only when every function that was due has a model review. The
 report and the console name the functions without one; a resume reviews them.

@@ -2682,7 +2682,7 @@ def _finalize_run(
     limit_stop = limit_progress is not None and limit_progress[0] < limit_progress[1]
     # And a run in which a function that was due got no model review at all.
     from core.audit.review_failures import (
-        blocked_by_stored_answers, describe_failures, load_review_failures, name_failures,
+        blocked_by_stored_answers, describe_failures, has_finished_review, load_review_failures, name_failures,
         slow_answer_advice, used_up_advice, used_up_functions)
     from core.inventory.perlasm import NOT_GENERATED
     review_failures = load_review_failures(out_dir)
@@ -2961,7 +2961,8 @@ def _finalize_run(
             _int_line = _int_reason[0].upper() + _int_reason[1:] + "."
             if _limit == "spending":
                 _int_line += " A resume needs a higher limit (--max-cost)."
-            _int_exit = 0
+            # Without any review there is no result, as when every review failed.
+            _int_exit = 0 if limit_progress[0] or has_finished_review(out_dir) else 1
         elif result.terminated_by not in _INTERRUPTED_STOP_REASONS and review_failures:
             _int_reason = (f"{len(review_failures['failed'])} function(s) without a model review — "
                            f"{describe_failures(review_failures)}")
