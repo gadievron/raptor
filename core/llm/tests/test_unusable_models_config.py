@@ -36,8 +36,16 @@ def models_json(tmp_path, monkeypatch):
 @pytest.mark.parametrize("content, reason", [
     (_BROKEN, "It is not valid JSON: line 3, column "),
     (f'{{"models": [{{"model": "{_SECRET}"', "It is not valid JSON: line 1, column "),
+    (f'"{_SECRET}"', "It is neither an object nor a list."),
+    ("1", "It is neither an object nor a list."),
+    (f'{{"model": "{_SECRET}"}}', '"models" is missing.'),
+    ('{"models": null}', '"models" is not a list.'),
+    (f'{{"models": {{"model": "{_SECRET}"}}}}', '"models" is not a list.'),
+    (f'{{"models": [{{}}, "{_SECRET}"]}}', "Entry 2 is not an object."),
+    ("[1]", "Entry 1 is not an object."),
     (b'{"models": "\xff' + _SECRET.encode() + b'"}', "It is not UTF-8 text."),
-], ids=["comma", "cut-off", "not-utf-8"])
+], ids=["comma", "cut-off", "text", "number", "no-models", "models-null",
+        "models-object", "second-entry", "bare-list", "not-utf-8"])
 def test_no_model_is_chosen(models_json, caplog, content, reason):
     file = models_json(content)
     for choose in (config._get_default_primary_model, config.LLMConfig,
@@ -87,24 +95,27 @@ def test_a_file_that_cannot_be_opened_is_refused(models_json, monkeypatch):
         config._get_default_primary_model()
 
 
-@pytest.mark.parametrize("content", [None, "", "// nothing yet\n", "[]", '{"models": []}'])
+@pytest.mark.parametrize("content", [None, "", "// nothing yet\n", "[]", "{}", "null", '{"models": []}'])
 def test_a_missing_or_empty_list_still_allows_a_key(models_json, content):
     if content is not None:
         models_json(content)
     assert config._get_default_primary_model().provider == "anthropic"
 
 
-def test_a_step_that_can_do_without_a_model_says_it_in_one_line(models_json, caplog):
+@pytest.mark.parametrize("content, reason", [
+    (_BROKEN, "line 3, column"), ('{"models": null}', '"models" is not a list.')])
+def test_a_step_that_can_do_without_a_model_says_it_in_one_line(
+        models_json, caplog, content, reason):
     from core.llm.dispatcher.auth import CredentialStore, seed_from_config
     from core.startup import init
     from packages.sca.llm import get_llm_client
 
-    models_json(_BROKEN)
+    models_json(content)
     with caplog.at_level(logging.WARNING):
         seed_from_config(CredentialStore())
         assert get_llm_client() is None
     said = [record.getMessage() for record in caplog.records]
-    assert len(said) == 2 and all("line 3, column" in line and "\n" not in line for line in said)
+    assert len(said) == 2 and all(reason in line and "\n" not in line for line in said)
     lines, warnings = init.check_llm()
     assert lines == ["   llm: none until models.json is corrected"]
-    assert "line 3, column" in warnings[-1] and "\n" not in warnings[-1]
+    assert reason in warnings[-1] and "\n" not in warnings[-1]

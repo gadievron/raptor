@@ -560,8 +560,9 @@ def check_llm() -> tuple[list, list]:
         if notice:
             warnings.append(notice)
         from core.json import load_json_with_comments
+        from core.llm.detection import looks_like_analysis_settings
         from core.llm._models_config_custody import (
-            UnusableModelsConfigError, refuse_models_config,
+            UnusableModelsConfigError, model_entries, refuse_models_config,
         )
         # models.json legitimately carries ``//`` comments (the
         # dialect core.llm parses); a plain JSON parse rejects
@@ -575,10 +576,10 @@ def check_llm() -> tuple[list, list]:
                 config_path, max_bytes=_MAX_CONFIG_BYTES,
                 on_error=lambda error: refuse_models_config(config_path, error),
             )
+            if data is not None and not looks_like_analysis_settings(data):
+                models = model_entries(config_path, data)
         except UnusableModelsConfigError as unusable:
             return ["   llm: none until models.json is corrected"], [*warnings, unusable.brief]
-        if data is not None:
-            models = data.get("models", []) if isinstance(data, dict) else data
         from core.llm.entry_endpoint import (
             UnsupportedEndpointError, require_usable_endpoints,
         )

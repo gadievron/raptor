@@ -165,13 +165,13 @@ class TestGetConfiguredModels:
             result = _get_configured_models()
         assert result == []
 
-    def test_non_list_models_returns_empty(self, tmp_path):
-        """models key that isn't a list returns empty."""
+    def test_non_list_models_is_refused(self, tmp_path):
+        """No other model is chosen if 'models' is not a list."""
         config = tmp_path / "models.json"
         config.write_text(json.dumps({"models": "not a list"}))
-        with patch.dict(os.environ, {"RAPTOR_CONFIG": str(config)}):
-            result = _get_configured_models()
-        assert result == []
+        with patch.dict(os.environ, {"RAPTOR_CONFIG": str(config)}), \
+             pytest.raises(UnusableModelsConfigError, match="is not a list"):
+            _get_configured_models()
 
     def test_preserves_all_fields(self, tmp_path):
         """All config fields are preserved."""

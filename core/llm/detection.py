@@ -677,7 +677,8 @@ def _read_config_models() -> list:
             remedy) behind whatever downstream fallback runs next.
         UnsupportedEndpointError: an entry sets an ``api_base`` that its
             provider's client does not use. Raised for the same reason.
-        UnusableModelsConfigError: the file cannot be read or parsed.
+        UnusableModelsConfigError: the file cannot be read or parsed, or
+            is not a list of models.
             Raised for the same reason.
     """
     from core.llm.budget_errors import LLMBudgetExceededError
@@ -686,7 +687,7 @@ def _read_config_models() -> list:
 
     require_migrated()
     try:
-        from core.llm._models_config_custody import load_models_config
+        from core.llm._models_config_custody import load_models_config, model_entries
 
         config_path = _models_config_path()
 
@@ -694,18 +695,11 @@ def _read_config_models() -> list:
         if data is None:
             return []
 
-        # Accept both {"models": [...]} and bare [...]
-        if isinstance(data, dict):
-            if looks_like_analysis_settings(data):
-                _warn_analysis_settings_mismatch(config_path)
-                return []
-            model_list = data.get("models", [])
-            if not isinstance(model_list, list):
-                return []
-        elif isinstance(data, list):
-            model_list = data
-        else:
+        if looks_like_analysis_settings(data):
+            _warn_analysis_settings_mismatch(config_path)
             return []
+        # Accept both {"models": [...]} and bare [...]
+        model_list = model_entries(config_path, data)
 
         # Fail-closed permission gate, BEFORE anything consumes the
         # entries' api_key fields (_apply_anthropic_resolution uses

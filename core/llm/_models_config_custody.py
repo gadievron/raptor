@@ -10,7 +10,7 @@ from core.json import JsonBudgetExceededError, load_json_with_comments
 
 
 class UnusableModelsConfigError(RuntimeError, SystemExit):
-    """models.json exists, but it cannot be read or is not valid JSON.
+    """models.json exists, but it cannot be read or is not a list of models.
 
     Also a ``SystemExit``, so a command that does not handle it ends with the
     message and status 1 instead of a traceback. ``brief`` is one line for a
@@ -23,8 +23,15 @@ class UnusableModelsConfigError(RuntimeError, SystemExit):
         self.brief = brief
 
 
+class _WrongShape(ValueError):
+    """Valid JSON that is not a list of models."""
+
+
 def _reason(error):
     """Why the file cannot be used, without any text from the file."""
+    if isinstance(error, _WrongShape):
+        return (str(error), 'It must have the form {"models": [...]} with one {...} '
+                "for each model (docs/llm.md has examples).")
     if isinstance(error, json.JSONDecodeError):
         return (f"It is not valid JSON: line {error.lineno}, column {error.colno}.",
                 "Correct it there. Often a comma, a quote or a bracket is missing "
@@ -51,6 +58,31 @@ def refuse_models_config(path, error):
         "Until then no model is used, because RAPTOR cannot tell which one you chose. "
         "If you do not need the file, rename it.",
         f"{first} - {reason} {remedy}") from None
+
+
+def model_entries(path, data):
+    """The entries of a parsed models.json; none if it is empty.
+
+    Anything that is not a list of objects raises UnusableModelsConfigError.
+    """
+    wrong = ""
+    if isinstance(data, dict) and data:
+        if "models" not in data:
+            wrong = '"models" is missing.'
+        else:
+            data = data["models"]
+            if not isinstance(data, list):
+                wrong = '"models" is not a list.'
+    elif not isinstance(data, (dict, list)):
+        wrong = "It is neither an object nor a list."
+    if not wrong:
+        for number, entry in enumerate(data, 1):
+            if not isinstance(entry, dict):
+                wrong = f"Entry {number} is not an object."
+                break
+    if wrong:
+        refuse_models_config(path, _WrongShape(wrong))
+    return list(data)
 
 
 def load_models_config(path):
