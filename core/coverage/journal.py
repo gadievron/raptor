@@ -847,7 +847,7 @@ def left_out_reason(entry: Any) -> str:
 
 
 def left_out_lines(reasons: Any) -> list[str]:
-    """Tell the user how many functions were left out and why."""
+    """Tell the user how many functions were left out, why, and what to do."""
     from collections import Counter
     counted = Counter(reasons)
     total = sum(counted.values())
@@ -855,7 +855,8 @@ def left_out_lines(reasons: Any) -> list[str]:
         return []
     split = ", ".join(f"{text}: {n}" for text, n in sorted(counted.items(), key=lambda x: (-x[1], x[0])))
     return [f"{total} function{'s' if total != 1 else ''} left out by the quick check, "
-            f"not reviewed by a model ({split})"]
+            f"not reviewed by a model ({split})",
+            "To have such a function reviewed, name it in a new audit: --pin FILE:FUNCTION"]
 
 
 def is_agent_mark(entry: Any) -> bool:

@@ -24,7 +24,7 @@ from types import MappingProxyType
 from typing import Any
 
 from core.artifacts.context_map_budget import CONTEXT_MAP_CONSUMER_MAX_BYTES
-from core.coverage.journal import make_function_key
+from core.coverage.journal import left_out_reason, make_function_key
 from core.inventory.languages import SCRIPT_PER_FILE_LANGUAGES
 from core.inventory.review_policy import (
     FUNCTION_KINDS as _REVIEWABLE_KINDS,
@@ -226,6 +226,7 @@ def compute_gaps(
     reuse_stats: dict | None = None,
     seed_rereview_keys: set | None = None,
     reopen_units: set[tuple[str, str, int]] | None = None,
+    pins: list[str] | None = None,
     current_tools: frozenset[str] | None = None,
     source_roots: dict[str, Path] | None = None,
     require_c_foundation: bool = True,
@@ -315,6 +316,8 @@ def compute_gaps(
         reopen_units: ``(file, function, line_start)`` of functions whose
             follow-up review an earlier stop interrupted. Each is due again
             although it has a verdict; same-named siblings are not.
+        pins: Functions that the user named. One that an earlier
+            audit left out without asking a model is a gap again.
 
         require_c_foundation: Require current delivered C foundation entries
             for model-review retirement. Human/operator review authority and
@@ -551,6 +554,7 @@ def compute_gaps(
         reuse_stats=reuse_stats,
         current_tools=current_tools,
         journal_dirs=_journal_dirs,
+        pins=pins,
         strict_source_keys={key for key, sites in items_by_key.items()
                             if any(item.get("kind") in {"class", "global", "macro"}
                                    for item, _ in sites.values())},
@@ -1203,6 +1207,28 @@ def _classify_unmatched_fid_pin(
         "no function at the resolved address in the checklist "
         "inventory (entry-point drift or a wrong-module fid)"
     )
+
+
+def _without_left_out(entries, pins, covered: set, credits: dict | None) -> list:
+    """*entries* without the rows that only left a named function out.
+
+    Such a row never takes the place of a review that the user asked for,
+    whatever other rows there are.
+    """
+    named = set()
+    for pin in pins or ():
+        file, _, function = str(pin).rpartition(":")
+        named |= {(file, function), (file, function.rsplit(".", 1)[-1])}
+    kept = []
+    for entry in entries:
+        if (entry.file, entry.function) in named and left_out_reason(entry):
+            key = make_function_key(entry.file, entry.function)
+            covered.discard(key)
+            if credits is not None:
+                credits.pop(key, None)
+        else:
+            kept.append(entry)
+    return kept
 
 
 def _classify_unmatched_pin(
@@ -2671,6 +2697,7 @@ def _fold_journal_into_covered(
     require_c_foundation: bool = False,
     journal_dirs: list[Path] | None = None,
     strict_source_keys: set[str] | None = None,
+    pins: list[str] | None = None,
 ) -> None:
     """Fold review-journal entries into the covered-function set so
     LLM-reviewed functions suppress gaps mid-run.
@@ -2738,6 +2765,10 @@ def _fold_journal_into_covered(
         from .journal import load_entries
         own_entries = [entry for directory in journal_dirs
                        for entry in load_entries(directory, fresh=True)]
+    if pins and own_entries is not None:
+        own_entries = _without_left_out(own_entries, pins, covered, credits)
+    if pins and project_entries is not None:
+        project_entries = _without_left_out(project_entries, pins, covered, credits)
     strict = strict_source_keys or set()
     if strict:
         from core.coverage.journal_mac import row_sha256

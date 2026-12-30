@@ -3490,7 +3490,7 @@ def _review_one_function_impl(
             )
         ):
             _dead_reason = "binary_oracle_absent (not present in compiled binary)"
-    if _dead_reason:
+    if _dead_reason and not gap.get("pinned"):
         outcome = ReviewOutcome(
             file=gap["file"],
             function=gap["name"],
@@ -4246,6 +4246,9 @@ def _review_one_function_impl(
             # Prefilter skips disabled for this run: fall through to a
             # real review instead of recording a mechanical clean. The
             # prefilter's hits (below) still feed review context.
+            pf_result.skip_llm = False
+        if gap.get("pinned"):
+            # The user asked for this function by name.
             pf_result.skip_llm = False
         if pf_result.skip_llm and _validate_confirmed_gap(
             evidence_index, gap_key,
@@ -6971,6 +6974,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         reuse_stats=reuse_blocked_stats,
         seed_rereview_keys=_seed_rereview_keys,
         reopen_units=set(_left_follow_ups),
+        pins=config.pins,
         current_tools=frozenset(
             k for k, v in (tool_capabilities or {}).items() if v
         ) or None,
@@ -9951,6 +9955,7 @@ def _define_original_audit_body():
                 and key not in sinks_set
                 and key not in trust_boundary_set
                 and not gap.get("force_review")
+                and not gap.get("pinned")
             ):
                 outcome = ReviewOutcome(
                     file=gap["file"],

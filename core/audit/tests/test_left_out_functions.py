@@ -83,6 +83,7 @@ def test_report_counts_and_coverage_keep_them_apart(tmp_path):
     text = _format_summary(report)
     assert "Functions LLM-reviewed: 1" in text and "  Clean: 1" in text
     assert "2 functions left out by the quick check, not reviewed by a model" in text
+    assert "--pin FILE:FUNCTION" in text
     save_json(tmp_path / "gaps.json", {"count": 4, "gaps": [
         {"file": "a.c", "name": name, "line_start": line}
         for name, line in (("asked", 1), ("small", 10), ("getter", 20), ("open", 30))]})

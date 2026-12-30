@@ -200,12 +200,13 @@
     "core/audit/tests/test_journal_key_before_codeql_build.py": "9805799f1602de3582fe3340d6f6bfc313cc55c05845f1ced652338cfd1cb98b",
     "core/audit/tests/test_knowledge_finalization_console.py": "be7ec269d483c40da1ac1f38481333704749b32ce7909b1813851b392ee2b4c5",
     "core/audit/tests/test_knowledge_reporting.py": "e251e13ae8f47bd201cbd4962c7ee6c2246883b08c895491b9647e1b4b4b5dea",
-    "core/audit/tests/test_left_out_functions.py": "4d6c24062ab66196e88ef44317d7f462f239a66e2aef793c4d657df667e986b0",
+    "core/audit/tests/test_left_out_functions.py": "4057909a1849b870f186614361949717f101d2de759a7364448e021aff83089e",
     "core/audit/tests/test_legacy_smt_query_contracts.py": "815e9ac4aee146e80fb3d02e1c5d4acfa67c075145ced5dc6a84dd90e0e1d3a8",
     "core/audit/tests/test_lifecycle_call_timeouts.py": "78e6822a199bde5aecc5d9441ddfbf6655231cd480d62060a9cefa03c5a19c3a",
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
     "core/audit/tests/test_model_body_markers.py": "00ec2fd0287a986740c9b930a269c647cdf3c6616c2115f7e96252fdb4303938",
+    "core/audit/tests/test_named_functions.py": "1c9a1675ae77c415fbd9610360147cd43a804ee65bfb3f30e65fb97fda55da22",
     "core/audit/tests/test_no_review_succeeded.py": "fc7887a59ab00cbbfcb0c13749d3d11e17c1ea01b38a1f1b52d47446358862e0",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
@@ -58645,6 +58646,54 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "The test runs three real audit commands in one project: an audit that is interrupted by an edit of the source file, a second audit that reviews everything, and the resume of the first one. It checks that the resume accepts the reviews of the second audit and finishes. The command that makes the list of functions is stopped after at most 300 seconds. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_named_functions.py",
+      "scope": "test_a_resume_of_an_audit_with_a_named_function_repeats_only_the_interrupted_review",
+      "signature": "07e49d47db23b62bd19c1f9aeaec1b6d54c437ba26f6a83a24d6e04a00386ea9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and resumes the second one, in which the model gives one unusable answer. It checks that a function named by the user is reviewed although the first audit left it out, and that the resume repeats only the review that failed. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_named_functions.py",
+      "scope": "test_a_resume_of_an_audit_with_a_named_function_repeats_only_the_interrupted_review",
+      "signature": "299793a63fc96a490db2871d2ecea54ecd7c96f07b1c419180ffaf0a497c584c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and resumes the second one, in which the model gives one unusable answer. It checks that a function named by the user is reviewed although the first audit left it out, and that the resume repeats only the review that failed. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_named_functions.py",
+      "scope": "test_a_resume_of_an_audit_with_a_named_function_repeats_only_the_interrupted_review",
+      "signature": "441bbee2fb350a62cfc023826bb5cca65ff7458db9b04c41b7a4eeec83ff86be",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and resumes the second one, in which the model gives one unusable answer. It checks that a function named by the user is reviewed although the first audit left it out, and that the resume repeats only the review that failed. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_named_functions.py",
+      "scope": "test_a_resume_of_an_audit_with_a_named_function_repeats_only_the_interrupted_review",
+      "signature": "d0148a89d34b2972a5d5a6c4b726a200898eaecde7108b363d5734f4575a9645",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and resumes the second one, in which the model gives one unusable answer. It checks that a function named by the user is reviewed although the first audit left it out, and that the resume repeats only the review that failed. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_named_functions.py",
+      "scope": "test_a_resume_of_an_audit_with_a_named_function_repeats_only_the_interrupted_review.audit",
+      "signature": "49610a5b371f4b5939948f987edb3d3ba60040027dd97b4094f0b33132810602",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and resumes the second one, in which the model gives one unusable answer. It checks that a function named by the user is reviewed although the first audit left it out, and that the resume repeats only the review that failed. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
+    },
+    {
+      "path": "core/audit/tests/test_named_functions.py",
+      "scope": "test_a_resume_of_an_audit_with_a_named_function_repeats_only_the_interrupted_review.new",
+      "signature": "fc93514ff68c788e6db4dfe8c278e676d1a73b9fceddf32f556f0a2964db5384",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test creates a project with RAPTOR's project command, runs two real audits in it and resumes the second one, in which the model gives one unusable answer. It checks that a function named by the user is reviewed although the first audit left it out, and that the resume repeats only the review that failed. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The project command is stopped after at most 300 seconds. The audits use one worker, a dummy key and temporary folders, and each command is stopped after at most 900 seconds."
     },
     {
       "path": "core/audit/tests/test_no_review_succeeded.py",
