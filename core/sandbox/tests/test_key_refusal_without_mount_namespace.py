@@ -43,6 +43,7 @@ def _assert_useful(refusal):
         assert part not in str(refusal)
 
 
+@pytest.mark.fresh_process  # The refused start ends key loading for its process.
 @pytest.mark.parametrize("network", [True, False])
 def test_restricted_command_is_refused_with_advice(launch, network):
     command, marker, work = launch
@@ -53,6 +54,7 @@ def test_restricted_command_is_refused_with_advice(launch, network):
     assert not marker.exists()
 
 
+@pytest.mark.fresh_process  # The refused start ends key loading for its process.
 @pytest.mark.parametrize("consent", [False, True])
 def test_untrusted_command_is_refused_even_with_consent(launch, monkeypatch, consent):
     command, marker, work = launch
@@ -66,6 +68,7 @@ def test_untrusted_command_is_refused_even_with_consent(launch, monkeypatch, con
     assert not marker.exists()
 
 
+@pytest.mark.fresh_process  # The refused start ends key loading for its process.
 def test_unrestricted_command_gets_no_host_advice(launch):
     """There the call is at fault, not the host."""
     command, marker, work = launch

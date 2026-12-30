@@ -51,6 +51,7 @@ def _gate_flags(block_network=True):
 
 @pytest.mark.linux_native
 class TestEngagementGateRaises:
+    @pytest.mark.fresh_process  # The start of a program ends key loading for its process.
     @requires_userns
     def test_block_network_engagement_failure_raises(self):
         # The gate probes the exact production flag-set (see _gate_flags).
@@ -60,6 +61,7 @@ class TestEngagementGateRaises:
             run(["echo", "hi"], capture_output=True, text=True)
         assert "Operation not permitted" in str(ei.value)
 
+    @pytest.mark.fresh_process  # The start of a program ends key loading for its process.
     @requires_userns
     def test_error_names_the_escape_hatch(self):
         _poison(_gate_flags())
@@ -94,6 +96,7 @@ class TestEngagementGateRaises:
         assert "--sandbox none" in SEATBELT_FAIL_INSTRUCTIONS
         assert "network-only" not in SEATBELT_FAIL_INSTRUCTIONS
 
+    @pytest.mark.fresh_process  # The start of a program ends key loading for its process.
     @requires_userns
     def test_failure_does_not_return_empty_result(self):
         # The whole point: a setup failure must NOT come back as a
@@ -107,6 +110,7 @@ class TestEngagementGateRaises:
                 pass
         assert returned is None, "setup failure leaked as a normal result"
 
+    @pytest.mark.fresh_process  # The start of a program ends key loading for its process.
     @requires_landlock
     def test_engaging_flagset_still_runs(self, tmp_path):
         # Negative control: a flag-set marked as engaging runs normally,
@@ -118,6 +122,7 @@ class TestEngagementGateRaises:
         assert r.returncode == 0
         assert "ok" in (r.stdout or "")
 
+    @pytest.mark.fresh_process  # The start of a program ends key loading for its process.
     @requires_landlock
     def test_indeterminate_probe_does_not_abort(self, tmp_path):
         # A probe that COULDN'T RUN (None — transient timeout/OSError, not a
@@ -380,6 +385,7 @@ class TestExecStatusPipe:
     @requires_userns
     # Exercises the Linux spawn ladder's 'L' apply-failure arm via the
     # Linux spawn seam — on any darwin dispatch the seam is inert.
+    @pytest.mark.fresh_process  # The start of a program ends key loading for its process.
     @pytest.mark.linux_native
     def test_core_layer_apply_failure_fails_loud(self, monkeypatch, tmp_path):
         # If the spawn child reports a Landlock/seccomp/unshare APPLY failure
