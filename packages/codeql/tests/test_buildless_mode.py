@@ -716,7 +716,7 @@ class TestBuildlessFallback:
     def _run_with_failure_then_success(self, db_manager, tmp_path, *,
                                        language, traced_build,
                                        version="2.26.3", option_known=True,
-                                       output="autobuild failed\n"):
+                                       output="autobuild failed\n", log=""):
         """First (traced) create fails; a buildless retry succeeds."""
         calls = []
 
@@ -738,6 +738,8 @@ class TestBuildlessFallback:
                 else:
                     r.returncode = 1
                     r.stderr = output
+                    if log:
+                        Path(cmd[3]).mkdir(parents=True, exist_ok=True)
             else:
                 r.returncode = 0
                 r.stderr = ""
@@ -751,7 +753,7 @@ class TestBuildlessFallback:
                           return_value=0), \
              patch.object(db_manager, 'save_metadata'), \
              patch.object(db_manager, '_salvage_creation_log',
-                          return_value=""), \
+                          return_value=log), \
              patch.object(db_manager, 'get_cached_database',
                           return_value=None), \
              patch.object(db_manager, 'compute_repo_hash',
@@ -804,8 +806,10 @@ class TestBuildlessFallback:
         monkeypatch.setattr(database_manager.logger, "details",
                             lambda text, *args: details.append(text % args) or "/logs/one.jsonl")
         result, calls = self._run_with_failure_then_success(
-            db_manager, tmp_path, language="java", traced_build=True, version=version)
+            db_manager, tmp_path, language="java", traced_build=True, version=version,
+            log='  "title" : "option",\n' * 200 + "[10:00:00] [build-stderr] Main.java:3: error: ';' expected\n")
         assert result.success and len(calls) == 2
+        assert any("Main.java:3: error" in text for text in details)
         [(level, line)] = [entry for entry in shown if entry[1].startswith("The java build ")]
         assert not any("creation failed" in text or "autobuild failed" in text for _level, text in shown)
         assert level == logging.WARNING

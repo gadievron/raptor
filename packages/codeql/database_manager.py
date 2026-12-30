@@ -102,6 +102,7 @@ from core.json import JsonBudgetExceededError, load_json, load_json_bounded, sav
 from core.logging import get_logger
 from core.sandbox import SandboxSetupError
 from core.security.log_sanitisation import escape_nonprintable, sanitise_for_terminal
+from core.security.redaction import redact_secrets
 from core.source import open_regular_gated
 from core.security.mac_key import ExistingKeyRefused, ParentDataExclusionRefused
 from core.security.credential_env import (
@@ -452,6 +453,22 @@ def _build_stderr_tail(stderr: str | None, *, max_lines: int = 10,
     if clipped:
         detail = "[... earlier build output elided ...]\n" + detail
     return detail
+
+
+def _end_of_build_output(log: str, *, max_chars: int = 2000, max_line: int = 400) -> str:
+    """The last lines that the build wrote, from the end of a CodeQL creation log.
+
+    CodeQL marks them and writes its own lines, often many, around them. For a
+    build that wrote nothing, or one line longer than *log*, CodeQL's own
+    messages remain. The build may print secrets, so they are taken out before
+    anything is cut. Control characters stay: escape them to show the text.
+    """
+    lines = redact_secrets(log).split("\n")  # a carriage return does not end a marked line
+    kept = ([line for line in lines if "] [build-stdout] " in line or "] [build-stderr] " in line]
+            or [line for line in lines if line.startswith("[")] or lines)
+    half = max_line // 2
+    text = "\n".join(line if len(line) <= max_line else f"{line[:half]} [...] {line[-half:]}" for line in kept)
+    return text[-max_chars:]
 
 
 def _digest_included(rel_parts: tuple[str, ...]) -> bool:
@@ -1585,7 +1602,7 @@ class DatabaseManager:
         return f"{canonical.name}.stale.{time.time_ns()}.{os.getpid()}"
 
     @staticmethod
-    def _salvage_creation_log(staging_path: Path, tail_bytes: int = 8192) -> str:
+    def _salvage_creation_log(staging_path: Path, tail_bytes: int = 65536) -> str:
         """Return the tail of the newest CodeQL creation log, or "".
 
         ``codeql database create`` writes ``log/database-create-*.log``
@@ -2696,11 +2713,12 @@ class DatabaseManager:
                     # operator (or a later rmtree) would follow it.
                     self._remove_planted_dirent(staging_path, language)
                 if _diag:
-                    errors.append(_diag[:2000])
+                    shown = _end_of_build_output(_diag)
+                    errors.append(shown)
                     tell(
                         "extractor log tail:\n%s",
                         escape_nonprintable(
-                            _diag[:2000], preserve_newlines=True,
+                            shown, preserve_newlines=True,
                         ),
                     )
                 final_path = None

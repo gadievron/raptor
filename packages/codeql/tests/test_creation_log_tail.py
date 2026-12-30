@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from packages.codeql.database_manager import DatabaseManager
+from packages.codeql.database_manager import DatabaseManager, _end_of_build_output
 
 
 def write_log(tmp_path, name, data):
@@ -40,6 +40,44 @@ def test_only_requested_tail_is_read(tmp_path, monkeypatch, limit):
     monkeypatch.setattr(manager, "open_regular_gated", lambda *a, **kw: MeasuredLog())
     assert DatabaseManager._salvage_creation_log(tmp_path, limit) == (b"x" * 100_000 + b"failure\n")[-limit:].decode()
     assert reads == [(path.stat().st_size - limit, limit)]
+
+
+OPTIONS = '  "title" : "option",\n' * 200
+FAILED = "[2026-01-01 10:00:00] [ERROR] Spawned process exited abnormally (code 2)"
+TRACE = "\n" + "        com.semmle.cli2.CodeQL.main(CodeQL.java:113)\n" * 60
+BUILD = ("[2026-01-01 10:00:00] [build-stdout] cc -c gone.c\n"
+         "[2026-01-01 10:00:00] [build-stderr] cc1: fatal error: gone.c: No such file or directory")
+
+
+def test_the_output_of_the_build_is_kept_not_the_lines_around_it():
+    assert _end_of_build_output(f"{OPTIONS}{BUILD}\n{FAILED}{TRACE}") == BUILD
+    many = _end_of_build_output((BUILD + "\n") * 100)
+    assert many.endswith("gone.c: No such file or directory") and len(many) == 2000
+
+
+def test_the_error_after_a_progress_line_is_kept():
+    line = "[10:00:00] [build-stdout] 10%\r50%\rmain.c:3: error: gone"
+    assert _end_of_build_output(f"{line}\n{FAILED}{TRACE}") == line
+
+
+def test_a_silent_build_leaves_the_message_of_codeql():
+    assert _end_of_build_output(f"{OPTIONS}{FAILED}{TRACE}") == FAILED
+    assert _end_of_build_output("a" * 5000 + "last").endswith("last")
+
+
+def test_a_huge_line_does_not_push_the_error_out(tmp_path):
+    huge = "[2026-01-01 10:00:00] [build-stdout] " + "x" * 30_000
+    text = _end_of_build_output(f"{BUILD}\n{huge}\n{FAILED}{TRACE}")
+    assert text.startswith(BUILD) and " [...] " in text and len(text) < 1000
+    write_log(tmp_path, "database-create-001.log", f"{BUILD}\n{huge}{"x" * 300_000}\n{FAILED}{TRACE}".encode())
+    assert _end_of_build_output(DatabaseManager._salvage_creation_log(tmp_path)) == FAILED
+
+
+def test_secrets_in_the_output_of_the_build_are_taken_out():
+    url = "https://someone:hidden-word@host.example/a.tar"  # nosec: made up
+    long = "[10:00:00] [build-stdout] " + "x" * 145 + " fetch " + url + " " + "y" * 900
+    text = _end_of_build_output(f"[10:00:00] [build-stderr] get {url}\n{long}\n{FAILED}")
+    assert "get https://" in text and "hidden" not in text
 
 
 def test_latest_log_and_replacement_decoding(tmp_path):
