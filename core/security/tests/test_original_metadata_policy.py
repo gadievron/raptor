@@ -61,7 +61,7 @@ def test_every_required_spelling_must_resolve(name, unresolved):
         seen.append(current)
         return unresolved if current == name else 10 + len(seen)
 
-    recent = {"setxattrat": 463, "removexattrat": 466}
+    recent = {"setxattrat": 463, "removexattrat": 466, "file_setattr": 469}
     if type(unresolved) is int and unresolved == -1 and name in recent:
         rules = policy._key_metadata_rule_plan(resolve, 0xC000003E)
         assert next(rule for rule in rules if rule[0] == name) == (

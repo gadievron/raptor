@@ -150,6 +150,7 @@ _KEY_METADATA_MUTATIONS = (
     "chown", "lchown", "fchown", "fchownat",
     "setxattr", "lsetxattr", "fsetxattr", "setxattrat",
     "removexattr", "lremovexattr", "fremovexattr", "removexattrat",
+    "file_setattr",
 )
 # Compilers, linkers and build systems need these on their own outputs.
 _KEY_METADATA_MODE_CHANGES = frozenset(("chmod", "fchmod", "fchmodat", "fchmodat2"))
@@ -161,8 +162,22 @@ _X32_SYSCALL_BIT = 0x40000000
 # Keep the hard deny by number; never treat an unknown name as absence.
 # arch/x86/entry/syscalls/syscall_64.tbl; include/uapi/asm-generic/unistd.h.
 _KEY_METADATA_ABI_NUMBERS = {
-    0xC000003E: {"setxattrat": 463, "removexattrat": 466},
-    0xC00000B7: {"setxattrat": 463, "removexattrat": 466},
+    0xC000003E: {"setxattrat": 463, "removexattrat": 466, "file_setattr": 469},
+    0xC00000B7: {"setxattrat": 463, "removexattrat": 466, "file_setattr": 469},
+}
+
+#: Calls that set the limits, priority or processors of any process of the same
+#: user. Neither Landlock nor the rules for signals cover them, and a time limit
+#: ends its process like a signal. For each: number on x86-64 and AArch64, and
+#: the arguments that name the calling process itself. All others are refused.
+_PROCESS_CONTROL = {
+    "prlimit64": (302, 261, {0: 0}),
+    "setpriority": (141, 140, {0: 0, 1: 0}),  # PRIO_PROCESS, 0
+    "sched_setaffinity": (203, 122, {0: 0}),
+    "sched_setscheduler": (144, 119, {0: 0}),
+    "sched_setparam": (142, 118, {0: 0}),
+    "sched_setattr": (314, 274, {0: 0}),
+    "ioprio_set": (251, 30, {0: 1, 1: 0}),  # IOPRIO_WHO_PROCESS, 0
 }
 
 
@@ -217,6 +232,19 @@ def _key_metadata_rule_plan(resolve, native_arch, *, allow_mode_changes=False):
             raise KeyMetadataProtectionRefused(
                 "required key metadata syscall cannot be resolved: " + name)
         rules.append((name, number, _SCMP_ACT_ERRNO(errno.EPERM)))
+    return tuple(rules)
+
+
+def _process_control_plan(resolve, native_arch):
+    """Number, argument and only allowed value for every rule."""
+    rules = []
+    for name, (x86_64, aarch64, own) in _PROCESS_CONTROL.items():
+        number = resolve(name)
+        if number < 0:
+            number = {0xC000003E: x86_64, 0xC00000B7: aarch64}.get(native_arch(), -1)
+        if number < 0:
+            raise RuntimeError(f"seccomp cannot resolve {name} on this architecture")
+        rules += [(number, argument, value) for argument, value in own.items()]
     return tuple(rules)
 
 
@@ -867,7 +895,8 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
                           deny_sysv_ipc: bool = False,
                           private_sysv_shm: bool = False,
                           deny_metadata_mutation: bool = False,
-                          allow_mode_changes: bool = False):
+                          allow_mode_changes: bool = False,
+                          own_processes: bool = False):
     """Create a preexec_fn that installs the seccomp filter for `profile`.
 
     Runs POST-fork in the child. Same fork-safety rules as Landlock: capture
@@ -897,6 +926,10 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
     keeps protected credentials unreachable and every read-only bind is
     enforced by the mount (chmod then fails EROFS): Landlock does not mediate
     chmod. It grants nothing without ``deny_metadata_mutation``.
+
+    ``own_processes=True`` says that the child gets a process namespace of its
+    own. Without one it may not set the limits, priority or processors of any
+    process but the calling one, see ``_PROCESS_CONTROL``.
 
     ``block_ns_creation=True`` denies namespace creation to the child:
     unshare/clone with any CLONE_NEW* flag and setns return EPERM, and
@@ -1133,11 +1166,16 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
         num = lib.seccomp_syscall_resolve_name(name.encode("ascii"))
         return num  # negative means unknown on this arch; caller checks
 
-    if deny_metadata_mutation:
+
+    def _native_arch() -> int:
         lib.seccomp_arch_native.restype = ctypes.c_uint32
         lib.seccomp_arch_native.argtypes = []
+        return lib.seccomp_arch_native()
+
+    process_rules = () if own_processes else _process_control_plan(_resolve, _native_arch)
+    if deny_metadata_mutation:
         metadata_rules = _key_metadata_rule_plan(
-            _resolve, lib.seccomp_arch_native(), allow_mode_changes=allow_mode_changes)
+            _resolve, _native_arch(), allow_mode_changes=allow_mode_changes)
     else:
         metadata_rules = ()
     metadata_numbers = frozenset(number for _name, number, _action in metadata_rules)
@@ -2010,6 +2048,15 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
                         _os_write(2, b"sandbox: seccomp MSG_FASTOPEN rule"
                                      b" failed -- refusing to exec"
                                      b" without filter\n")
+                        os._exit(126)
+
+                for number, argument, value in process_rules:
+                    # Also refuses a value with set upper bits, which the kernel ignores.
+                    check = (_ScmpArgCmp * 1)(_ScmpArgCmp(
+                        arg=argument, op=_SCMP_CMP_NE, datum_a=value, datum_b=0))
+                    if lib.seccomp_rule_add_array(ctx, hard_deny, number, 1, check) < 0:
+                        _os_write(2, b"sandbox: seccomp process rule failed -- "
+                                     b"refusing to exec without filter\n")
                         os._exit(126)
 
                 # Broadcast-signal deny — kill(-1, sig) and

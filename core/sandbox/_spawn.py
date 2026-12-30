@@ -4151,6 +4151,7 @@ def run_sandboxed(
                 # _make_seccomp_preexec's carve-out.)
                 deny_fd_exec=bool(restrict_reads),
                 private_sysv_shm=private_sysv_shm,
+                own_processes=not skip_pid_ns,
                 deny_metadata_mutation=_require_key_metadata,
                 allow_mode_changes=_allow_mode_changes,
             )

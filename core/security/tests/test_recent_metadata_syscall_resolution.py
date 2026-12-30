@@ -11,8 +11,9 @@ _NAMES = (
     "chown", "lchown", "fchown", "fchownat",
     "setxattr", "lsetxattr", "fsetxattr", "setxattrat",
     "removexattr", "lremovexattr", "fremovexattr", "removexattrat",
+    "file_setattr",
 )
-_RECENT = {"setxattrat": 463, "removexattrat": 466}
+_RECENT = {"setxattrat": 463, "removexattrat": 466, "file_setattr": 469}
 _ABIS = (0xC000003E, 0xC00000B7)
 
 
@@ -22,8 +23,8 @@ def _resolve_known(name):
 
 @pytest.mark.parametrize("native_arch", _ABIS, ids=("x86_64", "aarch64"))
 @pytest.mark.parametrize("missing", [("setxattrat",), ("removexattrat",),
-                                     ("setxattrat", "removexattrat")],
-                         ids=("set", "remove", "both"))
+                                     ("file_setattr",), tuple(_RECENT)],
+                         ids=("set", "remove", "flags", "all"))
 def test_exact_unknown_recent_names_still_install_all_hard_denies(native_arch, missing):
     resolved = []
 
@@ -33,7 +34,7 @@ def test_exact_unknown_recent_names_still_install_all_hard_denies(native_arch, m
 
     rules = seccomp._key_metadata_rule_plan(resolve, native_arch)
     assert tuple(resolved) == _NAMES == seccomp._KEY_METADATA_MUTATIONS
-    assert len(rules) == 16
+    assert len(rules) == 17
     assert rules == tuple((name, _resolve_known(name), seccomp._SCMP_ACT_ERRNO(errno.EPERM))
                           for name in _NAMES)
     added = []
