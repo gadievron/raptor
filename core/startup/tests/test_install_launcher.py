@@ -166,6 +166,9 @@ print(json.dumps({'args': sys.argv[1:], 'pid': os.getpid(),
         assert payload['args'][payload['args'].index('--model') + 1] == '--protect-install'
 
 
+_SEALED_METADATA = "if require_sealed and value['protected'] and not os.fstatvfs(meta).f_flag & os.ST_RDONLY:"
+
+
 def _staged_install(tmp_path, guard):
     """A copy of the launcher with *guard* in place of the protection step."""
     install = tmp_path / 'install'
@@ -217,6 +220,33 @@ os.execvp(command[0], command)
     assert (frontend, verify) == (['--frontend', own], ['--verify', own])
     # Whether protection is active at all is asked of a Python not found through PATH.
     assert session[0] == '--verify-session' and not session[1].startswith(str(tmp_path))
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux protection bootstrap')
+@pytest.mark.parametrize('refusing', ['--verify-session', '--verify', None])
+def test_each_check_of_the_protection_can_stop_the_start(tmp_path, refusing):
+    """With *None* both checks agree, and nothing else may stop the start."""
+    log = tmp_path / 'stages'
+    start = _staged_install(tmp_path, f"""
+import os, sys
+with open({str(log)!r}, 'a') as stages:
+    print(sys.argv[1], file=stages)
+if sys.argv[1] in ('--verify-session', '--verify'): sys.exit(sys.argv[1] == {refusing!r})
+command = sys.argv[sys.argv.index('--') + 1:]
+os.execvp(command[0], command)
+""")
+    # The test version of the guard seals nothing, which a later step would notice.
+    scratch = tmp_path / 'install/core/security/launch_scratch.py'
+    scratch.write_text(scratch.read_text().replace(_SEALED_METADATA, 'if False:'))
+    (tmp_path / 'install/libexec').mkdir()
+    for name in ('raptor-cc-trust-check', 'raptor-startup-check'):
+        path = tmp_path / 'install/libexec' / name
+        path.write_text('#!/bin/bash\nexit 0\n')
+        path.chmod(0o755)
+    result = start(os.path.dirname(sys.executable))
+    assert result.returncode == (126 if refusing else 0), result.stderr
+    assert ('started' in result.stdout) is (refusing is None)
+    assert log.read_text().split()[-1] == (refusing or '--verify')
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux protection bootstrap')
