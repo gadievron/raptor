@@ -1531,9 +1531,10 @@ class _NormalKeyDenialRecord:
         self.key_fd = None
         self.parent_fd = None
         self.identity = None
+        self.path = None
 
     def pin(self, path, source_fd):
-        raw = os.path.abspath(os.fspath(path))
+        raw = self.path = os.path.abspath(os.fspath(path))
         parts = _RetainedPath(raw).parts[1:]
         if (not parts or len(parts) > _NORMAL_DENIAL_COMPONENT_CAP
                 or any(part in ("", ".", "..") for part in parts)):
@@ -1581,6 +1582,23 @@ class _NormalKeyDenialRecord:
         parent_info = os.fstat(self.parent_fd)
         if parent_info.st_uid != os.geteuid() or stat.S_IMODE(parent_info.st_mode) & 0o077:
             raise ExistingKeyRefused("normal key private parent changed")
+
+    def note_replaced(self):
+        """Keep the operator's action if the path no longer names this file.
+
+        Only the text: the caller refuses the launch with or without this.
+        """
+        global _NORMAL_DENIAL_REMEDY
+        try:
+            if _retained_fd_identity(os.stat(self.path, follow_symlinks=False)) == self.identity:
+                return
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError:
+            return
+        _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
+            f"{self.path} was replaced or removed while RAPTOR was running. "
+            "Start RAPTOR again")
 
 
 def _normal_require_retained_key_descriptor(path, fd):
@@ -1703,7 +1721,7 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
             if len(_NORMAL_DENIAL_RECORDS) >= _NORMAL_DENIAL_CAP:
                 _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
                     f"RAPTOR protects at most {_NORMAL_DENIAL_CAP} key and config files in one process, "
-                    f"and {path} is one more. A file replaced while RAPTOR runs counts again. No "
+                    f"and {path} is one more. No "
                     "further sandboxed tool can start in this process. Start RAPTOR again, and do not "
                     "replace its keys or models config while it runs")
                 raise ExistingKeyRefused("normal key denial registry is full")
@@ -1982,7 +2000,11 @@ def _admit_normal_launch(credentials):
         if _NORMAL_DENIAL_FAILURE:
             raise ExistingKeyRefused("key launch registration is uncertain")
         for value in _NORMAL_DENIAL_RECORDS.values():
-            value.require_current()
+            try:
+                value.require_current()
+            except (ExistingKeyRefused, OSError):
+                value.note_replaced()
+                raise
             identities.update(record["identity"] for record in value.records)
         identities.update(absence.identities())
         epoch = _NormalKeyLaunchEpoch(_NORMAL_DENIAL_SEAL, frozenset(identities))

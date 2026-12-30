@@ -298,9 +298,12 @@ SAGE is on, and for stored graphs or learned rules if the project has any. A key
 that cannot be used is named with the reason, and only its feature is off.
 
 One process protects at most 16 key and config files. No command needs more. If
-one more is loaded, for instance because key files are replaced while RAPTOR
-runs, the next launch is refused with a message that names this limit; start
-RAPTOR again.
+one more is loaded, the next launch is refused with a message that names this
+limit; start RAPTOR again.
+
+Do not replace or remove a key or the models config while RAPTOR runs. Many
+editors replace a file when they save it. The next launch is then refused with a
+message that names the file; start RAPTOR again.
 
 ## Isolation layers
 
