@@ -5983,6 +5983,28 @@ def _guard_transport_model_shape(
         raise ModelTransportMismatchError(msg)
 
 
+def _refuse_an_invalid_address(config: ModelConfig) -> None:
+    """Stop before an SDK reads the address: its own message can quote a password."""
+    from urllib.parse import urlsplit
+
+    from .egress import configured_address
+
+    address, where = configured_address(config)
+    if not address:
+        return
+    try:
+        _ = urlsplit(address).port
+        try:
+            from httpx import URL
+        except ImportError:
+            return
+        URL(address)
+        return
+    except Exception:  # noqa: BLE001, S110 — reported below, without its text
+        pass
+    raise ValueError(f"the address in {where} for {config.model_name} is not valid")
+
+
 def create_provider(config: ModelConfig) -> LLMProvider:
     """
     Factory function to create appropriate provider.
@@ -5997,6 +6019,7 @@ def create_provider(config: ModelConfig) -> LLMProvider:
     Returns:
         LLMProvider instance
     """
+    _refuse_an_invalid_address(config)
     provider = config.provider.lower()
     if provider == "openai" and config.openai_api == "responses":
         from .openai_responses import OpenAIResponsesProvider
