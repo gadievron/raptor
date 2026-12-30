@@ -259,7 +259,10 @@ earlier sandboxed child is proven gone, no launch is running, and the thread
 asking is the one that launched last. This covers the CodeQL cache, audit sweep
 checkpoint, scorecard and verdict keys. A key already in use stays usable beside
 later launches. After an unsandboxed, failed or interrupted launch, a new key is
-refused until the process ends. So it is after a time-out, unless every process
+refused until the process ends. A tool that is missing or refused, or an exit
+code that RAPTOR treats as an error, counts as a failed launch here. The error
+then names the key: look above it for the tool that failed, correct that, and
+start RAPTOR again. A new key is also refused after a time-out, unless every process
 of that launch is seen to be gone within ten seconds of its teardown. The relay
 of the egress proxy and the tracer of audit mode run outside the sandbox. They
 give up the ability to start processes, and their launch counts as gone only
