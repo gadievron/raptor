@@ -101,3 +101,43 @@ def test_partial_parse_failures_survive_even_without_a_positive_coverage_record(
     assert summary.record is None  # no invented examined-file claim
     assert summary.files_failed == [{'path': 'partial.c', 'reason': 'unsupported construct'}]
     assert summary.dropped_files == {}
+
+
+#: As Semgrep 1.177.0 writes it.
+_LIMIT_NOTE = {
+    'error_type': 'Fixpoint timeout', 'severity': 'warn',
+    'message': 'Fixpoint timeout while performing taint analysis at /src/big.py:1:0 '
+               '[rules: 1, first: engine.semgrep.rules.injection.raptor.injection.command.taint.python]',
+    'location': {'path': '/src/big.py', 'start': {'line': 1, 'col': 1, 'offset': 0},
+                 'end': {'line': 1, 'col': 2, 'offset': 1}}}
+
+
+def test_the_limit_for_one_function_is_reported_with_file_and_rule(tmp_path):
+    more = {**_LIMIT_NOTE, 'message': _LIMIT_NOTE['message'].replace('rules: 1, first: engine', 'rules: 4, first: other')}
+    path = _write(tmp_path, 'pack.json', {
+        'version': '1.177.0', 'paths': {'scanned': ['/src/big.py']}, 'errors': [],
+        'time': {'fixpoint_timeouts': [_LIMIT_NOTE, more, _LIMIT_NOTE]}})
+    summary = coverage.read_semgrep_outputs([path])
+    name = 'semgrep.rules.injection.raptor.injection.command.taint.python'
+    assert summary.unfinished == {'/src/big.py': ['', f'engine.{name}', f'other.{name}']}
+    assert summary.files_failed == [] and not summary.failed_otherwise and summary.input_errors == 0
+    [row] = summary.record['files_failed']
+    assert row['path'] == '/src/big.py' and row['reason'].startswith('not fully analysed')
+
+
+def test_a_rule_that_ran_out_of_its_own_time_is_reported_with_file_and_rule(tmp_path):
+    path = _write(tmp_path, 'pack.json', {'version': '1.177.0', 'paths': {'scanned': ['/src/big.py']}, 'errors': [
+        {'code': 2, 'level': 'warn', 'type': 'Timeout', 'rule_id': 'a.b', 'path': '/src/big.py',
+         'message': 'Timeout when running a.b on /src/big.py:\n '}]})
+    summary = coverage.read_semgrep_outputs([path])
+    assert summary.unfinished == {'/src/big.py': ['a.b']} and not summary.failed_otherwise
+    assert len(summary.files_failed) == 1
+
+
+@pytest.mark.parametrize('figures', [
+    {}, {'time': None}, {'time': {'rules': [], 'targets': []}}, {'time': {'fixpoint_timeouts': None}},
+    {'time': {'fixpoint_timeouts': [None, {}, {'location': {}}, {'location': {'path': 3}}]}}])
+def test_a_semgrep_without_these_figures_claims_nothing_false(tmp_path, figures):
+    summary = coverage.read_semgrep_outputs([_write(tmp_path, 'pack.json', {
+        'version': '1.60.0', 'paths': {'scanned': ['a.py']}, 'errors': [], **figures})])
+    assert summary.unfinished == {} and summary.input_errors == 0 and 'files_failed' not in summary.record

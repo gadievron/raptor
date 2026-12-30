@@ -56,6 +56,7 @@ def apply_scan_metrics(context: ReportContext, metrics: dict) -> None:
         "analysis_gaps", "semgrep_dropped_files", "codeql_no_output",
         "tool_execution_failures", "tool_coverage_limitations", "sarif_input_errors",
         "semgrep_metadata_errors", "semgrep_partial_files", "semgrep_skipped_rules",
+        "semgrep_not_fully_analysed",
     )
     recorded = captured.get("execution_status")
     missed, left_out = sentences(captured)

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from core.json import load_json
 from core.reporting.scanner_failures import INSTALL_SEMGREP, NOT_APPLICABLE, semgrep_failure_reason
-from core.reporting.unscanned import failed_names, nothing_scanned, sentences
+from core.reporting.unscanned import ABOUT_LIMITS, failed_names, nothing_scanned, sentences, unfinished_sentence
 from core.security.log_sanitisation import sanitise_excerpt
 
 if TYPE_CHECKING:
@@ -94,6 +94,7 @@ _EXECUTION_FAILURE_FIELDS = (
     "analysis_gaps", "semgrep_dropped_files", "codeql_no_output",
     "tool_execution_failures", "tool_coverage_limitations", "sarif_input_errors",
     "semgrep_metadata_errors", "semgrep_partial_files", "semgrep_skipped_rules",
+    "semgrep_not_fully_analysed",
 )
 
 
@@ -180,6 +181,9 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
         add(f"{_some(len(failed), 'Semgrep rule pack')} failed: {_names(failed)}. "
             f"{semgrep_failure_reason(metrics)}".rstrip(),
             "See the messages of the scan above, then run it again.")
+    unfinished = unfinished_sentence(metrics)
+    if unfinished:
+        add(unfinished, ABOUT_LIMITS)
     affected = failed_names(metrics)
     for key, what in (
         ("semgrep_dropped_files", ("file", "not analysed by Semgrep, because a rule ran out of time or memory.")),

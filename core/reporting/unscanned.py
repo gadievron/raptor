@@ -20,9 +20,9 @@ LIST_NAME = "files-not-scanned.txt"
 
 NOTHING_TO_SCAN = "Nothing was scanned: there is no source code in this folder."
 
-TOO_LARGE, UNREADABLE, FAILED, LEFT_OUT, GENERATED, NO_RULE, NOT_READ, IGNORED, LOCKED_FOLDER, OTHER = (
+TOO_LARGE, UNREADABLE, FAILED, LEFT_OUT, GENERATED, NO_RULE, NOT_READ, IGNORED, LOCKED_FOLDER, OTHER, UNFINISHED = (
     "too_large", "unreadable", "failed", "left_out_folder", "generated", "no_rule", "not_read", "ignored",
-    "locked_folder", "other")
+    "locked_folder", "other", "not_fully_analysed")
 
 _IN_THE_LIST = {
     TOO_LARGE: "larger than Semgrep's limit of 1 MB",
@@ -35,6 +35,7 @@ _IN_THE_LIST = {
     IGNORED: "an ignore file of the project names it",
     LOCKED_FOLDER: "a folder that could not be read",
     OTHER: "Semgrep left it out for another reason",
+    UNFINISHED: "not fully analysed, because rules ran out of time",
 }
 
 #: What Semgrep calls a reason. Any other name counts as OTHER.
@@ -134,7 +135,7 @@ def _reason(path: str, skipped: Mapping[str, str], left_out: frozenset[str], oth
 
 def survey(target: Path, examined: Iterable[str], skipped: Mapping[str, str], failed: Iterable[str],
            left_out_patterns: Iterable[str], otherwise: str = NO_RULE, few_rules: Iterable[str] = (),
-           ) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+           unfinished: Iterable[str] = ()) -> tuple[dict[str, Any], list[tuple[str, str]]]:
     """(entry ``not_scanned`` for the metrics, every (reason, file)).
 
     *examined* are the files that any scanner has read, *skipped* gives
@@ -142,6 +143,7 @@ def survey(target: Path, examined: Iterable[str], skipped: Mapping[str, str], fa
     read without a complete result. *otherwise* is the reason if none is known.
     *few_rules* are files that only a scanner with a few special rules has read:
     they were scanned, but a reason that Semgrep gives for them still counts.
+    *unfinished* are files for which rules ran out of time.
     """
     def relative(path: str) -> str | None:
         inside = to_repo_relative(path, target, outside_root="relative")
@@ -151,11 +153,12 @@ def survey(target: Path, examined: Iterable[str], skipped: Mapping[str, str], fa
     partly = {path for path in map(relative, few_rules) if path is not None} - seen
     reasons = {path: why for name, why in skipped.items() if (path := relative(name)) is not None}
     broken = {path for path in map(relative, failed) if path is not None}
+    late = {path for path in map(relative, unfinished) if path is not None}
     folders = _folder_names(left_out_patterns)
     files, locked, all_counted = _source_files(target)
 
-    rows = [(FAILED if path in broken else _reason(path, reasons, folders, otherwise), path)
-            for path in files if path in broken or path not in seen]
+    rows = [(FAILED if path in broken else UNFINISHED if path in late else _reason(path, reasons, folders, otherwise), path)
+            for path in files if path in broken or path in late or path not in seen]
     rows = [(why, path) for why, path in rows if why != otherwise or path not in partly]
     rows += [(LOCKED_FOLDER, path) for path in locked if not _left_out_folder(path, folders)]
     return {
@@ -175,22 +178,61 @@ def with_other_scanner(entry: dict[str, Any], folder: Path, examined: Iterable[s
         return entry
     seen = set(examined)
     reasons = {text: why for why, text in _IN_THE_LIST.items()}
-    rows = [(reasons[text], path) for text, _tab, path in (line.partition("\t") for line in lines) if text in reasons]
-    left = [(why, path) for why, path in rows if why == FAILED or path not in seen]
+    cells = [(*line.split("\t"), "", "")[:3] for line in lines]
+    rows = [(reasons[text], path) for text, path, _rules in cells if text in reasons]
+    rules = {path: names for _text, path, names in cells if names}
+    left = [(why, path) for why, path in rows if why in (FAILED, UNFINISHED) or path not in seen]
     if len(left) == len(rows):
         return entry
     return {**entry, "nothing_scanned": False, "groups": _grouped(left, _folder_names(left_out_patterns)),
-            "list": write_list(folder, left)}
+            "list": write_list(folder, left, rules)}
 
 
-def write_list(folder: Path, rows: list[tuple[str, str]]) -> str:
-    """Write the full list and return its name, or ``""`` if there is nothing to list."""
+def rule_label(name: str) -> str:
+    """*name* without the folder names that Semgrep puts before the name of a rule."""
+    _folders, own, rest = name.rpartition(".raptor.")
+    return own[1:] + rest if own else name.rpartition(".")[2]
+
+
+def rules_of(rules: Iterable[str], shown: int = 50) -> str:
+    """The names in *rules* as text; ``""`` among them stands for rules that Semgrep did not name."""
+    rules = set(rules)
+    named = sorted({rule_label(rule) for rule in rules if rule})
+    if not named:
+        return ""
+    return ", ".join(named[:shown]) + (" and other rules" if len(named) > shown or "" in rules else "")
+
+
+def unfinished_entry(unfinished: Mapping[str, Iterable[str]]) -> dict[str, Any]:
+    """The number of files that were not fully analysed, and the first ones with their rules."""
+    return {"files": len(unfinished), "named": [
+        {"file": path, "rules": rules_of(rules, 2)} for path, rules in sorted(unfinished.items())[:_SHOWN]]}
+
+
+def unfinished_sentence(metrics: Mapping[str, Any]) -> str:
+    entry = metrics.get("semgrep_not_fully_analysed")
+    if not isinstance(entry, dict) or type(entry.get("files")) is not int or entry["files"] < 1:
+        return ""
+    named = [row for row in entry.get("named") or () if isinstance(row, dict)]
+    shown = [str(row.get("file")) + (f" ({row['rules']})" if row.get("rules") else "") for row in named]
+    return (f"{_files(entry['files'])} {_was(entry['files'])} not fully analysed by Semgrep, because rules ran out of "
+            f"time. Findings may be missing there: {_named(shown, entry['files'])}.")
+
+
+def write_list(folder: Path, rows: list[tuple[str, str]], rules: Mapping[str, str] | None = None) -> str:
+    """Write the full list and return its name, or ``""`` if there is nothing to list.
+
+    *rules* names the rules that ran out of time for a file; they follow in a third column.
+    """
     path = folder / LIST_NAME
     path.unlink(missing_ok=True)  # that of an earlier scan
     if not rows:
         return ""
-    lines = [f"{_IN_THE_LIST[why]}\t{sanitise_for_terminal(path, max_len=4096)}" for why, path in sorted(rows)]
-    path.write_text("\n".join(["reason\tfile", *lines, ""]), encoding="utf-8")
+    late = rules or {}
+    lines = [f"{_IN_THE_LIST[why]}\t{sanitise_for_terminal(file, max_len=4096)}"
+             + (f"\t{sanitise_for_terminal(late[file], max_len=8192)}" if why == UNFINISHED and late.get(file) else "")
+             for why, file in sorted(rows)]
+    path.write_text("\n".join(["reason\tfile" + ("\trules" if any(late.values()) else ""), *lines, ""]), encoding="utf-8")
     return LIST_NAME
 
 
@@ -232,6 +274,8 @@ def failed_names(metrics: Mapping[str, Any]) -> str:
 
 
 HOW_TO = 'See "What a scan leaves out" in docs/static-analysis.md for the ways to scan such files.'
+ABOUT_LIMITS = ('Read these files yourself, or scan with CodeQL as well. "What a scan leaves out" in '
+                "docs/static-analysis.md explains the limits.")
 
 
 def sentences(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[str]]:
@@ -298,10 +342,10 @@ def sentences(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[s
                         f"{_named(groups[NOT_READ].get('names'), number)}. It reads the languages that it supports, "
                         "and in C and C++ only what the build uses.")
     listed = entry.get("list")
-    if isinstance(listed, str) and listed and (missed or left_out):
+    if isinstance(listed, str) and listed and (missed or left_out or UNFINISHED in groups):
         left_out.append(f"The full list is in the output folder: {sanitise_excerpt(listed, max_len=400)}.")
     return [(text[0].upper() + text[1:], step) for text, step in missed], [text[0].upper() + text[1:] for text in left_out]
 
 
-__all__ = ["HOW_TO", "LIST_NAME", "NOTHING_TO_SCAN", "NOT_READ", "failed_names", "nothing_scanned", "nothing_to_scan", "sentences",
-           "survey", "with_other_scanner", "write_list"]
+__all__ = ["ABOUT_LIMITS", "HOW_TO", "LIST_NAME", "NOTHING_TO_SCAN", "NOT_READ", "failed_names", "nothing_scanned", "nothing_to_scan", "rules_of",
+           "sentences", "survey", "unfinished_entry", "unfinished_sentence", "with_other_scanner", "write_list"]

@@ -134,3 +134,39 @@ def test_a_comparison_that_was_not_possible_is_a_gap():
     metrics = {"execution_status": "ok", "not_scanned": {"unknown": True}}
     assert scan_execution_status(metrics) == "partial"
     assert "could not compare" in scan_gaps(metrics)[0][0]
+
+
+_OWN = "engine.semgrep.rules.injection.raptor.injection.command.taint.python"
+
+
+def test_files_with_rules_that_ran_out_of_time_are_named_with_the_rules(tmp_path):
+    _project(tmp_path, "big.py", "main.py")
+    late = {"big.py": ["", _OWN, "python.lang.eval"]}
+    entry, rows = survey(tmp_path, ["big.py", "main.py"], {}, [], _LEFT_OUT, unfinished=late)
+    assert rows == [("not_fully_analysed", "big.py")]
+    entry["list"] = write_list(tmp_path, rows, {file: unscanned.rules_of(rules) for file, rules in late.items()})
+    listed = "eval, raptor.injection.command.taint.python and other rules"
+    assert (tmp_path / entry["list"]).read_text().splitlines() == [
+        "reason\tfile\trules", f"not fully analysed, because rules ran out of time\tbig.py\t{listed}"]
+    metrics = {"execution_status": "ok", "not_scanned": entry,
+               "semgrep_not_fully_analysed": unscanned.unfinished_entry(late)}
+    assert scan_execution_status(metrics) == "partial"
+    assert [what for what, _step in scan_gaps(metrics)] == [
+        "1 source file was not fully analysed by Semgrep, because rules ran out of time. "
+        f"Findings may be missing there: big.py ({listed})."]
+    assert unscanned.LIST_NAME in sentences(metrics)[1][-1]
+
+
+def test_another_scanner_does_not_complete_the_rules_that_ran_out_of_time(tmp_path):
+    rows = [("not_fully_analysed", "big.py"), ("no_rule", "odd.pl")]
+    entry = {"source_files": 2, "groups": {}, "list": write_list(tmp_path, rows, {"big.py": "a.b, c and other rules"})}
+    entry = with_other_scanner(entry, tmp_path, ["big.py", "odd.pl"], _LEFT_OUT)
+    assert list(entry["groups"]) == ["not_fully_analysed"]
+    assert (tmp_path / entry["list"]).read_text().splitlines()[1].endswith("\tbig.py\ta.b, c and other rules")
+
+
+def test_many_files_are_summed_up():
+    entry = unscanned.unfinished_entry({f"f{number:03}.py": [_OWN] for number in range(300)})
+    text = unscanned.unfinished_sentence({"semgrep_not_fully_analysed": entry})
+    assert text.startswith("300 source files were not fully analysed") and text.endswith("and 295 more.")
+    assert len(text) < 600

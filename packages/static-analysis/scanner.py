@@ -841,13 +841,23 @@ def _semgrep_dropped_files(json_paths: list) -> dict:
 def _not_scanned(repo_path: Path, out_dir: Path, examined: set[str], coccinelle: set[str],
                  semgrep: SemgrepOutputSummary) -> dict:
     """The entry ``not_scanned`` of the metrics; the full list goes into a file of its own."""
-    from core.reporting.unscanned import survey, write_list
+    from core.reporting.unscanned import rules_of, survey, write_list
+    unfinished = _by_project_path(semgrep.unfinished, repo_path)
     entry, rows = survey(
-        repo_path, examined, semgrep.skipped_files,
-        {*semgrep.dropped_files, *(failure["path"] for failure in semgrep.files_failed)},
-        semgrep_pkg.SCOPE_EXCLUDE_BASELINE, few_rules=coccinelle)
-    entry["list"] = write_list(out_dir, rows)
+        repo_path, examined, semgrep.skipped_files, semgrep.failed_otherwise,
+        semgrep_pkg.SCOPE_EXCLUDE_BASELINE, few_rules=coccinelle, unfinished=unfinished)
+    entry["list"] = write_list(out_dir, rows, {file: rules_of(rules) for file, rules in unfinished.items()})
     return entry
+
+
+def _by_project_path(files: dict[str, list[str]], repo_path: Path) -> dict[str, set[str]]:
+    """*files* with paths relative to the project, as the reports name them."""
+    from core.paths import to_repo_relative
+    named: dict[str, set[str]] = {}
+    for file, rules in files.items():
+        inside = to_repo_relative(file, repo_path, outside_root="relative")
+        named.setdefault((to_repo_relative(inside, repo_path) if inside else None) or file, set()).update(rules)
+    return named
 
 
 def _semgrep_skipped_paths(json_paths: list) -> dict:
@@ -4681,6 +4691,7 @@ def main() -> None:
             metrics["missing_coverage"] = scope_limitation
         metrics["semgrep_metadata_errors"] = 0
         metrics["semgrep_partial_files"] = 0
+        metrics["semgrep_not_fully_analysed"] = {}
         metrics["semgrep_skipped_rules"] = 0
 
         # A scan without any result of Semgrep has failed; there every file would be listed.
@@ -4728,8 +4739,13 @@ def main() -> None:
             if semgrep_summary.input_errors:
                 print(f"⚠️  semgrep: {semgrep_summary.input_errors} metadata output(s) unreadable or malformed; "
                       "coverage is incomplete", file=sys.stderr)
-            _dropped = semgrep_summary.dropped_files
-            failed_files = {failure["path"] for failure in semgrep_summary.files_failed}
+            if semgrep_summary.unfinished:
+                from core.reporting.unscanned import unfinished_entry, unfinished_sentence
+                metrics["semgrep_not_fully_analysed"] = unfinished_entry(
+                    _by_project_path(semgrep_summary.unfinished, repo_path))
+                print(f"⚠️  {unfinished_sentence(metrics)}", file=sys.stderr)
+            failed_files = semgrep_summary.failed_otherwise
+            _dropped = {file: kinds for file, kinds in semgrep_summary.dropped_files.items() if file in failed_files}
             metrics["semgrep_partial_files"] = len(failed_files)
             partial_only = failed_files - _dropped.keys()
             if partial_only:
@@ -4748,7 +4764,7 @@ def main() -> None:
                 _more = len(_dropped) - min(5, len(_dropped))
                 print(
                     f"⚠️  semgrep: {len(_dropped)} file(s) dropped by "
-                    f"rule timeouts/memory caps — NOT analysed: "
+                    f"memory or time limits — NOT analysed: "
                     f"{_preview}"
                     + (f" (+{_more} more)" if _more else "")
                     + ". Full list in coverage-record files_failed.",

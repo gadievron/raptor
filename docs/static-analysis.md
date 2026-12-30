@@ -704,6 +704,7 @@ under `not_scanned`.
 | The file is larger than Semgrep's limit of 1 MB | partial |
 | The file or its folder could not be read | partial |
 | The analysis of the file failed or covers only a part | partial |
+| Rules ran out of time in the file, so it was not fully analysed | partial |
 | Semgrep gives a reason that RAPTOR does not know | partial |
 | The file is in a folder for dependencies or build results: `node_modules`, `bower_components`, `.yarn`, `.npm`, `vendor`, `third_party`, `site-packages`, `.venv`, `.tox`, `build` or `dist` | complete, with a note |
 | The file is minified (`*.min.js`) | complete, with a note |
@@ -711,6 +712,15 @@ under `not_scanned`.
 
 A large C or C++ file is listed even if the few Coccinelle rules of the scan
 have read it.
+
+Semgrep limits the time for each rule, and also the time in which a rule follows
+the data within one function. Code outside functions counts as one function, so
+a file with very many lines there can reach that limit. The summary then names
+the file and the rules, because findings may be missing there. Read such a file
+yourself, or scan with CodeQL as well, which does not have these limits. Old
+versions of Semgrep do not report the limit for one function; RAPTOR cannot tell
+you about it then. The numbers are in `scan_metrics.json` under
+`semgrep_not_fully_analysed`.
 
 If no file was scanned at all, the summary says "nothing was scanned" with the
 reason. Zero findings then say nothing about the code.
@@ -726,7 +736,7 @@ pass the result to `/agentic`:
 
 ```bash
 semgrep scan --metrics off --max-target-bytes 0 \
-  --config engine/semgrep/rules/python --sarif --output large.sarif \
+  --config engine/semgrep/rules/injection --sarif --output large.sarif \
   /path/to/project/large.py
 python3 raptor.py agentic --repo /path/to/project --sarif large.sarif
 ```

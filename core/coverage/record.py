@@ -5,6 +5,8 @@ Built from the reads manifest (populated by the PostToolUse hook),
 Semgrep JSON output, CodeQL SARIF, and findings.json.
 """
 
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -307,6 +309,29 @@ class SemgrepOutputSummary:
     locations_truncated: bool = False
     skipped_files: dict[str, str] = field(default_factory=dict)  # file or folder -> Semgrep's reason
     file_lists: int = 0  # reports that say which files were scanned, also if none were
+    unfinished: dict[str, list[str]] = field(default_factory=dict)  # file -> rules that ran out of time ("" = not named)
+    failed_otherwise: frozenset[str] = frozenset()  # files with a failure other than such a rule
+
+
+_LIMIT_NOTE = re.compile(r"\[rules: (\d+), first: ([^\]\s]+)\]")
+
+
+def _limits_for_one_function(data: dict[str, Any]) -> Iterator[tuple[str, set[str]]]:
+    """(file, rules) where Semgrep stopped following the data in a function too early.
+
+    Semgrep says so only under ``time`` in its JSON output, never in ``errors``.
+    Older versions do not have this field, and then nothing is known.
+    """
+    figures = data.get("time")
+    notes = figures.get("fixpoint_timeouts") if isinstance(figures, dict) else None
+    for note in notes if isinstance(notes, list) else ():
+        place = note.get("location") if isinstance(note, dict) else None
+        file = place.get("path") if isinstance(place, dict) else None
+        if not isinstance(file, str) or not file or "\x00" in file:
+            continue
+        said = _LIMIT_NOTE.search(str(note.get("message")))
+        # Only the first rule is named; "" stands for the others.
+        yield file, ({said[2]} | ({""} if said[1] != "1" else set())) if said else {""}
 
 
 def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None = None,
@@ -334,6 +359,9 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
     input_errors = 0
     skipped_rules = 0
     file_lists = 0
+    unfinished: dict[str, set[str]] = {}
+    failed_otherwise: set[str] = set()
+    function_limits: dict[str, set[str]] = {}
     result_locations: set[tuple[str, str, int, int, int, int]] = set()
     location_rows_rejected = 0
     locations_truncated = False
@@ -430,10 +458,18 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
                     failure_reason = text[:500]
                     break
             failed.setdefault((file, failure_reason), {"path": file, "reason": failure_reason})
+            if kind == "Timeout":
+                rule = error.get("rule_id")
+                unfinished.setdefault(file, set()).add(rule if isinstance(rule, str) else "")
+            else:
+                failed_otherwise.add(file)
             if isinstance(kind, str) and kind in {
                 "Timeout", "OutOfMemory", "FixpointTimeout", "TimeoutDuringInterfile",
             }:
                 dropped.setdefault(file, set()).add(kind)
+        for file, rules in _limits_for_one_function(data):
+            unfinished.setdefault(file, set()).update(rules)
+            function_limits.setdefault(file, set()).update(rules)
         exclusions = paths.get("skipped", [])
         if not isinstance(exclusions, list):
             damaged = True
@@ -462,8 +498,12 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
             record["version"] = version
         if rules_applied:
             record["rules_applied"] = rules_applied
-        if failed:
-            record["files_failed"] = failed_rows
+        rows = failed_rows + [
+            {"path": file, "reason": "not fully analysed: Semgrep's time limit for one function was reached "
+                                     f"({', '.join(sorted(rules - {''})[:5]) or 'rule not named'})"[:500]}
+            for file, rules in sorted(function_limits.items())]
+        if rows:
+            record["files_failed"] = rows
     return SemgrepOutputSummary(
         record, {path: sorted(kinds) for path, kinds in sorted(dropped.items())},
         {reason: len(files) for reason, files in skipped.items()}, input_errors, failed_rows,
@@ -473,6 +513,8 @@ def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None
         skipped_files={file: reason for reason in sorted(skipped, key=lambda why: why != "wrong_language")
                        for file in skipped[reason]},
         file_lists=file_lists,
+        unfinished={file: sorted(rules) for file, rules in sorted(unfinished.items())},
+        failed_otherwise=frozenset(failed_otherwise),
     )
 
 
