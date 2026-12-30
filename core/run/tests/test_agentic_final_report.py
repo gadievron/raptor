@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.orchestration.joern_scan import JoernScanOutcome
+from core.sandbox.errors import SandboxDisableRefusedError, SandboxSetupError
 from core.run.tests.test_agentic_entrypoint_hardening import _import_agentic
 
 _COUNTS = {"deps_analysed": 3, "vuln_findings": 2, "hygiene_findings": 1,
@@ -92,7 +93,7 @@ def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
 _whole_command = pytest.mark.wall_budget(60)
 
 
-def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None):
+def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, before=None):
     """(closing list, report, output folder) of the real main(), with imported
     findings and a stand-in for the models."""
     module = _import_agentic()
@@ -130,8 +131,11 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None):
     monkeypatch.setattr(module, "run_command_streaming", agent)
     monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out),
                                       "--sarif", str(sarif), *options])
-    module.main()
-    closing = capsys.readouterr().out.split("RAPTOR has autonomously:")[1].split("Review the")[0]
+    code = module.main()
+    shown = capsys.readouterr()
+    if before is not None:
+        before.update(out=shown.out, err=shown.err, code=code)
+    closing = shown.out.split("RAPTOR has autonomously:")[1].split("Review the")[0]
     return closing, json.loads((out / "raptor_agentic_report.json").read_text()), out
 
 
@@ -145,6 +149,76 @@ def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
     assert "findings via" not in closing
     assert (report["tools_used"]["sca"], report["phases"]["sca"]["completed"],
             report["outputs"]["sca_report"]) == (False, False, None)
+
+
+@pytest.mark.parametrize(("code", "metrics", "stderr", "problem"), [
+    (0, _COUNTS, "a warning", ""),
+    (0, {}, "", "it ended without a summary"),
+    (-9, {}, "", "exit code -9"),
+    (1, {}, "starting\nno parser\x1b[2J\n", "no parser\\x1b[2J"),
+])
+def test_dependency_scan_without_a_result_has_a_reason(code, metrics, stderr, problem):
+    module = _import_agentic()
+    assert module._sca_problem(code, metrics, stderr) == problem
+    assert module._sca_phase(True, metrics, None, problem).get("error", "") == problem
+
+
+def test_refusal_that_ends_the_run_is_not_a_failed_dependency_scan():
+    with pytest.raises(SandboxDisableRefusedError):
+        _import_agentic()._sca_refusal(SandboxDisableRefusedError("not allowed"))
+
+
+@pytest.mark.fresh_process
+@_whole_command
+@pytest.mark.parametrize(("option", "answer", "reason"), [
+    ("--no-sandbox", (1, "", "no parser"), "no parser"),
+    ("--no-exploits", OSError("no room"), "no room"),
+    ("--sca", OSError("no manifest"), "no manifest"),
+    ("--no-codeql", SandboxSetupError("no namespaces"),
+     "the sandbox could not start: no namespaces"),
+], ids=["scan fails", "scan cannot start", "deep scan fails", "sandbox refuses"])
+def test_failed_dependency_scan_never_reads_as_clean(
+        tmp_path, monkeypatch, capsys, option, answer, reason):
+    """The run's sandbox choice, handed to the agent, would open a second sandbox there."""
+    from core.sandbox import state
+
+    for name in ("_cli_sandbox_profile", "_cli_sandbox_disabled", "_cli_sandbox_disable_consent"):
+        monkeypatch.setattr(state, name, getattr(state, name))
+    monkeypatch.setattr("core.sandbox.disable_consent.resolve_disable_consent", lambda: "nonce")
+    agent = tmp_path / "agent.py"
+    agent.write_text("")
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: agent)
+    launches = []
+
+    def scan(*_args, **options):
+        launches.append(options)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("packages.sca.agent.run_sca_subprocess", scan)
+    monkeypatch.setattr("packages.sca.pipeline.run_sca", scan)
+    shown = {}
+    closing, report, out = _whole_run(
+        tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", option, before=shown)
+
+    assert len(launches) == 1
+    assert launches == [{}] or option == "--sca"
+    assert ("The dependency scan stays in its sandbox; --sandbox none does not apply to it."
+            in shown["out"]) == (option == "--no-sandbox")
+    # The other scans have a result, so the run itself counts as finished.
+    assert shown["code"] == 0
+    assert f"Dependency scan failed: {reason}\n" in shown["err"]
+    assert "does not mean that the dependencies are safe" in shown["err"]
+    # The deep scan starts only after this summary of the scanners.
+    assert ("SCA: failed, no dependency findings" in shown["out"]) == (option != "--sca")
+    assert "SCA complete" not in shown["out"]
+    assert "\u26a0 Dependencies were not analysed" in closing
+    assert (report["phases"]["sca"]["completed"], report["phases"]["sca"]["error"]) == (
+        False, reason)
+    named = f"The dependency check (SCA) failed: {reason}."
+    assert named in [gap["what"] for gap in report["outcome"]["gaps"]]
+    assert named in (out / "agentic-report.md").read_text()
 
 
 @_whole_command

@@ -632,6 +632,11 @@ Profiles bundle layer settings into a single name for CLI use:
 | `network-only` | blocked | off | none | Tools whose correctness needs unrestricted filesystem or syscalls. |
 | `none` | open | off | none | Emergency escape hatch. Rlimits only. |
 
+The dependency scan that `/agentic` starts by default keeps its sandbox under
+`--sandbox none`, `--no-sandbox` and `--sandbox network-only`: it reads files
+of the project but needs no wider access. One line at its start says so. Every
+other profile applies to it as to the rest of the run.
+
 Use `--sandbox strict` when a run should stop rather than quietly carry
 on with less isolation. On macOS, the strict profile adds
 probe-validated Seatbelt denies (cross-process signals, nvram, a

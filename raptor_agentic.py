@@ -61,9 +61,10 @@ from core.reporting.scanner_failures import (
     semgrep_failure_reason,
     telling_line,
 )
-from core.reporting.steps import RunSteps
+from core.reporting.steps import RunSteps, ends_run
 from core.run.safe_io import safe_run_mkdir
 from core.run.waiting_notice import relay_waiting_notice
+from core.sandbox import PROFILES as SANDBOX_PROFILES
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig
 from core.sandbox.disable_consent import (
     export_disable_consent as _export_disable_consent,
@@ -75,7 +76,7 @@ from core.security.cc_trust import check_repo_claude_trust, set_trust_override
 # name function-local for ALL of main() (the binding only arms on the
 # branch that executed it), so every other handler's relay raises
 # UnboundLocalError exactly when its error path fires.
-from core.security.log_sanitisation import sanitise_for_terminal
+from core.security.log_sanitisation import sanitise_exception_message, sanitise_for_terminal
 
 logger = get_logger()
 
@@ -519,10 +520,11 @@ def _print_joern_tick(metrics: dict) -> None:
               if metrics.get("degraded") else "   ✓ Scanned with Joern")
 
 
-def _sca_phase(ran: bool, metrics: dict, result) -> dict:
+def _sca_phase(ran: bool, metrics: dict, result, error: str = "") -> dict:
     """The SCA part of the final report: the deep phase, or the default agent.
 
     *metrics* is the summary the agent printed; *result* is the deep phase's own.
+    *error* says why there is neither, so that the report counts it as failed.
     """
     counts = {name: getattr(result, name) if result else metrics.get(name, 0)
               for name in ("deps_analysed", "vuln_findings", "hygiene_findings",
@@ -533,7 +535,32 @@ def _sca_phase(ran: bool, metrics: dict, result) -> dict:
         **counts,
         "llm_reviews": result.llm_reviews_run if result else 0,
         "triage_run": result.triage_run if result else False,
+        **({"error": error} if error else {}),
     }
+
+
+def _sca_problem(rc: int, metrics: dict, stderr: str) -> str:
+    """Why the dependency scan gave no result; empty if it gave one."""
+    if rc == 0:
+        return "" if metrics else "it ended without a summary"
+    lines = stderr.strip().splitlines()
+    return sanitise_for_terminal(lines[-1], max_len=300) if lines else f"exit code {rc}"
+
+
+def _sca_refusal(error: BaseException) -> str:
+    """Why the dependency scan did not run, unless *error* has to end the run."""
+    if ends_run(error):
+        raise error
+    if isinstance(error, SandboxSetupError):
+        reason = sanitise_for_terminal(" ".join(str(error.reason).split()), max_len=300)
+        return f"the sandbox could not start: {reason}"
+    return sanitise_exception_message(error, max_len=300) or type(error).__name__
+
+
+def _print_sca_failure(problem: str) -> None:
+    print(f"\n⚠️  Dependency scan failed: {problem}\n"
+          "   This run has no dependency findings. That does not mean that the "
+          "dependencies are safe.", file=sys.stderr)
 
 
 def _analysis_tick(analysis: dict, orchestration: dict | None, state: str = "") -> str:
@@ -4554,19 +4581,22 @@ def main() -> int:
     if run_mechanical_sca and sca_agent is not None:
         if _overlap_scan_lanes:
             print("\n[*] Starting SCA (concurrent with the scanners)...")
+        chosen = "none" if getattr(args, "no_sandbox", False) else getattr(args, "sandbox", None)
+        if chosen and not SANDBOX_PROFILES[chosen]["use_landlock"]:
+            print(f"[*] The dependency scan stays in its sandbox; --sandbox {chosen} "
+                  "does not apply to it.")
 
         def _sca_lane(
             _agent: Path = sca_agent,
             _target: Path = original_repo_path,
             _out: Path = sca_out,
-            _sandbox: tuple[str, ...] = tuple(sandbox_passthrough),
         ):
             # Route via sandbox egress proxy so SCA's HTTP calls are
-            # hostname-allowlisted when --sandbox is active. The
-            # allowlist is SCA_ALLOWED_HOSTS (vuln feeds + registries
-            # + archives).
-            return run_sca_subprocess(
-                _agent, _target, _out, sandbox_args=list(_sandbox))
+            # hostname-allowlisted. The allowlist is SCA_ALLOWED_HOSTS
+            # (vuln feeds + registries + archives). The sandbox options
+            # of this run already apply to the launch; passed on, they
+            # would open a second sandbox inside the first.
+            return run_sca_subprocess(_agent, _target, _out)
 
         _sca_bg = _BackgroundPhase("sca", _sca_lane,
                                    overlap=_overlap_scan_lanes)
@@ -5136,6 +5166,8 @@ def main() -> int:
                         except Exception as e:  # noqa: BLE001
                             logger.warning("failed to parse SCA metrics from %s: %s", sca_out, e)
                         break
+            sca_problem = _sca_problem(rc, sca_metrics, safe_stderr)
+            if not sca_problem:
                 sca_findings_count = sca_metrics.get("vuln_findings", 0) + \
                                      sca_metrics.get("supply_chain_findings", 0)
                 # Only register the SARIF when it carries findings —
@@ -5186,20 +5218,14 @@ def main() -> int:
                 except Exception:
                     logger.debug("SAGE SCA store skipped", exc_info=True)
             else:
-                detail = (
-                    safe_stderr.strip().splitlines()[-1]
-                    if safe_stderr.strip()
-                    else "no stderr"
-                )
-                sca_problem = sanitise_for_terminal(detail, max_len=200)
-                logger.warning("SCA stderr: %s", detail)
                 logger.warning("SCA failed (rc=%d) — continuing without dep findings", rc)
                 sca_findings_count = 0
-        except Exception as e:  # noqa: BLE001
-            sca_problem = sanitise_for_terminal(str(e), max_len=200) or type(e).__name__
-            print(f"⚠️  SCA failed: {sanitise_for_terminal(str(e), max_len=300)}", file=sys.stderr)
+        except (Exception, SandboxSetupError) as e:  # noqa: BLE001
+            sca_problem = _sca_refusal(e)
             logger.warning("SCA failed — continuing without dep findings: %s", e)
             sca_findings_count = 0
+        if sca_problem:
+            _print_sca_failure(sca_problem)
     else:
         sca_findings_count = 0
         if not source_scan_empty:
@@ -5631,7 +5657,9 @@ def main() -> int:
     if joern_scan_metrics:
         print(f"  Joern: {joern_findings_count} findings"
               + (" (scan incomplete)" if joern_scan_metrics.get("degraded") else ""))
-    if sca_findings_count:
+    if sca_problem:
+        print("  SCA: failed, no dependency findings")
+    elif sca_findings_count:
         print(f"  SCA: {sca_findings_count} findings")
     if openant_findings_count:
         print(f"  OpenAnt: {openant_findings_count} findings")
@@ -5676,12 +5704,12 @@ def main() -> int:
             sca_deep_count = sca_result.vuln_findings + sca_result.supply_chain_findings
             total_findings += sca_deep_count
         except ImportError:
-            sca_problem = "packages/sca is not installed"
-            print("⚠️  SCA package not available — skipping dependency analysis", file=sys.stderr)
+            sca_problem = "packages/sca is not available"
+            _print_sca_failure(sca_problem)
             logger.warning("SCA import failed — packages/sca not installed")
-        except Exception as e:
-            sca_problem = sanitise_for_terminal(str(e), max_len=200) or type(e).__name__
-            print(f"⚠️  SCA failed: {sanitise_for_terminal(str(e), max_len=300)}", file=sys.stderr)
+        except (Exception, SandboxSetupError) as e:
+            sca_problem = _sca_refusal(e)
+            _print_sca_failure(sca_problem)
             logger.exception("SCA phase failed: %s", e)  # noqa: TRY401
 
 
@@ -6218,9 +6246,8 @@ def main() -> int:
                 "to review the residual."
             )
 
-    sca_phase = _sca_phase(args.sca or run_mechanical_sca, sca_metrics, sca_result)
-    if sca_problem:
-        sca_phase["error"] = sca_problem
+    sca_phase = _sca_phase(
+        args.sca or run_mechanical_sca, sca_metrics, sca_result, sca_problem)
     final_report = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "repository": str(original_repo_path),
@@ -6758,6 +6785,8 @@ def main() -> int:
         print("   ✓ Validated dataflow paths")
     if sca_phase["completed"]:
         print(f"   ✓ Analysed {sca_phase['deps_analysed']} dependencies (SCA)")
+    elif sca_problem:
+        print("   ⚠ Dependencies were not analysed; the dependency scan failed")
     if validation_result:
         print("   ✓ Deduplicated findings")
     print(sanitise_for_terminal(_analysis_tick(analysis, orchestration_result, outcome.state), max_len=300))

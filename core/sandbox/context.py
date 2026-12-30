@@ -2034,6 +2034,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             omit_proc_reads: bool = False,
             omit_etc_reads: bool = False,
             require_proxy_netns: bool = False,
+            keep_limits: bool = False,
             rootfs: str | None = None,
             output_run_root_ok: bool = False,
             events_output: str | None = None,
@@ -2134,6 +2135,12 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                  port-scoped Landlock pin — which does not enforce the
                  hostname allowlist. RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1
                  is the operator override that accepts the weaker tier.
+        keep_limits: For a child that needs no wider access whatever the
+                 command line says: a profile there without file limits
+                 (`none`, `network-only`) and --no-sandbox do not apply to
+                 this call, which then uses its own `profile`. Any other
+                 profile on the command line still wins. It can only
+                 tighten.
         restrict_reads: If True, flip Landlock's default "read everywhere"
                  to "read only in allowed paths". Defaults to a system-
                  dirs allowlist that covers what normal compiled binaries
@@ -2451,12 +2458,18 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # `sandbox(audit=True, disabled=True)` call would acquire the
     # ref-count without ever using audit, leaking the count if the
     # release path doesn't fire (which it does, but defensive).
-    if state._cli_sandbox_profile is not None:
-        _effectively_disabled = (state._cli_sandbox_profile == "none")
+    _cli_profile = state._cli_sandbox_profile
+    _cli_disabled = bool(state._cli_sandbox_disabled)
+    if keep_limits and (
+            _cli_disabled or (_cli_profile is not None
+                              and not PROFILES.get(_cli_profile, {}).get("use_landlock", True))):
+        _cli_profile, _cli_disabled = None, False
+    if _cli_profile is not None:
+        _effectively_disabled = (_cli_profile == "none")
     elif profile is not None:
         _effectively_disabled = (profile == "none")
     else:
-        _effectively_disabled = bool(disabled) or bool(state._cli_sandbox_disabled)
+        _effectively_disabled = bool(disabled) or _cli_disabled
     # Observe mode is "audit + audit_verbose + write to a separate
     # JSONL file + extend the trace set with stat-family". Engaging
     # observe implies audit (TRACE action requires a tracer) and
@@ -2505,14 +2518,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # disabled, then the caller's profile=. Reject unknown selected
     # profiles before path staging can consume their configuration.
     if (profile == "rr" and disabled
-            and state._cli_sandbox_profile is None
-            and not state._cli_sandbox_disabled):
+            and _cli_profile is None
+            and not _cli_disabled):
         raise _errors.SandboxSetupError(
             "rr replay cannot waive containment through disabled=True; "
             "sandbox opt-outs require an explicit operator profile choice")
-    if state._cli_sandbox_profile is not None:
-        _profile_for_defaults = state._cli_sandbox_profile
-    elif disabled or state._cli_sandbox_disabled:
+    if _cli_profile is not None:
+        _profile_for_defaults = _cli_profile
+    elif disabled or _cli_disabled:
         _profile_for_defaults = "none"
     else:
         _profile_for_defaults = profile  # type: ignore[assignment]
@@ -2571,9 +2584,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # session must not get one warning per call), a non-disabled
         # Landlock-off profile gets told.
         _defaults_effectively_disabled = (
-            state._cli_sandbox_profile == "none"
-            if state._cli_sandbox_profile is not None
-            else (disabled or state._cli_sandbox_disabled))
+            _cli_profile == "none"
+            if _cli_profile is not None
+            else (disabled or _cli_disabled))
         if not _defaults_effectively_disabled:
             logger.warning(
                 "Sandbox: profile %r ignores fake_home=True — the "
@@ -3043,14 +3056,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # caller-supplied `profile=` AND caller-supplied `disabled=True`, so a
     # user's explicit --sandbox full / --sandbox none cannot be silently
     # undone by library code passing disabled=True.
-    if state._cli_sandbox_profile is not None:
-        profile = state._cli_sandbox_profile
+    if _cli_profile is not None:
+        profile = _cli_profile
         # effectively_disabled is derived from the CLI choice only — ignore
         # library's `disabled=` flag, since the user asked for a specific
         # profile.
         effectively_disabled = (profile == "none")
     else:
-        effectively_disabled = disabled or state._cli_sandbox_disabled
+        effectively_disabled = disabled or _cli_disabled
         if effectively_disabled:
             profile = "none"
     if profile is not None:
@@ -3499,7 +3512,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     _retire_refused_lane_dir,
                 )
 
-    if effectively_disabled and not state._cli_sandbox_disabled:
+    if effectively_disabled and not _cli_disabled:
         logger.info("Sandbox disabled for this call")
     elif not use_sandbox:
         if state.warn_once("_sandbox_unavailable_warned"):
@@ -9285,7 +9298,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             _delivered_tier)
         _tier_info["containment_floor"] = _tiers.tier_label(_floor)
         _tier_info["floor_source"] = _floor_source
-        if state._cli_sandbox_disabled:
+        if _cli_disabled:
             # Accepted CLI disable (--no-sandbox / --sandbox none):
             # stamp its consent provenance so forensic readers
             # (sandbox-summary, verified-outcomes) can attribute the
@@ -9373,7 +9386,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             except Exception:  # noqa: BLE001 — best-effort telemetry posture
                 logger.debug("run posture record failed",
                              exc_info=True)
-        if _posture_dir and state._cli_sandbox_disabled:
+        if _posture_dir and _cli_disabled:
             # Disabled runs never reach record_run_posture above
             # (nothing was enforced, so there is no posture to merge)
             # — record the CLI disable itself in parent memory so the
@@ -10153,6 +10166,7 @@ def run(cmd: list[str], block_network=_UNSET, target: str | None = None,
         use_egress_proxy: bool = False, proxy_hosts: list | None = None,
         proxy_allowed_ports: list | None = None,
         require_proxy_netns: bool = False,
+        keep_limits: bool = False,
         restrict_reads=_UNSET, readable_paths: list | None = None,
         caller_label: str | None = None,
         fake_home=_UNSET,
@@ -10213,6 +10227,7 @@ def run(cmd: list[str], block_network=_UNSET, target: str | None = None,
                     proxy_hosts=proxy_hosts,
                     proxy_allowed_ports=proxy_allowed_ports,
                     require_proxy_netns=require_proxy_netns,
+                    keep_limits=keep_limits,
                     restrict_reads=restrict_reads,
                     readable_paths=readable_paths,
                     caller_label=caller_label,

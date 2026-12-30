@@ -22,7 +22,7 @@ from packages.sca.agent import _find_sca_agent, run_sca_subprocess
 target, work, probe = map(Path, sys.argv[1:])
 work = work / ("beside" if Path(os.environ["RAPTOR_CONFIG"]).exists() else "without")
 code, _, errors = run_sca_subprocess(_find_sca_agent(), target, work / "scan",
-                                     sandbox_args=["--offline"])
+                                     agent_args=["--offline"])
 assert code == 0, errors
 findings = json.loads((work / "scan/findings.json").read_text())
 code, seen, errors = run_sca_subprocess(probe, target, work / "probe")

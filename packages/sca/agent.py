@@ -120,7 +120,7 @@ def run_sca_subprocess(
     target: Path,
     output_dir: Path,
     *,
-    sandbox_args: Sequence[str] = (),
+    agent_args: Sequence[str] = (),
     env: dict | None = None,
     timeout: int = 600,
 ) -> tuple:
@@ -130,7 +130,12 @@ def run_sca_subprocess(
     child's outbound HTTPS is funnelled through the in-process proxy
     with :data:`packages.sca.SCA_ALLOWED_HOSTS` as the hostname
     allowlist. Landlock confines writes to ``output_dir``, and reads to
-    the target, the output and :mod:`packages.sca._read_scope`.
+    the target, the output and :mod:`packages.sca._read_scope`. The child
+    keeps these limits when the command line of this process chose a profile
+    without them.
+
+    *agent_args* are the agent's own options, such as ``--offline``. Never
+    pass ``--sandbox`` there: a second sandbox cannot open inside this one.
 
     Returns ``(returncode, stdout, stderr)``.
     """
@@ -154,7 +159,7 @@ def run_sca_subprocess(
         "--parent-proxy", str(agent_path),
         "--repo", str(target),
         "--out", str(output_dir),
-        *sandbox_args,
+        *agent_args,
     ]
 
     # The child's import chain (core.coverage.schema → core.logging →
@@ -187,6 +192,7 @@ def run_sca_subprocess(
             stdin=subprocess.DEVNULL,
             use_egress_proxy=True,
             require_proxy_netns=True,  # 00015
+            keep_limits=True,
             proxy_hosts=_compose_proxy_hosts(target),
             caller_label="sca-agent",
             target=str(target),

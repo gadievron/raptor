@@ -194,15 +194,16 @@ class TestRunScaSubprocess:
         assert set(SCA_ALLOWED_HOSTS) <= set(proxy_hosts)
         assert captured_kwargs.get("caller_label") == "sca-agent"
 
-    def test_passes_sandbox_args(self, tmp_path):
-        """Extra --sandbox / --audit flags are forwarded to the command."""
+    def test_passes_agent_args_and_keeps_its_limits(self, tmp_path):
+        """The agent's own options reach it; the launch keeps its limits."""
         agent = tmp_path / "agent.py"
         agent.write_text("# stub")
 
-        captured_cmd = []
+        captured_cmd, captured_kwargs = [], {}
 
         def fake_sandbox_run(cmd, **kwargs):
             captured_cmd.extend(cmd)
+            captured_kwargs.update(kwargs)
             mock_result = MagicMock()
             mock_result.returncode = 0
             mock_result.stdout = "{}"
@@ -212,12 +213,11 @@ class TestRunScaSubprocess:
         with patch("core.sandbox.run", fake_sandbox_run):
             run_sca_subprocess(
                 agent, tmp_path, tmp_path / "out",
-                sandbox_args=["--sandbox", "full", "--audit"],
+                agent_args=["--offline", "--no-cache"],
             )
 
-        assert "--sandbox" in captured_cmd
-        assert "full" in captured_cmd
-        assert "--audit" in captured_cmd
+        assert captured_cmd[-2:] == ["--offline", "--no-cache"]
+        assert captured_kwargs["keep_limits"] is True
 
 
 # ---------------------------------------------------------------------------

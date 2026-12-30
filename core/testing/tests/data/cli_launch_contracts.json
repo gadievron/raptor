@@ -450,7 +450,7 @@
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "daa52957282d69aedf8815d30d70a9bd0e09ab35f6287efed26edefe227f20d5",
-    "core/run/tests/test_agentic_final_report.py": "f7a046940face30c32eaeea67508574931796e28c2ec09260e9f5520b39acf7c",
+    "core/run/tests/test_agentic_final_report.py": "5c164334a2c9ebbc4a916c11a9636650072df02e2a00587368cc0a89f72bb841",
     "core/run/tests/test_agentic_keys.py": "0a70b4a61f1b3936fb65cf975a065945974458c1f6af460e4639a32147599ff9",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
@@ -1269,7 +1269,7 @@
     "packages/sca/supply_chain/tests/test_workflow_signing.py": "4939234281f53b457035d591ec69353ac12f2c5ed6f58c8ecb70f025500b11b0",
     "packages/sca/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/sca/tests/conftest.py": "c5c9a9cb6d361a7d00846caae51b57a594bc0d738dce574afc12f3c4229ce37a",
-    "packages/sca/tests/test_agent_beside_config.py": "ce84c7d460d4f8dafd78674dc9241a58929de50f299cafafe4a48917d5802c87",
+    "packages/sca/tests/test_agent_beside_config.py": "31e10c744e2576168b8430a94d737e39e395d42486cd8effa2277366c99bd147",
     "packages/sca/tests/test_bump_e2e.py": "7732efaba37c7bf8cf8e8d79038bfce0deac140eedca0b86248b6275a47adc20",
     "packages/sca/tests/test_cache_budget.py": "1810742e74ab1fc1e01319a2b7114ef8c8080dca444e8fb33f2ffae1744bb168",
     "packages/sca/tests/test_cli_smoke.py": "0b0be0d453991260c7f1b04019df4d2a24f0f3d2418f8046383ae54c374aaecc",
@@ -49364,6 +49364,14 @@
       "purpose": "Sign the sample workflow commit and check its status with the selected verifier."
     },
     {
+      "path": "packages/sca/tests/test_agent_beside_config.py",
+      "scope": "test_agent_results_and_reads_beside_config",
+      "signature": "cdff500235374e3ba33788d6421bb81130ccf76c2dcac79190e546d63bbad05b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Compare the command's results and file reads with and without a nearby configuration file."
+    },
+    {
       "path": "packages/sca/tests/test_bump_e2e.py",
       "scope": "_run_bump",
       "signature": "6d3b852fb585fd0fce5dbdf124d72ee727d23a7ccd2dc80e87b91c27ad1773b2",
@@ -57994,14 +58002,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the fixture's Git command in the selected directory and use main as the default initial branch."
-    },
-    {
-      "path": "packages/sca/tests/test_agent_beside_config.py",
-      "scope": "test_agent_results_and_reads_beside_config",
-      "signature": "cdff500235374e3ba33788d6421bb81130ccf76c2dcac79190e546d63bbad05b",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Compare the command's results and file reads with and without a nearby configuration file."
     },
     {
       "path": "packages/sca/tests/test_agent_beside_config.py",

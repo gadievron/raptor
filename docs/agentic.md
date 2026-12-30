@@ -96,6 +96,9 @@ scan  →  dedup  →  prep  →  analyse (per finding)
    unless `--openant-core-unpinned` or the project `config` trust
    marker consents (the `$OPENANT_CORE` env / auto-detect default
    keeps warn-not-refuse).
+   A sandboxed dependency scan runs beside the scanners. If it fails, the
+   console, the closing list and both reports say that this run has no
+   dependency findings, which does not mean that the dependencies are safe.
 2. **Dedup** -- collapse duplicate and overlapping findings so the same bug is
    not analysed twice.  Skip with `--skip-dedup`.
 3. **Prep** -- read the code around each finding, pull surrounding context, and
