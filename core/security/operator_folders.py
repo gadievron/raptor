@@ -334,6 +334,10 @@ _SESSION_VARIABLES = (
 )
 #: Program names of the front ends and of Codex's sandbox helpers.
 _SESSION_PROGRAMS = ("claude", "codex", "bwrap")
+#: Codex's helper that starts a command in its sandbox, as a program of its own
+#: or as Codex under this name. It belongs to a session but is no front end, so
+#: its variables may be those that the agent chose.
+_SANDBOX_HELPER = "codex-linux"
 
 #: Set by bin/raptor, which then becomes the front end's process:
 #: ``pid:start time:device:inode:path``. The first two name that process.
@@ -386,6 +390,15 @@ def _process_status(process: int) -> tuple[str, int, int]:
     return text[opening + 1:closing], int(rest[1]), int(rest[19])
 
 
+def _is_sandbox_helper(name: str, process: int) -> bool:
+    """Whether an opened process is Codex's sandbox helper, not a front end."""
+    if name.startswith(_SANDBOX_HELPER):
+        return True
+    with open(os.open("cmdline", os.O_RDONLY, dir_fd=process), "rb") as stream:
+        called = stream.read().split(b"\0", 1)[0]
+    return os.path.basename(os.fsdecode(called)).startswith(_SANDBOX_HELPER)
+
+
 def _front_ends() -> list[tuple[bytes, dict[bytes, bytes]]]:
     """Process and start environment of each front end above, outermost last.
 
@@ -398,7 +411,7 @@ def _front_ends() -> list[tuple[bytes, dict[bytes, bytes]]]:
     try:
         while True:
             name, parent, started = _process_status(process)
-            if name.startswith(_SESSION_PROGRAMS[:2]):
+            if name.startswith(_SESSION_PROGRAMS[:2]) and not _is_sandbox_helper(name, process):
                 with open(os.open("environ", os.O_RDONLY, dir_fd=process),
                           "rb") as stream:
                     entries = stream.read().split(b"\0")

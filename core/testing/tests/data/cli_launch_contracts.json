@@ -711,6 +711,7 @@
     "core/security/tests/test_retirement_terminal_check.py": "96fbf6942518174ad44f4e2ad4142df077b7c80b1754f5f136a9f368db9ab114",
     "core/security/tests/test_scratch_lifecycle.py": "56abba1339ceb85b220ac32aaba4aab406798d04bce504f9417c1c8553450d7f",
     "core/security/tests/test_scratch_supervisor.py": "139a01c7715f05b378c0ebd3009c972a84da37741ae8011d3114968dbc9aa2fc",
+    "core/security/tests/test_session_variables.py": "7daec65610815a831e5d903fd4fcc9c38aa31d3c979a5247c03dd840173861ee",
     "core/security/tests/test_webfetch_domain_hook.py": "93eae599ce045f8ebe167dff3ad57ff4fd2991077e1e9fc8fcfcbf712731f06f",
     "core/security/tests/test_wrapper.py": "87237bf112d2120628e85d9e9671b797cb6a0d7292313ef6ed2145a7fa491010",
     "core/security/tests/test_write_path_hook.py": "4144ca39702d5724b7a7b55083ea1110942a9fbda7e0b79b51c7c016e9cc89d2",
@@ -28457,6 +28458,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the supervised terminal test in an isolated Python process and allow 10 seconds to check interrupt delivery and the child's exit status."
+    },
+    {
+      "path": "core/security/tests/test_session_variables.py",
+      "scope": "test_a_real_front_end_is_compared",
+      "signature": "931bf8d1d03ed8197eca9b90be27e646cc3afe4121bb07c14ce37486bdd5749b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a shell that is named like Claude Code, change a variable inside it and ask from there who set the variable."
+    },
+    {
+      "path": "core/security/tests/test_session_variables.py",
+      "scope": "test_the_helper_of_codex_is_no_front_end",
+      "signature": "039a18ef359ef3009f7ce40447b3d44a6d61c5ef382ff4beb6363a0f01021959",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a shell that is named like Codex or like its sandbox helper, and ask from there who set a variable. Check that the helper does not count."
     },
     {
       "path": "core/security/tests/test_webfetch_domain_hook.py",
