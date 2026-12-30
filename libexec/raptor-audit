@@ -1989,6 +1989,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     """Run the full audit orchestrator with LLM review."""
     import subprocess
 
+    from core.audit.recording import refuse_recording
+    if not getattr(args, "forecast", False) and refuse_recording():
+        return 1
+
     # --max-cost 0 REMOVES the cap. Normalised to None, the canonical
     # "no cap" representation: a literal 0.0 reads as uncapped to the
     # orchestrator's truthiness rail but as an exhausted budget once
@@ -3766,6 +3770,9 @@ def cmd_resume(args: argparse.Namespace) -> int:
     )
     from core.run.metadata import load_run_metadata, resume_run
 
+    from core.audit.recording import refuse_recording
+    if refuse_recording():
+        return 1
     out_dir = Path(args.out_dir).resolve()
     if not out_dir.is_dir():
         print(f"error: {out_dir} is not a directory", file=sys.stderr)

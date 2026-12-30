@@ -737,6 +737,8 @@ How it works:
   verdict). An unmatched call fails loudly with a structured miss
   report (at the /analyze surface it lands as that finding's
   error-status record); it never falls through to a live provider.
+- **/audit** cannot be recorded or replayed. With `RAPTOR_LLM_TRANSCRIPT`
+  set, `run` and `resume` stop before they start and ask no model.
 - Dispatch surfaces not yet transcript-adopted (the orchestrated
   multi-model path, the ranking stage) refuse under replay with a
   clear error and warn under record that the transcript will

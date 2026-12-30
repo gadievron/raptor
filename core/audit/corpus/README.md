@@ -373,25 +373,24 @@ after-the-change delta is attributable to the change:
    the same pinned fixtures and manifests on both sides. Held-out
    manifests keep their doctrine: a baseline run there is a
    first-contact datapoint, never a tuning input.
-2. **Record the run's LLM traffic with the transcript recorder** —
+2. **For a probe run, record the LLM traffic with the transcript
+   recorder** —
    `RAPTOR_LLM_TRANSCRIPT=record:<out>/llm-transcript.jsonl` (see
-   docs/llm.md) — so the run's model behaviour is frozen alongside
-   its results and pipeline-side changes can later be re-run against
-   it hermetically (`replay:` mode). Verify the recorder is present
-   in the running checkout first (the variable appears in
-   docs/environment.md when it is) — an unknown variable is silently
-   ignored, and a baseline believed recorded but not is
-   unreproducible. The corpus runner's own LLM passes (probe,
-   phase 2 / 2b) and the audit pipeline construct their clients
-   through the transcript seam, so record mode covers the whole run;
-   a `constructs a plain LLMClient outside the transcript seam`
-   warning in the run log means some surface under-recorded — treat
-   the transcript as incomplete. After the run, confirm the
-   transcript is non-empty (`wc -l <out>/llm-transcript.jsonl`)
-   before freezing it. Scan-profile recall runs are LLM-free and
-   need no transcript.
+   docs/llm.md) — so the model's behaviour is frozen alongside the
+   results and can be replayed later (`replay:` mode). An audit pass
+   cannot be recorded or replayed: the runner refuses to start one
+   while the variable is set. Its baseline is the frozen artifacts
+   of step 3. Verify the recorder is present in the running checkout
+   first (the variable appears in docs/environment.md when it is) —
+   an unknown variable is silently ignored, and a baseline believed
+   recorded but not is unreproducible. A `constructs a plain
+   LLMClient outside the transcript seam` warning in the run log
+   means some surface under-recorded — treat the transcript as
+   incomplete. After the run, confirm the transcript is non-empty
+   (`wc -l <out>/llm-transcript.jsonl`) before freezing it.
+   Scan-profile recall runs are LLM-free and need no transcript.
 3. **Freeze the artifacts**: `results.json` / `report.json`, the
-   transcript, and the run-history record, together with the
+   transcript of a probe, and the run-history record, together with the
    identity stamps that make them comparable — the pipeline tree
    sha, `label_files_sha256`, and the profile/selection stamps in
    the history header. Archive to a durable location (never a

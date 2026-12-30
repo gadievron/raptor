@@ -146,6 +146,7 @@
     "core/audit/tests/test_audit_log_authority.py": "1b0d393f093ccc33a937efb46652aa8bfc7dc44b4b011525f93e7b2cf994f49b",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "f7e454e9d05f8f5ca8ae244085e52e5b9c2c02a2c533b2e90211b1e698ee696c",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
+    "core/audit/tests/test_audit_transcript_refused.py": "e89d96bc6253fac19407b28a7badb842e9df016f07572ff96a1cb97146cf2b22",
     "core/audit/tests/test_auto_siblings.py": "adf1927719495b95bf0b60e570aaf8a242f2f6d3e3d49eec591e48736dec26cf",
     "core/audit/tests/test_backlog_drain.py": "3f4d7fa8fa7bc6aa1c4b8ccf3ea0a857016207be62453bafaed4beaa8f33f9e5",
     "core/audit/tests/test_backlog_regrade.py": "4b15f8c44378343feb6e3fb2da7bb58ad039b89f384de4528bd7a22fa2fadef2",
@@ -9590,6 +9591,22 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "With the audit command loaded in the test process, supply an unsupported plain file. Require status 1 and a message recognizing the file without suggesting archive extraction."
+    },
+    {
+      "path": "core/audit/tests/test_audit_transcript_refused.py",
+      "scope": "test_other_starts_are_not_refused",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the audit command in the test process and call it for a folder that does not exist. The test requires that an empty recording setting and a cost forecast are not refused, and that both calls end with the message about the missing folder. No program is started and no model is asked."
+    },
+    {
+      "path": "core/audit/tests/test_audit_transcript_refused.py",
+      "scope": "test_run_and_resume_stop_before_they_start",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the audit command in the test process and ask it to start and to resume an audit while recording or replaying of model calls is switched on. The test requires that both are refused with status 1 before any file is written. No program is started and no model is asked."
     },
     {
       "path": "core/audit/tests/test_auto_siblings.py",

@@ -3251,6 +3251,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--max-workers must be between 0 and 32")
     if args.probe and any(value is not None for value in (args.max_cost, args.max_time, args.max_group_cost, args.max_group_time)):
         parser.error("budget flags require audit mode, not --probe")
+    if not (args.probe or args.dry_run):
+        from core.audit.recording import refuse_recording
+        if refuse_recording():
+            return 1
     run_budget = (CorpusBudget(args.max_cost, args.max_time, started=invocation_started,
                                group_cap=args.max_group_cost, max_group_seconds=args.max_group_time)
                   if any(value is not None for value in (args.max_cost, args.max_time, args.max_group_cost, args.max_group_time)) else None)
