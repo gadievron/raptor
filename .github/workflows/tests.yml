@@ -3031,6 +3031,28 @@ jobs:
         if: needs.changes.outputs.pkg_access != 'true'
         run: core/sandbox/scripts/feature-matrix/run-matrix.sh --image 24 --lanes full,default
 
+      # RAPTOR's own scan and codeql commands on a tiny project with one
+      # known finding, as an ordinary user in a stock container. The test
+      # lanes above never start a command the way a user does.
+      - name: Run scan and codeql in stock Docker
+        timeout-minutes: 10
+        run: core/sandbox/scripts/feature-matrix/run-matrix.sh --image 24 --lanes default --commands --skip-build
+
+      # Rootless Podman comes with the runner image. If it is gone, this
+      # step fails, so that the check cannot disappear unnoticed. A full
+      # name, because Podman and Docker complete a short one differently.
+      - name: Run scan and codeql in rootless Podman
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          if ! command -v podman >/dev/null; then
+            echo "::error::Podman is missing on this runner, so RAPTOR's commands were not checked in it."
+            exit 1
+          fi
+          docker tag raptor-sandbox-matrix:u24 localhost/raptor-sandbox-matrix:u24
+          docker save localhost/raptor-sandbox-matrix:u24 | podman load
+          core/sandbox/scripts/feature-matrix/run-matrix.sh --engine podman --image 24 --lanes default --commands --skip-build
+
       - name: Surface the matrix report in the step summary
         if: failure()
         # RUNNER_TEMP is fresh per job on hosted runners, so the glob

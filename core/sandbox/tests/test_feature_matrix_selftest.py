@@ -9,6 +9,7 @@ a broken profile generator or report schema surfaces in the PR tier.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -146,3 +147,48 @@ print(json.dumps([{"version": "3.14.7", "files": [{"platform": "linux",
     assert not (run / "repo").exists()
     assert not (run / "repo.tar").exists()
     assert not (run / "profiles").exists()
+
+
+def test_a_missing_podman_is_an_error_not_a_quiet_success(tmp_path):
+    """The check of RAPTOR's commands in Podman must not disappear unnoticed."""
+    programs = tmp_path / "bin"
+    programs.mkdir()
+    for name in ("bash", "dirname"):
+        (programs / name).symlink_to(shutil.which(name))
+    r = run_standalone_cli([str(programs / "bash"), _SCRIPT, "--engine", "podman", "--commands", "--skip-build"],
+                           capture_output=True, text=True, timeout=60, check=False, cwd=_REPO_ROOT,
+                           env={"PATH": str(programs), "HOME": str(tmp_path)})
+    assert r.returncode == 2, r.stderr
+    assert "podman is missing" in r.stderr
+
+
+@pytest.mark.parametrize("lanes", [[], ["--lanes", "full,default"]])
+def test_the_command_check_runs_in_stock_containers_only(tmp_path, lanes):
+    (tmp_path / "docker").write_text("#!/bin/sh\n[ \"$1\" = info ]\n")
+    (tmp_path / "docker").chmod(0o755)
+    r = run_standalone_cli(["bash", _SCRIPT, "--commands", "--skip-build", *lanes],
+                           capture_output=True, text=True, timeout=60, check=False, cwd=_REPO_ROOT,
+                           env={"PATH": f"{tmp_path}:{os.defpath}", "HOME": str(tmp_path)})
+    assert (r.returncode, "add --lanes default" in r.stderr) == (2, True), r.stderr
+
+
+@pytest.mark.parametrize("engine, code, text, right", [
+    ("docker", 3, "RAPTOR's own signing key is in use", True),
+    ("docker", 3, "A models config is present", False),
+    ("docker", 0, "", False),
+    ("podman", 3, "RAPTOR's own signing key is in use", True),
+    ("podman", 0, "", False),  # it says that all is well, but there is no finding
+    ("podman", 1, "", False),
+])
+def test_the_command_check_judges_what_codeql_answers(tmp_path, monkeypatch, engine, code, text, right):
+    spec = importlib.util.spec_from_file_location(
+        "matrix_commands", Path(_SCRIPT).parent / "bin/commands.py")
+    commands = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(commands)
+    checks = commands.Commands(tmp_path, engine, tmp_path, "http://127.0.0.1:9")
+    monkeypatch.setattr(checks, "run", lambda *_args: (code, text, tmp_path / "out"))
+    if right:
+        assert "refused" in checks.codeql()
+    else:
+        with pytest.raises(commands.Wrong):
+            checks.codeql()

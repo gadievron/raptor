@@ -96,6 +96,10 @@ case "$TIER" in
         run_pytest 1 core/sandbox/tests -m "not slow"
         run_pytest 2 core packages --ignore=core/sandbox/tests
         ;;
+    commands)
+        # RAPTOR's own commands on a tiny project, with stand-in scanners
+        "$VENV/bin/python" /harness/commands.py "$WORK" "$RES" "${SXV_ENGINE:?}"
+        ;;
     *)
         echo "[inner] FATAL: unknown tier '$TIER'" >&2
         exit 5

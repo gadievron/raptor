@@ -249,6 +249,7 @@ OVERRIDES: dict[str, str] = {
     # write heuristic.
     "SXV_LANE": "internal",
     "SXV_TIER": "internal",
+    "SXV_ENGINE": "internal",
     "SXV_REQHASH_MATCH": "internal",
     "SXV_UNMASK": "internal",
     "SXV_SG_REEXEC": "internal",

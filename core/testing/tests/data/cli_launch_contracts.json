@@ -14,7 +14,7 @@
     ".devcontainer/test_devcontainer.py": "00c05a56b81f19a6fe0bd9890c0bee220f3c2954d70dd69e48770c6cc0f2ab62",
     ".github/scripts/ast_census.py": "8c53e7c6bcb2bf709becd7261842727f8351a3087ef4f070b287571bd12c3b43",
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
-    ".github/scripts/check_env_docs.py": "065cf16312fd73bb797d9890f8ae7b4769dabc7b56a1faf72210cb1555b8fa89",
+    ".github/scripts/check_env_docs.py": "06482a4bd66cb1efb373b224ba36fa2aab3ccf83140ca911b9396dd33ff2c54c",
     ".github/scripts/check_launch_contracts.py": "64ac8ff09a09ab56610dafccc4e232253766fef073eb50c0a78feb68a05beec9",
     ".github/scripts/check_mypy_universe.py": "51bb12f49fcaf62eedbe6e943bc19142600091d29b7b746965e72b7bd00297e2",
     ".github/scripts/check_node_release.py": "4431eeffdf7a7b2e0c123afef40702d8bf57fe81a3546bf42654e1e028a917c9",
@@ -567,7 +567,7 @@
     "core/sandbox/tests/test_fd12_readable_arm.py": "eff15861f156d04536ca30df30d7b1175fef675db872f6bfd7fb1744a161471f",
     "core/sandbox/tests/test_fd_exec_deny.py": "e222eebd96f0561bbb92332c1365205a3e76054416619bb47c5cb18d266fca71",
     "core/sandbox/tests/test_fd_sweep.py": "7c270ed0c63b9a63388c82afcb6d776eb3fe89be871d49fd14e496dd71406e6f",
-    "core/sandbox/tests/test_feature_matrix_selftest.py": "07f50c663193dcc288d9e229308d804c0d5180214cd59736988cfb1de9a6adf0",
+    "core/sandbox/tests/test_feature_matrix_selftest.py": "271906db3a939236653cc2d6977ea9575d8375aa102701b9a8b60d66ceda88a0",
     "core/sandbox/tests/test_floor_contract.py": "d259a56279f915fe63c8c89d4784683998740692e51b0b6c5790acd23a697935",
     "core/sandbox/tests/test_fork_safe_warn.py": "2e042124b0e201cc50b8bd3aeed712e88eb4216e7223a5df8674b0e45724ad39",
     "core/sandbox/tests/test_fork_safe_warn_sites.py": "6a3e89f49804616f32c89fc33ef6695b78f20f1e20cd5936ea4a615babfef0bf",
@@ -24895,6 +24895,14 @@
     },
     {
       "path": "core/sandbox/tests/test_feature_matrix_selftest.py",
+      "scope": "test_a_missing_podman_is_an_error_not_a_quiet_success",
+      "signature": "4f2a3de14955112db8cd38fcbe22bf85cd45748b654b10b85dd38d251fd0bfaa",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask the feature matrix for Podman where it is not installed, with a 60-second timeout. Check that it stops with an error that names the missing program."
+    },
+    {
+      "path": "core/sandbox/tests/test_feature_matrix_selftest.py",
       "scope": "test_build_only_stages_selected_recipes",
       "signature": "1e9a33c62063fe3e1ff63a3ab84b87936323203602661aa17ad927daadd788a0",
       "count": 1,
@@ -24932,6 +24940,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the feature matrix self-test with a 120-second timeout. Check that it reports success and leaves the parent process's environment unchanged."
+    },
+    {
+      "path": "core/sandbox/tests/test_feature_matrix_selftest.py",
+      "scope": "test_the_command_check_judges_what_codeql_answers",
+      "signature": "bf5a160e1b9ba9cd8a77d5a9a37fa2f1b85a299c94f0b758d63896834e9dc702",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the container command check from its script file so the test can give it prepared answers of the codeql command."
+    },
+    {
+      "path": "core/sandbox/tests/test_feature_matrix_selftest.py",
+      "scope": "test_the_command_check_runs_in_stock_containers_only",
+      "signature": "7ea219c122827e726d5f549801e79da0cbf5678dde80375cd5d03f87e7ffd56c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask the feature matrix for the command check without the lane of a stock container, with a 60-second timeout and a local stand-in for Docker. Check that it stops and names the missing option."
     },
     {
       "path": "core/sandbox/tests/test_floor_contract.py",

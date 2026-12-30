@@ -8,7 +8,8 @@
 #
 # Usage:
 #   run-matrix.sh [--repo PATH] [--ref REF] [--image 24|26|both]
-#                 [--lanes l1,l2,...] [--e2e | --full]
+#                 [--lanes l1,l2,...] [--e2e | --full | --commands]
+#                 [--engine docker|podman]
 #                 [--skip-build | --build-only] [--lane-timeout SECS]
 #                 [--py-version X.Y.Z] [--results DIR]
 #                 [--self-test]
@@ -17,6 +18,11 @@
 # both images, all lanes, default tier (core/sandbox tests minus e2e).
 # Results are written OUTSIDE the repo (never committed):
 #   ${RAPTOR_MATRIX_RESULTS:-${RUNNER_TEMP:-/tmp}/raptor-sandbox-matrix}/<timestamp>
+#
+# --commands: instead of tests, run RAPTOR's own scan and codeql commands
+# on a tiny project (bin/commands.py). It needs --lanes default, because
+# the expected answers are those of a stock container. --engine podman
+# uses rootless Podman; it needs --skip-build and an image that Podman holds.
 #
 # Network use (image build only): proxies are read from the calling
 # environment; APT_MIRROR from RAPTOR_MATRIX_APT_MIRROR when the
@@ -186,16 +192,35 @@ PYEOF
         echo "self-test FAIL: stray lane dir not gated" >&2; exit 1
     fi
     echo "== container entry chain references shipped files"
-    for f in $(grep -o '/harness/[a-z_.-]*' "$HERE/bin/entry.sh" | sort -u); do
+    for f in $(grep -oh '/harness/[a-z_-]*\.[a-z]*' "$HERE/bin/entry.sh" "$HERE/bin/inner-run.sh" | sort -u); do
         [ -f "$HERE/bin/$(basename "$f")" ] \
-            || { echo "self-test FAIL: entry.sh references missing $f" >&2; exit 1; }
+            || { echo "self-test FAIL: the entry chain references missing $f" >&2; exit 1; }
     done
     echo "self-test OK"
     exit 0
 fi
 
-# ---- docker access ------------------------------------------------------
-if ! docker info >/dev/null 2>&1; then
+# ---- engine access ------------------------------------------------------
+ENGINE=docker
+_prev=
+for _a in "$@"; do
+    [ "$_prev" = --engine ] && ENGINE="$_a"
+    _prev="$_a"
+done
+case "$ENGINE" in
+    docker) ;;
+    podman)
+        if ! podman info >/dev/null; then
+            echo "ERROR: podman is missing or does not work here" >&2
+            exit 2
+        fi
+        if [ "$(podman info --format '{{.Host.Security.Rootless}}')" != true ]; then
+            echo "ERROR: --engine podman is for rootless Podman; run it as an ordinary user" >&2
+            exit 2
+        fi ;;
+    *) echo "--engine must be docker|podman" >&2; exit 2 ;;
+esac
+if [ "$ENGINE" = docker ] && ! docker info >/dev/null 2>&1; then
     if [ "${SXV_SG_REEXEC:-0}" = "1" ]; then
         echo "ERROR: no docker access even under 'sg docker'" >&2
         exit 2
@@ -222,12 +247,14 @@ while [ $# -gt 0 ]; do
         --lanes)        LANES="$2"; shift 2 ;;
         --e2e)          TIER=e2e; shift ;;
         --full)         TIER=full; shift ;;
+        --commands)     TIER=commands; shift ;;
+        --engine)       shift 2 ;;  # read above
         --skip-build)   SKIP_BUILD=1; shift ;;
         --build-only)   BUILD_ONLY=1; shift ;;
         --lane-timeout) LANE_TIMEOUT="$2"; shift 2 ;;
         --py-version)   PY_VERSION="$2"; shift 2 ;;
         --results)      RESULTS_BASE="$2"; shift 2 ;;
-        -h|--help)      sed -n '2,37p' "$0"; exit 0 ;;
+        -h|--help)      sed -n '2,43p' "$0"; exit 0 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -241,6 +268,15 @@ esac
 
 if [ "$BUILD_ONLY" = 1 ] && [ "$SKIP_BUILD" = 1 ]; then
     echo "--build-only and --skip-build are mutually exclusive" >&2
+    exit 2
+fi
+
+if [ "$TIER" = commands ] && [ "$LANES" != default ]; then
+    echo "--commands is for stock containers: add --lanes default" >&2
+    exit 2
+fi
+if [ "$ENGINE" = podman ] && [ "$SKIP_BUILD" = 0 ]; then
+    echo "--engine podman needs --skip-build" >&2
     exit 2
 fi
 
@@ -337,11 +373,11 @@ fi
 IFS=',' read -r -a LANE_ARR <<< "$LANES"
 for img in "${IMAGES[@]}"; do
     TAG="raptor-sandbox-matrix:$img"
-    if ! docker image inspect "$TAG" >/dev/null 2>&1; then
+    if ! "$ENGINE" image inspect "$TAG" >/dev/null 2>&1; then
         echo "ERROR: image $TAG missing (run without --skip-build first)" >&2
         exit 3
     fi
-    IMG_HASH=$(docker image inspect -f '{{index .Config.Labels "sxv.reqhash"}}' "$TAG")
+    IMG_HASH=$("$ENGINE" image inspect -f '{{index .Config.Labels "sxv.reqhash"}}' "$TAG")
     MATCH=0; [ "$IMG_HASH" = "$REQHASH" ] && MATCH=1
     [ "$MATCH" = 1 ] || echo "NOTE: $TAG requirements drift -> lanes build fresh venvs (slow)"
 
@@ -357,19 +393,19 @@ for img in "${IMAGES[@]}"; do
         # /usr/sbin (via the /sbin symlink), planting a locked submount
         # beneath /usr that shifts the (real, /etc-locked-submount)
         # container mount behaviour onto /usr and muddies the probe.
-        timeout -k 30 "$LANE_TIMEOUT" docker run --rm \
+        timeout -k 30 "$LANE_TIMEOUT" "$ENGINE" run --rm \
             --name "sxvmx-$TS-$img-$lane" --hostname sxv-lane \
             -v "$RUN/repo.tar":/repo.tar:ro \
             -v "$HERE/bin":/harness:ro \
             -v "$LANE_DIR":/results \
-            -e SXV_LANE="$lane" -e SXV_TIER="$TIER" \
+            -e SXV_LANE="$lane" -e SXV_TIER="$TIER" -e SXV_ENGINE="$ENGINE" \
             -e SXV_REQHASH_MATCH="$MATCH" \
             -e http_proxy -e https_proxy -e no_proxy \
             -e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY \
             "${LANE_OPTS[@]}" "$TAG" /harness/entry.sh \
             > "$LANE_DIR/container.log" 2>&1 || RC=$?
         if [ "$RC" = 124 ]; then  # lane timeout: reap the orphaned container
-            docker rm -f "sxvmx-$TS-$img-$lane" >/dev/null 2>&1 || true
+            "$ENGINE" rm -f "sxvmx-$TS-$img-$lane" >/dev/null 2>&1 || true
             echo "LANE TIMEOUT after ${LANE_TIMEOUT}s" >> "$LANE_DIR/container.log"
         fi
         L1=$(date +%s)
@@ -383,7 +419,11 @@ for img in "${IMAGES[@]}"; do
             "venv_reused": os.environ["MATCHV"] == "1"},
             open("/dev/stdout","w"), indent=1)' > "$LANE_DIR/meta.json"
         echo "== [$img/$lane] rc=$RC $((L1 - L0))s"
-        tail -3 "$LANE_DIR/container.log" | sed 's/^/   | /'
+        if [ "$TIER" = commands ]; then
+            sed 's/^/   | /' "$LANE_DIR/container.log"
+        else
+            tail -3 "$LANE_DIR/container.log" | sed 's/^/   | /'
+        fi
     done
 done
 
