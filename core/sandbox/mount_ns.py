@@ -171,6 +171,14 @@ class ExtraRoBindError(OSError):
     """
 
 
+class UnsafeViewError(ExtraRoBindError):
+    """The private view still shows or changes what it must not.
+
+    Fail-closed like its base class: no command starts, and none is tried on a
+    weaker lane instead.
+    """
+
+
 class ExposedKeyMountError(ExtraRoBindError):
     """A mount carried with a folder could show a protected key.
 
@@ -494,8 +502,39 @@ def _pivot_root(new_root: str, put_old: str) -> None:
 
 
 def _umount(target: str, flags: int = 0) -> None:
-    """umount2(2) wrapper. Non-raising — umount is best-effort cleanup."""
-    _libc.umount2(target.encode(), flags)
+    """umount2(2) wrapper. Raises OSError on failure."""
+    if _libc.umount2(target.encode(), flags) != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, f"umount({target!r}): {os.strerror(err)}")
+
+
+def _identity(path: str) -> tuple[int, int] | None:
+    """Device and number of what is at *path*, None if nothing is there."""
+    try:
+        found = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+def _remove_old_root(old_root: tuple[int, int] | None) -> None:
+    """Take the host's file system away, and make sure that it is gone.
+
+    Lazy, because subtrees like cgroup keep it busy. A folder of that name may
+    stay, for example in an image that is used read-only, but not the old root.
+    """
+    try:
+        _umount("/.oldroot", MNT_DETACH)
+    except OSError as exc:
+        raise UnsafeViewError(
+            exc.errno or _EACCES,
+            f"the host's files could not be taken out of the sandbox: {exc.strerror}") from exc
+    try:
+        os.rmdir("/.oldroot")
+    except OSError:
+        pass
+    if old_root is None or _identity("/.oldroot") == old_root:
+        raise UnsafeViewError(_EACCES, "the host's files are still visible in the sandbox")
 
 
 def _shadows_per_ns(path: str) -> bool:
@@ -2558,7 +2597,13 @@ def setup_mount_ns(target: str | None, output: str | None,
                 _mount(host_source, inside, None,
                        _ro_remount_flags(inside))
             except OSError as exc:
-                _umount(inside, MNT_DETACH)
+                try:
+                    _umount(inside, MNT_DETACH)
+                except OSError as still:
+                    raise UnsafeViewError(
+                        still.errno or _EACCES,
+                        f"a file for the sandbox's /etc stays writable: {still.strerror}",
+                        ns_target) from still
                 warn_post_fork(
                     b"sandbox: mount_ns: etc_overlay remount-ro failed "
                     b"(errno=%d); overlay entry withdrawn "
@@ -2719,12 +2764,7 @@ def setup_mount_ns(target: str | None, output: str | None,
     _phase_trace(b"pivot_root: start (final pre-pivot marker)")
     os.chdir(root)
     os.makedirs(".oldroot", exist_ok=True)
+    old_root = _identity("/")
     _pivot_root(".", ".oldroot")
     os.chdir("/")
-    # Detach the old root (lazy — subtrees like cgroup/binfmt_misc keep
-    # it busy, so plain umount fails).
-    _umount("/.oldroot", MNT_DETACH)
-    try:
-        os.rmdir("/.oldroot")
-    except OSError:
-        pass
+    _remove_old_root(old_root)
