@@ -213,6 +213,7 @@ def pytest_sessionfinish(session):
 
 # The retry workflow checks already load this canonical, origin-checked reader.
 _YAML = workflow_source
+SANDBOXED = ["core/sandbox", "packages/exploit_feasibility"]
 TEST_ROOTS = ["core", "packages", "engine", ".github/tests", ".github/scripts/tests"]
 CALLER_PANEL = "core/audit/tests/test_original_caller_panel_continuation_sdk.py"
 
@@ -254,20 +255,23 @@ def _commands(step_id):
 
 
 def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
-    main, panel = _commands("slow_tests")
+    main, sandboxed, panel = _commands("slow_tests")
     first, retry = _commands("integration_tests")
     assert first == retry, "retry must keep the original collection boundary"
     assert main[1] == first[1] == TEST_ROOTS
+    assert sandboxed[1] == SANDBOXED
     assert panel[1] == [CALLER_PANEL]
-    assert main[0] == panel[0] == "slow and not integration"
-    assert main[2] == first[2] | {"--ignore=" + CALLER_PANEL}
-    assert panel[2] == first[2]
+    assert main[0] == sandboxed[0] == panel[0] == "slow and not integration"
+    assert main[2] == first[2] | {"--ignore=" + path for path in (CALLER_PANEL, *SANDBOXED)}
+    assert sandboxed[2] == panel[2] == first[2]
     original_slow = (main[0], TEST_ROOTS, first[2])
     (tmp_path / "pytest.ini").write_text(
         "[pytest]\nmarkers =\n    slow: slow case\n    integration: native case\n"
     )
     synthetic_paths = [directory + f"/test_markers_{index}.py"
-                       for index, directory in enumerate(TEST_ROOTS)] + [CALLER_PANEL]
+                       for index, directory in enumerate(TEST_ROOTS)] + [CALLER_PANEL] + [
+                           f"{directory}/test_sandboxed_{index}.py"
+                           for index, directory in enumerate(SANDBOXED)]
     for relative in synthetic_paths:
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -283,7 +287,7 @@ def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
     env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="")
     env.pop("PYTHONPATH", None)
     reports = []
-    for index, (marker, roots, exclusions) in enumerate((original_slow, main, panel, first)):
+    for index, (marker, roots, exclusions) in enumerate((original_slow, main, sandboxed, panel, first)):
         report = tmp_path / f"phase-{index}.xml"
         result = run_standalone_cli(
             [sys.executable, "-m", "pytest", "-q", "-m", marker, *roots,
@@ -294,14 +298,15 @@ def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
         cases = list(ET.parse(report).iter("testcase"))
         assert not any(case.find("skipped") is not None for case in cases)
         reports.append({(case.get("classname"), case.get("name")) for case in cases})
-    baseline, main_cases, panel_cases, integration_cases = reports
-    assert main_cases.isdisjoint(panel_cases), "slow partitions overlap"
-    assert main_cases | panel_cases == baseline, "slow partitions lost original cases"
+    baseline, main_cases, sandboxed_cases, panel_cases, integration_cases = reports
+    assert len(main_cases) + len(sandboxed_cases) + len(panel_cases) == len(baseline), "slow partitions overlap"
+    assert main_cases | sandboxed_cases | panel_cases == baseline, "slow partitions lost original cases"
     assert baseline.isdisjoint(integration_cases), "mixed-marker cases ran twice"
     assert len(main_cases) == len(TEST_ROOTS)
+    assert len(sandboxed_cases) == len(SANDBOXED)
     assert len(panel_cases) == 1
-    assert len(baseline) == len(TEST_ROOTS) + 1
-    assert len(integration_cases) == 3 * (len(TEST_ROOTS) + 1)
+    assert len(baseline) == len(TEST_ROOTS) + len(SANDBOXED) + 1
+    assert len(integration_cases) == 3 * len(baseline)
     assert {name for _, name in baseline} == {"test_slow_only"}
     assert {name for _, name in integration_cases} == {
         "test_integration_only", "test_both", "test_both_class",

@@ -1254,7 +1254,9 @@ class TestOnRealRepo:
         # graph path from sca stay off.
         assert not _is_full_dispatch(result)
         assert not result["sandbox"]["run"]
-        assert not result["sage"]["run"]
+        # One SAGE test starts a program the way raptor.py does.
+        assert [str(path) for path in result["sage"]["files"]] == [
+            "core/sage/tests/test_sage_start.py"]
 
     def test_ci_script_change_triggers_ci_lint(self, repo):
         result = compute_tier_dispatch(
