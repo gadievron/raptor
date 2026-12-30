@@ -30,6 +30,7 @@ from core.build.build_detector import BuildDetector, BuildSystem
 from core.config import RaptorConfig
 from core.json import load_json_bounded, save_json
 from core.logging import get_logger
+from core.reporting.scanner_failures import NO_CODEQL_LANGUAGE, NOT_APPLICABLE, NOT_INSTALLED, telling_line
 from core.run.output import unique_run_suffix as _unique_run_suffix
 from core.run.safe_io import safe_run_mkdir
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
@@ -38,6 +39,7 @@ from packages.codeql.database_manager import (
     AUTOBUILD_LANGUAGES,
     BUILDLESS_DEFAULT_LANGUAGES,
     SOURCE_EXTRACTED_LANGUAGES,
+    CodeQLNotInstalled,
     DatabaseManager,
     DatabaseResult,
     old_cli_runs_project_build,
@@ -181,6 +183,10 @@ class CodeQLWorkflowResult:
     # Why a language in ``lost_languages`` has no results, one line each.
     lost_language_reasons: dict[str, str] = field(default_factory=dict)
 
+    # The project has no language that CodeQL supports: nothing failed, and
+    # there was nothing to analyse.
+    not_applicable: bool = False
+
     @property
     def lost_languages(self) -> list[str]:
         """Detected or requested languages without a successful analysis."""
@@ -192,12 +198,14 @@ class CodeQLWorkflowResult:
 
     @property
     def execution_status(self) -> str:
-        """``ok``, ``partial`` or ``error``, the words /scan metrics use.
+        """``ok``, ``partial`` or ``error``, the words /scan metrics use, or ``not_applicable``.
 
         ``success`` only says that something was analysed. A run that lost a
         language or a query pass keeps its findings but is ``partial``. As in
         /scan, a partial run exits 0 and its status travels in the report.
         """
+        if self.not_applicable:
+            return NOT_APPLICABLE
         if not self.success:
             return "error"
         return "partial" if self.missing_coverage else "ok"
@@ -213,7 +221,17 @@ class CodeQLWorkflowResult:
             parts.append(f"No results for: {', '.join(named)}")
         if self.failed_passes:
             parts.append(f"Failed query passes: {', '.join(self.failed_passes)}")
+        reported = {lang: result.incomplete for lang, result in self.analyses_completed.items() if result.incomplete}
+        if reported:
+            said = next(iter(reported.values()))
+            parts.append(f"CodeQL reported errors for: {', '.join(sorted(reported))} ({said})")
         return "; ".join(parts)
+
+    @property
+    def failure_reason(self) -> str:
+        """The first error of this run in one line, or ``""``."""
+        # The first entry may only name the step that failed; the second then says why.
+        return ": ".join(filter(None, (telling_line(error) for error in self.errors[:2])))
 
     def to_dict(self):
         """
@@ -226,6 +244,7 @@ class CodeQLWorkflowResult:
         data['execution_status'] = self.execution_status
         data['lost_languages'] = self.lost_languages
         data['missing_coverage'] = self.missing_coverage
+        data['failure_reason'] = self.failure_reason
 
         # Convert LanguageInfo objects (existing - unchanged)
         data['languages_detected'] = {
@@ -321,7 +340,7 @@ def _workflow_success(analysis_results: dict[str, QueryResult], *, additional_re
 _SARIF_DATA_UNSET = object()
 
 #: Reporting stage state for each ``CodeQLWorkflowResult.execution_status``.
-_STAGE_STATES = {"ok": "completed", "partial": "partial", "error": "failed"}
+_STAGE_STATES = {"ok": "completed", "partial": "partial", "error": "failed", NOT_APPLICABLE: "skipped"}
 
 
 class CodeQLAgent:
@@ -385,7 +404,11 @@ class CodeQLAgent:
         # Initialize components
         self.language_detector = LanguageDetector(self.repo_path)
         self.build_detector = BuildDetector(self.repo_path)
-        self.database_manager = DatabaseManager(codeql_cli=codeql_cli)
+        try:
+            self.database_manager = DatabaseManager(codeql_cli=codeql_cli)
+        except CodeQLNotInstalled:
+            save_json(self.out_dir / "codeql_report.json", {"execution_status": NOT_INSTALLED})
+            raise
         self.query_runner = QueryRunner(codeql_cli=codeql_cli)
 
         logger.info("%s", '=' * 70)
@@ -421,7 +444,7 @@ class CodeQLAgent:
                 [Path(p) for p in result.sarif_files], kind="codeql",
                 target=str(self.repo_path), run_id=self.out_dir.name,
                 stages=[StageEnvelope("codeql", _STAGE_STATES[result.execution_status],
-                                      reason=result.missing_coverage,
+                                      reason=NO_CODEQL_LANGUAGE if result.execution_status == NOT_APPLICABLE else result.missing_coverage,
                                       diagnostics=list(result.errors), duration_seconds=result.duration_seconds)],
             )
             context.generated_at = result.timestamp
@@ -552,8 +575,14 @@ class CodeQLAgent:
             _collapse_shared_extractor_languages(detected)
 
             if not detected:
+                left_out = self.language_detector.left_out if not languages else []
+                not_applicable = not languages and not left_out and self.language_detector.scan_complete
                 error = "No CodeQL-supported languages detected"
-                logger.error(error)
+                if left_out:
+                    names = ",".join(left_out)
+                    error = (f"too few source files, or no support in the installed CodeQL, for: {names}. "
+                             f"To analyse them anyway, add --languages {names}")
+                (logger.info if not_applicable else logger.error)("%s", error)
                 return CodeQLWorkflowResult(
                     success=False,
                     repo_path=str(self.repo_path),
@@ -565,6 +594,7 @@ class CodeQLAgent:
                     total_findings=0,
                     sarif_files=[],
                     errors=[error],
+                    not_applicable=not_applicable,
                 )
 
             logger.info("\n✓ Detected %d language(s):", len(detected))
@@ -881,6 +911,9 @@ class CodeQLAgent:
             prefix = 'Offline ' if RaptorConfig.CODEQL_OFFLINE else ''
             for label, results in (('IRIS', iris_results), ('curated', curated_results)):
                 for language, query_result in sorted(results.items()):
+                    if query_result.incomplete:
+                        failed_passes.append(f'{label} ({language})')
+                        errors.append(query_result.incomplete)
                     if not query_result.success:
                         failed_passes.append(f'{label} ({language})')
                         errors.append(f'{prefix}{label} analysis failed for {language}')
@@ -1329,6 +1362,7 @@ class CodeQLAgent:
                 "lost_languages": list(getattr(result, "lost_languages", [])),
                 "missing_coverage": getattr(result, "missing_coverage", ""),
                 "lost_language_reasons": dict(getattr(result, "lost_language_reasons", {})),
+                "failure_reason": getattr(result, "failure_reason", ""),
                 "total_findings": int(getattr(result, "total_findings", 0)),
                 "sarif_files": [str(p) for p in getattr(result, "sarif_files", [])],
                 "error": "to_dict() raised mid-serialization; see raptor.log",
@@ -1350,7 +1384,8 @@ class CodeQLAgent:
         print(f"{'=' * 70}")
         print(f"Repository: {sanitise_for_terminal(str(result.repo_path))}")
         print(f"Duration: {result.duration_seconds:.1f}s")
-        status = {"ok": "✓ SUCCESS", "partial": "⚠ PARTIAL", "error": "✗ FAILED"}
+        status = {"ok": "✓ SUCCESS", "partial": "⚠ PARTIAL", "error": "✗ FAILED",
+                  NOT_APPLICABLE: f"– {NO_CODEQL_LANGUAGE}"}
         print(f"Status: {status[result.execution_status]}")
         if result.missing_coverage:
             print(sanitise_for_terminal(result.missing_coverage))

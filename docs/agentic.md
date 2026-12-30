@@ -444,8 +444,19 @@ A scanner counts as finished only if it ended without an error and its record
 and result files can be read. Otherwise the report says "Semgrep did not
 finish" or "CodeQL failed" with the reason, and that findings are missing. In
 `raptor_agentic_report.json`, `enabled` says that a scanner was started and
-`completed` that its results are in the report. If no scanner gave results,
-the run fails.
+`completed` that its results are in the report, also if they are not complete.
+`findings` is `null`, not 0, for a scanner that gave no results. If no scanner
+gave results, the run fails.
+
+The reason is the scanner's own if it gave one, with the path of its log. If
+Semgrep or CodeQL is not installed, the next step says how to install it. A
+project without a language that CodeQL supports is not a failure: the summary
+says "no supported language in this project", `execution_status` is
+`not_applicable`, and the run is complete. Only `/codeql` and `--codeql-only`
+fail then, because nothing else was to run.
+
+A run into the folder of an earlier run does not use its results. RAPTOR
+renames its own result files there to `<name>.previous`.
 
 `/project status` shows such a run as "completed (partial)".
 

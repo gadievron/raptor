@@ -449,8 +449,8 @@
     "core/recall/tests/test_pinned_clone.py": "f07b2ecb4d226eafa4e44ba16ad3e4122f86d1d6e90976af4bb1308dc8ca5b8a",
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
-    "core/run/tests/test_agentic_entrypoint_hardening.py": "60b71371c8a2bed8c5c4d2b7440aa4067a7be39a5c671dfc5e6007753cf45d95",
-    "core/run/tests/test_agentic_final_report.py": "dbb9969b29bb948982acd14476171dde981e13f4032186b37cdcd2e4313dc66a",
+    "core/run/tests/test_agentic_entrypoint_hardening.py": "f719d1b96e315398843caf3bb7b7419b50d2c7cc0f19b86227b345121c365f89",
+    "core/run/tests/test_agentic_final_report.py": "f33362c4c93925346d2c90130b5b4b4c953c2eb8180dc93947cb8472461bf66e",
     "core/run/tests/test_agentic_keys.py": "0a70b4a61f1b3936fb65cf975a065945974458c1f6af460e4639a32147599ff9",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
@@ -478,6 +478,7 @@
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "146b9a013cd1943b1dfafed30440f50e4de14174437a679b8d3f84ad944afdd2",
+    "core/run/tests/test_scanner_failures_end_to_end.py": "294d5848939c8978c8b2eb52cac10be9956c54cccfd8f966bd001d144c62be52",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
     "core/run/tests/test_supervisor.py": "74f57d421c550c7ec11021c2d2e59783a8c3eb3f44c9fc7c40a78da42cba809a",
@@ -1074,8 +1075,8 @@
     "packages/codeql/tests/test_iris_pack_killswitch.py": "dd4fd60b3f054594b8d021cf688315a8f90238c4089e9dc2e6c6d3834a3d4c63",
     "packages/codeql/tests/test_language_detector.py": "eabe523e755ce33616a44d11519384052c612e4f2605addae49cb0b32c5263b8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
-    "packages/codeql/tests/test_lost_language_reporting.py": "9173345ca85b17970cc2a9e2f75a2390a54f02c807b9e71d98e1c88a260b308a",
-    "packages/codeql/tests/test_offline.py": "c410b31e82a09dda6bcedb641dc4da5de245a8112f72619d946b9997941213ba",
+    "packages/codeql/tests/test_lost_language_reporting.py": "d5e22eb2e9dae463e80efc76861022b216f915fad1efdff1b887bc2c7152da65",
+    "packages/codeql/tests/test_offline.py": "83e24f56382e86e453deffb00226e992aa8f4c285bbb1a7af1601a10f9fcb4b1",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
     "packages/codeql/tests/test_taint_mad_pass.py": "26795ba5a15b8950c0557614aed9851025caf2eed82cbfb780168d2b5974e005",
     "packages/codeql/tests/test_temp_env.py": "82517f5bb7000f4fac6bcc036f051ed7600d58c692d88fe7133cd04b2c20a81b",
@@ -1324,7 +1325,7 @@
     "packages/static-analysis/tests/test_resolve_baseline_packs.py": "24cc8e302504027526b1ea2347ed4c20aa940c564e7fff1428ae31d41bf05698",
     "packages/static-analysis/tests/test_resolve_rules_applied.py": "8660fc965fcc2acb8a555f14ab846c59d1d74d21862e6e95bd1bdf39c3041f3d",
     "packages/static-analysis/tests/test_sarif_golden.py": "4558e0e76aa2998e109aacf1c8fc54201e22132bf8140a2bf213487287c67557",
-    "packages/static-analysis/tests/test_scanner.py": "1ee24531ba1cb653b121f9ab03377c6d2ed591048791916e585b2225c3775c88",
+    "packages/static-analysis/tests/test_scanner.py": "c9bdf21fd3e0239f79584fa76f721edc06969dd683b58cc0996e58663a80d2a4",
     "packages/static-analysis/tests/test_scanner_cleanup.py": "cad8a14b2880eeabf713687fb287215b1b6da5e02ef504a9a75271545981d15f",
     "packages/static-analysis/tests/test_scanner_cocci.py": "474abf63754a19a04924fc699c08eea3c85f833432eda9c1658394bc760d1b92",
     "packages/static-analysis/tests/test_scanner_compiler_scan.py": "2f815927edf9c92d6f0a3bf7e08ffdb9056074361a0d432e54f5a25d6bc1e7e7",
@@ -58223,6 +58224,78 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run each sample with an unusable optional key. Require one refusal, an unavailable feature and successful test commands before and after the second check."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_Lab.agentic",
+      "signature": "9c0a70b94a9fab3f7f1123ccd1a4bba887c94482ae1be6bc8177fb94f74fc596",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the agentic command with CodeQL enabled and the Joern scan switched off."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_Lab.run",
+      "signature": "ba2121607850fbbf62c9e9a1718d2da86132b302cc8c1b73415112e0723dcd03",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a real RAPTOR command to its end, for at most 300 seconds, and return its exit code and both output streams. A command that takes longer is stopped."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_Lab.start",
+      "signature": "fbbdd41dc60ec91316b9ba034cca683553a6761b8dd8a677b664e44cbbee729a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a real RAPTOR command in the background with a temporary home, a stand-in account and replaced Semgrep and CodeQL programs."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_command_lines",
+      "signature": "f80e9f90acf44f071853449b1570c77d9e8a147de185b5e178bbbcf6c7d4664e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "List all running processes with their full command lines, so that the test can find the programs it started."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_runs",
+      "signature": "50b416d3ac1aa9dff9bf11019ccc355bf3862450e55c6055f150c06631f904e6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check whether the replaced scanner program is working on the scan at this moment."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_session_family",
+      "signature": "50b416d3ac1aa9dff9bf11019ccc355bf3862450e55c6055f150c06631f904e6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Find the processes that a stopped command left behind. Only processes that name the test's own folder are returned."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_stop_during",
+      "signature": "94d977b09ef7eccc1933209c7b1267993fb3465787e4a87c10b5f43bc4e6ddf0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Interrupt a real command with Ctrl-C while the named scanner is working, wait up to 100 seconds for it to end, and stop what is left."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "_stop_during",
+      "signature": "bb90f322e7e9eb55fded783c2b338db48f5680ed82f57b1924e13832d5185389",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Interrupt a real command with Ctrl-C while the named scanner is working, wait up to 100 seconds for it to end, and stop what is left."
+    },
+    {
+      "path": "core/run/tests/test_scanner_failures_end_to_end.py",
+      "scope": "test_ctrl_c_during_a_scanner_is_no_result",
+      "signature": "ff5c0e2afe21ae333644dba484b4ce69e0d0b2da537d0271b0027830f9d73034",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Interrupt a command during one of its scanners and check that it does not report a complete result."
     },
     {
       "path": "core/witness/tests/test_witness_key_after_launch.py",

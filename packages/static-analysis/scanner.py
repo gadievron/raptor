@@ -342,6 +342,18 @@ from core.inventory.languages import (  # noqa: E402
 from core.inventory.languages import (  # noqa: E402  (after the constants it displays)
     display_langs as _display_langs,  # used by call sites below
 )
+from core.reporting.scanner_failures import (  # noqa: E402
+    CODEQL_MISSING,
+    INSTALL_CODEQL,
+    INSTALL_SEMGREP,
+    NO_CODEQL_LANGUAGE,
+    NOT_APPLICABLE,
+    SEE_ABOVE,
+    codeql_failure,
+    how_it_ended,
+    telling_line,
+)
+from core.security.capped_read import read_capped  # noqa: E402
 from core.security.log_sanitisation import sanitise_for_terminal  # noqa: E402
 
 
@@ -903,7 +915,7 @@ def run_single_semgrep(
     # below. Verified installed Snap runtimes also carry their explicitly
     # scoped interpreter environment and one-payload JSON output contract.
     # Resolve binary explicitly to avoid broken-venv installations.
-    semgrep_cmd = shutil.which("semgrep") or "/opt/homebrew/bin/semgrep"
+    semgrep_cmd = _semgrep_program() or "semgrep"
     try:
         semgrep_runtime = semgrep_pkg.resolve_snap_runtime(semgrep_cmd)
         scope_ok = semgrep_pkg.scope_isolation_available(semgrep_cmd)
@@ -1582,6 +1594,7 @@ def run_codeql(
     build_command: str | None = None,
     traced_build: bool = False,
     stage_handle: _CodeQLStageHandle | None = None,
+    outcome: dict[str, str] | None = None,
 ) -> list[str]:
     """Delegate CodeQL analysis to packages/codeql/agent.py.
 
@@ -1616,6 +1629,9 @@ def run_codeql(
         traced_build: When True, forward ``--traced-build`` to the
             agent (traced-build CodeQL extraction for compiled
             languages). Default False adds no flag.
+        outcome: Filled in place: ``state`` if the project has no language
+            that CodeQL supports, or ``reason`` and ``next_step`` if the
+            analysis failed.
 
     Returns:
         Absolute paths of new or changed language SARIFs, plus a separate
@@ -1627,7 +1643,10 @@ def run_codeql(
         and other non-``Exception`` aborts after killing the agent group.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
+    outcome = {} if outcome is None else outcome
+
     if not codeql.is_available():
+        outcome.update(reason=CODEQL_MISSING, next_step=INSTALL_CODEQL)
         logger.warning("codeql CLI unavailable via CODEQL_CLI or PATH; skipping CodeQL stage")
         return []
 
@@ -1728,6 +1747,7 @@ def run_codeql(
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
+            outcome.update(reason="it was stopped after 3600 s", next_step=SEE_ABOVE)
             logger.warning("codeql agent timed out after 3600s; skipping")
             return []
         except BaseException:
@@ -1753,6 +1773,7 @@ def run_codeql(
             if stage_handle is not None:
                 stage_handle.clear()
     except OSError as e:
+        outcome.update(reason=f"it could not be started: {e}", next_step=SEE_ABOVE)
         logger.warning("failed to invoke codeql agent: %s", e)
         return []
     if stage_handle is not None and stage_handle.aborted:
@@ -1775,10 +1796,15 @@ def run_codeql(
         )
 
     diagnostic_reports = []
-    if returncode == 0 and report_stamp(agent_report) not in (None, previous_agent_report):
+    # Only a report of this invocation counts; an earlier one may still be there.
+    agent_result = (load_json(agent_report)
+                    if report_stamp(agent_report) not in (None, previous_agent_report) else None)
+    if isinstance(agent_result, dict) and agent_result.get("execution_status") == NOT_APPLICABLE:
+        outcome["state"] = NOT_APPLICABLE
+        return []
+    if returncode == 0:
         # The agent exits 0 when only some languages or query passes failed;
         # its report says so, and this scan must not claim to cover them.
-        agent_result = load_json(agent_report)
         if isinstance(agent_result, dict) and agent_result.get("execution_status") == "partial":
             message = f"CodeQL is incomplete. {agent_result.get('missing_coverage') or 'unknown'}"
             logger.warning("%s", message)
@@ -1791,6 +1817,8 @@ def run_codeql(
             except (OSError, ValueError):
                 logger.warning("Could not persist the CodeQL coverage diagnostic")
     if returncode != 0:
+        reason, next_step = codeql_failure(agent_result, returncode, stderr or stdout)
+        outcome.update(reason=reason, next_step=next_step)
         # Surface the agent's stderr tail so the operator can see
         # WHY the run failed — language detection miscount, build
         # synthesis failure, trust-check rejection. Same truncation
@@ -3472,6 +3500,47 @@ def cleanup_per_pack_artifacts(out_dir: Path, *, merged_inputs=None) -> int:
     return removed
 
 
+def _semgrep_failure_reason(failed: list[str], out_dir: Path) -> dict | None:
+    """Why rule packs failed, in Semgrep's words if it said something.
+
+    The most frequent reason, the log file it stands in, and how many other
+    reasons there are. Whoever prints the text must escape it.
+    """
+    logs: dict[tuple[str, bool], list[str]] = {}
+    for name in failed:
+        stem = f"semgrep_{_sanitize_pack_name(name)}"
+        log = out_dir / f"{stem}.stderr.log"
+        said = telling_line((read_capped(log, 1024 * 1024) or b"").decode("utf-8", errors="replace"))
+        code = _pack_exit_code(out_dir / f"{stem}.exit")
+        if code == -1:  # RAPTOR could not run it; the log has RAPTOR's own error
+            reason, quoted = said or "Semgrep could not be started", False
+        elif code is not None and (code < 0 or code > 128):
+            reason, quoted = f"Semgrep was {how_it_ended(code if code < 0 else 128 - code)}", False
+        elif code in (0, 1, None):
+            reason, quoted = "Semgrep ended without a usable result file", False
+        elif said:
+            reason, quoted = said, True
+        else:
+            reason, quoted = f"Semgrep ended with exit code {code} and gave no message", False
+        logs.setdefault((reason[:1000], quoted), []).append(str(log))
+    if not logs:
+        return None
+    text, quoted = max(logs, key=lambda key: len(logs[key]))
+    return {"text": text, "quoted": quoted, "log": logs[text, quoted][0], "other_reasons": len(logs) - 1}
+
+
+def _semgrep_program() -> str | None:
+    """The semgrep to run, or None if there is none."""
+    homebrew = "/opt/homebrew/bin/semgrep"  # often not on PATH for a program without a shell
+    return shutil.which("semgrep") or (homebrew if os.access(homebrew, os.X_OK) else None)
+
+
+def _semgrep_missing_note(rules_dirs: list) -> str:
+    """The one sentence about a missing Semgrep; how to install it is in ``INSTALL_SEMGREP``."""
+    groups = ", ".join(sorted(Path(path).stem for path in rules_dirs)) or "none"
+    return f"Semgrep is not installed, so none of its rules ran (rule groups: {groups})."
+
+
 def _pack_provenance_from_sarif(sarif_path: Path, out_dir: Path) -> dict:
     """Compute provenance for one per-pack SARIF.
 
@@ -4098,6 +4167,7 @@ def main() -> None:
         _codeql_future = None
         _codeql_pool = None
         _codeql_t0 = 0.0
+        _codeql_outcome: dict[str, str] = {}
         _stage_tag = _CodeQLStageTag()
         if run_codeql_stage and not args.sequential:
             _langs_arg = (
@@ -4123,7 +4193,10 @@ def main() -> None:
                 build_command=args.build_command,
                 traced_build=args.traced_build,
                 stage_handle=_codeql_stage_handle,
+                outcome=_codeql_outcome,
             )
+
+        semgrep_missing = "" if _semgrep_program() else _semgrep_missing_note(rules_dirs)
 
         def _abort_codeql_stage() -> None:
             # An exception between submit and join (semgrep's fail-loud
@@ -4139,7 +4212,10 @@ def main() -> None:
             logging.getLogger("raptor").removeFilter(_stage_tag)
 
         try:
-            if args.sequential:
+            if semgrep_missing:
+                print(f"⚠️  {semgrep_missing} {INSTALL_SEMGREP}", file=sys.stderr)
+                semgrep_sarifs, semgrep_failed = [], []
+            elif args.sequential:
                 # Fallback to sequential for debugging
                 logger.warning("Sequential scanning enabled (slower)")
                 semgrep_sarifs, semgrep_failed = semgrep_scan_sequential(
@@ -4157,6 +4233,9 @@ def main() -> None:
             _abort_codeql_stage()
             raise
 
+        # Read now: the cleanup below removes some of the files it needs.
+        semgrep_failure = _semgrep_failure_reason(semgrep_failed, out_dir)
+
         # Surface failed-pack count on stderr — at scan-level so the
         # operator sees it without trawling the run's log file. The
         # logger.warning inside semgrep_scan_parallel writes to the
@@ -4164,8 +4243,8 @@ def main() -> None:
         # the stderr line below is unconditional and operator-facing.
         if semgrep_failed:
             print(
-                f"⚠️  semgrep: {len(semgrep_failed)} pack(s) failed or "
-                f"produced no SARIF: {', '.join(semgrep_failed)}",
+                f"⚠️  Semgrep: {len(semgrep_failed)} of {max(len(semgrep_sarifs), len(semgrep_failed))} "
+                f"rule packs failed: {', '.join(semgrep_failed)}",
                 file=sys.stderr,
             )
 
@@ -4184,7 +4263,9 @@ def main() -> None:
             len(semgrep_sarifs) > 0
             and len(semgrep_failed) == len(semgrep_sarifs)
         )
-        if all_semgrep_failed:
+        if semgrep_missing:
+            all_semgrep_failed = True  # the same exit code as a scan in which every pack failed
+        elif all_semgrep_failed:
             print(
                 f"\nRAPTOR: scan produced no useful semgrep output — "
                 f"all {len(semgrep_sarifs)} dispatched pack(s) failed. "
@@ -4317,6 +4398,7 @@ def main() -> None:
                 languages=languages,
                 build_command=args.build_command,
                 traced_build=args.traced_build,
+                outcome=_codeql_outcome,
             )
 
         # Collect the post-scan lane quartet (defined above). When
@@ -4530,6 +4612,11 @@ def main() -> None:
         # tracked this, nothing failed") rather than absent-key
         # (couldn't-be-bothered).
         metrics["semgrep_failed_packs"] = semgrep_failed
+        metrics["semgrep_all_failed"] = all_semgrep_failed
+        if semgrep_missing:
+            metrics["semgrep_not_installed"] = semgrep_missing
+        if semgrep_failure:
+            metrics["semgrep_failure_reason"] = semgrep_failure
         # Registry packs the reachability probe dropped before dispatch
         # (see _drop_unreachable_registry_packs) — distinct from
         # semgrep_failed_packs, which records packs that DISPATCHED and
@@ -4551,13 +4638,17 @@ def main() -> None:
             )
         metrics["show_suppressed"] = getattr(args, "show_suppressed", False)
         metrics["sarif_merge_failed"] = bool(sarif_inputs and not merge_completed)
-        metrics["codeql_no_output"] = bool(run_codeql_stage and not any(
+        if _codeql_outcome.get("state") == NOT_APPLICABLE:
+            metrics["codeql_not_applicable"] = True
+        metrics["codeql_no_output"] = bool(run_codeql_stage and not metrics.get("codeql_not_applicable") and not any(
             Path(path).name != "codeql_stage_diagnostics.sarif" for path in codeql_sarifs
         ))
+        if _codeql_outcome.get("reason"):
+            metrics["codeql_failure"] = _codeql_outcome
         metrics["semgrep_dropped_files"] = 0
         metrics["analysis_gaps"] = {}
         # An old Semgrep cannot ignore the project's own .semgrepignore files.
-        scope_limitation = semgrep_pkg.scope_limitation(shutil.which("semgrep"))
+        scope_limitation = semgrep_pkg.scope_limitation(_semgrep_program())
         if scope_limitation:
             metrics.setdefault("tool_coverage_limitations", {}).setdefault("semgrep", 0)
             metrics["tool_coverage_limitations"]["semgrep"] += 1
@@ -4798,13 +4889,17 @@ def main() -> None:
         from core.reporting.service import complete_reporting
         scan_stages = [StageEnvelope(
             "semgrep", "failed" if all_semgrep_failed else ("partial" if semgrep_failed else ("completed" if semgrep_sarifs else "unknown")),
-            reason=f"{len(semgrep_failed)} failed pack(s)" if semgrep_failed else ("" if semgrep_sarifs else "No Semgrep artifact; execution is not attested"),
+            reason=f"{len(semgrep_failed)} rule packs failed" if semgrep_failed else (
+                semgrep_missing or ("" if semgrep_sarifs else "No Semgrep artifact; execution is not attested")),
         )]
-        if args.codeql and not args.no_codeql:
+        if metrics.get("codeql_not_applicable"):
+            scan_stages.append(StageEnvelope("codeql", "skipped", reason=NO_CODEQL_LANGUAGE))
+            print(f"CodeQL: {NO_CODEQL_LANGUAGE}.", file=sys.stderr)
+        elif args.codeql and not args.no_codeql:
             codeql_failed = bool((metrics.get("tool_execution_failures") or {}).get("codeql"))
             scan_stages.append(StageEnvelope(
                 "codeql", "partial" if codeql_failed else ("completed" if codeql_sarifs else "unknown"),
-                reason=("Agent execution failed; recovered reports retained" if codeql_failed else
+                reason=(_codeql_outcome.get("reason") or "Part of the analysis failed" if codeql_failed else
                         ("No SARIF produced" if not codeql_sarifs else "")),
             ))
         report_context = context_from_sarif(

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from core.reporting.scan_coverage import render_scan_coverage
+from core.reporting.scan_coverage import render_scan_coverage, scan_gaps
 
 
 def _write(out_dir: Path, name: str, payload):
@@ -343,3 +343,19 @@ def test_snapshot_replays_counts_without_full_coverage_records(tmp_path):
     assert 'CodeQL' in text and '2 findings' in text
     assert '1 rule group' in text and '1 path(s) with tool warnings or errors' in text
     assert 'private/' not in text and 'private diagnostic' not in text
+
+
+@pytest.mark.parametrize(("limited", "named"), [
+    ({"semgrep": 1}, ""),
+    ({"semgrep": 1, "codeql": 1}, "CodeQL did not cover everything."),
+    ({"semgrep": 2}, "Semgrep did not cover everything."),
+])
+def test_a_stated_limitation_hides_no_other(limited, named):
+    gaps = scan_gaps({"missing_coverage": "Semgrep is too old for some rules.", "tool_coverage_limitations": limited})
+    assert [what for what, _step in gaps] == list(filter(None, ["Semgrep is too old for some rules.", named]))
+
+
+def test_failed_rule_packs_do_not_hide_what_semgrep_did_not_cover():
+    gaps = scan_gaps({"semgrep_failed_packs": ["x"], "tool_execution_failures": {"semgrep": 1},
+                      "tool_coverage_limitations": {"semgrep": 1}})
+    assert [what for what, _step in gaps] == ["1 Semgrep rule pack failed: x.", "Semgrep did not cover everything."]

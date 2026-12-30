@@ -592,6 +592,10 @@ def old_cli_runs_project_build(language: str) -> bool:
     return language != "cpp"
 
 
+class CodeQLNotInstalled(RuntimeError):
+    """There is no CodeQL to run."""
+
+
 class DatabaseManager:
     """
     Manages CodeQL database lifecycle.
@@ -631,7 +635,7 @@ class DatabaseManager:
         self.codeql_cli = os.path.realpath(_cli) if _cli else _cli
         if not self.codeql_cli:
             msg = "CodeQL CLI not found. Set CODEQL_CLI environment variable or install CodeQL."
-            raise RuntimeError(msg)
+            raise CodeQLNotInstalled(msg)
 
         # Refused/unavailable tools must not create an otherwise unused cache.
         self.db_root.mkdir(parents=True, exist_ok=True)

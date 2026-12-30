@@ -2,6 +2,7 @@
 
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -226,7 +227,7 @@ _CODEQL = {
 }
 
 
-def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record):
+def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None):
     """Only the two scanner programs are replaced; /agentic starts and reads them itself."""
     import subprocess
 
@@ -244,7 +245,8 @@ def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record):
         return real(command, *args, **options)
 
     monkeypatch.setattr(module.subprocess, "Popen", popen)
-    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: sca and Path(__file__))
+    monkeypatch.setattr("packages.sca.agent.run_sca_subprocess", sca)
     monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
         external_llm=False, claude_code=False, llm_available=False))
     monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
@@ -291,7 +293,8 @@ def test_a_lost_scanner_is_named_when_the_other_goes_on(tmp_path, monkeypatch, c
     assert (scanning[good]["enabled"], scanning[good]["completed"], report["tools_used"][good]) == (True, True, True)
     assert record["execution_status"] == "partial"
     assert said in record["missing_coverage"]
-    assert not marker or marker in record
+    assert not marker or json.loads((out / f".{marker}").read_text()) == record[marker]
+    assert marker != "semgrep_failed" or record[marker]["exit_code"] is not None
     lost_count, good_count = scanning[lost]["findings"], scanning[good]["findings"]
     shown = f"at least {lost_count} (not complete)" if lost_count else "did not finish"
     assert f"     {names[lost]}: {shown}\n" in console
@@ -308,6 +311,7 @@ def test_a_lost_scanner_is_named_when_the_other_goes_on(tmp_path, monkeypatch, c
     ({"total_findings": 3}, True, 3),
     ({"total_findings": 3}, False, "at least 3 (not complete)"),
     ({"total_findings": 0}, False, "not complete"),
+    ({"total_findings": 1, "execution_status": "error"}, False, "did not finish"),
     ({}, False, "did not finish"),
     (None, False, "did not finish"),
 ])
@@ -324,6 +328,27 @@ def test_a_run_without_any_scanner_result_fails(tmp_path, monkeypatch, capsys, s
     assert "No scanner gave results. Semgrep" in record["failed"]
     assert "CodeQL" in record["failed"]
     assert "findings_count" not in record
+
+
+def test_findings_of_the_dependency_check_survive_the_loss_of_both_scanners(tmp_path, monkeypatch, capsys):
+    def sca(*_args, **_options):
+        folder = tmp_path / "run" / "sca"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "findings.sarif").write_text(json.dumps({"version": "2.1.0", "runs": [{
+            "tool": {"driver": {"name": "raptor-sca", "rules": [{"id": "r"}]}},
+            "results": [{"ruleId": "r", "message": {"text": "m"}, "locations": [{"physicalLocation": {
+                "artifactLocation": {"uri": "app.py"}, "region": {"startLine": 1}}}]}]}]}))
+        return 0, '{"vuln_findings": 1, "deps_analysed": 1}', ""
+
+    record = {}
+    _run_with_scanners(tmp_path, monkeypatch, "crash", "crash", record, sca)
+    console = capsys.readouterr().out
+    assert "NOT COMPLETE" in console
+    assert "     Semgrep: did not finish\n" in console
+    assert "     CodeQL: did not finish\n" in console
+    assert record["findings_count"] == 1
+    assert "Semgrep did not finish" in record["missing_coverage"]
+    assert "CodeQL failed" in record["missing_coverage"]
 
 
 def test_both_scanners_ok(tmp_path, monkeypatch, capsys):

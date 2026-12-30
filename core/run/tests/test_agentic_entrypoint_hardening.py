@@ -332,7 +332,7 @@ class TestFailRunAndExit:
         # leaves a phantom status="running" run behind.
         src = (_RAPTOR_ROOT / "raptor_agentic.py").read_text(encoding="utf-8")
         assert '_fail_run_and_exit(out_dir, "no SARIF files generated from scanning")' in src
-        assert '_fail_run_and_exit(out_dir, "CodeQL-only mode failed")' in src
+        assert '_fail_run_and_exit(out_dir, " ".join([\n                    f"CodeQL failed: ' in src
 
 
 # ---------------------------------------------------------------------------

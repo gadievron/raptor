@@ -326,8 +326,8 @@ def test_agent_reports_missing_query_pass(tmp_path, monkeypatch, offline_mode, l
     agent.database_manager.create_databases_parallel.return_value = {
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False)}
     agent.query_runner.analyze_all_databases.return_value = {
-        'python': SimpleNamespace(success=True, sarif_path=agent.out_dir / 'standard.sarif', findings_count=0)}
-    failed = {'python': SimpleNamespace(success=False, sarif_path=None, errors=['missing codeql/python-all'])}
+        'python': SimpleNamespace(success=True, sarif_path=agent.out_dir / 'standard.sarif', findings_count=0, incomplete='')}
+    failed = {'python': SimpleNamespace(success=False, sarif_path=None, incomplete='', errors=['missing codeql/python-all'])}
     agent.query_runner.analyze_iris_packs.return_value = failed if label == 'IRIS' else {}
     agent.query_runner.analyze_curated_packs.return_value = failed if label == 'curated' else {}
     for name in ('_run_source_summaries_pass', '_run_taint_pack_models_pass', '_run_learned_models_pass'):
@@ -357,7 +357,7 @@ def test_agent_names_threat_models_that_were_left_out(tmp_path, monkeypatch):
     agent.query_runner.threat_models_left_out = {'python': 'no answer'}
     agent.database_manager.create_databases_parallel.return_value = {
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False)}
-    done = {'python': SimpleNamespace(success=True, sarif_path=tmp_path / 'a.sarif', findings_count=0, errors=[])}
+    done = {'python': SimpleNamespace(success=True, sarif_path=tmp_path / 'a.sarif', findings_count=0, errors=[], incomplete='')}
     agent.query_runner.analyze_all_databases.return_value = done
     agent.query_runner.analyze_iris_packs.return_value = done
     agent.query_runner.analyze_curated_packs.return_value = {}

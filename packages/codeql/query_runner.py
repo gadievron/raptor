@@ -293,6 +293,41 @@ class QueryResult:
     # Compatibility field: reported driver-rule entries, not an execution receipt.
     queries_executed: int = 0
     skipped_rules: list[str] = field(default_factory=list)
+    # What CodeQL itself reported as failed in a run that still has results.
+    incomplete: str = ""
+
+
+def _escaped(text: str) -> str:
+    from core.security.log_sanitisation import escape_nonprintable
+    return escape_nonprintable(text)
+
+
+def _reported_failure(sarif: object) -> tuple[bool, str]:
+    """What CodeQL's own report says about failures: (nothing usable, reason).
+
+    CodeQL can exit 0 and still declare that it failed, or that it could not
+    read some files. Without results a declared failure leaves nothing to use.
+    """
+    from core.sarif.parser import get_run_execution_diagnostics
+    runs = sarif.get("runs") if isinstance(sarif, dict) else None
+    runs = [run for run in runs or [] if isinstance(run, dict)]
+    if not any(any(get_run_execution_diagnostics(run).values()) for run in runs):
+        return False, ""
+
+    def rows(holder: dict, key: str) -> list:
+        value = holder.get(key)
+        return value if isinstance(value, list) else []
+
+    invocations = [row for run in runs for row in rows(run, "invocations") if isinstance(row, dict)]
+    said = ""
+    for row in invocations:
+        for channel in ("toolExecutionNotifications", "toolConfigurationNotifications"):
+            for note in rows(row, channel):
+                message = note.get("message") if isinstance(note, dict) and note.get("level") == "error" else None
+                text = message.get("text") if isinstance(message, dict) else None
+                said = said or (" ".join(text.split())[:300] if isinstance(text, str) else "")
+    failed = any(row.get("executionSuccessful") is False for row in invocations)
+    return failed and not any(run.get("results") for run in runs), said or "CodeQL reported errors without details"
 
 
 # `codeql database analyze --threat-model` first shipped in CLI 2.15.3.
@@ -974,6 +1009,15 @@ class QueryRunner:
                 findings_count += len(run.get("results", []))
                 queries_executed += len(run.get("tool", {}).get("driver", {}).get("rules", []))
 
+            unusable, reported = _reported_failure(sarif_data)
+            if unusable:
+                logger.error("✗ CodeQL reported a failure for %s: %s", language, _escaped(reported))
+                return QueryResult(
+                    success=False, language=language, database_path=database_path, sarif_path=None,
+                    findings_count=0, duration_seconds=time.time() - start_time,
+                    errors=[*errors, reported], suite_name=suite_name,
+                )
+
             logger.info("✓ Analysis completed for %s", language)
             logger.info("  Findings: %s", findings_count)
             logger.info("  Reported rule entries: %s", queries_executed)
@@ -990,6 +1034,7 @@ class QueryRunner:
                 errors=[],
                 suite_name=suite_name,
                 queries_executed=queries_executed,
+                incomplete=reported,
             )
 
         except subprocess.TimeoutExpired:
@@ -1216,17 +1261,23 @@ class QueryRunner:
                         errors=[reason],
                         suite_name="custom",
                     )
-                logger.info("✓ Custom queries completed: %s findings", findings_count)
+                from core.sarif.parser import load_sarif
+                unusable, reported = _reported_failure(load_sarif(sarif_path))
+                if reported:
+                    logger.warning("Custom queries: CodeQL reported a failure: %s", _escaped(reported))
+                else:
+                    logger.info("✓ Custom queries completed: %s findings", findings_count)
 
                 return QueryResult(
-                    success=True,
+                    success=not unusable,
                     language=language,
                     database_path=database_path,
-                    sarif_path=sarif_path,
+                    sarif_path=None if unusable else sarif_path,
                     findings_count=findings_count,
                     duration_seconds=time.time() - start_time,
-                    errors=[],
+                    errors=[reported] if unusable else [],
                     suite_name="custom",
+                    incomplete="" if unusable else reported,
                 )
             return QueryResult(
                 success=False,
@@ -1708,13 +1759,19 @@ class QueryRunner:
                     duration_seconds=time.time() - analysis_start,
                     errors=[reason], suite_name=suite_name,
                 )
-            logger.info("✓ %s (%s): %s findings", label, lang, n)
+            from core.sarif.parser import load_sarif
+            unusable, reported = _reported_failure(load_sarif(sarif_path))
+            if reported:
+                logger.warning("%s (%s): CodeQL reported a failure: %s", label, lang, _escaped(reported))
+            else:
+                logger.info("✓ %s (%s): %s findings", label, lang, n)
             return QueryResult(
-                success=True, language=lang,
-                database_path=db, sarif_path=sarif_path,
+                success=not unusable, language=lang,
+                database_path=db, sarif_path=None if unusable else sarif_path,
                 findings_count=n,
                 duration_seconds=time.time() - analysis_start,
-                errors=[], suite_name=suite_name,
+                errors=[reported] if unusable else [], suite_name=suite_name,
+                incomplete="" if unusable else reported,
             )
 
         err = (proc.stderr or proc.stdout or "").strip()[:300]

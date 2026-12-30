@@ -34,10 +34,10 @@ class SemgrepFailureMarkerTests(unittest.TestCase):
         return RAPTOR_AGENTIC.read_text(encoding="utf-8")
 
     def test_generic_failure_branch_writes_marker(self) -> None:
-        """The ``elif rc != -1`` branch writes ``.semgrep_failed`` with
-        the exit code, mirroring the timeout branch's marker."""
+        """The branch for every other failure writes ``.semgrep_failed``
+        with the exit code, mirroring the timeout branch's marker."""
         src = self._source()
-        branch_at = src.index("elif rc != -1:")
+        branch_at = src.index("elif rc is not None:")
         collect_at = src.index("# ---- Collect CodeQL results ----")
         branch = src[branch_at:collect_at]
         self.assertIn('out_dir / ".semgrep_failed"', branch)
@@ -47,7 +47,8 @@ class SemgrepFailureMarkerTests(unittest.TestCase):
         """The completion site re-surfaces the marker: a summary line
         the operator reads, and the run metadata ``extra`` record."""
         src = self._source()
-        self.assertIn('completion_extra["semgrep_failed"]', src)
+        self.assertIn("completion_extra.update(semgrep_marks)", src)
+        self.assertIn('if "semgrep_failed" in semgrep_marks:', src)
         self.assertIn("exclude Semgrep findings", src)
 
 

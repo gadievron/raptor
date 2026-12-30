@@ -1,0 +1,106 @@
+"""Why a scanner gave no results, in words a user can act on.
+
+/scan, /codeql and /agentic all use these, so that one fault reads the same
+everywhere. Nothing here decides whether a run failed.
+"""
+from __future__ import annotations
+
+import re
+import stat
+from pathlib import Path
+
+from core.security.log_sanitisation import sanitise_excerpt
+
+#: ``execution_status`` in codeql_report.json for a project without a language CodeQL can analyse.
+NOT_APPLICABLE = "not_applicable"
+#: ``execution_status`` if the analysis found no CodeQL to run. The process that looked for it says so.
+NOT_INSTALLED = "not_installed"
+CODEQL_MISSING = "CodeQL is not installed"
+NO_CODEQL_LANGUAGE = "no supported language in this project"
+
+#: The next step when a scanner is missing; the same words in every place.
+INSTALL_SEMGREP = "To install Semgrep: uv tool install semgrep (or pipx install semgrep)."
+INSTALL_CODEQL = ("To install CodeQL: download it from https://github.com/github/codeql-cli-binaries/releases, "
+                  "then put its folder on PATH or set CODEQL_CLI to the codeql program.")
+SEE_ABOVE = "See the messages above, then run the command again."
+
+_FAILURE_WORDS = re.compile(
+    r"error|fail|exception|cannot|could not|unable|not found|denied|no space|killed|invalid", re.IGNORECASE)
+
+
+def telling_line(text: str | None) -> str:
+    """The line of a program's output that says what went wrong, or ``""``."""
+    lines = [line.strip() for line in (text or "").splitlines()]
+    # Semgrep lists the names of its rules and rule files, which may contain any word.
+    lines = [line for line in lines if line and not line.startswith(("- ", "running "))]
+    line = next((line for line in reversed(lines) if _FAILURE_WORDS.search(line)), lines[-1] if lines else "")
+    return re.sub(r"^(✗ )?Fatal error: ", "", line)
+
+
+def how_it_ended(code: int) -> str:
+    return f"stopped by signal {-code}" if code < 0 else f"exit code {code}"
+
+
+def codeql_failure(report: object, code: int, stderr: str | None) -> tuple[str, str]:
+    """(reason, next step) for a CodeQL analysis that ended with *code* and gave no results.
+
+    *report* is the codeql_report.json of this run, or None if it wrote none.
+    """
+    if isinstance(report, dict):
+        if report.get("execution_status") == NOT_APPLICABLE:
+            return NO_CODEQL_LANGUAGE, ""
+        if report.get("execution_status") == NOT_INSTALLED:
+            return CODEQL_MISSING, INSTALL_CODEQL
+        said = [str(report.get(key) or "") for key in ("missing_coverage", "failure_reason")]
+        if any(said):
+            return sanitise_excerpt(". ".join(filter(None, said)), max_len=400), SEE_ABOVE
+    detail = telling_line(stderr)
+    return how_it_ended(code) + (f": {sanitise_excerpt(detail, max_len=200)}" if detail else ""), SEE_ABOVE
+
+
+def semgrep_failure_reason(metrics: dict) -> str:
+    """Why Semgrep's rule packs failed, as one sentence, or ``""``."""
+    said = metrics.get("semgrep_failure_reason")
+    if not isinstance(said, dict) or not isinstance(said.get("text"), str) or not said["text"].strip():
+        return ""
+    text = sanitise_excerpt(" ".join(said["text"].split()), max_len=200)
+    others = said.get("other_reasons")
+    more = (" The other failed rule packs give other reasons; see the logs beside it."
+            if type(others) is int and others > 0 else "")
+    log = sanitise_excerpt(said.get("log") or "unknown", max_len=400)
+    said_by = f'Semgrep says: "{text}"' if said.get("quoted") else f"Reason: {text}"
+    return f"{said_by} (log: {log}).{more}"
+
+
+def set_aside_earlier_results(folder: Path, names: tuple[str, ...]) -> None:
+    """Rename RAPTOR's own result files of an earlier run in a reused output folder.
+
+    They get the ending ``.previous``, so nothing takes them for results of this
+    run and nothing is lost. Only plain files with these names; a link, or a
+    file below a link, is left alone.
+    """
+    for name in names:
+        path = folder / name
+        try:
+            if path.parent != folder and not stat.S_ISDIR(path.parent.lstat().st_mode):
+                continue
+            if stat.S_ISREG(path.lstat().st_mode):
+                path.replace(path.with_name(path.name + ".previous"))
+        except FileNotFoundError:
+            continue
+
+
+__all__ = [
+    "CODEQL_MISSING",
+    "INSTALL_CODEQL",
+    "INSTALL_SEMGREP",
+    "NOT_APPLICABLE",
+    "NOT_INSTALLED",
+    "NO_CODEQL_LANGUAGE",
+    "SEE_ABOVE",
+    "codeql_failure",
+    "set_aside_earlier_results",
+    "how_it_ended",
+    "semgrep_failure_reason",
+    "telling_line",
+]

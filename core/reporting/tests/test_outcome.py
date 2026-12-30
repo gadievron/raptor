@@ -100,6 +100,6 @@ def test_the_wrapper_keeps_the_reason_a_command_recorded(tmp_path, capsys):
         start_run(out, "agentic")
         if given:
             fail_run(out, given)
-        _record_failure(out, 3)
+        _record_failure("agentic", out, 3)
         assert load_run_metadata(out)["extra"]["error"] == kept
     assert "The run failed: The Semgrep scan broke off." in capsys.readouterr().err

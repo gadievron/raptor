@@ -189,13 +189,15 @@ def test_agentic_main_continues_with_a_partial_codeql_run(tmp_path, monkeypatch,
     codeql.mkdir(parents=True)
     (target/"app.py").write_text("print(1)\n")
     result = _result(codeql, {"python": "ok", "java": "no-database"})
-    (codeql/"codeql_report.json").write_text(json.dumps(result.to_dict()))
+    (tmp_path/"report.json").write_text(json.dumps(result.to_dict()))
     real_popen = subprocess.Popen
 
     def popen(cmd, *args, **kwargs):
         if any(str(part).endswith("packages/codeql/agent.py") for part in cmd):
             cmd = [sys.executable, "-c",
-                   f"import sys; print('java database refused', file=sys.stderr); sys.exit({child_exit})"]
+                   "import shutil, sys; shutil.copy(sys.argv[1], sys.argv[2]); "
+                   f"print('java database refused', file=sys.stderr); sys.exit({child_exit})",
+                   str(tmp_path/"report.json"), str(codeql/"codeql_report.json")]
         return real_popen(cmd, *args, **kwargs)
 
     monkeypatch.setattr(raptor_agentic.subprocess, "Popen", popen)

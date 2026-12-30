@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.json import load_json
+from core.reporting.scanner_failures import INSTALL_SEMGREP, semgrep_failure_reason
 from core.security.log_sanitisation import sanitise_excerpt
 
 if TYPE_CHECKING:
@@ -137,6 +138,10 @@ def _names(value, limit: int = 4) -> str:
     return ", ".join(names[:limit]) + (f" and {more} more" if more > 0 else "")
 
 
+def _some(number: int, one: str, more: str = "") -> str:
+    return f"{number} {one}" if number == 1 else f"{number} {more or one + 's'}"
+
+
 def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
     """What a scan missed, as (sentence, next step); empty for a full scan.
 
@@ -155,41 +160,58 @@ def scan_gaps(metrics: dict) -> list[tuple[str, str]]:
     stated = metrics.get("missing_coverage")
     if isinstance(stated, str) and stated.strip():
         add(sanitise_excerpt(" ".join(stated.split()), max_len=300))
+    absent = metrics.get("semgrep_not_installed")
+    if isinstance(absent, str) and absent:
+        add(sanitise_excerpt(absent, max_len=300), INSTALL_SEMGREP)
     dropped = metrics.get("dropped_registry_packs")
     if isinstance(dropped, list) and dropped:
-        add(f"{len(dropped)} Semgrep rule pack(s) were not used, because semgrep.dev could not be reached "
-            f"and they are not stored on this machine: {_names(dropped)}.",
+        add(f"{_some(len(dropped), 'Semgrep rule pack')} not used, because semgrep.dev could not be reached "
+            f"and nothing is stored on this machine: {_names(dropped)}.",
             "Run the scan again with a network connection.")
     failed = metrics.get("semgrep_failed_packs")
     if isinstance(failed, list) and failed:
-        add(f"{len(failed)} Semgrep rule pack(s) failed: {_names(failed)}.",
+        add(f"{_some(len(failed), 'Semgrep rule pack')} failed: {_names(failed)}. "
+            f"{semgrep_failure_reason(metrics)}".rstrip(),
             "See the messages of the scan above, then run it again.")
     for key, what in (
-        ("semgrep_dropped_files", "file(s) were not analysed by Semgrep, because a rule ran out of time or memory."),
-        ("semgrep_partial_files", "file(s) were analysed only in part by Semgrep."),
-        ("semgrep_skipped_rules", "Semgrep rule(s) do not fit the installed version and were left out."),
-        ("semgrep_metadata_errors", "result file(s) of Semgrep could not be read."),
-        ("sarif_input_errors", "report(s) of a scanner had errors."),
+        ("semgrep_dropped_files", ("file", "not analysed by Semgrep, because a rule ran out of time or memory.")),
+        ("semgrep_partial_files", ("file", "analysed only in part by Semgrep.")),
+        ("semgrep_skipped_rules", ("Semgrep rule", "left out, because the installed version does not support it.")),
+        ("semgrep_metadata_errors", ("Semgrep result file", "could not be read.")),
+        ("sarif_input_errors", ("scanner report", "had errors.")),
     ):
         number = count(key)
         if key == "semgrep_partial_files":
             number -= count("semgrep_dropped_files")
         if number > 0:
-            add(f"{number} {what}")
+            add(f"{_some(number, what[0])} {what[1]}")
     abandoned = metrics.get("analysis_gaps")
     if isinstance(abandoned, dict) and abandoned:
         total = sum(value for value in abandoned.values() if type(value) is int)
-        add(f"{total} file(s) could not be analysed; see analysis-gaps.jsonl.")
+        add(f"{_some(total, 'file')} could not be analysed; see analysis-gaps.jsonl.")
     if metrics.get("codeql_no_output"):
-        add("CodeQL gave no results.", "See the messages of CodeQL above.")
+        why = metrics.get("codeql_failure")
+        why = why if isinstance(why, dict) and isinstance(why.get("reason"), str) and why["reason"] else {}
+        add(f"CodeQL gave no results: {sanitise_excerpt(why['reason'], max_len=400).rstrip('.')}." if why
+            else "CodeQL gave no results.",
+            str(why.get("next_step") or "See the messages of CodeQL above."))
     if metrics.get("sarif_merge_failed"):
         add("The results of the scanners could not be merged into one file; the separate files are kept.")
-    for key, what in (("tool_execution_failures", "failed"), ("tool_coverage_limitations", "did not cover everything")):
-        tools = metrics.get(key)
-        if isinstance(tools, dict) and tools and not (key == "tool_coverage_limitations" and stated):
-            named = [name for name in tools if not (name == "codeql" and metrics.get("codeql_no_output"))]
-            if named:
-                add(f"{_names(named)} {what} in this scan.", "See the messages of the scan above.")
+    # Named above already, with the reason.
+    told = {"codeql"} if metrics.get("codeql_no_output") else set()
+    broken = metrics.get("tool_execution_failures")
+    limited = metrics.get("tool_coverage_limitations")
+    explained = stated.casefold() if isinstance(stated, str) else ""
+    for tools, already, said in (
+        (broken, told | ({"semgrep"} if failed or absent else set()), "reported errors while scanning"),
+        # One sentence can explain one limitation of the tool that it names.
+        (limited, told | {name for name, number in (limited.items() if isinstance(limited, dict) else ())
+                          if number == 1 and name.casefold() in explained}, "did not cover everything"),
+    ):
+        named = [_TOOL_LABELS.get(str(name), str(name)).strip() for name in (tools if isinstance(tools, dict) else ())
+                 if name not in already]
+        if named:
+            add(f"{_names(named)} {said}.", "See the messages of the scan above.")
     if not gaps and scan_execution_status(metrics) != "ok":
         add("The scan did not report a complete result.", "See the messages of the scan above.")
     return gaps

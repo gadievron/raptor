@@ -778,6 +778,7 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
     # The Semgrep of this computer may be old; its limits are not part of these cases.
     limitation = 'files may be missing' if stage_mode == 'old-semgrep' else ''
     monkeypatch.setattr(_scanner_mod.semgrep_pkg, 'scope_limitation', lambda *a: limitation)
+    monkeypatch.setattr(_scanner_mod, '_semgrep_program', lambda: 'semgrep')
     monkeypatch.setattr(_scanner_mod, 'semgrep_scan_sequential',
                         lambda *a, **kw: (inputs, ['failed'] * failed_count))
     monkeypatch.setattr(_scanner_mod, '_dropped_registry_packs', ['uncached'] if dropped else [])

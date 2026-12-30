@@ -251,6 +251,11 @@ class LanguageDetector:
             max_files if max_files is not None else self._MAX_SCAN_FILES
         )
 
+        # Set by detect_languages_tiered: supported languages that have files
+        # although none was selected, and whether every file was looked at.
+        self.left_out: list[str] = []
+        self.scan_complete = False
+
         if not self.repo_path.exists():
             msg = f"Repository path does not exist: {repo_path}"
             raise ValueError(msg)
@@ -500,6 +505,10 @@ class LanguageDetector:
             detected = _maybe_filter(self.detect_languages_floor(
                 floor=2, scan=scan))
 
+        self.left_out = [] if detected else sorted(
+            lang for lang in self.CODEQL_SUPPORTED
+            if any(scan["extensions"].get(ext) for ext in self.LANGUAGE_PATTERNS[lang]["extensions"]))
+        self.scan_complete = scan.get("complete") is True
         return detected
 
     def _scan_repository(self) -> dict:
@@ -515,6 +524,7 @@ class LanguageDetector:
             "indicators": set(),
             "total_files": 0,
             "scanned_files": 0,
+            "complete": True,
         }
 
         # Hoist the pattern aggregates out of the per-file loop — they
@@ -563,10 +573,12 @@ class LanguageDetector:
                         "be distorted",
                         self.max_files
                     )
+                    stats["complete"] = False
                     break
 
         except Exception as e:  # noqa: BLE001 — detection is best-effort; a scan error degrades to partial stats, never a crash
             logger.error("Error scanning repository: %s", e)
+            stats["complete"] = False
 
         # Ignored directories are pruned from the descent, so files
         # under a real node_modules/, dist/, bin/ or obj/ never reach

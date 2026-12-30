@@ -668,7 +668,34 @@ def _scan_run_status(out_dir: Path) -> dict | None:
             "next_steps": list(dict.fromkeys(step for _what, step in gaps if step))}
 
 
-def _record_failure(out_dir: Path, rc: int) -> None:
+#: The result files by which a scan command tells what happened; an earlier
+#: run into the same folder must not answer for this one.
+_COMMAND_RESULTS = {"codeql": ("codeql_report.json",), "scan": ("scan_metrics.json", "codeql_report.json")}
+
+
+def _scanner_failure(command: str, out_dir: Path, rc: int) -> str:
+    """Why /scan or /codeql failed, with the next step, or ``""`` if it left no reason."""
+    from core.json import load_json
+    from core.reporting.scan_coverage import scan_gaps
+    from core.reporting.scanner_failures import NO_CODEQL_LANGUAGE, codeql_failure
+    if rc not in (1, 4):  # stopped, wrong options, or no sandbox: the command has said so
+        return ""
+    if command == "scan":
+        metrics = load_json(out_dir / "scan_metrics.json")
+        gaps = scan_gaps(metrics) if isinstance(metrics, dict) else []
+        return " ".join(part for gap in gaps for part in gap if part)
+    if command != "codeql":
+        return ""
+    report = load_json(out_dir / "codeql_report.json")
+    if not isinstance(report, dict):
+        return ""
+    reason, next_step = codeql_failure(report, rc, "")
+    if reason == NO_CODEQL_LANGUAGE:
+        return f"CodeQL: {reason}."
+    return f"{reason.rstrip('.')}. {next_step}"
+
+
+def _record_failure(command: str, out_dir: Path, rc: int) -> None:
     """Stamp the run failed. A reason the command has recorded itself stays."""
     recorded = load_run_metadata(out_dir)
     recorded = recorded if isinstance(recorded, dict) else {}
@@ -678,7 +705,11 @@ def _record_failure(out_dir: Path, rc: int) -> None:
         from core.security.log_sanitisation import sanitise_for_terminal
         print(f"\n✗ The run failed: {sanitise_for_terminal(str(extra['error']), max_len=600)}", file=sys.stderr)
         return
-    fail_run(out_dir, error=f"exit code {rc}")
+    reason = _scanner_failure(command, out_dir, rc)
+    if reason:
+        from core.security.log_sanitisation import sanitise_for_terminal
+        print(f"\n✗ The run failed: {sanitise_for_terminal(reason, max_len=1000)}", file=sys.stderr)
+    fail_run(out_dir, error=f"{reason} (exit code {rc})" if reason else f"exit code {rc}")
 
 
 def _run_with_lifecycle(command: str, script_path: Path, args: list,
@@ -894,6 +925,9 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
     # final summary — a confusing ordering artefact operators
     # actually noticed.
     print(f"\n[*] {label}\n", flush=True)
+    if command in _COMMAND_RESULTS:
+        from core.reporting.scanner_failures import set_aside_earlier_results
+        set_aside_earlier_results(out_dir, _COMMAND_RESULTS[command])
     rc = _run_script(script_path, args, out_dir=out_dir)
 
     # Write coverage records from tool outputs (before lifecycle complete)
@@ -970,7 +1004,7 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
                     "graph store enrichment skipped", exc_info=True,
                 )
     else:
-        _record_failure(out_dir, rc)
+        _record_failure(command, out_dir, rc)
     return rc
 
 
