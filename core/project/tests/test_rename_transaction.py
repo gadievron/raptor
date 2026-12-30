@@ -17,7 +17,7 @@ def managed(tmp_path, monkeypatch):
     return model.ProjectManager(tmp_path / 'state/projects')
 
 
-def prepare(manager, tmp_path, state):
+def _prepare(manager, tmp_path, state):
     output = tmp_path / 'custom' if state == 'custom' else None
     project = manager.create('before', '/target', output_dir=str(output) if output else None,
                              resolve_target=False)
@@ -41,7 +41,7 @@ SCENARIOS = [(state, phase) for state in ('default', 'custom', 'missing')
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize('after', [False, True], ids=['before-effect', 'after-effect'])
 def test_rename_rolls_back_every_owned_effect(managed, tmp_path, monkeypatch, state, phase, failure, after):
-    project, record, bindings = prepare(managed, tmp_path, state)
+    project, record, bindings = _prepare(managed, tmp_path, state)
     called = []
     def fault(original, match):
         def wrapped(*args, **kwargs):
@@ -89,7 +89,7 @@ def test_rename_rolls_back_every_owned_effect(managed, tmp_path, monkeypatch, st
 
 @pytest.mark.parametrize('state', ['default', 'custom', 'missing'])
 def test_success_repoints_registration_and_bindings_without_backups(managed, tmp_path, state):
-    original, _, _ = prepare(managed, tmp_path, state)
+    original, _, _ = _prepare(managed, tmp_path, state)
     result = managed.rename('before', 'after')
     assert managed.load('before') is None
     assert managed.load('after').output_dir == result.output_dir
@@ -104,7 +104,7 @@ def test_success_repoints_registration_and_bindings_without_backups(managed, tmp
 @pytest.mark.parametrize('phase', ['output', 'registration'])
 def test_late_contender_never_replaced_and_previous_output_restored(managed, tmp_path, monkeypatch, phase):
     from core.project.tests.test_directory_relocation import occupy
-    project, record, _ = prepare(managed, tmp_path, 'default')
+    project, record, _ = _prepare(managed, tmp_path, 'default')
     original = transaction.rename_without_replace
     contenders = []
     def race(src, dst):
@@ -123,7 +123,7 @@ def test_late_contender_never_replaced_and_previous_output_restored(managed, tmp
 
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_output_rollback_failure_retains_data_and_original_error(managed, tmp_path, monkeypatch, caplog, failure):
-    project, record, _ = prepare(managed, tmp_path, 'default')
+    project, record, _ = _prepare(managed, tmp_path, 'default')
     original = transaction.rename_without_replace
     moved = model.DEFAULT_OUTPUT_BASE / 'after'
     def rename(src, dst):
@@ -144,7 +144,7 @@ def test_output_rollback_failure_retains_data_and_original_error(managed, tmp_pa
 
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_registry_restore_failure_keeps_recovery_record_outside_scratch(managed, tmp_path, monkeypatch, caplog, failure):
-    _, record, _ = prepare(managed, tmp_path, 'default')
+    _, record, _ = _prepare(managed, tmp_path, 'default')
     original = transaction.rename_without_replace
     class RegistryPath(type(managed.projects_dir)):
         def unlink(self, *args, **kwargs):
@@ -170,7 +170,7 @@ def test_registry_restore_failure_keeps_recovery_record_outside_scratch(managed,
 
 @pytest.mark.parametrize('mode', [0o400, 0o600, 0o640, 0o644])
 def test_rename_retains_registry_mode(managed, tmp_path, mode):
-    prepare(managed, tmp_path, 'default')
+    _prepare(managed, tmp_path, 'default')
     (managed.projects_dir / 'before.json').chmod(mode)
     managed.rename('before', 'after')
     assert (managed.projects_dir / 'after.json').stat().st_mode & 0o777 == mode
@@ -180,7 +180,7 @@ def test_rename_retains_registry_mode(managed, tmp_path, mode):
 @pytest.mark.parametrize('name', ['before.json.lock', 'after.json.lock', '.output-claims.lock'])
 def test_rename_refuses_unusable_required_lock_before_moving(managed, tmp_path, kind, name):
     from core.project.tests.test_directory_relocation import occupy
-    project, record, _ = prepare(managed, tmp_path, 'default')
+    project, record, _ = _prepare(managed, tmp_path, 'default')
     path = managed.projects_dir / name
     path.unlink(missing_ok=True)  # Discard only an idle test-owned sidecar.
     occupy(path, 'empty' if kind == 'directory' else kind, tmp_path)
