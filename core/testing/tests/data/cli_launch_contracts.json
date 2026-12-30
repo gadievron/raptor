@@ -496,7 +496,7 @@
     "core/run/tests/test_workdir.py": "39fe6c985972d783752e3fe82fe49278fb3ee246a41b8eff4ee224427be7c9be",
     "core/run/tests/test_worker_liveness.py": "08062c136382cc400c38f7c2410b4d71ff68c3e4a08a759c833d7a9e7db190a0",
     "core/sage/tests/conftest.py": "697d12f4f01d4816ec440925d2939caa71fc8c94b69108854743929751a6b55a",
-    "core/sage/tests/test_boot_payload_isolation.py": "d5cf3048c447c0a163dad1994c6c9b61f0b32dd7d2704cbf8fa30baec264aa31",
+    "core/sage/tests/test_boot_payload_isolation.py": "f29faba68181a60091ec970456a80b8a3782c4db0fd19e62141687d7b3046580",
     "core/sage/tests/test_sage_boot_capture_v2.py": "3b4772d5988b5627d74b1c9c4c21850d1b2d5d00ee53e77224eed65de3ba2e65",
     "core/sage/tests/test_sage_boot_review.py": "11d8fcc8bb2eab3bc4f11cafda9824a32541602a50b159dfc8a83065129f4dab",
     "core/sage/tests/test_sage_cli_escape.py": "f9a245286ce1535fe220f22ecb1aa38c7aa907de9d389d50fef57b10302b247f",
@@ -688,7 +688,7 @@
     "core/security/tests/test_late_key_loaders.py": "9f1f3ed33ab16f71f10494d4d25b54978b217d91f2e53afaf5cdcf8a166c0a60",
     "core/security/tests/test_launch_scratch.py": "dbaaaee6ec4e0ac86012ded956faa20789034f1665b9915dc27e83d56732a041",
     "core/security/tests/test_launch_turns.py": "73278b38657d0bea18f2e68f579415a89c637cef2d4b4a6bf3d2d91bd957bc49",
-    "core/security/tests/test_launcher_env_strip.py": "8bf7aff83a84ee4f5ee3cbc0545ac216f1178fc61a25e12f0cfa8f65bd4bcc55",
+    "core/security/tests/test_launcher_env_strip.py": "5c788a822ec50ed2173846198f28c56e6ca5e65abab7c3c8ac6129ab8ad4435d",
     "core/security/tests/test_launches_from_threads.py": "ea2003f0ab766cd7eb40924cb1051f5c7c1dee3b0ac1a05212aa32bb22303786",
     "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
     "core/security/tests/test_original_metadata_native.py": "fd311603e6b0049578ddb45fb912a008cc5e4145afca7cf1b64eb902a93962df",
@@ -724,13 +724,14 @@
     "core/startup/tests/test_install_mount_acceptance.py": "b202ca35d54e542b43ed2e93d21c8512b6514e2ebb90495769f9a481070e199e",
     "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
-    "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
+    "core/startup/tests/test_launcher_guards.py": "d9a11b6e02db14ac1d606a49cd370edd174a8e3518c08509ed80a3867d71f7d2",
     "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_project_path.py": "b3d98fc914b1adab7654bf4d64f4ad7abb5b0c7f0434497c977cc82db6866823",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
+    "core/startup/tests/test_worker_modules.py": "380ca58df363ef867c1c303f42fa17f604d1e08221836b7cec182131b9df2d77",
     "core/symbolic/tests/conftest.py": "92c8ec2ba36928b0dabf2bb1808b1cfcd1fcc85850c1fb2a7aef4ff96f276c9b",
     "core/symbolic/tests/test_availability.py": "6fcbd4156bcb41d619b8e3d0d5e2d904e96bc66d8f3083466ca84c8ec3457210",
     "core/symbolic/tests/test_constraints.py": "e22ddd48773f41937f554736cd204c9db2ab649ba7410a8371ee7adb72e542fe",
@@ -29445,6 +29446,14 @@
       "purpose": "Supply a target name containing control characters and confirm that the launcher warns and passes the cleaned path to the substitute frontend."
     },
     {
+      "path": "core/startup/tests/test_launcher_guards.py",
+      "scope": "test_cve_launchers_load_their_own_modules",
+      "signature": "6854cdd5dfe7bcb0e5459c89b7d63b2ced14fd192c54e64125450b96f119e293",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Starts the CVE launchers in a folder that holds modules with the names of RAPTOR's own and checks, within 60 seconds, that Python uses RAPTOR's modules."
+    },
+    {
       "contract": "non-cli-probe",
       "count": 1,
       "path": "core/startup/tests/test_launcher_guards.py",
@@ -29475,6 +29484,38 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Request the launcher's version and verify within 120 seconds that it succeeds without running the sample Python startup module."
+    },
+    {
+      "path": "core/startup/tests/test_worker_modules.py",
+      "scope": "test_function_list_of_the_current_folder",
+      "signature": "0e9f58691452c28032411388136f6f7b98c40ef6fa8a958268a46c51a6c034ae",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Lists the functions of a small project from within its folder and checks that no module of the project is loaded. The command may take 60 seconds."
+    },
+    {
+      "path": "core/startup/tests/test_worker_modules.py",
+      "scope": "test_threat_model_text_for_the_current_folder",
+      "signature": "39f84333a313a2ba3ad3d250c52a95a29d1c1235d6708f96929855212febe2a6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Prints the threat model text from within the project's folder and checks that no module of the project is loaded. The command may take 60 seconds."
+    },
+    {
+      "path": "core/startup/tests/test_worker_modules.py",
+      "scope": "test_worker_of_each_kind",
+      "signature": "c52a79a57810fd15359565bdabed38132c1558443198a5554fc44ea1bfd5a30c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Runs a small Python program that starts a worker process in each way the system offers and allows it 60 seconds."
+    },
+    {
+      "path": "core/startup/tests/test_worker_modules.py",
+      "scope": "test_worker_of_each_kind",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Starts one worker process from within the project's folder and waits for its answer."
     },
     {
       "path": "core/startup/tests/test_launcher_hardening.py",
@@ -59094,8 +59135,8 @@
     }
   ],
   "shell_routers": {
-    "bin/cve-diff": "23c76af40c08b3b69e8dcb2a00fe041f4c33e129361a591025d4ea1a823bbe2a",
-    "bin/cve-env": "7450f609ff9bdd296bf85a825cbc694742d802911aeca7aa493729baf72e38cd",
+    "bin/cve-diff": "04d0ac22e6d4537b0cbf65aea33d6ed0b4a46cd7abbf7cdd46b576fcddda67cd",
+    "bin/cve-env": "bbfcf030f253794635e9577fa0d85a39362b1d2504685617d7bdd1559728e7e4",
     "bin/raptor": "f2cc4d378ea82435391daea5bd989b2144fb199fe91d27031617701b66033019",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
@@ -59105,7 +59146,7 @@
     "libexec/raptor-llm-scorecard": "31fa177428a230218aac659d42287f99b013892d452adda65fed7914099b7c2c",
     "libexec/raptor-openant": "1525462ff2fde4ec188decf449b3ec3aac0f58175a52099fae285390f88cff32",
     "libexec/raptor-sage-mcp": "284f2fdcd1f4749a3d78faae7c2ea7b1878489fa6eccd7987c2d0e07d3f5141e",
-    "libexec/raptor-sage-setup": "1b85f5c94a7c02ecb10ceb82a0191ea87074509085bb144ca9ad44d34d438e8c",
-    "libexec/raptor-threat-model": "2a821c17acc6d314dc5a40624495169f5925d137908542363fb19bbe317c744d"
+    "libexec/raptor-sage-setup": "9f51b0155bf33dd74022f7bf0e065250ce5799128a11bbd3648ae539feb7cbac",
+    "libexec/raptor-threat-model": "1da5f7ae2fd18454410775dfe16d152a7fb1c5a2b147e0aa2bd2a615d60132a5"
   }
 }

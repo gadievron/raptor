@@ -51,6 +51,7 @@ import tempfile
 import time
 from typing import Any
 
+from core.startup.worker_modules import leave_out_current_folder
 from core.symbolic._types import SymbolicResult
 
 #: Extra seconds past the caller's timeout before terminate/kill.
@@ -350,6 +351,7 @@ def run_isolated(
     from core.sandbox import state
     policy_state = {name: getattr(state, name) for name in _POLICY_STATE}
     try:
+        leave_out_current_folder()
         ctx = mp.get_context("spawn")
         parent_conn, child_conn = ctx.Pipe(duplex=False)
         proc = ctx.Process(

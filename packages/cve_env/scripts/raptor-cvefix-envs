@@ -199,7 +199,7 @@ def stage_entry(spec, commit_before: str, entry_dir: Path) -> Path:
 def _build_cmd(cve: str, entry_dir: Path,
                args: argparse.Namespace) -> list[str]:
     return [
-        sys.executable, "-m", "cve_env", "build", cve,
+        sys.executable, "-P", "-m", "cve_env", "build", cve,
         "--prefill-from", str(entry_dir),
         "--audit-root", str(entry_dir),
         "--max-cost-usd", str(args.max_cost_usd),

@@ -122,7 +122,7 @@ def warm_sage_embeddings():
         # sys.path pattern; identity-linted — keep the line shape.
         # fmt: off
         subprocess.Popen(
-            [sys.executable, "-c",
+            [sys.executable, "-P", "-c",
              "import sys,os;sys.path.insert(0,os.environ['RAPTOR_DIR']);"
              "from core.sage.client import SageClient;"
              "from core.sage.config import SageConfig;"

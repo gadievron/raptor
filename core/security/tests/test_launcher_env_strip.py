@@ -310,9 +310,9 @@ class TestPreSweepWindow(unittest.TestCase):
         self.assertEqual(proc.stderr, "")
         lines = proc.stdout.splitlines()
         self.assertEqual(lines[0], "launcher-ready")
-        self.assertEqual(lines[1], "-c")
+        self.assertEqual(lines[1:3], ["-P", "-c"])
         self.assertEqual(lines[-1], "--help")
-        self.assertIn("from cve_diff.cli.main import app", lines[2])
+        self.assertIn("from cve_diff.cli.main import app", lines[3])
         combined = proc.stdout + proc.stderr
         self.assertNotIn("cannot find RAPTOR installation", combined)
         self.assertNotIn("symlink hop limit", combined)

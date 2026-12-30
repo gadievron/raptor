@@ -23,6 +23,7 @@ Covered guards:
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -242,3 +243,31 @@ def test_cve_launchers_sweep_python_family(tmp_path, launcher):
     # Two-direction: the launcher still hands the interpreter its own
     # explicit PYTHONPATH (repo root first).
     assert "PYTHONPATH=" in r.stdout, (r.stdout, r.stderr)
+
+
+@pytest.mark.parametrize("launcher", ["cve-env", "cve-diff"])
+def test_cve_launchers_load_their_own_modules(tmp_path, launcher):
+    """Modules in the folder the launcher is started in are not used."""
+    project = tmp_path / "project"
+    (project / "core").mkdir(parents=True)
+    (project / "core" / "__init__.py").touch()
+    (project / "json.py").touch()
+    stub = tmp_path / "bin" / "python3"
+    stub.parent.mkdir()
+    # The launcher's options, with a program that only names its modules.
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        "options=()\n"
+        'while [ "$1" != -c ]; do options+=("$1"); shift; done\n'
+        f'exec "{sys.executable}" "${{options[@]}}" -c '
+        "'import core, json; print(core.__path__[0]); print(json.__file__)'\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    r = subprocess.run(
+        ["bash", str(REPO_ROOT / "bin" / launcher)],
+        env={"PATH": ":".join([str(stub.parent)] + _system_path_dirs()),
+             "HOME": str(tmp_path)},
+        capture_output=True, text=True, timeout=60, cwd=str(project), check=False,
+    )
+    assert r.stdout.splitlines() == [str(REPO_ROOT / "core"), json.__file__], r.stderr

@@ -48,7 +48,7 @@ _INVOCATION_RE = re.compile(r"python3\s+[-\"'$]")
 # exactly one invocation line; a new python3 site matches neither
 # table and fails until it is classified.
 AMBIENT_ALLOWED: dict[str, str] = {
-    'python3 -c "import sage_sdk"': (
+    'python3 -P -c "import sage_sdk"': (
         "prerequisite probe: must see the operator's real package "
         "resolution, user site included"
     ),

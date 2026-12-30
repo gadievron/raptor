@@ -61,6 +61,7 @@ from pathlib import Path
 from typing import Any
 
 from core.json import load_json, save_json
+from core.startup.worker_modules import leave_out_current_folder
 
 from ..kinds import VULNERABLE_DEPENDENCY
 
@@ -732,6 +733,7 @@ def _collect_parallel(
     """
     if prewarm:
         _prewarm_global_feeds()
+    leave_out_current_folder()
     ctx = mp.get_context(mp_start_method)
     results: list[CollectResult | None] = [None] * len(samples)
     with ProcessPoolExecutor(max_workers=jobs, mp_context=ctx) as pool:

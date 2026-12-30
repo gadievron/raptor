@@ -425,6 +425,8 @@ def _make_extractor_pool(initargs, *, max_workers=None, contexts=None):
     through to the next candidate (the platform default), then to
     ``None`` for the caller's thread-pool fallback.
     """
+    from core.startup.worker_modules import leave_out_current_folder
+    leave_out_current_folder()
     if contexts is None:
         contexts = (_pool_mp_context(), None)
     tried = set()
