@@ -130,6 +130,15 @@ def _missing_analysis(not_analysed: list[dict], selected: int) -> str:
             f"still be exploitable. Reason: {reasons[0]}.{more}")
 
 
+def _unsaved_exploits(reasons: list[str]) -> str:
+    """Which exploits are missing in the output folder, as sentences for a user, or ``""``."""
+    if not reasons:
+        return ""
+    from core.security.log_sanitisation import sanitise_excerpt
+    return (f"Not saved: {len(reasons)} generated exploit{'s' if len(reasons) != 1 else ''}. "
+            f"Reason: {sanitise_excerpt(reasons[0], max_len=200).rstrip('.')}.")
+
+
 def _lost_results(unreadable: list[Path], any_selected: bool) -> str:
     """Which results of the scan could not be read for the analysis, or ``""``."""
     if unreadable:
@@ -342,6 +351,7 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     total_exploitable = 0
     total_exploits_generated = 0
     total_exploits_compiled = 0
+    unsaved_exploits: list[str] = []
     no_sandbox: SandboxSetupError | None = None
 
     from core.reporting.formatting import display_rule_id
@@ -384,10 +394,11 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
             total_undecided += 1
             logger.warning("⊘ No verdict: the model did not say whether this is exploitable")
             continue
-        if analysis.exploit_code:
+        if analysis.exploit_code and analysis.save_failure is not None:
+            unsaved_exploits.append(analysis.save_failure)
+        elif analysis.exploit_code:
             total_exploits_generated += 1
-        if analysis.exploit_compiled:
-            total_exploits_compiled += 1
+            total_exploits_compiled += bool(analysis.exploit_compiled)
 
         if analysis.exploitable:
             total_exploitable += 1
@@ -406,7 +417,8 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
         else:
             logger.info("✗ Not exploitable")
 
-    missing_analysis = " ".join(filter(None, (_missing_analysis(not_analysed, len(candidates)), lost_results)))
+    missing_analysis = " ".join(filter(None, (
+        _missing_analysis(not_analysed, len(candidates)), lost_results, _unsaved_exploits(unsaved_exploits))))
 
     # Save autonomous analysis summary
     short_circuits = getattr(llm_client, "short_circuits", 0)
@@ -484,7 +496,8 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     print(f"\nOutput: {agent.out_dir}")
     print(f"  Scan results: {len(scan_result.sarif_files)} SARIF files")
     print("  Autonomous analysis: autonomous/")
-    print("  Exploits: exploits/")
+    if total_exploits_generated:
+        print("  Exploits: autonomous/")
     if not args.no_visualizations:
         print("  Visualizations: autonomous/visualizations/")
     if scan_result.missing_coverage:

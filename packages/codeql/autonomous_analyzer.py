@@ -206,6 +206,8 @@ class AutonomousAnalysisResult:
     # The sandbox could not start for the exploit. The verdict above holds, but
     # no further tool can run, so the caller must end the run.
     sandbox_failure: SandboxSetupError | None = None
+    # Why the exploit and its analysis are not in the output folder.
+    save_failure: str | None = None
 
     @property
     def failure(self) -> str | None:
@@ -1546,6 +1548,7 @@ class AutonomousCodeQLAnalyzer:
                 sandbox_failure=sandbox_failure,
             )
 
+        save_failure = None
         try:
             # Save artifacts
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -1593,8 +1596,8 @@ class AutonomousCodeQLAnalyzer:
                 write_text_atomically(exploit_file, exploit_code)
                 self.logger.info("✓ Exploit saved: %s", exploit_file)
         except Exception as e:  # noqa: BLE001 — the verdict must survive
-            self.logger.error("The finding stays exploitable, but its files could not be saved: %s",
-                              str(e) or type(e).__name__)
+            save_failure = str(e) or type(e).__name__
+            self.logger.error("The finding stays exploitable, but its files could not be saved: %s", save_failure)
 
         return AutonomousAnalysisResult(
             finding=finding,
@@ -1608,6 +1611,7 @@ class AutonomousCodeQLAnalyzer:
             total_duration_seconds=time.time() - start_time,
             reachability_verdict=reachability_verdict,
             sandbox_failure=sandbox_failure,
+            save_failure=save_failure,
         )
 
 

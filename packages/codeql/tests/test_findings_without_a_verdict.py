@@ -120,7 +120,7 @@ def test_a_result_file_that_cannot_be_read_is_a_gap(tmp_path, workflow, said, ca
 
 
 @pytest.mark.parametrize("step", ["model", "sandbox", "disk"])
-def test_a_later_failure_does_not_cost_the_verdict(tmp_path, workflow, said, monkeypatch, step):  # noqa: F811
+def test_a_later_failure_does_not_cost_the_verdict(tmp_path, workflow, said, capsys, monkeypatch, step):  # noqa: F811
     start, analyze, _client = workflow
     validator = Mock()
     validator.check_mitigations.return_value = (True, "")
@@ -144,7 +144,14 @@ def test_a_later_failure_does_not_cost_the_verdict(tmp_path, workflow, said, mon
     else:
         summary = start(_paths(tmp_path), 2)
         assert (summary["analyzed"], summary["exploitable"], summary["not_analysed"]) == (2, 2, [])
-    assert summary["exploits_generated"] == summary["exploitable"]
+    screen = capsys.readouterr().out
+    if step == "disk":
+        assert (summary["exploits_generated"], summary["exploits_compiled"]) == (0, 0)
+        assert "Not saved: 2 generated exploits. Reason: disk full." in summary["missing_analysis"]
+        assert "Not saved: 2" in screen and "Exploits generated: 0" in screen and "Exploits: autonomous/" not in screen
+    else:
+        assert summary["exploits_generated"] == summary["exploitable"]
+        assert step == "sandbox" or "Exploits: autonomous/" in screen
 
 
 def test_names_and_reasons_are_cleaned():
