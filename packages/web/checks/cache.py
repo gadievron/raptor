@@ -308,16 +308,21 @@ class RequestSmugglingCheck(Check):
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         use_tls = parsed.scheme == "https"
 
-        from packages.web.checks.base import note_transport_error
+        from packages.web.checks.base import checked_connection, note_transport_error
 
         profile = wire_profile_of(client)
         probe_path = f"/{profile.mint('path_segment')}"
         for variant, request_text, signal in self._probe_requests(
             host, profile.user_agent, probe_path,
         ):
-            response, duration, truncated = self._raw_exchange(
-                host, port, use_tls, request_text,
-            )
+            try:
+                with checked_connection(client, target_url, socket_only=True):
+                    response, duration, truncated = self._raw_exchange(
+                        host, port, use_tls, request_text,
+                    )
+            except ValueError:
+                note_transport_error(client)
+                return []
             if response is None:
                 # Raw-socket probes bypass WebClient's counter; a failed
                 # exchange is still transport degradation, not a clean run.

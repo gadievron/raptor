@@ -37,7 +37,7 @@ class HttpsRedirectCheck(Check):
 
             import requests
 
-            from packages.web.checks.base import note_transport_error
+            from packages.web.checks.base import checked_connection, note_transport_error
             # Mirror WebClient's rule: loopback/private targets must
             # not route through a corporate proxy (requests honours
             # proxy env; NO_PROXY rarely covers loopback) — the
@@ -63,13 +63,14 @@ class HttpsRedirectCheck(Check):
                 dict(wire_profile_of(client).headers("document")))
             try:
                 try:
-                    resp = _session.get(
-                        http_url,
-                        allow_redirects=False,
-                        timeout=10,
-                        verify=False,
-                    )
-                except requests.RequestException:
+                    with checked_connection(client, http_url):
+                        resp = _session.get(
+                            http_url,
+                            allow_redirects=False,
+                            timeout=10,
+                            verify=False,
+                        )
+                except (requests.RequestException, ValueError):
                     # Transport-only swallow: counted above so the
                     # scanner reports degraded coverage, not a clean
                     # pass. Anything raised by the response analysis

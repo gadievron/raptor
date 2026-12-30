@@ -237,6 +237,14 @@ def _ensure_pin_wrapper_installed() -> None:
             socket.getaddrinfo = _pinning_getaddrinfo
 
 
+def _is_address(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 class WebClient:
     """Secure HTTP client for web application testing."""
 
@@ -501,6 +509,23 @@ class WebClient:
             yield
         finally:
             stack.pop()
+
+    def checked_connection(self, url: str, *, socket_only: bool = False) -> contextlib.AbstractContextManager[None]:
+        """For a check that connects without this client: only to the addresses that are allowed now.
+
+        Use the connection inside the returned context, in the same thread.
+        ``socket_only`` is for a check that never uses a proxy. Raises
+        ValueError if the host may not be reached or cannot be judged.
+        """
+        try:
+            pinned = self._resolve_and_validate(url)
+            host = urlparse(url).hostname or ""
+            if pinned is None and socket_only and self.block_private_ips and not _is_address(host):
+                raise ValueError(f"only the proxy can resolve {host}, and this check does not use it")
+        except ValueError as error:
+            logger.warning("A check of the connection was left out: %s", error)
+            raise
+        return self._pinned_dns(pinned)
 
     def _build_url(self, path: str) -> str:
         """Build a request URL and reject paths that leave the target origin."""

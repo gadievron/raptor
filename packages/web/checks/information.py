@@ -238,7 +238,7 @@ class VerboseHttpMethodsCheck(Check):
         import requests as req_lib
         from urllib.parse import urlparse
 
-        from packages.web.checks.base import note_transport_error
+        from packages.web.checks.base import checked_connection, note_transport_error
         parsed = urlparse(target_url)
         base = f"{parsed.scheme}://{parsed.netloc}"
         # Mirror WebClient's rule (the tls.py sibling implements the
@@ -265,11 +265,12 @@ class VerboseHttpMethodsCheck(Check):
             # and let a different host supply the graded evidence.
             # Sibling off-client probe tls.py passes the same flag.
             try:
-                opts = _session.options(
-                    base + "/", timeout=10, verify=client.verify_ssl,
-                    allow_redirects=False,
-                )
-            except req_lib.RequestException:
+                with checked_connection(client, base + "/"):
+                    opts = _session.options(
+                        base + "/", timeout=10, verify=client.verify_ssl,
+                        allow_redirects=False,
+                    )
+            except (req_lib.RequestException, ValueError):
                 note_transport_error(client)
                 return []
         finally:

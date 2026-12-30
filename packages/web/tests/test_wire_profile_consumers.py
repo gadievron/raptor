@@ -160,7 +160,7 @@ class TestOobBanner(unittest.TestCase):
 class TestTlsProbePresentation(unittest.TestCase):
     def test_probe_session_carries_the_client_profile(self):
         from packages.web.checks.tls import HttpsRedirectCheck
-        client = WebClient("https://t.example",
+        client = WebClient("https://93.184.216.34",
                            wire_profile=_PROFILE)
         seen: dict[str, str] = {}
 
@@ -171,7 +171,7 @@ class TestTlsProbePresentation(unittest.TestCase):
             raise requests.ConnectionError("refused")
 
         with patch.object(requests.Session, "get", _capture):
-            HttpsRedirectCheck().run(client, "https://t.example")
+            HttpsRedirectCheck().run(client, "https://93.184.216.34")
         self.assertEqual(seen.get("User-Agent"), "scoped/1.0 (PT 1)")
 
     def test_profileless_double_falls_back_to_default(self):

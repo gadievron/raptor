@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import abc
+import contextlib
 from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Type
@@ -68,6 +69,17 @@ def note_transport_error(client: object, count: int = 1) -> None:
     counter = getattr(client, "transport_errors", None)
     if isinstance(counter, int) and not isinstance(counter, bool):
         setattr(client, "transport_errors", counter + count)
+
+
+def checked_connection(
+    client: object, url: str, *, socket_only: bool = False,
+) -> contextlib.AbstractContextManager[None]:
+    """For a probe that bypasses WebClient: see ``WebClient.checked_connection``.
+
+    Without effect for client doubles that have no such method.
+    """
+    allowed = getattr(client, "checked_connection", None)
+    return allowed(url, socket_only=socket_only) if callable(allowed) else contextlib.nullcontext()
 
 
 class CheckCategory(str, Enum):
