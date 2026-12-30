@@ -401,7 +401,7 @@
     "core/llm/tests/test_cc_streaming_pipes.py": "94ca544103e51618633ef0c46c79124e5a72ec66468a68d5e4f9bbf0d1a66b3b",
     "core/llm/tests/test_client_thread_ownership.py": "39b6fd1a808766189bc09ea9d5a886337035a520adbe4fd8a5b2385848eb3532",
     "core/llm/tests/test_dispatcher_child_cleanup.py": "785ca2e0ee6283964a4af5efe10c098dac133ecd6543d01d9a4d1515397fb313",
-    "core/llm/tests/test_dispatcher_integration.py": "6d35515563475bba8a0f0ebbc243699d86f504a52d4528c9cff7ccb79d93c1bb",
+    "core/llm/tests/test_dispatcher_integration.py": "fecffcb43b854087baa1bed5501f4b8ecf9f980d1ef8bca9971faa7758c417ef",
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
     "core/llm/tests/test_http_pool.py": "b5f1bf5a76e158d6bacda06f30aa3d54bdf05de274ec0fce17f2b49690f5605f",
     "core/llm/tests/test_lazy_sdk_availability.py": "f378f3ff11c5fad838944294966aa6619c43b245d2405754a008ac31621ecdd4",

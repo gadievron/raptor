@@ -487,10 +487,17 @@ or patch is correct.
    `claudecode` or `claudecode-resumable` entry without an auxiliary role
    (or with an `analysis`/`code` role) is the declared default. An auxiliary
    role such as `fallback` keeps it out of primary selection.
-5. Provider auto-detect: first configured provider in the default order
+5. Otherwise the first entry whose `api_base` is this machine or a private
+   address, and which has no auxiliary role, is the main model. Its name does
+   not matter and it needs no key. A cloud key in the environment does not
+   change that. Set `api_key` in the entry of such a server, any text if it
+   wants no key: if RAPTOR knows the model name, or the entry is not the main
+   model, an entry without `api_key` is called with the key of its provider
+   from the environment.
+6. Provider auto-detect: first configured provider in the default order
    wins. For Ollama with no primary-eligible entry, this falls through
    to the probe's own preference order (see [Ollama](#ollama-offline--airgapped)).
-6. When the main model fails, the other models of `models.json` and the
+7. When the main model fails, the other models of `models.json` and the
    providers with a key in the environment take over. If the main model is
    local, that is Ollama (but not a hosted Ollama model, whose name ends in
    `cloud`) or any provider whose `api_base` is this machine or a private
@@ -507,7 +514,7 @@ or patch is correct.
    so with a local main model they can send their work to a cloud provider. The
    `/understand` and `/validate` passes of `/agentic`, which `--gap-audit` can
    turn on, and `/web --validate` always run with Claude Code.
-7. Shorthand resolution: bare tokens like `haiku`, `opus`, `sonnet` match against
+8. Shorthand resolution: bare tokens like `haiku`, `opus`, `sonnet` match against
    configured model names. Ambiguous matches raise an error.
 
 ### Fast-Tier Models
@@ -520,6 +527,8 @@ Certain task types (`verdict_binary`, `classify`) automatically use cheaper mode
 | OpenAI | `gpt-4o-mini` |
 | Gemini | `gemini-2.5-flash-lite` |
 | Mistral | `mistral-small-latest` |
+
+A local server as the main model does these tasks itself.
 
 ## Multi-Model Workflows
 

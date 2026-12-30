@@ -70,6 +70,89 @@ def test_an_address_from_the_environment_makes_the_main_model_local(monkeypatch)
     assert not egress.may_take_over(_model("claude-sonnet-4-6", "anthropic"), main, main)
 
 
+@pytest.fixture
+def choose(tmp_path, monkeypatch):
+    """The main model for models.json entries and keys in the environment."""
+    from core.llm import config, detection
+
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY",
+                 "RAPTOR_LLM_SOCKET", "RAPTOR_LLM_TOKEN_FD", "CLAUDECODE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(config, "_operator_primary_override", None)
+    monkeypatch.setattr(config, "_get_available_ollama_models", list)
+    monkeypatch.setattr(config._get_default_primary_model, "_local_logged", False, raising=False)
+
+    def chosen(*entries, keys=(), offline=False):
+        for name in keys:
+            monkeypatch.setenv(name, "cloud-key")
+        file = tmp_path / "models.json"
+        file.write_text(json.dumps({"models": list(entries)}))
+        file.chmod(0o600)
+        monkeypatch.setenv("RAPTOR_CONFIG", str(file))
+        monkeypatch.setattr(config, "_cached_thinking_model", None)
+        monkeypatch.setattr(config, "_thinking_model_checked", False)
+        monkeypatch.setattr(detection, "_cached_llm_availability", None)
+        return config._get_default_primary_model(offline=offline)
+
+    return chosen
+
+
+_QWEN = {"provider": "openai", "model": "qwen-coder", "api_base": _LOCAL}
+_MISTRAL = {"provider": "openai", "model": "devstral", "api_base": "http://10.0.0.5:8000/v1"}
+_GPT = {"provider": "openai", "model": "gpt-5.4", "api_key": "own"}
+_CLOUD_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+
+
+@pytest.mark.parametrize("offline", [False, True])
+@pytest.mark.parametrize("entries, name", [
+    ([_QWEN], "qwen-coder"), ([{**_QWEN, "role": "analysis"}], "qwen-coder"),
+    ([{**_QWEN, "provider": "vllm"}], "qwen-coder"),
+    ([{**_QWEN, "model": "gpt-5.4"}], "gpt-5.4"),
+    ([{"model": "qwen-coder", "api_base": _LOCAL}], "qwen-coder"),
+    ([{"provider": "vllm", "api_base": _LOCAL}], "default"),
+    ([_QWEN, _MISTRAL], "qwen-coder"), ([_MISTRAL, _QWEN], "devstral"),
+    ([{**_GPT, "role": "fallback"}, _QWEN], "qwen-coder"),
+    ([{"provider": "ollama", "model": "llama3"}], "llama3"),
+    ([{"provider": "Ollama", "model": "llama3"}], "llama3"),
+    *(([{"provider": "ollama", "model": "llama3", "role": role}], "llama3")
+      for role in ("primary", "main", "Analysis", " code ")),
+    ([{"provider": "ollama", "model": "llama3", "role": " Fallback "}], "claude-opus-4-6"),
+    # As before: a listed cloud entry and Ollama come first.
+    ([_QWEN, _GPT], "gpt-5.4"), ([_QWEN, {"provider": "ollama", "model": "llama3"}], "llama3"),
+    ([{**_QWEN, "role": "fallback"}], "claude-opus-4-6"),
+])
+def test_a_local_entry_comes_before_a_key_in_the_environment(choose, entries, name, offline):
+    assert choose(*entries, keys=_CLOUD_KEYS, offline=offline).model_name == name
+
+
+@pytest.mark.parametrize("missing", ["provider", "model"])
+def test_an_incomplete_entry_still_counts_as_local(choose, missing):
+    entry = {**_QWEN, "provider": "vllm"}
+    del entry[missing]
+    main = choose(entry, keys=_CLOUD_KEYS)
+    assert egress.is_local_main_model(main)
+    assert not egress.may_take_over(_model("spare", "anthropic"), main, main)
+
+
+def test_a_local_server_does_not_get_the_key_of_the_environment(choose, caplog):
+    with caplog.at_level("INFO"):
+        main = choose(_QWEN, keys=_CLOUD_KEYS)
+    assert (main.api_key, main.api_base) == ("unused", _LOCAL)
+    assert "Main model: openai/qwen-coder, the first local server in models.json" in caplog.text
+    assert choose({**_QWEN, "api_key": "own"}).api_key == "own"
+
+
+def test_a_local_server_without_any_key_can_be_used(choose):
+    from core.llm.detection import detect_llm_availability
+
+    assert choose(_QWEN).model_name == "qwen-coder"
+    assert detect_llm_availability().external_llm
+    # An Ollama server that does not answer: no other provider gets the code.
+    main = choose({"provider": "Ollama", "model": "llama3"})
+    assert (main.provider, main.model_name) == ("ollama", "llama3") and main.api_base
+    assert detect_llm_availability().external_llm
+
+
 @pytest.mark.parametrize("role", ["fallback", "judge", "consensus", "aggregate", "exploit"])
 def test_an_entry_with_an_auxiliary_role_is_not_the_main_model(tmp_path, monkeypatch, role):
     from core.llm import config, detection
@@ -181,6 +264,21 @@ def servers(tmp_path, monkeypatch):
         client.config.primary_model = _model("qwen", "openai", local.url)
         client.config.fallback_models = [_model("claude-opus-4-6", "anthropic")]
         yield client, local, cloud
+
+
+@pytest.mark.parametrize("structured", [False, True])
+@pytest.mark.parametrize("task", ["verdict_binary", "classify", "audit"])
+def test_a_local_main_model_also_does_the_short_tasks(servers, task, structured):
+    from core.llm.config import LLMConfig
+
+    client, local, cloud = servers
+    client.config.specialized_models = LLMConfig(
+        primary_model=client.config.primary_model, fallback_models=[]).specialized_models
+    answer = (client.generate_structured("question", _SCHEMA, task_type=task) if structured
+              else client.generate("question", task_type=task))
+    assert (answer.model, local.requests, cloud.requests) == ("qwen", 1, 0)
+    public = replace(client.config.primary_model, api_base="https://gateway.example.com/v1")
+    assert LLMConfig(primary_model=public, fallback_models=[]).specialized_models
 
 
 @pytest.mark.parametrize("fault, structured", [

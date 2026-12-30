@@ -70,8 +70,8 @@ def test_bare_aws_region_is_not_bedrock_intent(monkeypatch):
     with mock_module_attribute(_mock_owner('core.llm.detection'), 'shutil', 'which', return_value=None), \
          patch("core.llm.detection._get_available_ollama_models",
                return_value=[]), \
-         patch("core.llm.detection._config_has_keyed_models",
-               return_value=False):
+         patch("core.llm.detection._read_config_models",
+               return_value=[]):
         from core.llm.detection import detect_llm_availability
         av = detect_llm_availability()
         # Bare AWS_REGION → no LLM detected
@@ -111,8 +111,8 @@ def test_bedrock_bearer_with_botocore_marks_external_llm(monkeypatch):
          mock_module_attribute(_mock_owner('core.llm.detection'), 'shutil', 'which', return_value=None), \
          patch("core.llm.detection._get_available_ollama_models",
                return_value=[]), \
-         patch("core.llm.detection._config_has_keyed_models",
-               return_value=False):
+         patch("core.llm.detection._read_config_models",
+               return_value=[]):
         from core.llm.detection import detect_llm_availability
         av = detect_llm_availability()
         assert av.external_llm is True
@@ -134,8 +134,8 @@ def test_bedrock_bearer_without_path_does_not_mark_external_llm(
          mock_module_attribute(_mock_owner('core.llm.detection'), 'shutil', 'which', return_value=None), \
          patch("core.llm.detection._get_available_ollama_models",
                return_value=[]), \
-         patch("core.llm.detection._config_has_keyed_models",
-               return_value=False):
+         patch("core.llm.detection._read_config_models",
+               return_value=[]):
         from core.llm.detection import detect_llm_availability
         av = detect_llm_availability()
         assert av.external_llm is False
@@ -621,8 +621,8 @@ def test_ambient_profile_alone_is_not_selection_signal(
     with mock_module_attribute(_mock_owner('core.llm.detection'), 'shutil', 'which', return_value=None), \
          patch("core.llm.detection._get_available_ollama_models",
                return_value=[]), \
-         patch("core.llm.detection._config_has_keyed_models",
-               return_value=False):
+         patch("core.llm.detection._read_config_models",
+               return_value=[]):
         from core.llm.detection import detect_llm_availability
         av = detect_llm_availability()
         assert av.external_llm is False
@@ -662,8 +662,8 @@ def test_raptor_bedrock_model_without_path_not_detected(monkeypatch):
     with mock_module_attribute(_mock_owner('core.llm.detection'), 'shutil', 'which', return_value=None), \
          patch("core.llm.detection._get_available_ollama_models",
                return_value=[]), \
-         patch("core.llm.detection._config_has_keyed_models",
-               return_value=False), \
+         patch("core.llm.detection._read_config_models",
+               return_value=[]), \
          patch("core.llm.detection.BOTOCORE_SDK_AVAILABLE", False):
         from core.llm.detection import detect_llm_availability
         av = detect_llm_availability()

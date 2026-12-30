@@ -868,7 +868,7 @@ class TestDetectLLMAvailabilityRecognizesDispatcher:
         monkeypatch.setattr(detection, "shutil", tools)
         monkeypatch.setattr(detection, "_check_litellm_installed", lambda: False)
         monkeypatch.setattr(detection, "require_migrated", lambda: None)
-        monkeypatch.setattr(detection, "_config_has_keyed_models", lambda: False)
+        monkeypatch.setattr(detection, "_read_config_models", list)
         monkeypatch.setattr(detection, "_get_available_ollama_models", lambda: [])
         for k in (
             "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
@@ -894,7 +894,7 @@ class TestDetectLLMAvailabilityRecognizesDispatcher:
         monkeypatch.setattr(detection, "shutil", tools)
         monkeypatch.setattr(detection, "_check_litellm_installed", lambda: False)
         monkeypatch.setattr(detection, "require_migrated", lambda: None)
-        monkeypatch.setattr(detection, "_config_has_keyed_models", lambda: False)
+        monkeypatch.setattr(detection, "_read_config_models", list)
         monkeypatch.setattr(detection, "_get_available_ollama_models", lambda: [])
         for k in (
             "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
@@ -905,7 +905,7 @@ class TestDetectLLMAvailabilityRecognizesDispatcher:
         # Stub out ollama / config-file checks so this test is
         # hermetic (no /etc/raptor/llm-models.toml dependency, no
         # localhost:11434 reachability dependency).
-        monkeypatch.setattr(detection, "_config_has_keyed_models", lambda: False)
+        monkeypatch.setattr(detection, "_read_config_models", list)
         monkeypatch.setattr(detection, "_get_available_ollama_models", lambda: [])
 
         result = detection.detect_llm_availability()

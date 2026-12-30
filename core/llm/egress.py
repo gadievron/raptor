@@ -449,6 +449,22 @@ def configured_address(model: ModelConfig) -> tuple[str, str]:
     return address, variable if address else ""
 
 
+def names_local_server(entry: object) -> bool:
+    """Whether a models.json entry sets the address of a local server, Ollama aside."""
+    if not isinstance(entry, dict) or str(entry.get("provider") or "").lower() == "ollama":
+        return False
+    address = entry.get("api_base")
+    return isinstance(address, str) and bool(address) and _is_local_or_unclear(address)
+
+
+def _is_local_or_unclear(address: str) -> bool:
+    try:
+        unclear = not urlparse(address if "://" in address else f"//{address}").hostname
+    except ValueError:
+        unclear = True
+    return unclear or _is_private_address(address)
+
+
 def is_local_main_model(model: ModelConfig | None) -> bool:
     """As ``is_local_model``, but in doubt True, and also for an address from the environment."""
     if model is None or not getattr(model, "provider", ""):
@@ -456,13 +472,7 @@ def is_local_main_model(model: ModelConfig | None) -> bool:
     if model.provider.lower() == "ollama":
         return is_local_model(model)
     address, _where = configured_address(model)
-    if not address:
-        return False
-    try:
-        unclear = not urlparse(address if "://" in address else f"//{address}").hostname
-    except ValueError:
-        unclear = True
-    return unclear or _is_private_address(address)
+    return bool(address) and _is_local_or_unclear(address)
 
 
 def may_take_over(fallback: ModelConfig, model: ModelConfig, main: ModelConfig | None) -> bool:

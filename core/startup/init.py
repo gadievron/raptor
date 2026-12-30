@@ -508,7 +508,10 @@ def _resolve_primary_transport() -> tuple[str, str, str] | None:
         return None
     if mc is None or mc.provider.startswith("claudecode"):
         return None
-    if mc.provider == "bedrock":
+    from core.llm.egress import is_local_model
+    if mc.provider != "ollama" and is_local_model(mc):
+        src = "local, via models.json"
+    elif mc.provider == "bedrock":
         src = _bedrock_auth_source(bool(mc.api_key))
     else:
         src = _key_source(mc.provider)

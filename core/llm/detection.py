@@ -804,6 +804,20 @@ def main_model_entries(entries: list) -> list:
     return [entry for entry in entries if not has_auxiliary_role(entry)] or entries
 
 
+def _config_has_local_server() -> bool:
+    """Whether Ollama or another local server can be the main model of the config file.
+
+    It needs no key. Its first use reports a missing SDK or server, and the
+    code goes to no other provider instead.
+    """
+    from .egress import names_local_server
+
+    return any(names_local_server(entry)
+               or str(entry.get("provider") or "").lower() == "ollama"
+               for entry in _read_config_models()
+               if isinstance(entry, dict) and not has_auxiliary_role(entry))
+
+
 def _config_has_keyed_models() -> bool:
     """Check if the RAPTOR config file has any usable model.
 
@@ -971,7 +985,7 @@ def detect_llm_availability() -> LLMAvailability:
     # or via env var for its provider)
     has_config_file = False
     if not has_cloud_keys and not has_dispatcher_route:
-        has_config_file = _config_has_keyed_models()
+        has_config_file = _config_has_keyed_models() or _config_has_local_server()
 
     # Check Ollama reachability (requires OpenAI SDK for API calls)
     has_ollama = _sdk_available("OPENAI_SDK_AVAILABLE") and bool(_get_available_ollama_models())

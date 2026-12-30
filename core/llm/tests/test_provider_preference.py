@@ -71,6 +71,8 @@ def clean_env(monkeypatch):
                 "RAPTOR_LLM_SOCKET", "RAPTOR_CC_MODEL",
                 "RAPTOR_CC_PIN_MODEL"):
         monkeypatch.delenv(var, raising=False)
+    # An entry of an ambient models.json can be the main model too.
+    monkeypatch.setattr("core.llm.config._get_configured_models", list)
     yield monkeypatch
 
 

@@ -13,7 +13,7 @@ import contextlib
 import math
 import os
 import threading as _threading
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Optional
 
@@ -27,6 +27,7 @@ from .detection import (
     _validate_ollama_url,
     bedrock_sigv4_intent,
     detect_llm_availability,
+    has_auxiliary_role,
     main_model_entries,
 )
 
@@ -793,8 +794,9 @@ def _config_ollama_primary() -> Optional['ModelConfig']:
     Scoped to Ollama deliberately, mirroring ``_config_bedrock_primary``
     so no other provider's selection semantics change.
 
-    Eligible = provider "ollama", carries no role (the "default" convention)
-    or an analysis/code role.  Entries with an auxiliary role (fallback /
+    Eligible = provider "ollama" in any case, without an auxiliary role.  An
+    unknown role does not exclude it: the code would go to a cloud provider
+    instead.  Entries with an auxiliary role (fallback /
     consensus / judge / aggregate) are auxiliaries by declaration and never
     become primary here.  Built via ``_model_config_from_entry`` so the
     entry's ``api_base`` (from ``OLLAMA_HOST``), ``max_context`` and
@@ -804,11 +806,9 @@ def _config_ollama_primary() -> Optional['ModelConfig']:
     for entry in _get_configured_models():
         if not isinstance(entry, dict):
             continue
-        if entry.get("provider", "") != "ollama":
+        if str(entry.get("provider") or "").lower() != "ollama" or has_auxiliary_role(entry):
             continue
-        if (entry.get("role") or None) not in (None, "analysis", "code"):
-            continue
-        mc = _model_config_from_entry(entry)
+        mc = _model_config_from_entry({**entry, "provider": "ollama"})
         if _entry_auth_resolvable(mc):
             return mc
     return None
@@ -838,6 +838,24 @@ def _config_claudecode_primary() -> Optional['ModelConfig']:
     return None
 
 
+def _config_local_primary(prefer: set[str] | None) -> Optional['ModelConfig']:
+    """The first models.json entry for a local server that may be the main model.
+
+    It needs no key. A key in the environment belongs to the provider's own
+    address, so this server does not get it. If its SDK is missing, the first
+    request says so; the code goes to no other provider instead.
+    """
+    from .egress import names_local_server
+
+    for entry in _get_configured_models():
+        if not names_local_server(entry) or has_auxiliary_role(entry):
+            continue
+        mc = _model_config_from_entry(entry)
+        if prefer is None or mc.provider in prefer:
+            return mc if entry.get("api_key") else replace(mc, api_key="unused")
+    return None
+
+
 def _get_default_primary_model(
     prefer: list[str] | None = None,
     *,
@@ -864,6 +882,7 @@ def _get_default_primary_model(
        entries get their own step (see ``_config_bedrock_primary``).
        2c/2d: likewise a role-less Ollama or Claude Code entry
        (``_config_ollama_primary`` / ``_config_claudecode_primary``).
+       2e: an entry for another local server (``_config_local_primary``).
     3. **Default-order autodetect** via env var: Anthropic > OpenAI
        > Gemini > Mistral > Ollama > Claude Code (subprocess,
        absolute last resort).
@@ -994,6 +1013,22 @@ def _get_default_primary_model(
             _get_default_primary_model._cc_logged = True  # type: ignore[attr-defined]
         return cc_primary
 
+    # Step 2e: any other local server that the file names. A key in the
+    # environment alone must not move the code to a cloud provider.
+    # Offline, step 2c was skipped; an Ollama entry still comes first.
+    declared_ollama = _config_ollama_primary() if offline else None
+    if prefer_set is not None and "ollama" not in prefer_set:
+        declared_ollama = None
+    local_primary = _config_local_primary(prefer_set)
+    if local_primary is not None and declared_ollama is None:
+        if not offline and not getattr(_get_default_primary_model, "_local_logged", False):
+            logger.info(
+                "Main model: %s/%s, the first local server in models.json. "
+                "A key in the environment does not change that.",
+                local_primary.provider, local_primary.model_name)
+            _get_default_primary_model._local_logged = True  # type: ignore[attr-defined]
+        return local_primary
+
     # Step 3: default-order autodetect via env vars. Skip providers
     # already tried in step 1.
     for name in _DEFAULT_PROVIDER_ORDER:
@@ -1004,7 +1039,7 @@ def _get_default_primary_model(
         builder = _PROVIDER_BUILDERS[name]
         config = builder()
         if config is not None:
-            return config
+            return declared_ollama or config
 
     return None
 
@@ -1036,8 +1071,13 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
         derived = _provider_of(model_name)
         if derived:
             provider = derived
+    from .egress import names_local_server
+    local = names_local_server(entry)
+    if not provider and local:
+        provider = "openai"  # Its interface is the usual one of a local server.
     if not model_name and provider:
-        model_name = PROVIDER_DEFAULT_MODELS.get(provider, "")
+        # Some servers take any name; the others say that they do not know it.
+        model_name = PROVIDER_DEFAULT_MODELS.get(provider, "default" if local else "")
     if not model_name and provider in ("claudecode", "claudecode-resumable"):
         # CLI transport: same backend-resolved / sentinel model the env
         # builder would pick — a bare {"provider": "claudecode"} entry
@@ -1213,7 +1253,8 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
 def _build_fast_model_for(primary: 'ModelConfig') -> Optional['ModelConfig']:
     """Construct a same-provider fast/cheap-tier ModelConfig given the
     operator's primary. Returns ``None`` when the primary's provider
-    has no fast-model mapping (Ollama, Claude Code) — in that case we
+    has no fast-model mapping (Ollama, Claude Code), or if the primary is
+    a local server, which has only the models it was given — then we
     leave ``specialized_models`` alone and the operator can configure
     explicitly.
 
@@ -1224,8 +1265,10 @@ def _build_fast_model_for(primary: 'ModelConfig') -> Optional['ModelConfig']:
     tiers — a future model addition only needs catalog entries, not
     plumbing changes here.
     """
+    from .egress import is_local_model
+
     fast_name = PROVIDER_FAST_MODELS.get(primary.provider)
-    if not fast_name:
+    if not fast_name or is_local_model(primary):
         return None
 
     limits = MODEL_LIMITS.get(fast_name, {})

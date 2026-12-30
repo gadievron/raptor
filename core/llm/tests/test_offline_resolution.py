@@ -56,6 +56,7 @@ def clean_resolution(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(llm_config, "_operator_primary_override", None)
     monkeypatch.setattr(llm_config, "_get_best_thinking_model", lambda: None)
+    monkeypatch.setattr(llm_config, "_get_configured_models", list)
     monkeypatch.setattr(llm_config, "_config_bedrock_primary", lambda: None)
     patch_module_attribute(monkeypatch, _discovery_imports, 'shutil', 'which', lambda _bin: None)
     return monkeypatch
