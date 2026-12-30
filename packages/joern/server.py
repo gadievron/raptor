@@ -57,7 +57,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 _POPEN_TYPE = subprocess.Popen
 
-_BOOT_TIMEOUT_S = 120
+# Usually well under a minute, but several minutes on a busy computer.
+_BOOT_TIMEOUT_S = 600
 _BOOT_POLL_INTERVAL_S = 2
 _QUERY_TIMEOUT_S = 300
 _HEALTH_QUERY = "1+1"
@@ -1519,7 +1520,9 @@ class JoernServer:
                     )
                     attempt += 1
                     continue
-                msg = f"Joern server failed to start within {self._boot_timeout_s}s"
+                msg = ("Joern server failed to start: it ended early" if died_during_boot else
+                       f"Joern server failed to start within {self._boot_timeout_s}s. A busy "
+                       "computer makes the start slow: try again when it has less to do")
                 raise RuntimeError(msg)
 
             logger.info("Joern server ready on port %d (pid %d)",

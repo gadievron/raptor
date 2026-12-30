@@ -38,12 +38,19 @@ from core.source.gated import open_regular_gated
 from packages.joern.heap_ledger import _pid_starttime
 from packages.joern.artifacts import toolchain_identity
 from packages.joern.models import JoernCPG, JoernResult, TaintFlow
+from packages.joern.server import _BOOT_TIMEOUT_S
 from packages.joern.services import GraphServices
 from packages.joern.tunables import JoernTunables
 
 _REQUEST_MAX = 4 * 1024 * 1024
 _REPLY_MAX = 128 * 1024 * 1024
 _CONTROLLER_IDLE_SECONDS = 5.0
+_START_NOTICE_S = 60
+
+
+def _start_wait(tunables):
+    """Seconds for a new worker to start and load its graph, and a minute to spare."""
+    return _BOOT_TIMEOUT_S + tunables.import_timeout_s + 60
 
 
 def _receive(connection, *, limit, deadline):
@@ -302,7 +309,7 @@ class Controller:
                                content_digest=request.get("digest"))
                 if not cpg.path.is_absolute() or not cpg.target.is_absolute():
                     raise ValueError("graph paths must be absolute")
-                owned_lease = self.services.acquire(cpg, tunables, timeout=tunables.import_timeout_s + 180)
+                owned_lease = self.services.acquire(cpg, tunables, timeout=_start_wait(tunables))
                 _send(connection, {"lease": owned_lease})
                 # This connection IS the lease lifetime. It does not carry
                 # execution traffic and never expires merely for being idle.
@@ -410,10 +417,17 @@ class BrokerLease:
             _send(connection, {"op": "acquire", "graph": str(graph.path), "target": str(graph.target),
                                "digest": graph.content_digest, "toolchain": toolchain_identity(),
                                "tunables": asdict(tunables)}, _REQUEST_MAX)
-            reply = _receive(connection, limit=8192, deadline=time.monotonic() + tunables.import_timeout_s + 180)
+            deadline = time.monotonic() + _start_wait(tunables)
+            # The worker's own messages go to a file, so this side tells the user.
+            if not select.select([connection], [], [], _START_NOTICE_S)[0]:
+                logging.getLogger(__name__).warning(
+                    "Joern is still starting or loading the code graph after %d seconds. Large "
+                    "code or a busy computer makes this slow. RAPTOR waits up to %d minutes",
+                    _START_NOTICE_S, round(_start_wait(tunables) / 60))
+            reply = _receive(connection, limit=8192, deadline=deadline)
             if not isinstance(reply.get("lease"), str):
                 raise RuntimeError(reply.get("error", "Joern worker acquisition failed"))
-            return cls(root, token, connection, reply["lease"], tunables.import_timeout_s + 180)
+            return cls(root, token, connection, reply["lease"], _start_wait(tunables))
         except BaseException:
             connection.close()
             raise

@@ -16,6 +16,7 @@ from core.testing.processes import reap_on_exit
 
 from packages.joern import broker, prereqs
 from packages.joern.models import JoernCPG
+from packages.joern.server import _BOOT_TIMEOUT_S
 from packages.joern.services import GraphServices
 from packages.joern.tests.broker_server import controller_server
 from packages.joern.tests.test_graph_services import Worker
@@ -157,6 +158,27 @@ def test_two_clients_share_worker_and_releasing_creator_preserves_other(controll
         second.close()
         assert workers[0].stopped.wait(2)
         assert workers[0].stops == 1
+
+
+@pytest.mark.parametrize("slow", [True, False])
+def test_the_client_says_that_a_slow_start_goes_on(controller, monkeypatch, caplog, slow):
+    owner, graph, _workers = controller
+    monkeypatch.setattr(broker, "_START_NOTICE_S", 0.1 if slow else 60)
+    acquire = owner.services.acquire
+    waits = []
+
+    def delayed(*args, timeout):
+        waits.append(timeout)
+        time.sleep(0.5 if slow else 0)
+        return acquire(*args, timeout=timeout)
+
+    monkeypatch.setattr(owner.services, "acquire", delayed)
+    lease = _lease(owner, graph)
+    lease.close()
+    said = [record.message for record in caplog.records if "Joern is still starting" in record.message]
+    assert len(said) == slow
+    # The start and the loading of the graph each get their full time.
+    assert min(*waits, lease.recovery_budget) > _BOOT_TIMEOUT_S + JoernTunables().import_timeout_s
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="cross-process reuse requires comparable Linux confinement contexts")

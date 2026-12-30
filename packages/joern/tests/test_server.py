@@ -906,6 +906,21 @@ class TestWarmupDataflow:
         assert "dataflowengineoss" in query
 
 
+class TestSlowStart:
+    def test_a_start_of_several_minutes_succeeds(self):
+        srv = JoernServer()
+        srv._proc = MagicMock()
+        srv._proc.poll.return_value = None
+        now = [0.0]
+        clock = MagicMock()
+        clock.monotonic = lambda: now[0]
+        clock.sleep = lambda seconds: now.__setitem__(0, now[0] + seconds)
+        with (patch("packages.joern.server.time", clock),
+              patch.object(srv, "_post_sync",
+                           side_effect=lambda *_a, **_k: {} if now[0] > 500 else None)):
+            assert srv._wait_for_ready()
+
+
 class TestJoernServerIsolatedWorkspace:
     """The server boots in a fresh temp cwd, never the caller's.
 
