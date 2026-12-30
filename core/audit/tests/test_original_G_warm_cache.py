@@ -311,6 +311,22 @@ def test_an_accepted_answer_outlives_only_a_link_of_another_audit(sdk_clients,tm
 
 
 @pytest.mark.slow
+def test_a_reused_answer_is_recorded_without_a_warning(sdk_clients,tmp_path,monkeypatch):
+    from core.audit import orchestrator
+    from core.audit.prepared_claim_pipeline import PreparedClaimPipeline
+    with cross_run_case(sdk_clients,tmp_path) as (prior,current):
+        runtime,config,ctx,bundle=current
+        config.prepared_claim_pipeline=PreparedClaimPipeline(config.target_path,config.out_dir)
+        warnings=[]
+        monkeypatch.setattr(orchestrator.logger,'warning',lambda text,*_args,**_kwargs:warnings.append(text))
+        outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(outcome)
+        assert not [text for text in warnings if 'claims' in text]
+        assert bundle.state['requests']==[] and latest_row(config).verdict==prior['row'].verdict
+        assert config.prepared_claim_pipeline._source_claim_publications==[]
+
+
+@pytest.mark.slow
 def test_model_is_not_asked_twice_in_one_audit(sdk_clients,tmp_path,monkeypatch):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000,enable_caching=True) as (runtime,config,ctx,bundle):
         # A second review usually tells of the first one. Here both ask the same.

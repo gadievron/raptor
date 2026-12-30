@@ -5319,7 +5319,9 @@ def _review_one_function_impl(
                 raise ValueError('source_claim_original_pipeline_endpoint_changed')
             _sc_binding[11][6][0](config.prepared_claim_pipeline, _source_claim_input, _sc_binding)  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
     except Exception:
-        logger.warning("source claim reduction input unavailable after original ACK", exc_info=True)
+        logger.warning("An additional record of the claims in one review could not be kept. "
+                       "The review itself is complete and saved.")
+        logger.debug("source claim reduction input unavailable after original ACK", exc_info=True)
 
     from .ordinary_primary_publication import _PANEL_PUBLICATION_LOOKUP_BINDING,_original_scalar_function_binding_current
     if not _original_scalar_function_binding_current(_PANEL_PUBLICATION_LOOKUP_BINDING,None):

@@ -2114,6 +2114,8 @@ def _capture_original_source_claim_input(outcome, acknowledgement, gap, pipeline
     receipt = readers[1][0](ticket, 'receipt')
     if type(receipt) is not receipt_type:
         return None  # Native/binary receipt families are explicitly out of scope.
+    if readers[1][0](ticket, 'past') is not None:
+        return None  # As before the publication, a reused answer gets no claim record of its own.
     raw = dictionary.__get__(receipt, receipt_type)
     if type(raw) is not dict or any(type(key) is not str for key in dict.keys(dict.copy(raw))):
         raise ValueError('source_claim_receipt_storage_changed')
