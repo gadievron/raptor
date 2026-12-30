@@ -16,6 +16,8 @@ Two-phase: Claude runs `/understand --map` (LLM-driven, produces context-map.jso
 
 ## Usage
 
+The target is a source folder. This version cannot audit a compiled program or a Ghidra project; `/audit` says so before it starts anything.
+
 ```
 /audit <target_path> [--strategy <name>] [--budget <N>] [--scope <dir>] [--out <dir>]
        [--pin <file:function>] [--scope-floor | --no-scope-floor] [--pre-scan]
@@ -76,10 +78,12 @@ Two-phase: Claude runs `/understand --map` (LLM-driven, produces context-map.jso
 Run mode detection, passing through any `--local` or `--model` flags from the operator:
 
 ```bash
-libexec/raptor-resolve-mode [--local] [--model <name>]
+libexec/raptor-resolve-mode --audit-target "$TARGET_PATH" [--local] [--model <name>]
 ```
 
-Output is one line:
+If it exits with an error, show its message to the operator and stop: start no run and no other step.
+
+Otherwise the output is one line:
 - `orchestrator <model>` → follow Steps 1–4 below (`libexec/raptor-audit run` with the external LLM)
 - `in-session` → load and follow `.claude/skills/audit/SKILL.md` (Claude Code is the LLM; covers study, map, review loop, cross-session resume, scoping). Skip Steps 1–4.
 

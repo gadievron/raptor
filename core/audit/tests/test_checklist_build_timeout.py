@@ -387,6 +387,12 @@ class _FakeRun:
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
 
+def _source_folder(path: Path, size: int) -> Path:
+    path.mkdir()
+    _sparse(path / "code.c", size)
+    return path
+
+
 def _run_args(target: Path, out: Path) -> SimpleNamespace:
     return SimpleNamespace(target=str(target), out=str(out), project=None)
 
@@ -406,7 +412,7 @@ class TestRunPathWiring:
     def test_large_target_gets_the_scaled_bound(
             self, tmp_path: Path, monkeypatch, capsys, _no_override):
         mod = _load_cli()
-        target = _sparse(tmp_path / "huge.bin", 500 * _MIB, head=b"\x7fELF")
+        target = _source_folder(tmp_path / "huge", 500 * _MIB)
         rc, fake = self._invoke(mod, monkeypatch, target, tmp_path / "out", _no_override=_no_override)
         assert rc == 1
         # The flat 300s live-failed here; the ceiling-clamped scaled
@@ -425,7 +431,7 @@ class TestRunPathWiring:
     def test_small_target_keeps_the_floor_bound(
             self, tmp_path: Path, monkeypatch, capsys, _no_override):
         mod = _load_cli()
-        target = _sparse(tmp_path / "small.bin", 1 * _MIB, head=b"\x7fELF")
+        target = _source_folder(tmp_path / "small", 1 * _MIB)
         rc, fake = self._invoke(mod, monkeypatch, target, tmp_path / "out", _no_override=_no_override)
         assert rc == 1
         assert fake.build_timeouts == [300]
@@ -436,7 +442,7 @@ class TestRunPathWiring:
             self, tmp_path: Path, monkeypatch, _no_override):
         mod = _load_cli()
         monkeypatch.setenv(ENV, "7200")
-        target = _sparse(tmp_path / "small.bin", 1 * _MIB, head=b"\x7fELF")
+        target = _source_folder(tmp_path / "small", 1 * _MIB)
         rc, fake = self._invoke(mod, monkeypatch, target, tmp_path / "out", _no_override=_no_override)
         assert rc == 1
         assert fake.build_timeouts == [7200]
@@ -445,7 +451,7 @@ class TestRunPathWiring:
             self, tmp_path: Path, monkeypatch, capsys, _no_override):
         mod = _load_cli()
         monkeypatch.setenv(ENV, "banana")
-        target = _sparse(tmp_path / "small.bin", 1 * _MIB, head=b"\x7fELF")
+        target = _source_folder(tmp_path / "small", 1 * _MIB)
         rc, fake = self._invoke(mod, monkeypatch, target, tmp_path / "out", _no_override=_no_override)
         assert rc == 1
         # Refused before any builder spawn, run recorded failed.
@@ -463,7 +469,7 @@ class TestRunPathWiring:
         value before any spawn and the run must record the fail."""
         mod = _load_cli()
         monkeypatch.setenv(ENV, "1" + "0" * 400)
-        target = _sparse(tmp_path / "small.bin", 1 * _MIB, head=b"\x7fELF")
+        target = _source_folder(tmp_path / "small", 1 * _MIB)
         # No OverflowError may escape cmd_run.
         rc, fake = self._invoke(mod, monkeypatch, target, tmp_path / "out", _no_override=_no_override)
         assert rc == 1

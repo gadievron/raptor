@@ -654,6 +654,10 @@ reviews consume the normal budget and can displace never-reviewed functions
 from a bounded run. Each seed requests at most one fresh review per audit,
 including resumed segments. Seeds for unknown functions are reported as misses.
 
+This version cannot audit a compiled program or a Ghidra project. `/audit`
+says so before the start and asks no model. Audit the source folder instead.
+The descriptions of binary audits on this page apply once this works again.
+
 Binary audits automatically use available sibling-consistency analysis for the
 same binary build. If compatible analysis is unavailable or the pass fails,
 the report records why it was skipped. Use `--no-auto-siblings` to opt out.

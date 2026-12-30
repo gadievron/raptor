@@ -8,6 +8,8 @@ user-invocable: false
 
 This skill is the in-session execution path for `/audit`, where Claude Code is the LLM. It is used when `--local` is passed, or when no external model is configured. For the orchestrator path (`libexec/raptor-audit run` with an external LLM), see `.claude/commands/audit.md`.
 
+The target is a source folder. This version cannot audit a compiled program or a Ghidra project. If `libexec/raptor-resolve-mode --audit-target <target>` exits with an error, show its message and stop: start no run.
+
 ## [CONFIG]
 
 - Model: the session's own model — this is the in-session path (Claude Code IS the reviewer); there is no per-step model routing here. Model selection happens on the orchestrator path via `--model`.

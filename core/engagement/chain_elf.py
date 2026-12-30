@@ -103,6 +103,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from core.audit import program_target
 from core.config import RaptorConfig, pin_raptor_dir
 from core.engagement.ledger import (
     STATUS_STATES,
@@ -452,6 +453,8 @@ def _stage_settled(rec: Any, stage: str, ctx: ChainContext) -> bool:
             return False
         if cond == "mechanical_only" and not ctx.mechanical_only:
             return False
+        if cond == "program_audit_unavailable" and program_target.AUDITS_AVAILABLE:
+            return False
         return True
     if status == "skipped":
         # Skip conditions are cheap to re-evaluate and may have been
@@ -484,6 +487,13 @@ def _mechanical_only_skip() -> StageOutcome:
     return StageOutcome(
         "degraded", "llm_stage_skipped:mechanical_only",
         rerun_without="mechanical_only",
+    )
+
+
+def _audit_left_out() -> StageOutcome:
+    return StageOutcome(
+        "degraded", "program_audit_unavailable",
+        rerun_without="program_audit_unavailable",
     )
 
 
@@ -692,6 +702,8 @@ def _audit_cmd(ctx: ChainContext, out_dir: Path,
 def _stage_audit(ctx: ChainContext) -> StageOutcome:
     if ctx.mechanical_only:
         return _mechanical_only_skip()
+    if not program_target.AUDITS_AVAILABLE:
+        return _audit_left_out()
     rc = _run_child(_audit_cmd(ctx, ctx.audit_dir, []), llm=True)
     if rc != 0:
         return StageOutcome("failed", f"audit rc={rc}")
@@ -723,6 +735,8 @@ def _stage_seed_rereview(ctx: ChainContext) -> StageOutcome:
     payload = load_json(seeds) if seeds.is_file() else None
     if not (isinstance(payload, dict) and payload.get("seeds")):
         return StageOutcome("skipped", "no_hypothesis_seeds")
+    if not program_target.AUDITS_AVAILABLE:
+        return _audit_left_out()
     extra = ["--seed-rereview", "--hypothesis-seeds", str(seeds)]
     if (ctx.audit_dir / "audit-report.json").is_file():
         extra.extend(["--prior-journal", str(ctx.audit_dir)])
@@ -1240,6 +1254,12 @@ def _run_row_locked(out: Path, row: dict[str, Any], *, chain_dir: Path,
     )
 
     plan = _planned_stages(depth)
+    if ("audit" in plan and not mechanical_only and not program_target.AUDITS_AVAILABLE
+            and not _stage_settled(state["stages"].get("audit"), "audit", ctx)):
+        _say(f"{_esc(artifact_id)}: this version cannot audit a compiled program, so the "
+             "audit and the second review are left out. The other stages run; of these only "
+             "the study may ask a model, and its result is kept for a later audit. With "
+             "--mechanical-only no model is asked at all")
     ran_any = False
     touched_ledger = False
     for stage in plan:

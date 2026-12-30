@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 
 from core.coverage.journal import ReviewJournalEntry, append_entry
+from core.audit import program_target
 from core.engagement import chain_elf
 from core.engagement import ledger as ledger_mod
 from core.engagement.chain_elf import (
@@ -196,6 +197,12 @@ def checklist_stub(monkeypatch: pytest.MonkeyPatch) -> None:
             "total_items": 2,
             "files": {"binary:app": ["f1", "f2"]},
         })
+
+
+@pytest.fixture(autouse=True)
+def audits_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The order of all stages, as when programs can be audited."""
+    monkeypatch.setattr(program_target, "AUDITS_AVAILABLE", True)
 
 
 def _wire(monkeypatch: pytest.MonkeyPatch,
@@ -611,6 +618,54 @@ class TestFullChain:
         assert run_chain(out, ART) == RC_FAILED
         state = load_chain_state(chain_dir_for(out, ART))
         assert state["stages"]["investigate"]["status"] == "failed"
+
+
+# ── Programs cannot be audited: the chain leaves the audit out ───────
+
+class TestAuditLeftOut:
+    def test_says_so_first_and_starts_no_audit(
+            self, tmp_path: Path, monkeypatch: Any, capsys: Any,
+            checklist_stub: None) -> None:
+        monkeypatch.setattr(program_target, "AUDITS_AVAILABLE", False)
+        out, _ = _setup(tmp_path)
+        runner = FakeRunner(seeds=True)
+        said_first: list[str] = []
+
+        def run(cmd: list[str], **kwargs: Any) -> int:
+            if not said_first:
+                said_first.append(capsys.readouterr().err)
+            return runner(cmd, **kwargs)
+
+        monkeypatch.setattr(chain_elf, "_run_child", run)
+        assert run_chain(out, ART) == RC_OK
+        assert "the audit and the second review are left out" in said_first[0]
+        assert runner.tools_called() == [
+            "raptor-binary investigate", "raptor-ghidra",
+            "raptor-binary-study", "raptor-binary siblings"]
+        state = load_chain_state(chain_dir_for(out, ART))
+        for stage in ("audit", "seed_rereview"):
+            assert state["stages"][stage]["status"] == "degraded"
+            assert state["stages"][stage]["reason"] == "program_audit_unavailable"
+        assert _status(out)["state"] == "analysed"
+        assert state["verdict"]["attesting"] is False
+        again = FakeRunner()
+        _wire(monkeypatch, again)
+        assert run_chain(out, ART) == RC_NOTHING
+        assert again.calls == []
+
+    def test_the_audit_runs_once_programs_can_be_audited(
+            self, tmp_path: Path, monkeypatch: Any,
+            checklist_stub: None) -> None:
+        out, _ = _setup(tmp_path)
+        monkeypatch.setattr(program_target, "AUDITS_AVAILABLE", False)
+        _wire(monkeypatch, FakeRunner())
+        assert run_chain(out, ART) == RC_OK
+        monkeypatch.setattr(program_target, "AUDITS_AVAILABLE", True)
+        later = FakeRunner()
+        _wire(monkeypatch, later)
+        assert run_chain(out, ART) == RC_OK
+        assert later.tools_called() == ["raptor-audit"]
+        assert _status(out)["state"] == "verdicted"
 
 
 # ── Mechanical-only (the one non-sticky degradation) ─────────────────

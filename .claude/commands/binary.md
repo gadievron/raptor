@@ -174,7 +174,9 @@ never findings:
 - Export-contract asymmetries (length-cap / null-check presence across a
   named export family) ride the same artifacts under the same caveats.
 
-**Composition with /audit.** `/audit <binary>` captures a mapped
+**Composition with /audit.** This version cannot audit a compiled program
+or a Ghidra project; `/audit` says so before it starts anything. Once this
+works again, the following applies. `/audit <binary>` captures a mapped
 sibling run's `sibling-hypotheses.json` into the audit run dir for the
 normal seed intake — an artifact this command already produced (or an
 operator adjudicated) is captured verbatim, and only a map with no

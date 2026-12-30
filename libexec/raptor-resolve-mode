@@ -4,11 +4,12 @@
 """Resolve execution mode: orchestrator (external LLM) vs in-session (Claude Code).
 
 Usage:
-  raptor-resolve-mode [--local] [--model NAME]
+  raptor-resolve-mode [--local] [--model NAME] [--audit-target PATH]
 
 Output (one line):
   orchestrator <model>   — use libexec/raptor-audit run (or equivalent)
   in-session             — Claude Code is the LLM, follow SKILL.md
+  (nothing, exit 1)      — PATH cannot be audited; stderr says why
 
 Resolution order:
   --local           → in-session (force, even if a model is configured)
@@ -54,7 +55,16 @@ def main() -> int:
         "--model", default=None,
         help="Explicit model name → orchestrator mode",
     )
+    parser.add_argument(
+        "--audit-target", type=Path, default=None, metavar="PATH",
+        help="Refuse, with exit code 1, a target that /audit cannot review",
+    )
     args = parser.parse_args()
+
+    if args.audit_target is not None:
+        from core.audit.program_target import refuse_program
+        if refuse_program(args.audit_target.resolve()):
+            return 1
 
     if args.local:
         print("in-session")

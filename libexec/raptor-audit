@@ -1932,23 +1932,6 @@ def cmd_critique(args: argparse.Namespace) -> int:
     return 0
 
 
-def _is_binary_audit_target(target: Path) -> bool:
-    """Compiled artifact or Ghidra project — the binary audit mode."""
-    if target.suffix == ".gpr":
-        return True
-    try:
-        with open(target, "rb") as f:
-            magic = f.read(4)
-    except OSError:
-        return False
-    return magic in (
-        b"\x7fELF",
-        b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf",
-        b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe",
-        b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca",
-    ) or magic[:2] == b"MZ"
-
-
 def _interrupted_without_signing(out_dir: Path) -> bool:
     """End the run as interrupted if its last records could not be signed.
 
@@ -2010,11 +1993,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         args.max_cost = None
 
     target_path = Path(args.target).resolve()
+    from core.audit.program_target import is_program, refuse_program
     if not target_path.is_dir():
         # Binary targets (ELF/PE/Mach-O or a Ghidra project) audit the
         # compiled artifact: the checklist builder routes them and the
         # orchestrator skips source-only pre-passes.
-        if not (target_path.is_file() and _is_binary_audit_target(target_path)):
+        if not (target_path.is_file() and is_program(target_path)):
             if target_path.is_file():
                 # The file EXISTS — "not found" was a lie that sent
                 # operators path-debugging. Name what /audit accepts,
@@ -2034,14 +2018,18 @@ def cmd_run(args: argparse.Namespace) -> int:
                     pass
                 print(
                     f"error: target exists but is not a recognized audit"
-                    f" target (source directory, ELF/PE/Mach-O binary,"
-                    f" or .gpr Ghidra project): {target_path}{hint}",
+                    f" target (a source directory): {target_path}{hint}",
                     file=sys.stderr,
                 )
             else:
                 print(f"error: target not found: {target_path}",
                       file=sys.stderr)
             return 1
+
+    if (getattr(args, 'binary_native_backend', None) is None
+            and not getattr(args, 'binary_native_initial_only', False)
+            and refuse_program(target_path)):
+        return 1
 
     # Explicit native binary selection is DATA only; refuse unsupported
     # modes before creating/reopening a run or starting backend/client work.
@@ -3890,9 +3878,10 @@ def cmd_resume(args: argparse.Namespace) -> int:
     # Accept the same target shapes as `run`: source directories AND
     # binary-file targets (ELF/PE/Mach-O or a Ghidra project) — an
     # interrupted binary audit must stay resumable.
+    from core.audit.program_target import is_program, refuse_program
     if not (target_path.is_dir()
             or (target_path.is_file()
-                and _is_binary_audit_target(target_path))):
+                and is_program(target_path))):
         print(f"error: target not found: {target_path}", file=sys.stderr)
         return 1
 
@@ -3914,6 +3903,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
             "Start a new run.",
             file=sys.stderr,
         )
+        return 1
+    if refuse_program(target_path, resumed=True):
         return 1
 
     # --- segment-start journal checkpoint ---

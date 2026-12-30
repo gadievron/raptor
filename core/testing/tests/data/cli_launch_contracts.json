@@ -145,6 +145,7 @@
     "core/audit/tests/test_audit_forecast_cli.py": "96950f8a48bfe3bcabac0fb2b178ad50a06c60bde77dd477ed30f7e377bb403d",
     "core/audit/tests/test_audit_log_authority.py": "1b0d393f093ccc33a937efb46652aa8bfc7dc44b4b011525f93e7b2cf994f49b",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "f7e454e9d05f8f5ca8ae244085e52e5b9c2c02a2c533b2e90211b1e698ee696c",
+    "core/audit/tests/test_audit_program_refused.py": "31dc9a9c0c00218f5f8441a6cd096b1cb57736b97004342819a5f6a0fb5d1a51",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
     "core/audit/tests/test_audit_transcript_refused.py": "e89d96bc6253fac19407b28a7badb842e9df016f07572ff96a1cb97146cf2b22",
     "core/audit/tests/test_auto_siblings.py": "adf1927719495b95bf0b60e570aaf8a242f2f6d3e3d49eec591e48736dec26cf",
@@ -156,7 +157,7 @@
     "core/audit/tests/test_build_checklist_archive_error.py": "16b0dd5ec47788f2540ab73b08a67f87176fb8c684e37dd2d38a3cd07e8b0e20",
     "core/audit/tests/test_build_checklist_strict_args.py": "4ff338d57b79fa6952061f4bf2dec1fdcc47dbea6481e4c9bc37bbed2822930a",
     "core/audit/tests/test_callee_unreviewed_participants.py": "f95189d85baa5a27b26a594ad5e84e700abd77b71ac977209cfac080aa910e4b",
-    "core/audit/tests/test_checklist_build_timeout.py": "3fb82878f01f1d917861b55ca66c12a6dafea982e23e63a5c1e4ad217c8beac7",
+    "core/audit/tests/test_checklist_build_timeout.py": "7163bbb2d863fd0970cf2ea13fa8dd7bc7d4232e9169fb5254c126ec739afe0d",
     "core/audit/tests/test_checklist_target_mismatch.py": "6714c79f38b078f103ca3d7912a67e937e8b9f6b938fb40e3f5422c4898f86ae",
     "core/audit/tests/test_checkpoint_key_after_launch.py": "ce5605078d6c2ad14bd19c4ea6b4d0c2c5139d24beb0bf09c3945eb55ba1d66c",
     "core/audit/tests/test_compiler_sweep.py": "de1ce5e8b3d3f9adad98720e1642a75067fb57417bbd100e31759314c4d2a4db",
@@ -9551,6 +9552,30 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the audit command in the test process and rotate a single log. Check that the command reports the change and backup location and that the rotated log can be read in full."
+    },
+    {
+      "path": "core/audit/tests/test_audit_program_refused.py",
+      "scope": "test_a_new_audit",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the audit command in the test process and ask it to audit a very small file that only begins like a compiled program. The test requires that the command refuses this with status 1 and writes no file. No program is started and no model is asked."
+    },
+    {
+      "path": "core/audit/tests/test_audit_program_refused.py",
+      "scope": "test_a_resume",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the audit command in the test process and ask it to resume an audit of a compiled program. The test requires that the command refuses this with status 1 and gives no advice to resume. No program is started and no model is asked."
+    },
+    {
+      "path": "core/audit/tests/test_audit_program_refused.py",
+      "scope": "test_the_mode_check_refuses_before_any_run",
+      "signature": "596ce197a26ca49786c9d947f53de0c9c035717ed5f467fa612987113846b131",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the command that chooses the way of an audit into the test process and give it a very small file that only begins like a compiled program. The test requires that the command refuses this with status 1 before any audit begins, and that it accepts a source folder. No program is started and no model is asked."
     },
     {
       "path": "core/audit/tests/test_audit_target_message.py",
