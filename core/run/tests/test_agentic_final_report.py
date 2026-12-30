@@ -198,19 +198,35 @@ def test_findings_nobody_analysed_stay_in_every_output(tmp_path, monkeypatch, ca
     assert "no usable model" in record["missing_coverage"]
 
 
+_CRASH = "import sys; print('MemoryError: no room', file=sys.stderr); sys.exit(1)"
+_WRITE = ("import json, os, pathlib, signal, sys; d = pathlib.Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True); "
+          "found = json.dumps({'version': '2.1.0', 'runs': [{'tool': {'driver': {'name': 't', 'rules': [{'id': 'r'}]}}, "
+          "'results': [{'ruleId': 'r', 'message': {'text': 'm'}, 'locations': [{'physicalLocation': {"
+          "'artifactLocation': {'uri': 'app.py'}, 'region': {'startLine': 1}}}]}]}]}); ")
+_METRICS = "(d / 'scan_metrics.json').write_text(json.dumps({'total_findings': 1, 'execution_status': 'ok'})); "
 _SCANNERS = {
-    "crash": "import sys; print('MemoryError: no room', file=sys.stderr); sys.exit(1)",
+    "ok": _WRITE + _METRICS + "(d / 'combined.sarif').write_text(found)",
+    "crash": _CRASH,
     "no pack": "raise SystemExit(4)",
     "slow": "import time; time.sleep(60)",
+    "killed": "import os; os.kill(os.getpid(), 9)",
+    "no metrics": _WRITE + "(d / 'combined.sarif').write_text(found)",
+    "half metrics": _WRITE + "(d / 'scan_metrics.json').write_text('{\"total_find')",
+    "half sarif": _WRITE + _METRICS + "(d / 'combined.sarif').write_text(found[:40])",
+    "empty sarif": _WRITE + _METRICS + "(d / 'combined.sarif').write_text('{\"runs\": []}')",
+}
+_REPORT = ("(d / 'codeql_report.json').write_text(json.dumps({'execution_status': 'ok', "
+           "'languages_detected': {'python': 1}, 'sarif_files': [str(d / 'c.sarif')], 'total_findings': 1}))")
+_CODEQL = {
+    "ok": _WRITE + "(d / 'c.sarif').write_text(found); " + _REPORT,
+    "crash": _CRASH,
+    "killed": _SCANNERS["killed"],
+    "no report": "pass",
+    "half sarif": _WRITE + "(d / 'c.sarif').write_text(found[:40]); " + _REPORT,
 }
 
 
-@pytest.mark.parametrize(("fault", "said", "marker"), [
-    ("crash", "broke off with exit code 1 (MemoryError: no room)", "semgrep_failed"),
-    ("no pack", "no rule pack gave a usable result", "semgrep_failed"),
-    ("slow", "was stopped after 3 s (--phase-timeout)", "semgrep_timeout"),
-])
-def test_a_lost_semgrep_scan_is_named_when_codeql_goes_on(tmp_path, monkeypatch, capsys, fault, said, marker):
+def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record):
     """Only the two scanner programs are replaced; /agentic starts and reads them itself."""
     import subprocess
 
@@ -218,17 +234,13 @@ def test_a_lost_semgrep_scan_is_named_when_codeql_goes_on(tmp_path, monkeypatch,
     target, out = tmp_path / "target", tmp_path / "run"
     (target / ".git").mkdir(parents=True)
     (target / "app.py").write_text("print(1)\n")
-    codeql = ("import json, pathlib, sys; d = pathlib.Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True); "
-              "(d / 'c.sarif').write_text(json.dumps({'version': '2.1.0', 'runs': []})); "
-              "(d / 'codeql_report.json').write_text(json.dumps({'execution_status': 'ok', "
-              "'languages_detected': {'python': 1}, 'sarif_files': [str(d / 'c.sarif')], 'total_findings': 0}))")
-    real, record = subprocess.Popen, {}
+    real = subprocess.Popen
 
     def popen(command, *args, **options):
         if isinstance(command, list) and any("static-analysis/scanner.py" in str(part) for part in command):
-            command = [sys.executable, "-c", _SCANNERS[fault]]
+            command = [sys.executable, "-c", _SCANNERS[semgrep], str(out / "scan")]
         elif isinstance(command, list) and any("codeql/agent.py" in str(part) for part in command):
-            command = [sys.executable, "-c", codeql, str(out / "codeql")]
+            command = [sys.executable, "-c", _CODEQL[codeql], str(out / "codeql")]
         return real(command, *args, **options)
 
     monkeypatch.setattr(module.subprocess, "Popen", popen)
@@ -237,16 +249,65 @@ def test_a_lost_semgrep_scan_is_named_when_codeql_goes_on(tmp_path, monkeypatch,
         external_llm=False, claude_code=False, llm_available=False))
     monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
     monkeypatch.setattr("core.run.complete_run", lambda _out, extra=None, **_: record.update(extra))
-    monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out),
-                                      "--codeql", "--no-joern-scan", "--phase-timeout", "3"])
-    module.main()
+    monkeypatch.setattr("core.run.fail_run", lambda _out, reason=None, **_: record.update(failed=reason))
+    monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out), "--codeql",
+                                      "--no-joern-scan", "--phase-timeout", "3" if semgrep == "slow" else "120"])
+    return module.main(), out
+
+
+@pytest.mark.parametrize(("semgrep", "codeql", "said", "marker"), [
+    ("crash", "ok", "Semgrep did not finish (exit code 1: MemoryError: no room). Its findings are missing",
+     "semgrep_failed"),
+    ("no pack", "ok", "no rule pack gave a usable result", "semgrep_failed"),
+    ("slow", "ok", "it was stopped after 3 s (--phase-timeout)", "semgrep_timeout"),
+    ("killed", "ok", "Semgrep did not finish (stopped by signal 9)", "semgrep_failed"),
+    ("no metrics", "ok", "scan_metrics.json is missing or not complete", "semgrep_failed"),
+    ("half metrics", "ok", "scan_metrics.json is missing or not complete", "semgrep_failed"),
+    ("half sarif", "ok", "combined.sarif is missing or cannot be read", "semgrep_failed"),
+    ("empty sarif", "ok", "combined.sarif is empty, but 1 finding(s) were recorded", "semgrep_failed"),
+    ("ok", "crash", "CodeQL failed. It has no results in this scan: exit code 1", ""),
+    ("ok", "killed", "CodeQL failed. It has no results in this scan", ""),
+    ("ok", "no report", "CodeQL failed. It has no results in this scan", ""),
+    ("ok", "half sarif", "c.sarif is missing or cannot be read", ""),
+])
+def test_a_lost_scanner_is_named_when_the_other_goes_on(tmp_path, monkeypatch, capsys, semgrep, codeql, said, marker):
+    record = {}
+    _code, out = _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record)
 
     console = capsys.readouterr().out
+    closing = console.split("RAPTOR has autonomously:")[1]
+    lost, good = ("semgrep", "codeql") if codeql == "ok" else ("codeql", "semgrep")
+    names = {"semgrep": "Semgrep", "codeql": "CodeQL"}
     assert "NOT COMPLETE" in console
-    assert said in console.split("RAPTOR has autonomously:")[1]
-    assert "Scanned with Semgrep" not in console
+    assert said in closing
+    assert f"Scanned with {names[lost]}" not in console
+    assert f"Scanned with {names[good]}" in closing
     assert said in (out / "agentic-report.md").read_text().split("## Summary")[0]
-    assert said in json.loads((out / "raptor_agentic_report.json").read_text())["phases"]["scanning"]["error"]
+    assert said in (out / "summary.md").read_text()
+    report = json.loads((out / "raptor_agentic_report.json").read_text())
+    scanning = report["phases"]["scanning"]
+    assert said in scanning["error"]
+    assert (scanning[lost]["enabled"], scanning[lost]["completed"], report["tools_used"][lost]) == (True, False, False)
+    assert (scanning[good]["enabled"], scanning[good]["completed"], report["tools_used"][good]) == (True, True, True)
     assert record["execution_status"] == "partial"
     assert said in record["missing_coverage"]
-    assert marker in record
+    assert not marker or marker in record
+
+
+@pytest.mark.parametrize(("semgrep", "codeql"), [("crash", "crash"), ("killed", "no report"), ("half sarif", "half sarif")])
+def test_a_run_without_any_scanner_result_fails(tmp_path, monkeypatch, capsys, semgrep, codeql):
+    record = {}
+    with pytest.raises(SystemExit) as stopped:
+        _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record)
+    assert stopped.value.code == 1
+    assert "No scanner gave results. Semgrep" in record["failed"]
+    assert "CodeQL" in record["failed"]
+    assert "findings_count" not in record
+
+
+def test_both_scanners_ok(tmp_path, monkeypatch, capsys):
+    record = {}
+    _run_with_scanners(tmp_path, monkeypatch, "ok", "ok", record)
+    closing = capsys.readouterr().out.split("RAPTOR has autonomously:")[1]
+    assert "\u2713 Scanned with Semgrep" in closing
+    assert "\u2713 Scanned with CodeQL" in closing

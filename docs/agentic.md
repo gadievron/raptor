@@ -437,6 +437,14 @@ reason with the next step. The same list stands at the top of
 `analysed_count`, `not_analysed_count` and `failed_count` divide them).
 If the Semgrep scan was lost while CodeQL went on, `extra` also has
 `semgrep_failed` (exit code and reason) or `semgrep_timeout`.
+
+A scanner counts as finished only if it ended without an error and its record
+and result files can be read. Otherwise the report says "Semgrep did not
+finish" or "CodeQL failed" with the reason, and that findings are missing. In
+`raptor_agentic_report.json`, `enabled` says that a scanner was started and
+`completed` that its results are in the report. If no scanner gave results,
+the run fails.
+
 `/project status` shows such a run as "completed (partial)".
 
 

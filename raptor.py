@@ -641,11 +641,13 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
     not cover.
     """
     from core.json import load_json
-    try:
-        report = load_json(out_dir / "codeql_report.json")
-    except (OSError, ValueError):
-        return None
-    if not isinstance(report, dict) or report.get("execution_status") != "partial":
+    report = load_json(out_dir / "codeql_report.json")
+    if not isinstance(report, dict):
+        return {"execution_status": "partial",
+                "missing_coverage": "The record of the analysis (codeql_report.json) is missing or cannot be read, "
+                                    "so findings may be missing.",
+                "next_steps": ["Run the analysis again."]}
+    if report.get("execution_status") != "partial":
         return None
     return {"execution_status": "partial",
             "missing_coverage": str(report.get("missing_coverage") or "unknown")}
@@ -655,11 +657,10 @@ def _scan_run_status(out_dir: Path) -> dict | None:
     """The same for /scan, which also exits 0 when some of its work failed."""
     from core.json import load_json
     from core.reporting.scan_coverage import scan_gaps
-    try:
-        metrics = load_json(out_dir / "scan_metrics.json")
-    except (OSError, ValueError):
-        return None
-    gaps = scan_gaps(metrics) if isinstance(metrics, dict) else []
+    metrics = load_json(out_dir / "scan_metrics.json")
+    gaps = scan_gaps(metrics) if isinstance(metrics, dict) else [
+        ("The record of the scan (scan_metrics.json) is missing or cannot be read, so findings may be missing.",
+         "Run the scan again.")]
     if not gaps:
         return None
     return {"execution_status": "partial",
@@ -670,7 +671,8 @@ def _scan_run_status(out_dir: Path) -> dict | None:
 def _record_failure(out_dir: Path, rc: int) -> None:
     """Stamp the run failed. A reason the command has recorded itself stays."""
     recorded = load_run_metadata(out_dir)
-    extra = recorded.get("extra") if isinstance(recorded, dict) else None
+    recorded = recorded if isinstance(recorded, dict) else {}
+    extra = recorded.get("extra")
     if (isinstance(extra, dict) and recorded.get("status") == STATUS_FAILED and extra.get("error")
             and not any(extra.get(mark) for mark in _HEURISTIC_FINALIZE_MARKERS)):
         from core.security.log_sanitisation import sanitise_for_terminal

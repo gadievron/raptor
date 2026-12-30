@@ -450,6 +450,7 @@
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "60b71371c8a2bed8c5c4d2b7440aa4067a7be39a5c671dfc5e6007753cf45d95",
+    "core/run/tests/test_agentic_final_report.py": "b73d92e88736b1aa9203cd341aa4f6eb34edb0994e519f043ff64e8aa0bb28d2",
     "core/run/tests/test_agentic_keys.py": "0a70b4a61f1b3936fb65cf975a065945974458c1f6af460e4639a32147599ff9",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
@@ -1073,7 +1074,7 @@
     "packages/codeql/tests/test_iris_pack_killswitch.py": "dd4fd60b3f054594b8d021cf688315a8f90238c4089e9dc2e6c6d3834a3d4c63",
     "packages/codeql/tests/test_language_detector.py": "eabe523e755ce33616a44d11519384052c612e4f2605addae49cb0b32c5263b8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
-    "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286",
+    "packages/codeql/tests/test_lost_language_reporting.py": "9173345ca85b17970cc2a9e2f75a2390a54f02c807b9e71d98e1c88a260b308a",
     "packages/codeql/tests/test_offline.py": "c410b31e82a09dda6bcedb641dc4da5de245a8112f72619d946b9997941213ba",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
     "packages/codeql/tests/test_taint_mad_pass.py": "26795ba5a15b8950c0557614aed9851025caf2eed82cbfb780168d2b5974e005",
@@ -19534,6 +19535,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start a shell with a sleeping child in its own session. Check that cleanup stops the shell within five seconds and that its child also stops."
+    },
+    {
+      "path": "core/run/tests/test_agentic_final_report.py",
+      "scope": "_run_with_scanners.popen",
+      "signature": "4024cb03ea90006a3753763c7342cedb7d161c747ec93657ada32a814355a5a6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts a small Python program in place of the Semgrep or CodeQL scanner, so that the test decides how the scanner ends. Every other program that /agentic starts is passed on unchanged."
     },
     {
       "path": "core/run/tests/test_cli.py",

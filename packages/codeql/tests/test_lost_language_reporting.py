@@ -123,7 +123,7 @@ def test_agentic_reports_the_lost_language(capsys):
     (True, {"execution_status": "error"}, "partial", "⚠ CodeQL did not report success. unknown"),
     (True, {"execution_status": "new-word"}, "partial", "⚠ CodeQL did not report success. unknown"),
     (True, {"total_findings": 3}, "partial", "⚠ CodeQL did not report success. unknown"),
-    (True, {}, "partial", "⚠ CodeQL failed. It has no results in this scan"),
+    (True, {}, "partial", "✗ CodeQL failed. It has no results in this scan"),
     (False, {}, "completed", ""),
 ])
 def test_agentic_scan_stage_and_closing_line(capsys, ran, metrics, state, line):

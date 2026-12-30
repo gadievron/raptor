@@ -81,7 +81,7 @@ def test_a_full_scan_has_no_gap():
 def test_the_run_record_of_a_partial_scan_names_the_reason(tmp_path):
     from raptor import _scan_run_status
 
-    assert _scan_run_status(tmp_path) is None
+    assert "scan_metrics.json" in _scan_run_status(tmp_path)["missing_coverage"]
     (tmp_path / "scan_metrics.json").write_text(json.dumps({"dropped_registry_packs": ["p/x"]}))
     record = _scan_run_status(tmp_path)
     assert record["execution_status"] == "partial"

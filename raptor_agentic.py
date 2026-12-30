@@ -353,6 +353,9 @@ _CONSOLE_FINDINGS = 25
 EXIT_CODE_INCOMPLETE = 0
 
 
+_SEMGREP_LOST = "Its findings are missing from this report."
+
+
 def _semgrep_failure(rc: int, stderr: str | None) -> str:
     """One sentence about a Semgrep scan that gave no result.
 
@@ -360,11 +363,43 @@ def _semgrep_failure(rc: int, stderr: str | None) -> str:
     other code means that the scanner itself broke off.
     """
     if rc == 4:
-        return "The Semgrep scan failed: no rule pack gave a usable result; its findings are missing."
-    how = f"was stopped by signal {-rc}" if rc < 0 else f"broke off with exit code {rc}"
+        return f"Semgrep did not finish: no rule pack gave a usable result (exit code {rc}). {_SEMGREP_LOST}"
+    how = f"stopped by signal {-rc}" if rc < 0 else f"exit code {rc}"
     last = next((line.strip() for line in reversed((stderr or "").splitlines()) if line.strip()), "")
-    detail = f" ({sanitise_for_terminal(last, max_len=200)})" if last else ""
-    return f"The Semgrep scan {how}{detail}; its findings are missing."
+    detail = f": {sanitise_for_terminal(last, max_len=200)}" if last else ""
+    return f"Semgrep did not finish ({how}{detail}). {_SEMGREP_LOST}"
+
+
+def _broken_sarif(path: Path, expected_findings: object) -> str:
+    """Why a result file cannot be used, or ``""``. *expected_findings* is the
+    number its scanner has recorded."""
+    from core.sarif.parser import count_results, load_sarif
+    data = load_sarif(path)
+    if data is None or not isinstance(data.get("runs"), list):
+        return f"the result file {path.name} is missing or cannot be read"
+    if type(expected_findings) is int and expected_findings > 0 and not count_results(data):
+        return f"the result file {path.name} is empty, but {expected_findings} finding(s) were recorded"
+    return ""
+
+
+def _semgrep_results(folder: Path) -> tuple[dict, list[Path], str]:
+    """(metrics, SARIF files, problem) of a scanner that ended with exit code 0.
+
+    An exit code alone is no proof: the scanner writes its metrics last, so a
+    scan without readable, complete metrics did not finish.
+    """
+    metrics = load_json(folder / "scan_metrics.json")
+    if (not isinstance(metrics, dict) or type(metrics.get("total_findings")) is not int
+            or not isinstance(metrics.get("execution_status"), str)):
+        return {}, [], ("Semgrep did not finish: its record scan_metrics.json is missing or not complete. "
+                        + _SEMGREP_LOST)
+    if metrics.get("sarif_merge_failed"):
+        return metrics, list(folder.glob("semgrep_*.sarif")), ""
+    combined = folder / "combined.sarif"
+    broken = _broken_sarif(combined, metrics["total_findings"])
+    if broken:
+        return {}, [], f"Semgrep has no usable results: {broken}. {_SEMGREP_LOST}"
+    return metrics, [combined], ""
 
 
 def _codeql_missing(metrics: dict) -> str:
@@ -404,7 +439,7 @@ def _print_codeql_tick(ran: bool, metrics: dict | None, reason: str = "") -> Non
     """The CodeQL line of the closing "RAPTOR has autonomously" list."""
     if ran:
         problem = _codeql_problem(metrics, reason)
-        print(f"   ⚠ {problem}" if problem else "   ✓ Scanned with CodeQL")
+        print(f"   {'⚠' if metrics else '✗'} {problem}" if problem else "   ✓ Scanned with CodeQL")
 
 
 def _joern_phase(metrics: dict) -> dict:
@@ -529,16 +564,17 @@ def _sca_report(out_dir: Path, metrics: dict, result) -> str | None:
     return str(path) if path and path.is_file() else None
 
 
-def _codeql_phase(enabled: bool, metrics: dict | None, *, ran: bool) -> dict:
+def _codeql_phase(enabled: bool, metrics: dict | None, *, ran: bool, reason: str = "") -> dict:
     """The CodeQL part of the scanning phase in the final report.
 
     The scanning phase counts as completed when Semgrep has results. The error
     recorded here is what makes it partial when CodeQL ran and was not ``ok``.
     """
-    problem = _codeql_problem(metrics) if ran else ""
+    problem = _codeql_problem(metrics, reason) if ran else ""
     metrics = metrics or {}
     phase: dict = {"codeql": {
         "enabled": enabled,
+        "completed": ran and not problem,
         "findings": metrics.get("total_findings", 0),
         "languages": list(metrics.get("languages_detected", {}).keys()),
         "execution_status": metrics.get("execution_status", "unknown"),
@@ -560,18 +596,24 @@ def _print_codeql_outcome(metrics: dict, codeql_stderr: str) -> None:
 
 def _load_codeql_results(codeql_dir: Path, codeql_stderr: str) -> tuple[dict, list[Path]]:
     """Metrics and SARIF files of a CodeQL child that exited 0, also if partial."""
-    codeql_report = codeql_dir / "codeql_report.json"
-    if not codeql_report.exists():
+    metrics = load_json(codeql_dir / "codeql_report.json")
+    if not isinstance(metrics, dict) or not metrics:
+        print("⚠️  CodeQL ended without a readable codeql_report.json", file=sys.stderr)
         return {}, []
-    metrics = load_json(codeql_report)
-    if not isinstance(metrics, dict):
-        metrics = {}
-    sarif_files = metrics.get("sarif_files", [])
+    recorded = [Path(name) for name in metrics.get("sarif_files") or []]
+    expected = metrics.get("total_findings") if len(recorded) == 1 else None
+    broken = {path: why for path in recorded if (why := _broken_sarif(path, expected))}
+    sarif_files = [path for path in recorded if path not in broken]
+    if broken:
+        metrics["execution_status"] = "partial" if sarif_files else "error"
+        metrics["missing_coverage"] = " ".join(filter(None, [
+            str(metrics.get("missing_coverage") or ""),
+            *(f"Findings are missing: {why}." for why in broken.values())]))
     _print_codeql_outcome(metrics, codeql_stderr)
     print(f"  - Languages: {', '.join(metrics.get('languages_detected', {}).keys())}")
     print(f"  - Findings: {metrics.get('total_findings', 0)}")
     print(f"  - SARIF files: {len(sarif_files)}")
-    return metrics, [Path(sarif) for sarif in sarif_files]
+    return metrics, sarif_files
 
 
 def _print_codeql_stderr_tail(codeql_stderr: str) -> None:
@@ -4705,8 +4747,8 @@ def main() -> int:
                     "abandoning communicate (FDs may leak)"
                 )
             rc = -1
-            semgrep_problem = (f"The Semgrep scan was stopped after {args.phase_timeout} s (--phase-timeout); "
-                               "its findings are missing.")
+            semgrep_problem = (f"Semgrep did not finish: it was stopped after {args.phase_timeout} s "
+                               f"(--phase-timeout). {_SEMGREP_LOST}")
             print(
                 f"✗ Semgrep scan timed out ({args.phase_timeout}s)",
                 file=sys.stderr,
@@ -4771,12 +4813,9 @@ def main() -> int:
             actual_scan_dir = out_dir / "scan"
             logger.debug("Semgrep output in run dir: %s", actual_scan_dir)
 
-            scan_metrics_file = actual_scan_dir / "scan_metrics.json"
-            if scan_metrics_file.exists():
-                semgrep_metrics = load_json(scan_metrics_file)
-                if not isinstance(semgrep_metrics, dict):
-                    semgrep_metrics = {}
-
+            semgrep_metrics, semgrep_sarifs, semgrep_problem = _semgrep_results(actual_scan_dir)
+            all_sarif_files.extend(semgrep_sarifs)
+            if not semgrep_problem:
                 from core.reporting.scan_coverage import render_scan_execution
                 print("\nSemgrep scan results:")
                 execution_summary = render_scan_execution(semgrep_metrics)
@@ -4786,15 +4825,10 @@ def main() -> int:
                 print(f"  - Findings: {semgrep_metrics.get('total_findings', 0)}")
                 print(f"  - Critical: {semgrep_metrics.get('findings_by_severity', {}).get('error', 0)}")
                 print(f"  - Warnings: {semgrep_metrics.get('findings_by_severity', {}).get('warning', 0)}")
-
-            sarif_file = actual_scan_dir / "combined.sarif"
-            if sarif_file.exists():
-                all_sarif_files.append(sarif_file)
-            else:
-                semgrep_sarifs = list(actual_scan_dir.glob("semgrep_*.sarif"))
-                all_sarif_files.extend(semgrep_sarifs)
         elif rc != -1:  # -1 is timeout, already reported
             semgrep_problem = _semgrep_failure(rc, _semgrep_stderr)
+
+        if semgrep_problem and rc != -1:
             print(f"✗ {semgrep_problem}", file=sys.stderr)
             # Durable marker, mirroring .semgrep_timeout above: with
             # CodeQL also running the pipeline continues and the run
@@ -4882,6 +4916,10 @@ def main() -> int:
         else:
             codeql_metrics, codeql_sarifs = _load_codeql_results(out_dir / "codeql", codeql_stderr)
             all_sarif_files.extend(codeql_sarifs)
+            if not codeql_metrics:
+                codeql_reason = "its record codeql_report.json is missing or cannot be read"
+            elif not codeql_sarifs:
+                codeql_reason = _codeql_missing(codeql_metrics)
 
     # ========================================================================
     # PHASE 1a: JOERN CPG SCAN (taint sweep + structural C/C++ queries)
@@ -6053,12 +6091,17 @@ def main() -> int:
         taint_error=str(taint_metrics.get("error") or ""), audit=audit_postpass))
 
     print("\n" + "=" * 70)
-    print({"ok": "🎉 RAPTOR AGENTIC WORKFLOW COMPLETE",
-           "prepared": "RAPTOR AGENTIC WORKFLOW COMPLETE — findings prepared for this session",
-           "partial": "⚠️  RAPTOR AGENTIC WORKFLOW FINISHED, BUT NOT COMPLETE"}[outcome.state])
+    if outcome.state == "partial":
+        print("⚠️  RAPTOR AGENTIC WORKFLOW FINISHED, BUT NOT COMPLETE")
+    elif outcome.state == "prepared":
+        print("RAPTOR AGENTIC WORKFLOW COMPLETE — findings prepared for this session")
+    else:
+        print("🎉 RAPTOR AGENTIC WORKFLOW COMPLETE")
     print("=" * 70)
     if outcome.gaps:
-        print("\n" + "\n".join(_outcome_lines(outcome)))
+        print()
+        for text in _outcome_lines(outcome):
+            print(sanitise_for_terminal(text, max_len=1000))
 
     # Coverage nudge: /agentic reviews what the scanners flag; make the
     # size of what it DIDN'T review visible instead of implying
@@ -6083,8 +6126,8 @@ def main() -> int:
         "repository": str(original_repo_path),
         "duration_seconds": workflow_duration,
         "tools_used": {
-            "semgrep": not args.codeql_only,
-            "codeql": args.codeql or args.codeql_only,
+            "semgrep": bool(semgrep_metrics) and not semgrep_problem,
+            "codeql": bool(codeql_metrics) and codeql_metrics.get("execution_status") in ("ok", "partial"),
             "sca": sca_phase["completed"],
         },
         "phases": {
@@ -6095,10 +6138,12 @@ def main() -> int:
                 "files_scanned": scan_metrics.get('total_files_scanned', 0),
                 "threat_model_candidates": threat_model_findings_count,
                 "semgrep": {
-                    "enabled": not args.codeql_only,
+                    "enabled": semgrep_proc is not None,
+                    "completed": bool(semgrep_metrics) and not semgrep_problem,
                     "findings": semgrep_metrics.get('total_findings', 0) if semgrep_metrics else 0,
                 },
-                **_codeql_phase(args.codeql or args.codeql_only, codeql_metrics, ran=run_codeql),
+                **_codeql_phase(args.codeql or args.codeql_only, codeql_metrics, ran=run_codeql,
+                                reason=codeql_reason),
                 "joern": _joern_phase(joern_scan_metrics),
             },
             "threat_model": threat_model_phase,
@@ -6595,7 +6640,7 @@ def main() -> int:
             and scan_execution_status(semgrep_metrics) == "ok"):
         print("   ✓ Scanned with Semgrep")
     elif semgrep_problem:
-        print(f"   ⚠ {semgrep_problem}")
+        print(f"   ✗ {semgrep_problem}")
     elif not args.codeql_only and semgrep_metrics:
         print("   ⚠ Semgrep scan incomplete; inspect scan errors and coverage")
     _print_codeql_tick(run_codeql, codeql_metrics, codeql_reason)
@@ -6606,7 +6651,7 @@ def main() -> int:
         print(f"   ✓ Analysed {sca_phase['deps_analysed']} dependencies (SCA)")
     if validation_result:
         print("   ✓ Deduplicated findings")
-    print(_analysis_tick(analysis, orchestration_result, outcome.state))
+    print(sanitise_for_terminal(_analysis_tick(analysis, orchestration_result, outcome.state), max_len=300))
     if exploits_count > 0:
         print(f"   ✓ Generated {exploits_count} exploit{'s' if exploits_count != 1 else ''}")
     if patches_count > 0:
