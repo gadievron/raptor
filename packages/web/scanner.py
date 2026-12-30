@@ -78,6 +78,9 @@ if TYPE_CHECKING:
 logger = get_logger()
 
 
+_NO_BROWSER_HERE = "the browser cannot be started in RAPTOR's sandbox; the message before this one says why"
+
+
 def _redact_json_artifact(value: Any) -> Any:
     """Recursively redact secret material from a JSON-shaped artifact.
 
@@ -285,6 +288,8 @@ class WebScanner:
 
         self.session: AuthSession | None = None
         self._phases_completed: list[str] = []
+        # Phases that were asked for but do not cover the target.
+        self._phases_incomplete: list[dict[str, str]] = []
         # Actionable preflight failure text (e.g. the target lives on
         # https); scan() surfaces it as the top-level error reason.
         self._preflight_failure: str | None = None
@@ -645,6 +650,14 @@ class WebScanner:
                 "status": "error",
                 "reason": str(e),
             })
+
+    def _note_incomplete(self, phase: str, tool: str, reason: str, state: str = "partial") -> None:
+        """Say that a phase does not cover the target, once per phase and reason."""
+        entry = {"phase": phase, "tool": tool, "state": state, "reason": self._redact(reason)}
+        if entry not in self._phases_incomplete:
+            self._phases_incomplete.append(entry)
+            logger.warning("%s (%s) is %s: %s", phase, tool,
+                           {"partial": "incomplete"}.get(state, state), entry["reason"])
 
     def _phase_crawl(self, discovery: DiscoveryResult) -> dict:
         logger.info("Phase 3: Crawl")
@@ -1826,6 +1839,15 @@ class WebScanner:
             wire_profile=self.wire_profile,
         )
 
+    def _finish_browser_phase(self, phase: str, unloaded: dict[str, str]) -> None:
+        """A phase that could not see every page is not a completed one."""
+        if not unloaded:
+            self._phases_completed.append(phase)
+            return
+        url, reason = next(iter(unloaded.items()))
+        self._note_incomplete(
+            phase, "browser", f"{len(unloaded)} page(s) could not be loaded, the first one is {url}: {reason}")
+
     def _phase_browser_crawl(self, crawl_data: dict) -> None:
         """Phase 3b: rendered crawl — the DOM JavaScript builds.
 
@@ -1845,9 +1867,11 @@ class WebScanner:
             )
         except WebPolicyError as e:
             logger.warning("Rendered crawl skipped: %s", self._redact(str(e)))
+            self._note_incomplete("browser_crawl", "browser", str(e), "skipped")
             return
         if not browser_available(base_url=self.base_url, allow_unsandboxed_chromium=self.allow_unsandboxed_chromium):
             self._browser_coverage_gaps.append("rendered crawl: browser unavailable under required containment")
+            self._note_incomplete("browser_crawl", "browser", _NO_BROWSER_HERE, "skipped")
             logger.warning(
                 "Rendered crawl skipped: required browser containment or runtime unavailable; see preceding diagnostic",
             )
@@ -1883,22 +1907,22 @@ class WebScanner:
                                 if name not in params:
                                     params.append(name)
                 blocked = engine.blocked_requests
+                unloaded = engine.unloaded_pages
         except Exception as e:
             self._browser_coverage_gaps.append("rendered crawl incomplete")
             logger.warning(
                 "Rendered crawl failed after +%d URL(s), +%d form(s): %s",
                 new_urls, new_forms, self._redact(str(e)),
             )
-            # Partial merges already happened — record that the phase
-            # ran rather than letting its effects look unattributed.
-            self._phases_completed.append("browser_crawl")
+            # What it found until then stays.
+            self._note_incomplete("browser_crawl", "browser", str(e))
             return
         logger.info(
             "Phase 3b complete: +%d URL(s), +%d form(s) from the rendered "
             "DOM (%d off-origin request(s) blocked)",
             new_urls, new_forms, blocked,
         )
-        self._phases_completed.append("browser_crawl")
+        self._finish_browser_phase("browser_crawl", unloaded)
 
     def _phase_browser_xss(
         self, injection_findings: list[WebFinding], crawl_data: dict,
@@ -1928,9 +1952,11 @@ class WebScanner:
         except WebPolicyError as e:
             logger.warning("Browser XSS phase skipped: %s",
                            self._redact(str(e)))
+            self._note_incomplete("browser_xss", "browser", str(e), "skipped")
             return []
         if not browser_available(base_url=self.base_url, allow_unsandboxed_chromium=self.allow_unsandboxed_chromium):
             self._browser_coverage_gaps.append("execution-proof XSS: browser unavailable under required containment")
+            self._note_incomplete("browser_xss", "browser", _NO_BROWSER_HERE, "skipped")
             return []
         logger.info("Phase 6b: Execution-proof XSS (headless browser)")
         new_findings: list[WebFinding] = []
@@ -1970,15 +1996,15 @@ class WebScanner:
                 poison = self._browser_cache_poison_probe(engine)
                 if poison is not None:
                     new_findings.append(poison)
+                unloaded = engine.unloaded_pages
         except Exception as e:
             self._browser_coverage_gaps.append("execution-proof XSS incomplete")
             logger.warning(
                 "Browser XSS phase failed after %d finding(s): %s",
                 len(new_findings), self._redact(str(e)),
             )
-            # Upgrades applied before the failure persist on the
-            # finding objects — record the phase as run.
-            self._phases_completed.append("browser_xss")
+            # Upgrades applied before the failure persist on the findings.
+            self._note_incomplete("browser_xss", "browser", str(e))
             return new_findings
         logger.info(
             "Phase 6b complete: %d execution upgrade(s), %d DOM sink "
@@ -1987,7 +2013,7 @@ class WebScanner:
                 if f.oracle_signal == "xss_executed_in_dom"),
             len(new_findings),
         )
-        self._phases_completed.append("browser_xss")
+        self._finish_browser_phase("browser_xss", unloaded)
         return new_findings
 
     def _browser_cache_poison_probe(self, engine) -> WebFinding | None:
@@ -3075,6 +3101,7 @@ class WebScanner:
                 for phase, counts in sorted(self._check_degraded.items())
             },
             "phases_completed": self._phases_completed,
+            "phases_incomplete": self._phases_incomplete,
             "research_landscape": {
                 "source_archive": research_landscape["source_archive"],
                 "archive_years_reviewed": research_landscape["archive_years_reviewed"],
@@ -3196,12 +3223,16 @@ class WebScanner:
         # must not bypass credential/URL redaction in canonical web artifacts.
         payload = _redact_json_artifact(report)
         failed = bool(payload.get("error") or payload.get("check_failures") or payload.get("checks_degraded"))
+        gaps = payload.get("phases_incomplete") or []
+        diagnostics = ["Web checks failed, degraded, or did not complete; inspect recorded check outcomes."] if failed else []
+        diagnostics += [f"{gap['phase']} ({gap['tool']}) does not cover the target: {gap['reason']}" for gap in gaps]
         from core.coverage.journal import resolved_run_id
         complete_native_result(NativeResult(
             "web", _redact_json_artifact(self.base_url), resolved_run_id(self.out_dir), payload,
-            findings=payload.get("findings", []), state="partial" if failed else "completed",
-            stages=[StageEnvelope(str(p), "completed") for p in payload.get("phases_completed", [])],
-            diagnostics=["Web checks failed, degraded, or did not complete; inspect recorded check outcomes."] if failed else [],
+            findings=payload.get("findings", []), state="partial" if failed or gaps else "completed",
+            stages=[StageEnvelope(str(p), "completed") for p in payload.get("phases_completed", [])]
+            + [StageEnvelope(gap["phase"], gap["state"], reason=gap["reason"]) for gap in gaps],
+            diagnostics=diagnostics,
             artifacts=[{"path": str(self.out_dir / name)} for name in ("web_scan_report.json", "web_findings.json", "findings.json")],
         ), self.out_dir, stem="web-report", options=getattr(self, "report_options", None))
 
@@ -3964,6 +3995,10 @@ def main():
         print(f"✓ Pages crawled: {results['discovery'].get('total_pages', 0)}")
         print(f"✓ Parameters found: {results['discovery'].get('total_parameters', 0)}")
         print(f"✓ Vulnerabilities found: {results['total_vulnerabilities']}")
+        from core.security.log_sanitisation import sanitise_for_terminal
+        for gap in results.get("phases_incomplete", []):
+            line = f"{gap['phase']} ({gap['tool']}): {gap['reason']}"
+            print(f"✗ Not covered: {sanitise_for_terminal(line, max_len=600)}")
         verification = results.get('verification')
         if verification:
             print(

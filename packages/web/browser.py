@@ -32,6 +32,7 @@ follow ungated); it degrades crawl coverage, never scope.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Any
 from contextlib import AbstractContextManager
@@ -45,6 +46,7 @@ logger = get_logger()
 
 _DEFAULT_TIMEOUT_MS = 10_000
 _SETTLE_MS = 350
+_METHOD = re.compile(r"^(Error: )?[A-Za-z]+\.[A-Za-z_]+: ")
 
 
 def _launch_options(*, allow_unsandboxed_chromium=False) -> dict[str, Any]:
@@ -59,6 +61,12 @@ def _launch_options(*, allow_unsandboxed_chromium=False) -> dict[str, Any]:
             raise ValueError("RAPTOR_WEB_BROWSER_EXECUTABLE must be an absolute path")
         options["executable_path"] = executable
     return options
+
+
+def _short_reason(error: Exception) -> str:
+    """The first line of an error of the driver, without the name of its method."""
+    line = (str(error).strip() or type(error).__name__).splitlines()[0]
+    return _METHOD.sub("", line)[:300]
 
 
 def browser_available(*, base_url="https://browser-probe.invalid", allow_unsandboxed_chromium=False) -> bool:
@@ -136,6 +144,10 @@ class BrowserEngine:
         self._pw: Any = None
         self._browser: Any = None
         self._context: Any = None
+        # Pages that the browser could not show, with the reason.
+        self._unloaded: dict[str, str] = {}
+        # Why the gate did not deliver the page itself; "" if it lies elsewhere.
+        self._page_problem: str | None = None
         self._blocked_requests = 0
         # Hosts the gate refused (bounded): blocked-attempt records are
         # evidence in their own right — a poisoned page whose generated
@@ -285,7 +297,10 @@ class BrowserEngine:
         """
         from urllib.parse import urljoin
 
+        is_page = self._is_page(route.request)
         if not self._same_origin(route.request.url):
+            if is_page:
+                self._page_problem = ""
             self._blocked_requests += 1
             self._note_blocked(route.request.url)
             route.abort()
@@ -309,6 +324,8 @@ class BrowserEngine:
                 if hops > self._MAX_REDIRECT_HOPS or not self._same_origin(
                     target,
                 ):
+                    if is_page:
+                        self._page_problem = ""
                     self._blocked_requests += 1
                     # Record the blocked hop destination too: without
                     # it the blocked_hosts diff was blind to poisoned
@@ -339,7 +356,9 @@ class BrowserEngine:
                 previous_response.dispose()
                 current_url = target
             route.fulfill(response=response)
-        except Exception:
+        except Exception as error:
+            if is_page:
+                self._page_problem = _short_reason(error)
             logger.debug("gated fetch failed", exc_info=True)
             try:
                 route.abort()
@@ -370,6 +389,25 @@ class BrowserEngine:
         if host and host not in self._blocked_hosts:
             self._blocked_hosts.append(host)
 
+    @staticmethod
+    def _is_page(request: Any) -> bool:
+        """Whether *request* is for the page itself, not for a part of it."""
+        try:
+            return bool(request.is_navigation_request()) and request.frame.parent_frame is None
+        except Exception:  # noqa: BLE001 - without a frame there is no page to report on
+            return False
+
+    def _note_unloaded(self, url: str, error: Exception) -> None:
+        """Remember why a page is missing, unless it is no page of the target."""
+        reason = self._page_problem if self._page_problem is not None else _short_reason(error)
+        if reason and "Download is starting" not in reason:
+            self._unloaded.setdefault(url, reason)
+
+    @property
+    def unloaded_pages(self) -> dict[str, str]:
+        """Pages of the target that could not be loaded, with the reason."""
+        return dict(self._unloaded)
+
     @property
     def blocked_requests(self) -> int:
         return self._blocked_requests
@@ -389,6 +427,7 @@ class BrowserEngine:
             logger.debug("browser render refused off-origin url")
             return None
         page = self._context.new_page()
+        self._page_problem = None
         try:
             page.goto(url, wait_until="domcontentloaded")
             page.wait_for_timeout(_SETTLE_MS)
@@ -410,6 +449,7 @@ class BrowserEngine:
                 })"""
             )
         except Exception as e:
+            self._note_unloaded(url, e)
             logger.debug("browser render failed: %s", e)
             return None
         finally:
@@ -491,6 +531,7 @@ class BrowserEngine:
             return None
 
         page = self._context.new_page()
+        self._page_problem = None
         try:
             page.add_init_script(
                 f"window.{hits_global} = window.{hits_global} || [];"
@@ -517,6 +558,7 @@ class BrowserEngine:
                 screenshot=screenshot_path,
             )
         except Exception as e:
+            self._note_unloaded(url, e)
             logger.debug("browser xss probe failed: %s", e)
             return None
         finally:

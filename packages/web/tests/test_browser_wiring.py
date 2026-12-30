@@ -51,7 +51,7 @@ class TestBrowserPhases(unittest.TestCase):
     def test_rendered_crawl_merges_additively(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             scanner = self._scanner(tmpdir)
-            engine = MagicMock()
+            engine = MagicMock(unloaded_pages={})
             engine.blocked_requests = 2
             engine.rendered_crawl.return_value = [RenderedPage(
                 url="https://t.example/",
@@ -88,7 +88,7 @@ class TestBrowserPhases(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             scanner = self._scanner(tmpdir)
             finding = _finding()
-            engine = MagicMock()
+            engine = MagicMock(unloaded_pages={})
             proof = XssExecutionProof(
                 url=finding.target_url, parameter="q",
                 payload="<img …>", tokens=["tok"],
@@ -112,7 +112,7 @@ class TestBrowserPhases(unittest.TestCase):
     def test_fragment_sink_becomes_new_dom_finding(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             scanner = self._scanner(tmpdir)
-            engine = MagicMock()
+            engine = MagicMock(unloaded_pages={})
             proof = XssExecutionProof(
                 url="https://t.example/app", parameter="#fragment",
                 payload="<img …>", tokens=["tok"],
@@ -127,6 +127,23 @@ class TestBrowserPhases(unittest.TestCase):
             self.assertEqual(new[0].attack_vector, "dom_fragment")
             self.assertEqual(new[0].status, "confirmed")
             self.assertEqual(new[0].cwe_id, "CWE-79")
+
+    def test_a_page_that_could_not_be_loaded_is_not_covered(self):
+        for reason in ("connect ECONNREFUSED 192.0.2.1:443", RuntimeError("the browser ended")):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmpdir:
+                scanner = self._scanner(tmpdir)
+                engine = MagicMock(unloaded_pages={"https://t.example/a": reason}, blocked_requests=0)
+                engine.rendered_crawl.return_value = []
+                engine.prove_xss.return_value = None
+                if isinstance(reason, Exception):
+                    engine.rendered_crawl.side_effect = engine.prove_xss.side_effect = reason
+                with self._engine(scanner, engine):
+                    scanner._phase_browser_crawl({"discovered_urls": []})
+                    scanner._phase_browser_xss([], {"discovered_urls": []})
+                self.assertEqual(scanner._phases_completed, [])
+                self.assertEqual([gap["phase"] for gap in scanner._phases_incomplete], ["browser_crawl", "browser_xss"])
+                for gap in scanner._phases_incomplete:
+                    self.assertIn(str(reason), gap["reason"])
 
     def test_policy_denial_skips_browser_phases(self):
         from packages.web.execution_policy import WebPolicyError
@@ -153,6 +170,48 @@ class TestBrowserPhases(unittest.TestCase):
             ):
                 scanner = WebScanner("https://t.example", None, Path(tmpdir))
             self.assertFalse(scanner.use_browser)
+
+
+class TestUnloadedPages(unittest.TestCase):
+    """The engine's own record, with a browser that only passes on what the gate does."""
+
+    def _unloaded(self, answer, goto_error="net::ERR_FAILED", *, part_only=False):
+        from types import SimpleNamespace
+
+        from packages.web.browser import BrowserEngine
+
+        engine = BrowserEngine("https://t.example")
+        route = MagicMock()
+        route.request.url, route.request.method = "https://t.example/a", "GET"
+        route.request.headers = {}
+        route.request.frame.parent_frame = MagicMock() if part_only else None
+        page = MagicMock()
+
+        def goto(_url, **_options):
+            engine._route_gate(route)
+            raise RuntimeError(f"Page.goto: {goto_error} at https://t.example/a\nCall log:\n  - more")
+        page.goto.side_effect = goto
+        engine._context = SimpleNamespace(
+            new_page=lambda: page, cookies=lambda _url: [], request=SimpleNamespace(fetch=answer))
+        self.assertIsNone(engine.render("https://t.example/a"))
+        self.assertIsNone(engine.prove_xss("https://t.example/a", "q"))
+        return engine.unloaded_pages
+
+    def _refused(self, *_args, **_options):
+        raise RuntimeError("APIRequestContext.fetch: connect ECONNREFUSED 192.0.2.1:443\nCall log:\n  - more")
+
+    def test_the_reason_is_the_first_line_of_the_failure(self):
+        self.assertEqual(self._unloaded(self._refused), {"https://t.example/a": "connect ECONNREFUSED 192.0.2.1:443"})
+
+    def test_a_failed_part_does_not_explain_the_page(self):
+        self.assertEqual(self._unloaded(self._refused, "Timeout 10000ms exceeded.", part_only=True),
+                         {"https://t.example/a": "Timeout 10000ms exceeded. at https://t.example/a"})
+
+    def test_what_is_no_page_of_the_target_is_not_missing(self):
+        elsewhere = MagicMock(status=302, headers={"location": "https://login.example/"})
+        self.assertEqual(self._unloaded(lambda *_args, **_options: elsewhere), {})
+        file = MagicMock(status=200, headers={})
+        self.assertEqual(self._unloaded(lambda *_args, **_options: file, "Download is starting"), {})
 
 
 if __name__ == "__main__":
