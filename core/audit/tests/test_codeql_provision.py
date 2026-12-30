@@ -426,6 +426,31 @@ class TestResumeRevalidation:
         _FakeDetector.languages = {"python": object()}
         assert discover_codeql_dbs(tmp_path) == [str(db)]
 
+    @pytest.mark.parametrize("changed", [False, True])
+    def test_resume_makes_databases_of_changed_source_again(
+        self, fake_env, tmp_path, monkeypatch, capsys, changed,
+    ):
+        from concurrent.futures import Future
+
+        from core.audit import codeql_provision as provision
+        from packages.codeql import source_identity
+        own, saved = tmp_path / "own-db", tmp_path / "saved-db"
+        for db in (own, saved):
+            db.mkdir()
+            (db / "codeql-database.yml").write_text("primaryLanguage: cpp\n")
+        build = Future()
+        monkeypatch.setattr(source_identity, "saved_for_other_source",
+                            lambda path, _target: changed and path == saved)
+        monkeypatch.setattr(provision, "discover_codeql_dbs", lambda _target: [str(saved)])
+        monkeypatch.setattr(provision, "load_key_for_builds", lambda *a, **k: None)
+        monkeypatch.setattr(provision, "provision_codeql_dbs", lambda *a, **k:
+                            provision.CodeqlProvision(build_future=build))
+        found, future = provision.databases_for_resume(
+            tmp_path, tmp_path / "out", [str(own), str(saved)])
+        assert found == ([str(own)] if changed else [str(own), str(saved)])
+        assert future is (build if changed else None)
+        assert ("made again" in capsys.readouterr().out) is changed
+
     def test_stamp_merges_built_paths_into_run_config(self, tmp_path):
         from core.audit.resume import load_run_config, save_run_config
 

@@ -4156,11 +4156,9 @@ def cmd_resume(args: argparse.Namespace) -> int:
     # nor run blind when the cache gained a database after segment 1
     # (e.g. from its background build).
     resume_codeql_dbs: list = []
+    resume_codeql_build = None
     try:
-        from core.audit.codeql_provision import (
-            discover_codeql_dbs,
-            validate_db_paths,
-        )
+        from core.audit.codeql_provision import databases_for_resume
         _stamped = (
             run_cfg.get("codeql_db_paths")
             or ([run_cfg["codeql_db_path"]]
@@ -4172,10 +4170,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
                   "run folder and are not used; databases for this target are "
                   "searched again", flush=True)
             _stamped = []
-        resume_codeql_dbs = validate_db_paths(_stamped)
-        for _p in discover_codeql_dbs(target_path):
-            if _p not in resume_codeql_dbs:
-                resume_codeql_dbs.append(_p)
+        resume_codeql_dbs, resume_codeql_build = databases_for_resume(
+            target_path, out_dir, _stamped)
     except Exception:  # noqa: BLE001 — re-validation never blocks resume
         logging.getLogger(__name__).debug(
             "codeql resume re-validation failed", exc_info=True)
@@ -4229,6 +4225,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
             resume_codeql_dbs[0] if resume_codeql_dbs else None
         ),
         codeql_db_paths=resume_codeql_dbs or None,
+        codeql_db_future=resume_codeql_build,
         threat_model=threat_model,
         on_progress=on_progress,
         dynamic_validation=(

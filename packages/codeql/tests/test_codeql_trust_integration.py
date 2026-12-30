@@ -143,7 +143,7 @@ def _swap_during_hash(dm, target: Path, tmp_path: Path):
     held-handle recheck exists to close."""
     import os
 
-    def _swap(repo_path):
+    def _swap(repo_path, _source=None):
         os.rename(target, tmp_path / "swapped-aside")
         target.mkdir()
         return "fakehash"

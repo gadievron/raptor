@@ -44,6 +44,7 @@ def manager(tmp_path):
     mgr = object.__new__(DatabaseManager)
     mgr.db_root = tmp_path / "cache"
     mgr.db_root.mkdir()
+    mgr.get_codeql_version = lambda: "2.26.3"
     return mgr
 
 
@@ -262,6 +263,7 @@ def db_manager(tmp_path):
         mgr.db_root = tmp_path / "cache"
         mgr.db_root.mkdir()
         mgr.cache_dir = mgr.db_root
+        mgr.get_codeql_version = lambda: "2.26.3"
         return mgr
 
 
@@ -319,6 +321,19 @@ class TestPromoteMintsDigest:
         loaded = db_manager.load_metadata("abc", "python")
         assert loaded is not None
         assert loaded.content_digest == result.metadata.content_digest
+
+    def test_source_changed_during_the_build_is_not_kept(
+            self, db_manager, tmp_path):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "a.py").write_text("a = 1\n")
+        result, canonical = _create(
+            db_manager, tmp_path,
+            build_hook=lambda _db: (repo / "a.py").write_text("a = 2\n"))
+        assert result.success and result.database_path.exists()
+        assert result.database_path != canonical
+        assert not canonical.exists()
+        assert db_manager.load_metadata("abc", "python") is None
 
     def test_internal_symlink_in_build_output_refused(
             self, db_manager, tmp_path):

@@ -315,8 +315,20 @@ host dependency caches are not exposed. Network access remains blocked, so depen
 be available in the source tree or selected toolchain. Buildless extraction
 keeps its existing policy.
 
-Databases are cached by a content hash of the tree (git HEAD when
-available), validated for integrity, and expire after 7 days.
+Databases are cached, validated for integrity, and expire after 7 days.
+A cached database is used again only if every file in the source folder
+has the same content. RAPTOR reads all files for this, also files that
+Git ignores or does not track and the files of submodules. Only Git's own
+data in `.git` is left out. For 20,000 files (240 MB) this takes about
+3 seconds of processor time. The CodeQL version and, for a traced build,
+the build command must also be the same. If a saved database does not fit,
+RAPTOR says why in one line and builds a new one. It also does so if it
+cannot read everything, for example because a link points to a folder
+outside the project. If the source changes while a database is built,
+that database is used for this run only. A resumed audit and `/validate`
+check databases from an earlier run in the same way. Files outside the
+project, such as system headers, are not compared; after changing those,
+use `--force`.
 Multi-language targets build databases in parallel. Pass `--force` to
 bypass the cache and recreate from scratch.
 

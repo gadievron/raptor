@@ -8,6 +8,7 @@ validation, and cleanup.
 
 import errno
 import hashlib
+import itertools
 import math
 import os
 import re
@@ -41,7 +42,6 @@ from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.settings import bind_settings
 from core.run.safe_io import cannot_write
 from core.run.scratch import write_temp_text
-from core.git import get_safe_git_env
 from packages.codeql.temp_env import temporary_command
 
 
@@ -96,12 +96,6 @@ class _BuildPolicy(TypedDict, total=False):
     fake_home: bool
     writable_paths: list[str]
 
-# Per-invocation git overrides for target-repo invocations.
-# See `core.git.clone.safe_git_command` for the threat model
-# (CVE-2024-32002 family: hostile per-repo .git/config).
-from core.git.clone import safe_git_command
-from core.git.dirty import probe_worktree_dirt
-from core.hash import sha256_string
 from core.json import JsonBudgetExceededError, load_json, load_json_bounded, save_json
 from core.logging import get_logger
 from core.sandbox import SandboxSetupError
@@ -112,6 +106,7 @@ from core.security.credential_env import (
     is_credential_redirect_shaped,
 )
 from packages.codeql.cache_integrity import EntryUnchecked
+from packages.codeql.source_identity import changed_since, manifest_digest, source_manifest
 from packages.codeql.tunables import CodeQLTunables
 
 logger = get_logger()
@@ -786,193 +781,14 @@ class DatabaseManager:
         """Back-compat wrapper: :meth:`supports_buildless` for cpp."""
         return self.supports_buildless("cpp")
 
-    def compute_repo_hash(self, repo_path: Path) -> str:
+    def compute_repo_hash(self, repo_path: Path, source: dict[str, str] | None = None) -> str:
+        """Cache key: the project's path and the content of all its files.
+
+        See :mod:`packages.codeql.source_identity`. A tree that cannot be read
+        completely gets a new key on every call, so nothing is reused for it.
+        *source* is the manifest, if the caller has already read it.
         """
-        Compute SHA256 hash of repository for caching.
-
-        Uses git commit hash if available, otherwise hashes file contents.
-
-        Args:
-            repo_path: Path to repository
-
-        Returns:
-            SHA256 hash string
-        """
-        repo_path = Path(repo_path).resolve()
-
-        # Try to use git commit hash (fast).
-        # `safe_git_command` prepends -c overrides that defend
-        # against hostile per-repo `.git/config` (core.fsmonitor
-        # RCE family). `env=get_safe_git_env()` strips the
-        # ambient process env (HOME pinning, GIT_CONFIG_GLOBAL=
-        # /dev/null). Both apply — defence in depth.
-        try:
-            result = subprocess.run(
-                safe_git_command("rev-parse", "HEAD"),
-                cwd=repo_path,
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-                env=get_safe_git_env(),
-            )
-            if result.returncode == 0:
-                git_hash = result.stdout.strip()
-                # Combine with repo path to ensure uniqueness.
-                #
-                # HEAD alone ignores the WORKING TREE: uncommitted
-                # edits produced the same cache key as the pristine
-                # checkout, so an operator iterating on a fix kept
-                # getting the stale database (for up to the 7-day
-                # TTL). Fold in a digest of the dirty state — the
-                # dirty-file listing plus size/mtime of each dirty
-                # path, so re-editing an already-dirty file also
-                # invalidates. Clean tree → digest is None → key is
-                # unchanged from before (cache continuity). Probe
-                # can't tell → per-call nonce digest → caching off.
-                combined = f"{repo_path}:{git_hash}"
-                dirty_digest = self._dirty_tree_digest(repo_path)
-                if dirty_digest:
-                    combined = f"{combined}:dirty:{dirty_digest}"
-                return sha256_string(combined)[:16]
-        except (subprocess.SubprocessError, OSError) as exc:
-            # Narrowed from bare Exception. ``subprocess.run`` raises
-            # SubprocessError subclasses (TimeoutExpired,
-            # CalledProcessError) and OSError on exec failure.
-            # Programming bugs (TypeError on a renamed kwarg) should
-            # still propagate so they surface in tests. Falls through
-            # to the directory-structure hash below either way.
-            logger.debug(
-                "codeql DM: git rev-parse failed for %s: %s; "
-                "falling back to directory hash",
-                repo_path, exc,
-            )
-
-        # Fallback: hash directory structure and file sizes (no
-        # mtime). Iterative accumulator (mixing many inputs into
-        # one digest) so this stays on hashlib.sha256() —
-        # core.hash exposes only closed-form one-shot helpers.
-        # Filename .encode() calls below use surrogateescape to
-        # match core.hash's non-UTF-8 safety.
-        #
-        # Pre-fix issues addressed here:
-        #   * `list(rglob("*"))` walked the ENTIRE tree first
-        #     then `[:1000]` sliced. For big repos with
-        #     node_modules / .venv / .git this enumerated
-        #     millions of files before discarding most. Use
-        #     os.walk with early-exit so we stop after collecting
-        #     1000 candidates.
-        #   * mtime in the hash invalidated the cache on any
-        #     `touch`-style write that didn't change content
-        #     (`make` rebuilds, editor saves with same content,
-        #     git checkout updates mtimes wholesale). Drop mtime;
-        #     keep (name, size) plus a bounded content sample —
-        #     touch noise doesn't change the hash, real edits
-        #     (including size-preserving ones) do.
-        #   * No filtering of known noise directories. Skip
-        #     .git / node_modules / .venv / __pycache__ / .tox /
-        #     dist / build / target — none are source-of-truth
-        #     for the database identity.
-        _SKIP_DIRS = {
-            ".git", "node_modules", ".venv", "venv", "__pycache__",
-            ".tox", "dist", "build", "target", ".idea", ".vscode",
-            ".gradle", ".mvn", ".cache", "coverage",
-        }
-        hasher = hashlib.sha256()
-        hasher.update(str(repo_path).encode("utf-8", errors="surrogateescape"))
-
-        try:
-            collected: list[Path] = []
-            for dirpath, dirnames, filenames in os.walk(
-                repo_path, followlinks=False,
-            ):
-                # In-place prune skipped dirs from the walk to
-                # avoid even descending into them.
-                dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
-                for name in filenames:
-                    collected.append(Path(dirpath) / name)
-                    if len(collected) >= 1000:
-                        break
-                if len(collected) >= 1000:
-                    break
-
-            for file_path in sorted(collected):
-                if file_path.is_file():
-                    hasher.update(
-                        str(file_path.relative_to(repo_path))
-                        .encode("utf-8", errors="surrogateescape"),
-                    )
-                    try:
-                        hasher.update(str(file_path.stat().st_size).encode())
-                        # Bounded content sample: (name, size) alone
-                        # missed size-preserving edits, so the cache
-                        # served a stale database after e.g. flipping
-                        # a constant. 4 KiB per file keeps the walk
-                        # cheap (<= 4 MiB total at the 1000-file cap)
-                        # and stays touch-noise-immune (unlike mtime).
-                        with file_path.open("rb") as fh:
-                            hasher.update(fh.read(4096))
-                    except OSError:
-                        pass
-        except Exception as e:  # noqa: BLE001 — best-effort; never fail the run
-            logger.debug("Error hashing repository: %s", e)
-
-        return hasher.hexdigest()[:16]
-
-    def _dirty_tree_digest(self, repo_path: Path) -> str | None:
-        """Short digest of the working tree's uncommitted state; None
-        only when the tree is KNOWN clean; a per-call unique token
-        when the probe cannot tell.
-
-        The target repo can arrive with its own hostile ``.git``: a
-        committed ``* filter=x`` .gitattributes plus a
-        ``filter.x.clean`` command in ``.git/config`` turns any probe
-        that re-hashes worktree content (``git status``'s index
-        refresh, but also racy-entry re-verification in ``diff-index``
-        / ``ls-files -m``) into command execution at the operator's
-        uid. ``core.git.dirty`` is the one probe that never lets git
-        open a worktree file; its stat-cache comparison may count a
-        touched-but-identical file as dirty — conservative
-        over-invalidation of the cache, never a stale hit.
-
-        Mixes the dirty-path listings with each path's size and
-        mtime_ns (so a further edit to an ALREADY-dirty file still
-        changes the digest — the listing alone would not). mtime noise
-        is confined to the dirty set: a clean tree keeps the pure
-        HEAD-based key.
-        """
-        dirt = probe_worktree_dirt(repo_path)
-        if dirt.tracked is None or dirt.untracked is None:
-            # UNKNOWABLE is not clean. A hostile target can make the
-            # probe fail on demand (e.g. ship a corrupt .git/index)
-            # while its worktree differs from HEAD; returning None
-            # here handed the tampered tree the pristine checkout's
-            # cache key, serving a stale (or pre-poisoned) database.
-            # A fresh nonce makes the key unique per call — caching is
-            # simply disabled until the tree becomes knowable.
-            return f"unknowable-{secrets.token_hex(16)}"
-        if not dirt.tracked and not dirt.untracked:
-            return None
-        hasher = hashlib.sha256()
-        hasher.update(b"tracked\x00")
-        hasher.update("\x00".join(dirt.tracked).encode(
-            "utf-8", errors="surrogateescape"))
-        hasher.update(b"\x00untracked\x00")
-        hasher.update("\x00".join(dirt.untracked).encode(
-            "utf-8", errors="surrogateescape"))
-        for path_part in (*dirt.tracked, *dirt.untracked):
-            try:
-                st = (repo_path / path_part).stat()
-            except (OSError, ValueError):
-                # Deleted / unstat-able path — the listing above
-                # already reflects its state.
-                continue
-            hasher.update(
-                f"{path_part}:{st.st_size}:{st.st_mtime_ns}".encode(
-                    "utf-8", errors="surrogateescape",
-                ),
-            )
-        return hasher.hexdigest()[:16]
+        return manifest_digest(repo_path, source or source_manifest(repo_path, self.db_root))
 
     def get_database_dir(self, repo_hash: str, language: str) -> Path:
         """Get database directory path."""
@@ -1074,6 +890,7 @@ class DatabaseManager:
         max_age_days: int | None = None,
         traced_build: bool | None = None,
         repo_hash: str | None = None,
+        build_command: str | None = None,
     ) -> Path | None:
         """
         Check if valid cached database exists.
@@ -1103,8 +920,11 @@ class DatabaseManager:
                 serving it). ``None`` (mode-agnostic callers, e.g.
                 discovery probes) skips the check.
             repo_hash: Pre-computed repo hash to reuse — each compute
-                is a `git status --porcelain` plus per-path stats;
-                create_database computes once and threads it through.
+                reads the whole tree; create_database computes once and
+                threads it through.
+            build_command: The build command of a traced request. A
+                traced database made with another command is a miss.
+                ``None`` skips the check.
 
         Returns:
             Path to cached database or None
@@ -1135,6 +955,11 @@ class DatabaseManager:
                 language,
                 metadata.build_system,
             )
+            return None
+        other = self._cached_origin_mismatch(metadata, traced_build, build_command)
+        if other:
+            logger.info("Cached %s database was made with another %s — "
+                        "treating as a cache miss and rebuilding", language, other)
             return None
         if (
             traced_build is False
@@ -1319,6 +1144,40 @@ class DatabaseManager:
             and metadata.build_system == "source-only"
         )
 
+    def _cached_origin_mismatch(
+        self, metadata: "DatabaseMetadata", traced_build: bool | None, build_command: str | None,
+    ) -> str:
+        """What else differs from this request; empty when nothing does.
+
+        A CLI that does not tell its version now or did not tell it then
+        counts as another one.
+        """
+        if traced_build and build_command is not None and metadata.build_command != build_command:
+            return "build command"
+        version = self.get_codeql_version()
+        if version is None:
+            return "CodeQL version, or this one did not tell its version"
+        if metadata.codeql_version != version:
+            return "CodeQL version"
+        return ""
+
+    def _say_why_not_reused(self, repo_path: Path, repo_hash: str, language: str) -> None:
+        """One line if this project has a database, but of other source content.
+
+        Only for the message: what is reused is decided by the key alone.
+        """
+        try:
+            for slot in itertools.islice(self.db_root.iterdir(), 1000):
+                if slot.name == repo_hash or not (slot / f"{language}-db").is_dir():
+                    continue
+                data = load_json(slot / f"{language}-metadata.json", max_bytes=1024 * 1024)
+                if isinstance(data, dict) and data.get("repo_path") == str(repo_path):
+                    logger.info("The saved CodeQL database for %s does not match the source files "
+                                "as they are now — building a new one", language)
+                    return
+        except OSError as exc:
+            logger.debug("saved databases not listed: %s", exc)
+
     #: Lost-promote-race verdicts (``_sibling_adoption_verdict``).
     _SIBLING_ADOPT = "adopt"
     _SIBLING_EVICT = "evict"
@@ -1330,6 +1189,7 @@ class DatabaseManager:
         repo_hash: str,
         language: str,
         traced_build: bool | None,
+        build_command: str | None = None,
     ) -> str:
         """Lost-promote-race triage: what to do about the canonical
         that beat our own just-built staging DB into the slot.
@@ -1370,7 +1230,8 @@ class DatabaseManager:
             or metadata.content_digest != digest
         ):
             return self._SIBLING_STAGING
-        if self._cached_mode_mismatch(metadata, language, traced_build):
+        if (self._cached_mode_mismatch(metadata, language, traced_build)
+                or self._cached_origin_mismatch(metadata, traced_build, build_command)):
             return self._SIBLING_EVICT
         return self._SIBLING_ADOPT
 
@@ -1379,6 +1240,7 @@ class DatabaseManager:
         repo_hash: str,
         language: str,
         traced_build: bool | None,
+        build_command: str | None = None,
     ) -> None:
         """Rename a mode-mismatched canonical out of the cache slot.
 
@@ -1391,15 +1253,15 @@ class DatabaseManager:
         if not canonical.exists():
             return
         metadata = self.load_metadata(repo_hash, language)
-        if metadata is None or not self._cached_mode_mismatch(
-            metadata, language, traced_build,
+        if metadata is None or not (
+            self._cached_mode_mismatch(metadata, language, traced_build)
+            or self._cached_origin_mismatch(metadata, traced_build, build_command)
         ):
             return
         logger.info(
-            "Evicting mode-mismatched cached %s database "
-            "(%s entry; traced build requested)",
-            language,
-            metadata.build_system,
+            "Evicting cached %s database (%s entry, CodeQL %s): it does "
+            "not fit this request",
+            language, metadata.build_system, metadata.codeql_version,
         )
         try:
             marker = canonical.with_name(self._stale_marker_name(canonical))
@@ -1910,12 +1772,12 @@ class DatabaseManager:
                 cached=False,
             )
 
-        # Repo hash computed ONCE for the whole create: each
-        # compute_repo_hash runs `git status --porcelain` plus a stat
-        # per dirty path, and this method used to recompute it up to
-        # four times (both cache checks, the metadata reload, the
-        # paths block).
-        repo_hash = self.compute_repo_hash(repo_path)
+        # The content is read once for the whole create, and compared
+        # again before the finished database becomes reusable.
+        source = source_manifest(repo_path, self.db_root)
+        repo_hash = self.compute_repo_hash(repo_path, source)
+        # An explicit build command is part of what a traced database is.
+        build_command = (build_system.command if build_system else "") if traced_build else None
 
         # Check for cached database. The requested build mode joins
         # the lookup: an explicit traced request must not be served a
@@ -1924,7 +1786,7 @@ class DatabaseManager:
         if not force:
             cached_db = self.get_cached_database(
                 repo_path, language, traced_build=traced_build,
-                repo_hash=repo_hash,
+                repo_hash=repo_hash, build_command=build_command,
             )
             if cached_db:
                 held.close()
@@ -1941,6 +1803,9 @@ class DatabaseManager:
                     duration_seconds=duration,
                     cached=True,
                 )
+
+            if source is not None:
+                self._say_why_not_reused(repo_path, repo_hash, language)
 
         # Paths. canonical is the cache slot; the staging WORKSPACE is
         # per-call, on the same filesystem so atomic rename works (see
@@ -1997,7 +1862,7 @@ class DatabaseManager:
         if not force:
             cached = self.get_cached_database(
                 repo_path, language, traced_build=traced_build,
-                repo_hash=repo_hash,
+                repo_hash=repo_hash, build_command=build_command,
             )
             if cached:
                 held.close()
@@ -2019,7 +1884,7 @@ class DatabaseManager:
         # Mode-mismatch eviction: a lower-fidelity canonical must not
         # win the promote race against the traced rebuild it just missed.
         self._evict_mode_mismatched_canonical(
-            repo_hash, language, traced_build,
+            repo_hash, language, traced_build, build_command,
         )
 
         # Buildless default for C/C++: never execute an untrusted
@@ -2619,6 +2484,12 @@ class DatabaseManager:
                 did_promote = False
                 used_cached = False
                 try:
+                    if changed_since(repo_path, source, new_files_allowed=executes_build,
+                                     skip=self.db_root):
+                        # Used for this run only: it may hold older or newer
+                        # content than its key says.
+                        raise OSError(errno.ECANCELED,
+                                      "the source changed while the database was made")
                     # Pre-flight existence check. `os.rename` on Linux
                     # silently SUCCEEDS when the target is an empty
                     # directory — it replaces the empty dir without
@@ -2696,7 +2567,7 @@ class DatabaseManager:
                             self._SIBLING_EVICT if force_evict_failed
                             else self._sibling_adoption_verdict(
                                 canonical_path, repo_hash, language,
-                                traced_build,
+                                traced_build, build_command,
                             )
                         )
                         if verdict == self._SIBLING_ADOPT:

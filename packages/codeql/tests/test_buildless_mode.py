@@ -79,6 +79,7 @@ def db_manager(tmp_path):
             mgr = DatabaseManager()
             mgr.codeql_cli = "/usr/bin/codeql"
             mgr.db_root = Path(cache)
+            mgr.get_codeql_version = lambda: "2.26.3"
         yield mgr
 
 
@@ -1049,6 +1050,41 @@ class TestBuildModeCacheContract:
         assert persisted is not None
         assert persisted.build_system == "custom"
         assert persisted.build_command == "npm run generate"
+
+    @pytest.mark.parametrize("version", [None, "2.26.4"])
+    def test_another_or_unknown_codeql_version_is_a_miss(self, db_manager, repo, version):
+        planted = _plant_cached_db(db_manager, repo, "cpp", "buildless")
+        assert db_manager.get_cached_database(repo, "cpp", traced_build=False) == planted
+        db_manager.get_codeql_version = lambda: version
+        assert db_manager.get_cached_database(repo, "cpp", traced_build=False) is None
+        db_manager._evict_mode_mismatched_canonical(
+            db_manager.compute_repo_hash(repo), "cpp", False)
+        assert not planted.exists()
+
+    def test_one_line_says_that_the_source_differs(self, db_manager, repo, monkeypatch):
+        from packages.codeql import database_manager
+        lines = []
+        monkeypatch.setattr(database_manager.logger, "info", lambda text, *args: lines.append(text % args))
+        _plant_cached_db(db_manager, repo, "cpp", "buildless")
+        key = db_manager.compute_repo_hash(repo)
+        db_manager._say_why_not_reused(repo.resolve(), key, "cpp")
+        assert not lines
+        (repo / "new.c").write_text("int n;\n")
+        db_manager._say_why_not_reused(repo.resolve(), db_manager.compute_repo_hash(repo), "cpp")
+        assert len(lines) == 1 and "does not match the source files" in lines[0]
+
+    def test_another_build_command_is_a_miss(self, db_manager, repo):
+        planted = _plant_cached_db(db_manager, repo, "cpp", "custom")
+        command = db_manager.load_metadata(
+            db_manager.compute_repo_hash(repo), "cpp").build_command
+
+        def lookup(wanted):
+            return db_manager.get_cached_database(
+                repo, "cpp", traced_build=True, build_command=wanted)
+
+        assert lookup(command) == planted
+        assert lookup(None) == planted
+        assert lookup(command + " DEBUG=1") is None
 
     def test_mode_agnostic_lookup_serves_either(self, db_manager, repo):
         """Discovery-probe callers pass no mode and keep the old

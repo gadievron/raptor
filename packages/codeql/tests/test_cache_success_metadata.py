@@ -25,6 +25,7 @@ from packages.codeql.database_manager import (
 def test_cache_reuse_requires_boolean_success_sidecar(tmp_path, success, accepted):
     manager = object.__new__(DatabaseManager)
     manager.db_root = tmp_path / 'cache'
+    manager.get_codeql_version = lambda: '2.26.3'
     repo = tmp_path / 'repo'
     repo.mkdir()
     repo_hash = 'a' * 64
@@ -37,7 +38,7 @@ def test_cache_reuse_requires_boolean_success_sidecar(tmp_path, success, accepte
     sidecar = manager.get_metadata_path(repo_hash, 'python')
     data = {
         'repo_hash': repo_hash, 'repo_path': str(repo), 'language': 'python',
-        'created_at': datetime.now(timezone.utc).isoformat(), 'codeql_version': 'owned',
+        'created_at': datetime.now(timezone.utc).isoformat(), 'codeql_version': '2.26.3',
         'build_command': '', 'build_system': 'source-only', 'file_count': 1,
         'success': success, 'duration_seconds': 0.1, 'errors': [],
         'database_path': str(database),

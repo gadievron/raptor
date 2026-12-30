@@ -34,6 +34,7 @@ def manager(tmp_path, _isolated_cache_mac_key):
         mgr = object.__new__(DatabaseManager)
         mgr.db_root = tmp_path / "cache"
         mgr.db_root.mkdir()
+        mgr.get_codeql_version = lambda: "2.26.3"
         yield mgr
 
 

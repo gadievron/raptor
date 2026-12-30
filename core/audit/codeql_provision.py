@@ -8,7 +8,7 @@ order:
 
 1. **Discover** databases the shared content-addressed cache already
    holds for this exact tree (``DatabaseManager.get_cached_database``
-   keys on git commit + dirty-tree digest, so staleness is handled by
+   keys on the content of all source files, so staleness is handled by
    construction; ``/codeql`` and ``/agentic`` populate the same
    cache).
 2. **Build** missing databases in a background thread overlapping the
@@ -134,7 +134,7 @@ def discover_codeql_dbs(target_path: Path) -> list[str]:
     """Discovery-only probe of the shared cache (no builds, no trust).
 
     Used by resume to cheaply re-fill databases for the same tree:
-    the cache key (commit + dirty-tree digest) carries the freshness
+    the cache key (the content of all source files) carries the freshness
     check, so a hit here is valid for the tree as it stands now.
     Best-effort — errors return an empty list.
     """
@@ -178,6 +178,26 @@ def validate_db_paths(paths: list[str] | None) -> list[str]:
                 "on disk — dropped: %s", p,
             )
     return valid
+
+
+def databases_for_resume(
+    target_path: Path, out_dir: Path, recorded: list[str],
+) -> tuple[list[str], Future | None]:
+    """The databases for a resumed audit, and the build of missing ones.
+
+    A recorded database from RAPTOR's cache was made from the source as it was
+    then. If the source changed since, it is not used and a new one is made.
+    """
+    from packages.codeql.source_identity import saved_for_other_source
+    usable = validate_db_paths(recorded)
+    current = [p for p in usable if not saved_for_other_source(Path(p), target_path)]
+    if len(current) == len(usable):
+        return list(dict.fromkeys([*current, *discover_codeql_dbs(target_path)])), None
+    print("CodeQL: the databases of the earlier part of this audit do not match the "
+          "source as it is now; they are made again", flush=True)
+    load_key_for_builds(target_path, out_dir=out_dir)
+    provision = provision_codeql_dbs(target_path, out_dir=out_dir)
+    return list(dict.fromkeys([*current, *provision.db_paths])), provision.build_future
 
 
 def stamp_run_config_dbs(out_dir: Path, paths: list[str]) -> None:

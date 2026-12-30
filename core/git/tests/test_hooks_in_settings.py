@@ -117,12 +117,6 @@ def test_a_snapshot_trusts_only_settings_it_made(tmp_path, monkeypatch, existing
     assert [_PIN[1] in command for command in commands] == [existing] * 3
 
 
-def _repo_hash(folder):
-    from packages.codeql.database_manager import DatabaseManager
-    manager = DatabaseManager.__new__(DatabaseManager)
-    return manager.compute_repo_hash(folder)
-
-
 def _tracked_files(folder):
     from packages.codeql.language_detector import LanguageDetector
     detector = LanguageDetector(folder)
@@ -164,7 +158,7 @@ def _binary_origin(folder):
 
 
 @pytest.mark.parametrize("call", [
-    _repo_hash, _tracked_files, _resume, _submodule, _commits, _signatures, _history,
+    _tracked_files, _resume, _submodule, _commits, _signatures, _history,
     _binary_origin])
 def test_a_check_of_the_target_reads_without_hooks(repository, monkeypatch, call):
     commands, run = [], subprocess.run
@@ -182,4 +176,14 @@ def test_a_check_of_the_target_reads_without_hooks(repository, monkeypatch, call
     assert call(repository)
     started = [command for command in commands if Path(command[0]).name == "git"]
     assert started and all(_PIN[1] in command for command in started)
+    assert not _started(repository)
+
+
+def test_the_key_of_a_codeql_database_is_made_without_git(repository, monkeypatch):
+    from packages.codeql.database_manager import DatabaseManager
+    manager = DatabaseManager.__new__(DatabaseManager)
+    manager.db_root = repository.parent / "databases"
+    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_options: pytest.fail("a program was started"))
+    key = manager.compute_repo_hash(repository)
+    assert key == manager.compute_repo_hash(repository)
     assert not _started(repository)

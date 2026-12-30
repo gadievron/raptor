@@ -70,6 +70,7 @@ def db_manager(tmp_path):
         # needed by load_metadata / get_metadata_path which don't go through
         # the get_database_dir seam that other tests patch.
         mgr.db_root = mgr.cache_dir
+        mgr.get_codeql_version = lambda: "2.26.3"
         return mgr
 
 
@@ -720,7 +721,7 @@ class TestStagingPromote:
             "repo_path": str(repo_path), "repo_hash": "abc",
             "language": "python",
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "codeql_version": "2.16.0", "success": True, "errors": [],
+            "codeql_version": "2.26.3", "success": True, "errors": [],
             "build_system": "no-build", "build_command": "",
             "file_count": 1, "duration_seconds": 1.0,
             "database_path": str(canonical),
@@ -1429,18 +1430,6 @@ class TestRepoHashDirtyTree:
         (repo / ".git" / "index").write_text("GARBAGE\n")
         assert db_manager.compute_repo_hash(repo) != pristine
 
-    def test_unknowable_dirt_disables_caching_entirely(
-        self, db_manager, tmp_path,
-    ):
-        """Two computations over an unknowable tree must not agree
-        with each other either — any stable value is a key an
-        attacker can steer collisions onto."""
-        repo = self._git_repo(tmp_path)
-        (repo / ".git" / "index").write_text("GARBAGE\n")
-        h1 = db_manager.compute_repo_hash(repo)
-        h2 = db_manager.compute_repo_hash(repo)
-        assert h1 != h2
-
     def test_non_git_fallback_detects_size_preserving_edit(
         self, db_manager, tmp_path,
     ):
@@ -1552,6 +1541,7 @@ class TestCacheTtlKnob:
         with patch.object(dm.DatabaseManager, "_detect_codeql_cli",
                           return_value="/usr/bin/codeql"):
             mgr = dm.DatabaseManager(db_root=tmp_path / "dbs")
+            mgr.get_codeql_version = lambda: "2.26.3"
         repo = tmp_path / "repo"
         repo.mkdir(exist_ok=True)
         (repo / "a.c").write_text("int x;\n")
@@ -1562,7 +1552,7 @@ class TestCacheTtlKnob:
                    - timedelta(days=age_days)).isoformat()
         meta = dm.DatabaseMetadata(
             repo_hash=repo_hash, repo_path=str(repo), language="cpp",
-            created_at=created, codeql_version="v", build_command="",
+            created_at=created, codeql_version="2.26.3", build_command="",
             build_system="none", file_count=1, success=True,
             duration_seconds=0.1, errors=[],
             database_path=str(db_dir),
@@ -1629,11 +1619,10 @@ class TestCleanupOrphanMetadata:
 class TestRepoHashComputedOnce:
     def test_create_database_computes_repo_hash_once(
             self, db_manager, tmp_path):
-        """Each compute is a `git status --porcelain` + per-path
-        stats; create_database used to recompute up to 4x."""
+        """Each compute reads the whole tree."""
         calls = {"n": 0}
 
-        def counting_hash(repo_path):
+        def counting_hash(repo_path, source=None):
             calls["n"] += 1
             return "abc"
 
