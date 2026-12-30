@@ -668,13 +668,21 @@ def main() -> None:
              "foreign-stamped runs read as live forever)")
 
     # notes
-    p_notes = sub.add_parser("notes", help="View or update project notes",
-                             usage="raptor project notes <name> [<text>] [--file <path>] [--edit]", **_F)
+    notes_terminal = os.isatty(0)
+    notes_inputs = "<text> | --file <path>" + (" | --edit" if notes_terminal else "")
+    p_notes = sub.add_parser(
+        "notes", help="View or replace project notes",
+        usage=f"raptor project notes <name> [{notes_inputs}]",
+        description="Give only the project name to view its notes. "
+                    "Choose one input to replace the existing notes.", **_F)
     p_notes.add_argument("name", help="Project name")
-    p_notes.add_argument("text", nargs="?", help="New notes text")
-    if os.isatty(0):
-        p_notes.add_argument("--edit", action="store_true", help="Open in $EDITOR")
-    p_notes.add_argument("--file", default=None, metavar="<path>", help="Read notes from file")
+    p_notes.add_argument("text", nargs="?", help="Replace the notes with this text")
+    if notes_terminal:
+        p_notes.add_argument("--edit", action="store_true",
+                             help="Edit notes using $EDITOR (defaults to $VISUAL or vi)")
+    p_notes.add_argument("--file", default=None, metavar="<path>",
+                         help="Replace the notes with the contents of a UTF-8 file "
+                              "up to 1 MiB. Symbolic links are refused.")
 
     # add
     p_add = sub.add_parser("add", help="Add existing runs to a project",
