@@ -3677,6 +3677,7 @@ class TestOllamaGpuProbeTtl(unittest.TestCase):
 
     def setUp(self):
         from core.sage import hooks
+        self.enterContext(patch.dict("os.environ", {"SAGE_ENABLED": "1"}))
         self._saved = (hooks._ollama_has_gpu, hooks._ollama_gpu_checked_at)
         hooks._ollama_has_gpu = None
         hooks._ollama_gpu_checked_at = 0.0

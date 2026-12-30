@@ -6,7 +6,10 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -206,6 +209,7 @@ def test_an_idle_gpu_is_not_taken_for_a_missing_one(monkeypatch):
             loaded.append({"size": 5, "size_vram": 5})
             return True
 
+    monkeypatch.setenv("SAGE_ENABLED", "1")
     monkeypatch.setattr(httpx, "get", lambda *_a, **_k: httpx.Response(200, json={"models": loaded}))
     monkeypatch.setattr(hooks, "_ollama_has_gpu", None)
     monkeypatch.setattr(hooks, "_ollama_idle", False)
@@ -313,6 +317,47 @@ def server():
         stand_in.shutdown()
 
 
+def test_without_the_setup_no_server_is_asked(monkeypatch, server, tmp_path):
+    from core.sage.memory import SageFuzzingMemory
+    monkeypatch.setenv("SAGE_URL", server.url)
+    monkeypatch.setenv("SAGE_OLLAMA_URL", server.url)
+    monkeypatch.setenv("SAGE_SERVER_TRUSTED", "1")
+    for name, value in (("_client", None), ("_client_initialised", False),
+                        ("_ollama_has_gpu", None), ("_ollama_gpu_checked_at", 0.0)):
+        monkeypatch.setattr(hooks, name, value)
+    monkeypatch.setattr(client_module, "_direct_embed", None)
+    monkeypatch.setattr(client_module, "_OLLAMA_EMBED_URL", server.url)
+    start.begin()
+    assert not hooks._ollama_gpu_available()
+    assert hooks._recall_workers() == 2
+    assert hooks.recall_context_for_codeql_build(str(tmp_path)) == []
+    assert hooks.operator_client() is None
+    assert SageClient().embed("text") is None and SageClient().query("text") == []
+    SageFuzzingMemory(memory_file=tmp_path / "memory.json").save()
+    assert server.arrived == []
+
+
+def test_the_status_without_the_setup_asks_nobody(monkeypatch, capsys):
+    """Neither the default address nor Docker, which would vouch for it."""
+    monkeypatch.setenv("_RAPTOR_TRUSTED", "1")
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    loader = SourceFileLoader("raptor_sage_cli", str(_ROOT / "libexec/raptor-sage"))
+    cli = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(cli)
+    for name in ("sage_sdk", "sage_sdk.client", "sage_sdk.auth"):
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+    asked = []
+    monkeypatch.setattr("core.sage.server_identity.server_identity_ok",
+                        lambda url, _service: asked.append(url) or False)
+    assert cli._get_client() is None and asked == []
+    assert "SAGE is not set up. Run libexec/raptor-sage-setup" in capsys.readouterr().err
+    monkeypatch.setenv("SAGE_URL", "http://mine.example")
+    assert cli._get_client() is None and asked == ["http://mine.example"]
+    monkeypatch.delenv("SAGE_URL")
+    monkeypatch.setattr(operator_settings, "sage_is_set_up", lambda: True)
+    assert cli._get_client() is None and asked[1:] == ["http://localhost:8090"]
+
+
 @pytest.fixture
 def codeql_scan(tmp_path):
     """Run ``raptor.py codeql`` with an account of its own and a stand-in for CodeQL."""
@@ -347,6 +392,13 @@ def test_a_scan_asks_the_server_that_the_user_named(codeql_scan, server):
     assert f"SAGE is on: this run recalls earlier results from {server.url} " in done.stderr
     assert any(path == "/query" for path, _body in server.arrived), done.stderr
     assert "HTTP Request" not in done.stderr  # No line for each request.
+
+
+@pytest.mark.slow
+def test_a_scan_without_the_setup_asks_nobody(codeql_scan, server):
+    done = codeql_scan(SAGE_URL=server.url, SAGE_OLLAMA_URL=server.url, SAGE_SERVER_TRUSTED="1")
+    assert "SAGE" not in done.stderr
+    assert server.arrived == []
 
 
 @pytest.mark.slow

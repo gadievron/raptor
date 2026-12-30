@@ -89,6 +89,16 @@ def _not_a_sage_request(record: logging.LogRecord) -> bool:
     return True
 
 
+def is_chosen() -> bool:
+    """Whether the user set SAGE up, switched it on, or named a server.
+
+    If not, there is no server of theirs to ask at the default address.
+    """
+    from core.startup.operator_settings import sage_is_set_up
+    return (_env_flag("SAGE_ENABLED", default=False) or bool(os.getenv("SAGE_URL"))
+            or sage_is_set_up())
+
+
 def quiet_requests() -> None:
     """Keep the requests to SAGE and its Ollama off the screen and out of logs."""
     # The same function is added only once.

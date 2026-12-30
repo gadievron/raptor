@@ -363,6 +363,10 @@ without SAGE. If the server stops answering later, a program leaves it alone
 for five minutes after the first request without an answer. `SAGE_ENABLED=0`
 switches SAGE off for one command.
 
+Without the setup, and without `SAGE_ENABLED=1`, no command asks a SAGE or
+Ollama server of SAGE, and `/sage` says that SAGE is not set up. `/sage` also
+works with your own server if you set `SAGE_URL`.
+
 A scanned project cannot switch SAGE on or choose the server. `SAGE_ENABLED`
 counts if the setup wrote it, or if you set it. `SAGE_URL`, `SAGE_OLLAMA_URL`,
 `SAGE_SERVER_TRUSTED` and `SAGE_IDENTITY_PATH` have to come from you: in an

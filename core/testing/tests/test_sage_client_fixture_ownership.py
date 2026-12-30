@@ -26,14 +26,15 @@ _EXPECTED_METHODS = {
             "_client_none_decided_at": hooks._client_none_decided_at,
         }, lock=hooks._client_lock))
         self._gpu_patch = patch("core.sage.hooks._ollama_gpu_available", return_value=True)
-        self._gpu_patch.start()""",
+        self._gpu_patch.start()
+        self.enterContext(patch.dict("os.environ", {"SAGE_ENABLED": "1"}))""",
     "tearDown": """def tearDown(self):
         self._gpu_patch.stop()
         from core.sage import hooks
         hooks._client = None
         hooks._client_initialised = False""",
 }
-GET_CLIENT_SHA256 = "893664e7edf28fceea5f381ce773ebdd7c012c90b9b0d4fded07b4a99e47afaa"
+GET_CLIENT_SHA256 = "6b1562f46a797d0de79440a293e576a5dbf3da7a6e958e9a8e2583c39194ada2"
 
 
 def _unique_fields(pairs):
@@ -136,6 +137,7 @@ def _exercise(tmp_path, body_error, expected_restored):
         patchers.append(owned)
         return owned
 
+    scoped_patch.dict = patch.dict
     namespace = {
         "__builtins__": dict(vars(builtins), __import__=scoped_import),
         "patch": scoped_patch,

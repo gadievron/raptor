@@ -523,7 +523,7 @@
     "core/sage/tests/test_sage_setup_reauthorize.py": "2a85c76e8239facbc678ce9b22d36a028e321354171db966a3488cffe968393e",
     "core/sage/tests/test_sage_setup_reexec_quoting.py": "75f561f95ef122e068b344849d99e531ba72845e30dd4918b86f72504869006f",
     "core/sage/tests/test_sage_setup_teardown_resilience.py": "8d86d8e8ba97f5ed96caf8143db7be83d2fec1a7252b692519a7a31d81b4d73e",
-    "core/sage/tests/test_sage_start.py": "8edbbbc38b61833c90fd8f5e4901d5dbfdcf16f3ba79cc55959cdbed8f5f5dea",
+    "core/sage/tests/test_sage_start.py": "1caa42443aa91e812b34e1080bead36087439de1911cf9b78a3b12e50089fa46",
     "core/sage/tests/test_seed_sage_knowledge.py": "646c18625c81a59d729362d6d81cc4d12deb28d1b15c70188acc7679ca7cb11d",
     "core/sage/tests/test_understand_recall_gate.py": "ab0b39762813bac1110962f03a8385dab9ad9c46103861ea716ea701bfef02d6",
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
@@ -24046,6 +24046,30 @@
       "purpose": "Runs raptor.py codeql through the helper codeql_scan twice, without SAGE and with a SAGE address where nothing answers. Checks that both runs end in the same way and that the missing server is said once.",
       "scope": "test_a_scan_goes_on_without_the_server",
       "signature": "e7d0106a98a3632211a497a695da38e85fa753ccd31f577efeffb4a35fb7cb86"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Runs raptor.py codeql through the helper codeql_scan with the address of a stand-in for the SAGE server, but without its setup. Checks that the server gets no request and that SAGE is not mentioned.",
+      "scope": "test_a_scan_without_the_setup_asks_nobody",
+      "signature": "7173e726763b57d3fffe7ea3bf6641e70b1160a0827686c9701bfebc57bd2dfd"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Loads the program libexec/raptor-sage from this checkout, without running a command of it. Checks that it asks no server before SAGE is set up.",
+      "scope": "test_the_status_without_the_setup_asks_nobody",
+      "signature": "5b854de6137f2aaf3235e8a5a7b45a56514cea263172bce2305f07adfd874115"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/sage/tests/test_sage_start.py",
+      "purpose": "Loads the program libexec/raptor-sage from this checkout, without running a command of it. Checks that it asks no server before SAGE is set up.",
+      "scope": "test_the_status_without_the_setup_asks_nobody",
+      "signature": "5ccff5ca0f4e7ea4f6faa63da3cf12d2bb8bed7329f15f242bda7656f36d3dae"
     },
     {
       "path": "core/sage/tests/test_seed_sage_knowledge.py",

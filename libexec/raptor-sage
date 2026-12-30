@@ -86,8 +86,14 @@ def _get_client(timeout: float = 0):
     # loopback — without this, a proxied shell routes the localhost SAGE
     # call to the proxy and every subcommand reports "not reachable".
     from core.sage.client import harden_identity_key_perms
-    from core.sage.config import ensure_loopback_no_proxy
+    from core.sage.config import ensure_loopback_no_proxy, is_chosen
     from core.sage.server_identity import server_identity_ok
+    if not is_chosen():
+        sys.stderr.write(
+            "SAGE is not set up. Run libexec/raptor-sage-setup, or set "
+            "SAGE_URL if you use a server of your own.\n"
+        )
+        return None
     ensure_loopback_no_proxy()
     cfg = SageConfig.from_env()
     if not server_identity_ok(cfg.url, "sage"):

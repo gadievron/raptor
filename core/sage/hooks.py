@@ -79,6 +79,8 @@ def _ollama_gpu_available() -> bool:
     core/sage/client.py reads); default is the compose-mapped port.
     """
     global _ollama_has_gpu, _ollama_gpu_checked_at, _ollama_idle
+    if not env_flag("SAGE_ENABLED", default=False):
+        return False  # Nobody chose SAGE: ask no port, and Docker neither.
     if _ollama_has_gpu:
         return True
     if (
