@@ -1292,6 +1292,10 @@ class JoernServer:
             # defaults rather than failing the whole run.
             parallelism = "-J-Djava.util.concurrent.ForkJoinPool.common.parallelism=6"
             flag_sets = [_jvm_gc_flags() + [parallelism], [parallelism]]
+            if self._confined and sys.platform == "linux":
+                # ZGC keeps its heap in a memory file. The guard refuses both
+                # ways to make one, memfd_create and /dev/shm.
+                flag_sets = [[parallelism]]
 
             # Isolation tier (see class docstring). On the fallback tier
             # the per-boot credential on the server's argv is the only

@@ -597,6 +597,18 @@ class TestJoernServerZGCFlags:
 
         self._safe_stop(srv)
 
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux guard")
+    def test_guarded_server_does_not_ask_for_zgc(self):
+        """The guard refuses the memory file that ZGC needs for its heap."""
+        srv = JoernServer(heap_mb=512, confined=True)
+        with patch("packages.joern.prereqs._java_version", return_value=25):
+            captured_cmd = self._start_and_capture(srv)
+
+        arguments = Path(captured_cmd[-1].removeprefix("@")).read_text()
+        assert "-Xmx512m" in arguments and "ZGC" not in arguments
+
+        self._safe_stop(srv)
+
     def test_boot_retries_without_gc_flags_when_jvm_dies(self):
         """First boot dies (e.g. GC flag conflict) → retry with defaults."""
         from unittest.mock import MagicMock
