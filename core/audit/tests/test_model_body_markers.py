@@ -80,6 +80,8 @@ _REPO = Path(__file__).resolve().parents[3]
 # outcome / journal BODY or model-derived prompt text, each with the
 # reason it is not a body consumer (so it needs no registry entry).
 NON_BODY_SITES = {
+    ("core/coverage/record.py", "[rules: "):
+        "note in the timing data of Semgrep's own JSON output",
     ("packages/binary_analysis/rr_replay.py", "[FATAL "):
         "rr subprocess stderr failure diagnostic; rejects replay, never stamps model evidence",
     ("packages/binary_analysis/rr_record.py", "[FATAL "):
@@ -118,6 +120,8 @@ NON_BODY_SITES = {
         "Cargo.toml section header",
     ("packages/web/external_validators.py", "[REDACTED]"):
         "redaction placeholder compare",
+    ("packages/web/scanner.py", "[REDACTED"):
+        "redaction placeholder in a command shown to the user",
 }
 
 @cache
