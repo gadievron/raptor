@@ -27,7 +27,8 @@ from packages.web.client import _canonical_pin_host, _non_global_answer
 from packages.web.origin import origin_of
 
 _INTERNAL = tuple(map(ipaddress.ip_network, (
-    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7")))
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128",
+    "fc00::/7")))
 _LINK_LOCAL = tuple(map(ipaddress.ip_network, ("169.254.0.0/16", "fe80::/10")))
 # Services that hand out the credentials of a cloud machine or container.
 _METADATA = tuple(map(ipaddress.ip_network, (

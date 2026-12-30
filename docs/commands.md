@@ -436,8 +436,9 @@ they are not started, and the closing summary says "Not covered" with the reason
 **Applications on your own computer or network**
 
 The target in `--url` may be on this computer or an internal network, for
-example `http://localhost:3000` or `https://10.1.2.3`. Start such a scan in a
-terminal of your own:
+example `http://localhost:3000` or `https://10.1.2.3`. That includes the shared
+addresses 100.64.0.0/10, which Tailscale and similar networks use. Start such a
+scan in a terminal of your own:
 
 ```
 bin/raptor web --url http://localhost:3000

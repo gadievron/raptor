@@ -268,7 +268,7 @@ def test_the_http_version_on_another_port_is_not_tried(monkeypatch):
 
 
 @pytest.mark.parametrize("url", [
-    "http://127.0.0.1", "http://[::1]:8080", "http://10.1.2.3", "http://172.16.0.1", "http://192.168.1.1",
+    "http://127.0.0.1", "http://[::1]:8080", "http://10.1.2.3", "http://172.16.0.1", "http://192.168.1.1", "http://100.64.0.1", "http://100.127.255.254",
     "http://[fd12::1]", "http://169.254.7.7", "http://[fe80::1]", "http://[::ffff:127.0.0.1]"])
 def test_internal_addresses_can_be_named(url):
     assert internal_target(url).covers(url + "/path")
@@ -279,7 +279,7 @@ def test_internal_addresses_can_be_named(url):
     "http://[fd64::a9fe:a9fe]", "http://[fd64::6464:64c8]", "http://[fd20:ce::254]", "http://[fd00:42::42]",
     "http://169.254.169.254", "http://[fd00:ec2::254]", "http://[::ffff:169.254.169.254]", "http://169.254.170.2",
     "http://[64:ff9b::a9fe:a9fe]", "http://[::169.254.169.254]", "http://[2002:a9fe:a9fe::1]", "http://0.0.0.0",
-    "http://[::]", "http://100.64.0.1", "http://metadata.google.internal",
+    "http://[::]", "http://metadata.google.internal",
     "http://METADATA.google.internal.", "http://2852039166", "http://0xa9fea9fe", "ftp://127.0.0.1",
     "http://127.0.0.1:99999"])
 def test_other_special_addresses_stay_refused(url):
