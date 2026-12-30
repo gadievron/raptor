@@ -83,6 +83,7 @@ def _refused(seen):
 
 
 @pytest.mark.parametrize("config", [True, False], ids=["config", "no-config"])
+@pytest.mark.slow
 def test_every_late_key_loads_after_a_time_out(fresh, config):  # noqa: F811
     seen = _late(fresh, '''
         ends = [late("/bin/sleep", "300", **options) for options in KINDS.values()]
@@ -116,6 +117,7 @@ def test_a_reaped_process_number_is_not_waited_for_again(fresh):  # noqa: F811
 
 @one_key
 @pytest.mark.parametrize("kind", ["plain", "both"])
+@pytest.mark.slow
 def test_descendants_that_resist_are_gone(fresh, kind):  # noqa: F811
     seen = _late(fresh, f'''
         script = "\\n".join((
@@ -140,6 +142,7 @@ def test_descendants_that_resist_are_gone(fresh, kind):  # noqa: F811
 
 @one_key
 @pytest.mark.parametrize("victim", ["setup", "init", "target", "relay", "tracer"])
+@pytest.mark.slow
 def test_a_stopped_process_is_ended_too(fresh, victim):  # noqa: F811
     seen = _late(fresh, f'''
         def stop():
@@ -155,6 +158,7 @@ def test_a_stopped_process_is_ended_too(fresh, victim):  # noqa: F811
 
 @one_key
 @pytest.mark.parametrize("reaped", [True, False], ids=["reaped", "unreaped"])
+@pytest.mark.slow
 def test_a_process_entered_from_outside(fresh, reaped):  # noqa: F811
     # The kernel ends it with the namespace, but the namespace's first process
     # is not reported as ended before the foreign parent has reaped it.
@@ -264,7 +268,12 @@ _UNPROVEN = {
 
 
 @one_key
-@pytest.mark.parametrize("reason", _UNPROVEN)
+# These two cases use late_beside, which waits 15 seconds for the launch.
+@pytest.mark.parametrize("reason", [
+    pytest.param(reason, marks=pytest.mark.slow)
+    if reason in {"kill-without-effect", "supervisor-remains"} else reason
+    for reason in _UNPROVEN
+])
 def test_an_unproven_time_out_bars_new_keys_for_good(fresh, reason):  # noqa: F811
     seen = _late(fresh, textwrap.dedent(_UNPROVEN[reason]) + "\nverdict(end=end)\n")
     assert seen["end"] == "timeout", seen
@@ -305,6 +314,7 @@ def test_a_time_out_beside_other_launches(fresh):  # noqa: F811
 
 
 @one_key
+@pytest.mark.slow
 def test_time_outs_leave_no_handle_or_process(fresh):  # noqa: F811
     seen = _late(fresh, '''
         both = KINDS["both"]
