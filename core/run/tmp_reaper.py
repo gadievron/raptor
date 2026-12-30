@@ -13,8 +13,8 @@ temp dir and clean them up on exit:
     (:mod:`core.sandbox.calibrate`; ``TemporaryDirectory``)
   - ``raptor_auto_*/``          — automated-scan clone scratch
     (``packages/static-analysis/scanner.py``; rmtree in ``finally``)
-  - ``raptor_git_*/``           — agentic git clone scratch
-    (``raptor_agentic.py``; rmtree + its own stale sweep)
+  - ``raptor_git_*/``           — copies of a target made by
+    earlier versions of ``raptor_agentic.py``
   - ``raptor_decomp_*/``        — r2 decompilation scratch
     (:mod:`core.audit.orchestrator`; rmtree in ``finally``)
   - ``audit_sweep_*.yaml``      — per-hypothesis Semgrep rule files

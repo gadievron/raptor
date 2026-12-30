@@ -114,7 +114,7 @@ class _Reached(BaseException):
 
 @pytest.mark.parametrize("sequential", [False, True])
 def test_main_prepares_before_the_first_launch(tmp_path, monkeypatch, sequential):
-    """The first launch of all is the git copy of a target without .git."""
+    """Nothing is started before the keys are there."""
     module, seen, learned = _import_agentic(), [], []
 
     def launch(*_args, **_options):
@@ -125,7 +125,7 @@ def test_main_prepares_before_the_first_launch(tmp_path, monkeypatch, sequential
         external_llm=True, claude_code=False, llm_available=True))
     monkeypatch.setattr(agentic_keys, "prepare_main", lambda **options: seen.append(options))
     monkeypatch.setattr("core.iris.api.prepare_for_run", lambda *folders: learned.append(folders))
-    monkeypatch.setattr("core.git.snapshot.commit_snapshot", launch)
+    monkeypatch.setattr("core.run.get_output_dir", launch)
     monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(tmp_path / "target"),
                                       "--no-exploits", *(["--sequential"] if sequential else [])])
     with pytest.raises(_Reached):

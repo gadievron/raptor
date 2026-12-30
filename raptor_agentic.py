@@ -3711,23 +3711,14 @@ def main() -> int:
         print(f"✗ Repository not found: {repo_path}", file=sys.stderr)
         sys.exit(1)
 
-    # Track temp git copy for cleanup
-    _git_temp_dir = None
-    # Keep original target path for metadata/findings (even if we scan a temp copy)
     original_repo_path = repo_path
 
-    # Clean up stale raptor_git_* dirs leaked by prior runs killed with
-    # SIGKILL (atexit handlers don't fire on SIGKILL). Defer to the
-    # shared tmp reaper: it covers the raptor_git_ prefix and applies
-    # the age floor, ownership, and liveness gates. The pre-fix bare
-    # glob+rmtree here deleted EVERY raptor_git_* unconditionally, so
-    # two concurrent agentic runs destroyed each other's live clone
-    # scratch at start.
+    # Remove what killed runs have left below the temporary folder.
     from core.run.tmp_reaper import reap_stale_tmp
     reap_stale_tmp()
 
-    # From here on a stage may launch a sandboxed command, the first of them
-    # for a target without .git. (The detection is cached for the process.)
+    # From here on a stage may launch a sandboxed command. (The detection is
+    # cached for the process.)
     from core.run import agentic_keys
     from core.llm.config import get_configured_models
     from core.llm.models_config_perm import WorldReadableModelsConfigError
@@ -3754,117 +3745,6 @@ def main() -> int:
             and not getattr(args, "openant_only", False)
             and (args.codeql_cli or _codeql_available())):
         require_codeql_view(lambda: has_codeql_language(repo_path, args.languages))
-
-    # Check for .git directory (required for semgrep)
-    git_dir = repo_path / ".git"
-    if not git_dir.exists():
-        print(f"\n  No .git directory found in {repo_path}")
-        print("    Semgrep requires a git repository. Creating a temporary copy...")
-        logger.info("Target %s is not a git repo — creating temp copy", repo_path)
-
-        try:
-            import atexit
-            import shutil
-            import tempfile
-            temp_dir = Path(tempfile.mkdtemp(prefix="raptor_git_"))
-            _git_temp_dir = temp_dir
-            # atexit-register BEFORE any work that can sys.exit — otherwise the
-            # end-of-function rmtree (line ~1033) is bypassed on the sys.exit(1)
-            # paths in the except handlers below, leaking raptor_git_*/ under
-            # /tmp on every failed non-git target. atexit fires on sys.exit too.
-            def _cleanup_git_temp(p=temp_dir) -> None:
-                # ``atexit`` callbacks run after most interpreter
-                # shutdown teardown — by which point the logging
-                # module may have closed its file handles. Pre-fix
-                # we relied on ``logger.warning(...)`` to surface
-                # cleanup failures, but at exit time that often
-                # raised "I/O operation on closed file" and the
-                # warning was swallowed by the surrounding
-                # ``except Exception: pass``. Defer to ``sys.stderr``
-                # which is fd-2 and stays writable past logging
-                # shutdown — cleanup failures are visible to the
-                # operator even on Ctrl-C.
-                try:
-                    shutil.rmtree(str(p))
-                except FileNotFoundError as e:
-                    # Root already gone: this run's own late-path
-                    # rmtree, an outer cleaner (a containing test
-                    # harness's scratch sweep, tmpfiles reaping)...
-                    # Nothing leaked, so warning would be a false
-                    # alarm — but only when the tree really is gone:
-                    # pre-3.13 rmtree can propagate a mid-walk child
-                    # ENOENT with siblings still on disk, so re-check
-                    # before staying quiet.
-                    if os.path.lexists(str(p)):
-                        with contextlib.suppress(OSError, ValueError):
-                            sys.stderr.write(
-                                f"[atexit] git_temp_dir cleanup "
-                                f"failed for {p}: {e}\n",
-                            )
-                except OSError as e:
-                    # At interpreter teardown stderr can be a closed
-                    # stream (ValueError) or broken fd (OSError).
-                    with contextlib.suppress(OSError, ValueError):
-                        sys.stderr.write(
-                            f"[atexit] git_temp_dir cleanup failed for "
-                            f"{p}: {e}\n",
-                        )
-            atexit.register(_cleanup_git_temp)
-            temp_repo = temp_dir / repo_path.name
-            # Copy symlinks as-is, don't follow them into files outside the repo
-            shutil.copytree(str(repo_path), str(temp_repo), symlinks=True)
-
-            env = RaptorConfig.get_safe_env()
-            env.update({
-                "GIT_TERMINAL_PROMPT": "0",
-                # Prevent git hooks and filters from executing on untrusted content
-                "GIT_CONFIG_GLOBAL": "/dev/null",
-                "GIT_CONFIG_SYSTEM": "/dev/null",
-            })
-            # Disable hooks and filters — a malicious .gitattributes filter
-            # directive would otherwise execute arbitrary commands during
-            # git add. commit_snapshot layers its overrides on
-            # core.git._SAFE_GIT_OVERRIDES.
-            # Suppress per-call sandbox INFO lines for internal git
-            # housekeeping — the operator already sees the "Creating a
-            # temporary copy" message; 3 repeated sandbox lines are noise.
-            import logging as _logging
-
-            from core.git.snapshot import commit_snapshot
-            _sb_log = _logging.getLogger("core.sandbox.context")
-            _sb_prev = _sb_log.level
-            _sb_log.setLevel(_logging.WARNING)
-            try:
-                result = commit_snapshot(temp_repo, env)
-            finally:
-                _sb_log.setLevel(_sb_prev)
-            if result.returncode == 0:
-                repo_path = temp_repo
-                print("  Temporary git repo created for scanning")
-                logger.debug("Using temp git repo: %s", temp_repo)
-            else:
-                print("  ✗ Failed to initialize git repository: "
-                      f"{sanitise_for_terminal(str(result.stderr), max_len=300)}",
-                      file=sys.stderr)
-                logger.error("Git init failed: %s", result.stderr)
-                sys.exit(1)
-
-        except SandboxSetupError:
-            # Sandbox couldn't engage — not a git error. Propagate to the
-            # top-level handler so the operator gets the actionable message.
-            raise
-        except subprocess.TimeoutExpired:
-            print("  ✗ Git initialisation timed out", file=sys.stderr)
-            logger.error("Git init timeout")
-            sys.exit(1)
-        except FileNotFoundError:
-            print("  ✗ Git is not installed. Please install git and try again.", file=sys.stderr)
-            logger.error("Git not found in PATH")
-            sys.exit(1)
-        except Exception as e:  # noqa: BLE001
-            print(f"  ✗ Error initializing git: {sanitise_for_terminal(str(e), max_len=300)}", file=sys.stderr)
-            logger.error("Git init error: %s", e)
-            sys.exit(1)
 
     # Generate output directory with repository name and timestamp
     repo_name = repo_path.name  # Define repo_name for logging
@@ -4181,12 +4061,6 @@ def main() -> int:
                     fail_run(out_dir, threat_model_phase.get("skipped_reason") or "threat model phase did not complete")
             except Exception as e:  # noqa: BLE001
                 logger.debug("Run metadata: %s", e)
-            if _git_temp_dir and _git_temp_dir.exists():
-                import shutil
-                try:
-                    shutil.rmtree(str(_git_temp_dir))
-                except Exception as e:  # noqa: BLE001
-                    logger.debug("Failed to clean temp git dir: %s", e)
             completed = threat_model_phase.get("completed", False)
             print(f"\nThreat model only {'complete' if completed else 'skipped'}.")
             print(f"   Report: {report_file}")
@@ -7170,15 +7044,6 @@ def main() -> int:
         print(render_run_digest(read_run_digest(out_dir)))
     except Exception:  # noqa: BLE001 — a digest failure must not fail the pipeline
         logger.debug("end-of-run digest failed", exc_info=True)
-
-    # Clean up temporary git copy (if we created one for a non-git target)
-    if _git_temp_dir and _git_temp_dir.exists():
-        import shutil
-        try:
-            shutil.rmtree(str(_git_temp_dir))
-            logger.debug("Cleaned up temp git dir: %s", _git_temp_dir)
-        except Exception as e:  # noqa: BLE001
-            logger.debug("Failed to clean temp git dir: %s", e)
 
     # Successful end of the full pipeline: the run was marked complete
     # above, in-band hard failures already called sys.exit(1)/return 2.

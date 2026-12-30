@@ -8,9 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from core.config import RaptorConfig
 from core.git import get_safe_git_env, run_git, safe_git_command, safe_git_readonly_command
-from core.git.snapshot import commit_snapshot
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -106,15 +104,10 @@ def test_a_repository_of_our_own_can_be_written(tmp_path):
         assert run_git(arguments, hooks_checked=True).returncode == 0
 
 
-@pytest.mark.parametrize("existing", [False, True])
-def test_a_snapshot_trusts_only_settings_it_made(tmp_path, monkeypatch, existing):
-    if existing:
-        (tmp_path / ".git").symlink_to(tmp_path / "missing")
-    commands = []
-    monkeypatch.setattr("core.sandbox.run", lambda command, **_options: (
-        commands.append(command) or subprocess.CompletedProcess(command, 0, "", "")))
-    commit_snapshot(tmp_path, RaptorConfig.get_safe_env())
-    assert [_PIN[1] in command for command in commands] == [existing] * 3
+def _repo_hash(folder):
+    from packages.codeql.database_manager import DatabaseManager
+    manager = DatabaseManager.__new__(DatabaseManager)
+    return manager.compute_repo_hash(folder)
 
 
 def _tracked_files(folder):

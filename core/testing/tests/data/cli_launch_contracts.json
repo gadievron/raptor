@@ -105,7 +105,7 @@
     "conftest.py": "4aa439d4060c4b497bfae8a91ced89b37419591dbc6a3bf01bc932cb3bbb37d9",
     "core/analysis/tests/test_binary_oracle.py": "85f357a974b3fbf738de31701cba6460439643447275596206cce6de484726e4",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "eb3b05a1bf4d490a29b99178088277020804e1e8db072c9ad6831db10dbd7cd7",
-    "core/analysis/tests/test_binary_oracle_cli.py": "a37b5a491ae07a4b3665cb30706673794a5b25414b1b50c942d287223d3aa23c",
+    "core/analysis/tests/test_binary_oracle_cli.py": "fd2a572d7b6ce76043b573b8fd9f67f38ab72411abab8afd45c3a0579e4da65d",
     "core/analysis/tests/test_binary_oracle_e2e.py": "ec4ac6b67f96e88a5a41dba864e6bf7f1bd5495e2aaefc90f1ebd84a0fa4b28b",
     "core/analysis/tests/test_binary_oracle_edges.py": "a3385b2778566c0df9f55f96713ea9a873ac38896cfc30a6165633a928a87d4f",
     "core/analysis/tests/test_binary_oracle_floor.py": "9a9320810c2f2184edfc0686398706ae219922c17e3757071bea10c0a6f80133",
@@ -358,8 +358,7 @@
     "core/git/tests/test_clone.py": "b46aa871d74bea0ba8525f43480561bdb138527ea1d3c4ef182d6716a98c08d3",
     "core/git/tests/test_clone_repo_cli.py": "02abfd4777360310f19f2d400af462f0a60652e20514d8e59b537dd7b7b9ab88",
     "core/git/tests/test_dirty.py": "e24c71d65018e5c5a6e94fdb87dc96bbdf9b4213dc0bb53ea45db637b2baab02",
-    "core/git/tests/test_hooks_in_settings.py": "6bac8f37c6cb34f47f6a5caf79495d5039dad70cf2f3804d02889a4634c47bed",
-    "core/git/tests/test_snapshot_beside_config.py": "21f2ef41e78206ccd17847b1f1313bf509826fb736af0dae0f0044a9568d0205",
+    "core/git/tests/test_hooks_in_settings.py": "637efd6c2b243d8e84bae6488e411ca41846b9ba57048af72c968b70ae31ff6a",
     "core/git/tests/test_worktree_programs.py": "18ac8ac1bf6128b4c0c27263b9e3d868ad0cbb61054a3c5634848cf4596d49ca",
     "core/hash/tests/test_startup.py": "fb3e7239c2a5ea9417132ecfd03138aebd36b96ab97779e980c2f2fba246abf1",
     "core/hash/tests/test_text.py": "9befd353910ce07ce2d49158d60bab30f5be2d54f1cef4cae8deed9c183279aa",
@@ -453,8 +452,8 @@
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "52844223eaca3db1a20a592593d100b435a978a1849da7c7193bf76b94717bd6",
-    "core/run/tests/test_agentic_final_report.py": "bdf981e3a1577d7594c3c59c8c601580c41689ce4ad3201f4c061da7fd1a9118",
-    "core/run/tests/test_agentic_keys.py": "80068024317ed075de633f6e345ee1414caa60e2ea2a8116e77d099d2ef0184d",
+    "core/run/tests/test_agentic_final_report.py": "15c169405da87aefa4dc804fcd88cd609ec854e828be029fcb54063c2bc85e54",
+    "core/run/tests/test_agentic_keys.py": "635affc9ea28102ce16f9b3365d0f77960ee828e2ad37e356793fc7dd77cfc99",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
     "core/run/tests/test_frida_wrapper_project_pin.py": "703bafff3787653601bbcc65944660f8c477bac7479874f4eb207a35a434b875",
@@ -612,7 +611,7 @@
     "core/sandbox/tests/test_pidns_proc_mount.py": "3d0073b0ad5b2640e4b6a80b491a0d3f9c87b26637a2b2fa45bda848ca9a8d48",
     "core/sandbox/tests/test_preexec_oom.py": "e8a59c805817ef71d25c5ece651c8d2ca8380929f99eaa41c7ae6fad00f5f80c",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
-    "core/sandbox/tests/test_private_view_message.py": "3a8fe464c757df4afe5a7ceb84b0adc80bebb3e591f8e68764f27caf42d5db75",
+    "core/sandbox/tests/test_private_view_message.py": "9e82140ec94e92104d63e39431105bdce2575fdc83d35c305b3b504335403035",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_programs_below_home.py": "c09ad46a8c115552ca66e5456140437b05bd254538fb9e450885f66dd7c25846",
     "core/sandbox/tests/test_programs_left_out_of_path.py": "ba218f4a031d8c55f45e8d7397c64b05f33199bef39c0b2b5e26cad4934e9337",
@@ -1090,7 +1089,7 @@
     "packages/codeql/tests/test_iris_pack_killswitch.py": "726c3bd7e21cbf15a7400ed68b3343fbd48b1c4c286374024a91961aaa31f23f",
     "packages/codeql/tests/test_language_detector.py": "eabe523e755ce33616a44d11519384052c612e4f2605addae49cb0b32c5263b8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
-    "packages/codeql/tests/test_lost_language_reporting.py": "fccfbe95b1d9c71b90f32378ea4ebf73dc71b749d78f8522915f530999f9deab",
+    "packages/codeql/tests/test_lost_language_reporting.py": "18ca1eae844db1aa964f6fb580b9663adb670dbce2bb09085430713939fe6f7c",
     "packages/codeql/tests/test_offline.py": "487e3f1271952f81981f5b800893082590dd009287e70e47384205b6c08763e4",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
     "packages/codeql/tests/test_source_identity.py": "f7415442845acdcb58a8139b682b30c90970114091ef3880ce82bd6db9dc1749",
@@ -7559,6 +7558,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Initialize the empty repository used to test how files are classified by their Git history."
+    },
+    {
+      "path": "core/analysis/tests/test_binary_oracle_cli.py",
+      "scope": "TestGitTrackedProvenanceGate.test_a_repository_around_the_target_vouches_for_nothing",
+      "signature": "c5ae183946db9051baf8db5c8082432fde4b6c94a1bf4aad6a5c380a66dee9fb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a repository that ignores the folder being scanned."
+    },
+    {
+      "path": "core/analysis/tests/test_binary_oracle_cli.py",
+      "scope": "TestGitTrackedProvenanceGate.test_a_repository_around_the_target_vouches_for_nothing.unconfined",
+      "signature": "f7867bee81c09e2a0ee2463157f22c1d55d75ded9bcbe8663baad83d8fd18e0f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "List the tracked files of the scanned folder with Git, without a sandbox."
     },
     {
       "path": "core/analysis/tests/test_binary_oracle_cli.py",
@@ -54759,14 +54774,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run nm on the test program and read the address of main from its symbol table. Pass that address to the coverage workers."
-    },
-    {
-      "path": "core/git/tests/test_snapshot_beside_config.py",
-      "scope": "test_snapshot_beside_config",
-      "signature": "f0822950a8c9ffee2dc763ae6b9983e79ab66e2f6f5da4acbe9ecccc0a758a03",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Compare Git snapshots taken with and without a private models configuration. Allow 120 seconds per worker and check the file list and status in both reports."
     },
     {
       "path": "core/git/tests/test_hooks_in_settings.py",

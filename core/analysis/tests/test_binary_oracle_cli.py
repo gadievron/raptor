@@ -304,6 +304,25 @@ class TestGitTrackedProvenanceGate:
         assert locally_built == []
         assert repo_committed == [binary]
 
+    @pytest.mark.parametrize("own", [None, "empty"])
+    def test_a_repository_around_the_target_vouches_for_nothing(self, tmp_path, monkeypatch, own):
+        """Also where the sandbox does not hide the outer repository from git."""
+        import subprocess
+
+        def unconfined(command, **options):
+            return subprocess.run(command, env=options["env"], cwd=options["cwd"], capture_output=True, timeout=30)
+
+        monkeypatch.setattr("core.sandbox.context.run", unconfined)
+        outer = self._git_init(tmp_path)
+        (outer / ".gitignore").write_text("target/\n")
+        target = outer / "target"
+        target.mkdir()
+        if own:
+            (target / ".git").mkdir()
+        binary = target / "example"
+        binary.write_bytes(b"\x7fELF")
+        assert _filter_locally_built(target, [binary]) == ([], [binary])
+
     def test_empty_candidates_is_noop(self, tmp_path):
         locally_built, repo_committed = _filter_locally_built(
             tmp_path, [],

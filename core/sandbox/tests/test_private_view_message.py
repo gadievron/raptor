@@ -384,6 +384,6 @@ def test_a_command_stops_before_it_works(python, tmp_path, command):
     assert done.returncode == 3, output[-3000:]
     assert "falling back to" not in output and "Sandbox unavailable" not in output
     assert "Every sandboxed command then needs its own view of the filesystem" in output
-    for work in ("LANGUAGE DETECTION", "Starting automated", "Creating a temporary copy"):
+    for work in ("LANGUAGE DETECTION", "Starting automated", "RAPTOR AGENTIC"):
         assert work not in output
     assert os.listdir(project) == ["app.py"]

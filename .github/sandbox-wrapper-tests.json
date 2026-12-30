@@ -268,21 +268,6 @@
       ]
     },
     {
-      "source": "core/git/snapshot.py",
-      "entrypoints": [
-        "commit_snapshot"
-      ],
-      "contracts": [
-        "core/git/tests/test_snapshot_beside_config.py::test_snapshot_beside_config",
-        "core/git/tests/test_snapshot_beside_config.py::test_every_git_step_is_confined_to_the_copy"
-      ],
-      "contract_platforms": {
-        "darwin": [
-          "core/git/tests/test_snapshot_beside_config.py::test_every_git_step_is_confined_to_the_copy"
-        ]
-      }
-    },
-    {
       "source": "core/inventory/binary_oracle_corpora/_sandbox_exec.py",
       "entrypoints": [
         "run_build_step",

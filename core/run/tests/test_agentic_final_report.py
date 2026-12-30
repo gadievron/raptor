@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -319,6 +320,7 @@ _SCANNERS = {
     "half sarif": _WRITE + _METRICS + "(d / 'combined.sarif').write_text(found[:40])",
     "empty sarif": _WRITE + _METRICS + "(d / 'combined.sarif').write_text('{\"runs\": []}')",
 }
+_SCANNERS["names the file"] = _SCANNERS["ok"].replace("'app.py'", "sys.argv[2] + '/app.py'")
 _REPORT = ("(d / 'codeql_report.json').write_text(json.dumps({'execution_status': 'ok', "
            "'languages_detected': {'python': 1}, 'sarif_files': [str(d / 'c.sarif')], 'total_findings': 1}))")
 _CODEQL = {
@@ -330,20 +332,23 @@ _CODEQL = {
 }
 
 
-def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None, model=False):
+def _run_with_scanners(tmp_path, monkeypatch, semgrep, codeql, record, sca=None, model=False, git="target/.git"):
     """Only the two scanner programs are replaced; /agentic starts and reads them itself."""
     import subprocess
 
     module = _import_agentic()
     target, out = tmp_path / "target", tmp_path / "run"
-    (target / ".git").mkdir(parents=True)
+    target.mkdir()
+    if git:
+        (tmp_path / git).mkdir()
     (target / "app.py").write_text("print(1)\n")
     real = subprocess.Popen
 
     def popen(command, *args, **options):
         record.setdefault("started", []).append(" ".join(map(str, command)) if isinstance(command, list) else command)
         if isinstance(command, list) and any("static-analysis/scanner.py" in str(part) for part in command):
-            command = [sys.executable, "-c", _SCANNERS[semgrep], str(out / "scan")]
+            command = [sys.executable, "-c", _SCANNERS[semgrep], str(out / "scan"),
+                       command[command.index("--repo") + 1]]
         elif isinstance(command, list) and any("codeql/agent.py" in str(part) for part in command):
             command = [sys.executable, "-c", _CODEQL[codeql], str(out / "codeql")]
         return real(command, *args, **options)
@@ -465,6 +470,24 @@ def test_both_scanners_ok(tmp_path, monkeypatch, capsys):
     closing = capsys.readouterr().out.split("RAPTOR has autonomously:")[1]
     assert "\u2713 Scanned with Semgrep" in closing
     assert "\u2713 Scanned with CodeQL" in closing
+
+
+@_whole_command
+@pytest.mark.parametrize("git", [None, ".git"], ids=["no repository", "folder of a repository"])
+def test_a_folder_without_git_is_scanned_where_it_is(tmp_path, monkeypatch, capsys, git):
+    record, copies = {}, Mock(side_effect=AssertionError("the target was copied"))
+    monkeypatch.setattr("shutil.copytree", copies)
+    code, out = _run_with_scanners(tmp_path, monkeypatch, "names the file", "ok", record, git=git)
+    target = tmp_path / "target"
+    assert code == 0 and not copies.called
+    given = [line.split("--repo ")[1].split()[0] for line in record["started"] if "--repo " in line]
+    assert len(given) >= 2 and set(given) == {str(target)}
+    assert "git repository" not in capsys.readouterr().out
+    report = json.loads((out / "raptor_agentic_report.json").read_text())
+    assert report["repository"] == str(target)
+    assert f"Target: {target}" in (out / "summary.md").read_text()
+    assert json.loads((out / "scan/combined.sarif").read_text())["runs"][0]["results"][0]["locations"][0][
+        "physicalLocation"]["artifactLocation"]["uri"] == f"{target}/app.py"
 
 
 def _with_a_failing_check(monkeypatch, error):

@@ -141,8 +141,10 @@ def _filter_locally_built(
 
     When the target isn't a git repo at all (extracted tarball,
     monorepo without git), provenance is unverifiable: return
-    ``([], candidates)`` — the operator can explicitly opt back in
-    via ``--binary`` or ``--binary-auto`` when they know their builds
+    ``([], candidates)``. A repository around the target counts for
+    nothing: if it ignores the target, a program that came with the
+    target would read as the operator's own build. The operator can opt
+    back in via ``--binary`` or ``--binary-auto`` when they know their builds
     are trustworthy.
 
     Implementation: ONE ``git ls-files -z --stage`` invocation builds
@@ -188,6 +190,8 @@ def _filter_locally_built(
         from core.run.scratch import scratch_dir
         env = dict(get_safe_git_env())
         env["LC_ALL"] = "C"
+        # Git must not go on to a repository around the target.
+        env["GIT_CEILING_DIRECTORIES"] = str(repo.resolve().parent)
         # Shared strict read-only git posture (hooks / fsmonitor /
         # pager / transport neutralised); argv[0] swapped for the
         # resolved absolute git path — the sandbox's env scrub drops

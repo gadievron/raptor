@@ -225,8 +225,6 @@ def test_agentic_main_continues_with_a_partial_codeql_run(tmp_path, monkeypatch,
 
     monkeypatch.setattr(raptor_agentic.subprocess, "Popen", popen)
     monkeypatch.setattr("core.orchestration.joern_scan.joern_scan_decision", next_phase)
-    monkeypatch.setattr("core.git.snapshot.commit_snapshot",
-                        lambda *args, **kwargs: SimpleNamespace(returncode=0))
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--codeql-only",
                                       "--languages", "python,java", "--out", str(tmp_path/"run")])
