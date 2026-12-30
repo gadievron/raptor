@@ -338,6 +338,34 @@ class TestCopyFindings:
         assert len(data["findings"]) == 2
 
 
+class TestWhyNotValidated:
+    def test_the_model_of_this_run_decides(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from core.audit.orchestrator import _why_not_validated
+        from core.llm import config
+
+        near, far = (config.ModelConfig(provider="openai", model_name=name, api_key="k",
+                                        api_base=address)
+                     for name, address in (("near", "http://10.0.0.5/v1"),
+                                           ("far", "https://api.example.com/v1")))
+        monkeypatch.setattr(config, "get_configured_models", list)
+
+        def reason(default, client=None):
+            monkeypatch.setattr(config, "_get_default_primary_model", lambda: default)
+            used = client and SimpleNamespace(config=SimpleNamespace(primary_model=client))
+            return _why_not_validated(SimpleNamespace(llm_client=used, llm_budget_client=None))
+
+        assert "openai/near is local" in reason(far, near)
+        assert reason(near, far) == ""
+        assert "openai/near is local" in reason(near)
+
+    def test_an_unknown_main_model_is_not_a_permission(self):
+        from core.audit.orchestrator import _why_not_validated
+
+        assert "could not be determined" in _why_not_validated(object())
+
+
 class TestBuildPrompt:
     def test_prompt_contains_key_info(self, tmp_path):
         target = tmp_path / "target"

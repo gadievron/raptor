@@ -12954,6 +12954,7 @@ def _define_original_audit_body():
                 target_path=config.target_path,
                 out_dir=config.out_dir,
                 max_cost_usd=config.max_cost_usd,
+                kept_local=_why_not_validated(config),
             )
 
         try:
@@ -17943,6 +17944,18 @@ def _checkpoint_stop_booked(
         result.environment_fault = "the audit's checkpoint could not be written" + (
             f": {controller.stop_cause}" if controller.stop_cause else "")
     return True
+
+
+def _why_not_validated(config: OrchestratorConfig) -> str:
+    """Why /validate, which runs with Claude Code, may not see this run's findings."""
+    from core.llm.config import _get_default_primary_model, why_not_claude_code
+
+    try:
+        client = config.llm_client or config.llm_budget_client
+        main = client.config.primary_model if client else _get_default_primary_model()
+        return why_not_claude_code(main)
+    except Exception as exc:  # noqa: BLE001 — without a clear answer the code stays here
+        return f"The main model could not be determined ({type(exc).__name__})."
 
 
 def _check_budget(

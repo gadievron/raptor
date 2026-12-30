@@ -75,6 +75,7 @@ def validate_findings(
     target_path: Path,
     out_dir: Path,
     max_cost_usd: float | None = None,
+    kept_local: str = "",
     _review_fn: Any = None,
     _config: Any = None,
 ) -> OrchestratorResult:
@@ -94,6 +95,9 @@ def validate_findings(
     exact follow-up command) so the report's completeness block can
     state how many await adjudication; ``--include-dark`` on the
     follow-up import is the operator's explicit opt-in.
+
+    /validate does not start if *kept_local* says why the findings may not go
+    to Claude Code.
     """
     findings_outcomes = [
         (i, o) for i, o in enumerate(result.outcomes)
@@ -141,6 +145,9 @@ def validate_findings(
             skipped_reason=("no validate-eligible findings (dark rows "
                             "await witness-backlog adjudication)"),
         )
+    elif kept_local:
+        logger.warning("The findings are not validated. %s", kept_local)
+        postpass = ValidatePostpassResult(ran=False, skipped_reason=kept_local)
     else:
         postpass = _dispatch_validate(
             target_path=target_path,

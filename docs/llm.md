@@ -512,7 +512,10 @@ or patch is correct.
    take only the name of the main model and choose the provider by that name,
    so with a local main model they can send their work to a cloud provider. The
    `/understand` and `/validate` passes of `/agentic`, which `--gap-audit` can
-   turn on, and `/web --validate` always run with Claude Code.
+   turn on, and `/web --validate` always run with Claude Code. `/audit`
+   follows the rule: with a local main model it validates its findings only if
+   `models.json` has `{"provider": "claudecode", "role": "fallback"}`.
+   `/openant` and `/agentic --openant` always use a Claude model.
 8. Shorthand resolution: bare tokens like `haiku`, `opus`, `sonnet` match against
    configured model names. Ambiguous matches raise an error.
 

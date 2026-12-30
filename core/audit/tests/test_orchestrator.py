@@ -386,6 +386,47 @@ class TestRunOrchestrator:
         assert checked == reviewed
         assert all(checked.values())
 
+    @pytest.mark.parametrize("address, permitted, starts", [
+        ("http://127.0.0.1:8000/v1", False, False),
+        ("http://127.0.0.1:8000/v1", True, True),
+        ("https://api.example.com/v1", False, True),
+    ], ids=["local", "local-with-permission", "cloud"])
+    def test_findings_of_a_local_main_model_stay_local(
+        self, tmp_path, monkeypatch, caplog, address, permitted, starts,
+    ):
+        from core.audit.validate import ValidatePostpassResult
+        from core.llm.config import ModelConfig
+
+        target, out = _setup_target(tmp_path)
+        started = []
+        monkeypatch.setattr(
+            "core.audit.validate._dispatch_validate",
+            lambda **kw: started.append(kw) or ValidatePostpassResult(ran=True))
+        entry = {"provider": "claudecode", "role": "fallback"}
+        monkeypatch.setattr("core.llm.config.get_configured_models",
+                            lambda: [entry] if permitted else [])
+        main = ModelConfig(provider="openai", model_name="near", api_key="k",
+                           api_base=address)
+
+        def review_fn(ctx, config):
+            return ReviewOutcome(file=ctx["file"], function=ctx["function"],
+                                 status="finding", body="SQL injection confirmed",
+                                 hypothesis="SQL injection via string format",
+                                 evidence_tool="semgrep:sql-injection")
+
+        config = _review_contract_config(
+            target_path=target, out_dir=out, resume=False, validate=True,
+            sweep_validate_findings=False, batch_sloc_threshold=0)
+        monkeypatch.setattr("core.llm.config._get_default_primary_model", lambda: main)
+        run_orchestrator(config, review_fn)
+        assert len(started) == starts
+        assert (out / "findings.json").is_file()
+        record = json.loads((out / "validate-postpass.json").read_text())
+        assert record["ran"] is starts
+        reason = record["skipped_reason"]
+        assert ("openai/near is local" in reason and json.dumps(entry) in reason) != starts
+        assert ("The findings are not validated." in caplog.text) != starts
+
     @pytest.mark.parametrize("receipt", ["", "smt:check-overflow"])
     def test_consistency_leads_reach_verification_before_final_resolution(
         self, tmp_path, monkeypatch, receipt,
