@@ -529,7 +529,12 @@
       ],
       "contracts": [
         "packages/codeql/tests/test_version_probe_lifecycle.py::test_the_version_is_read_in_the_sandbox"
-      ]
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "packages/codeql/tests/test_version_probe_lifecycle.py::test_shared_probe_keeps_resolved_path_sandbox_and_temporary_wrapper"
+        ]
+      }
     },
     {
       "source": "packages/exploit_feasibility/context.py",
