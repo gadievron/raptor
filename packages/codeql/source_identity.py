@@ -22,6 +22,7 @@ from pathlib import Path
 from core.json import load_json
 from core.logging import get_logger
 from core.run.metadata import RUN_METADATA_FILE
+from core.run.waiting_notice import say_source_is_read
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.security.mac_key import KeyBusyRefused
 
@@ -34,6 +35,8 @@ _RECENT_NS = 5_000_000_000
 #: A larger project is not compared; it gets a new database for every scan.
 _MAX_BYTES = 20 * 1024 ** 3
 _MAX_ENTRIES = 2_000_000
+#: After this many seconds the user is told what takes the time.
+_SLOW_S = 5.0
 
 #: Names in ``.git`` that look like source files. Git's own files have no ending,
 #: a numeric one (a tag such as ``v1.2``) or one of the listed ones.
@@ -184,7 +187,10 @@ def _entries(root: str, skip: str | None, results: str | None) -> Iterator[tuple
 def _read_manifest(root: str, skip: str | None, results: str | None) -> SourceManifest:
     manifest = SourceManifest()
     size = 0
+    slow = time.monotonic() + _SLOW_S
     for name, facts, info in _entries(root, skip, results):
+        if time.monotonic() > slow:
+            say_source_is_read(logger.info)
         manifest[name] = facts
         if facts != "folder":
             manifest.marks[name] = _signature(info)

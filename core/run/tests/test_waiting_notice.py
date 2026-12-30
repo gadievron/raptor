@@ -66,3 +66,22 @@ def test_a_stand_in_without_a_real_stream_is_left_alone():
     proc = Proc()
     assert StderrRelay(proc).text("collected") == "collected"
     assert proc.stderr is Proc.stderr
+
+
+def test_the_reasons_for_a_new_database_are_passed_on(monkeypatch):
+    shown = []
+    monkeypatch.setattr(waiting_notice.logger, "warning", lambda text, *args: shown.append(text % args))
+    lines = [waiting_notice.rebuild_notice("cpp", reason) for reason in waiting_notice._REBUILD_REASONS]
+    for line in lines:
+        relay_waiting_notice(f"[INFO] {line}\n")
+    assert shown == lines and len(lines) == 4
+
+
+def test_reading_the_source_is_told_once_also_after_a_child_told_it(monkeypatch):
+    shown = []
+    monkeypatch.setattr(waiting_notice, "_reading_said", Event())
+    monkeypatch.setattr(waiting_notice.logger, "warning", lambda text, *_args: shown.append(text))
+    waiting_notice.relay_waiting_notice(f"[INFO] {waiting_notice._READING_SOURCE}\n")
+    waiting_notice.relay_waiting_notice(f"[INFO] {waiting_notice._READING_SOURCE}\n")
+    waiting_notice.say_source_is_read(shown.append)
+    assert shown == [waiting_notice._READING_SOURCE]

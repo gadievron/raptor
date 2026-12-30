@@ -303,3 +303,12 @@ def test_a_database_from_another_cache_folder_is_recognised(tree, tmp_path):
     forged["file_count"] = 7
     (built.parent / "cpp-metadata.json").write_text(json.dumps(forged))
     assert saved_for_other_source(built, tree)
+
+
+def test_a_slow_reading_is_told_and_a_quick_one_is_not(tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setattr(source_identity, "say_source_is_read", lambda show: shown.append(show))
+    (tmp_path / "a.c").write_text("int a;\n")
+    assert source_identity.source_manifest(tmp_path) and not shown
+    monkeypatch.setattr(source_identity, "_SLOW_S", -1.0)
+    assert source_identity.source_manifest(tmp_path) and shown

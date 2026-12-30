@@ -17,6 +17,7 @@ import pytest
 
 from core.build.build_detector import BuildSystem
 from core.testing.bound_settings import split_settings
+from packages.codeql import run_copies
 from packages.codeql.database_manager import DatabaseManager
 
 from core.testing.module_bindings import patch_module_attribute
@@ -786,14 +787,14 @@ class TestStagingPromote:
         assert not (result.database_path / "results").exists()
 
     @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
-    def test_lost_race_without_a_copy_falls_back_to_staging(
+    def test_lost_race_without_a_copy_uses_the_own_build(
             self, db_manager, tmp_path):
         """If no copy of an authenticated sibling slot can be made, fall
         back to our own staging build; the slot itself is left alone."""
         canonical = self._winner_canonical(db_manager)
         self._stamp_winner_metadata(db_manager, canonical, tmp_path)
 
-        with patch.object(db_manager, 'copy_for_run', return_value=None):
+        with patch.object(db_manager, '_copy_of_new', return_value=None):
             result, save_meta_mock = self._run_lost_race(
                 db_manager, tmp_path, canonical)
 
@@ -808,7 +809,7 @@ class TestStagingPromote:
         def fake_sandbox_run(cmd, **kwargs):
             staging_arg = Path(cmd[3])
             staging_arg.mkdir(parents=True, exist_ok=True)
-            (staging_arg / "loser-marker").write_text("loser")
+            (staging_arg / "db-loser").write_text("loser")
             r = MagicMock()
             r.returncode = 0
             r.stdout = "2.16.0"
@@ -829,13 +830,13 @@ class TestStagingPromote:
             self, result, canonical, save_meta_mock):
         """Shared oracle for the two unproven-sibling scenarios: the
         slot is neither adopted nor evicted; analysis runs from this
-        run's own staging build, detached to a GC-safe `.kept-*` name."""
+        run's own build, which is kept with the copies of the run."""
         assert result.success is True
         # NOT adopted: the result is our own build, not the slot.
         assert result.cached is False
         assert result.database_path != canonical
-        assert result.database_path.name.startswith(".kept-")
-        assert (result.database_path / "loser-marker").exists()
+        assert run_copies.is_run_copy(result.database_path)
+        assert (result.database_path / "db-loser").exists()
         # NOT evicted: the slot is untouched — a genuine winner whose
         # save_metadata simply hasn't landed yet must not lose its DB.
         assert (canonical / "winner-marker").exists()
@@ -843,7 +844,7 @@ class TestStagingPromote:
         # Our metadata must not vouch for a tree we didn't analyse at
         # the canonical slot (did_promote is False on this leg).
         save_meta_mock.assert_not_called()
-        # No live staging dirs left behind (ours was renamed to .kept-*).
+        assert not list(canonical.parent.glob(".kept-*"))
         assert not list(canonical.parent.glob(".staging-*"))
 
     def test_lost_race_unauthenticated_canonical_not_adopted(
@@ -1723,7 +1724,7 @@ class TestForceEvictionFailure:
             "the DB the operator forced away was served back as cached"
         )
         final = Path(result.database_path)
-        assert (final / "fresh-marker").exists(), (
+        assert (final / "db-python" / "trie.bin").read_bytes()[:1] == b"n", (
             "final DB must be OUR fresh build, not the stale survivor"
         )
 

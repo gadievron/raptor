@@ -27,7 +27,7 @@ def cache(tmp_path):
     data.mkdir(parents=True)
     (saved / "codeql-database.yml").write_text("primaryLanguage: cpp\n")
     (data / "data.rel").write_bytes(b"\1" * 4096)
-    for folder in ("results", "log", "diagnostic", "db-cpp/default/cache"):
+    for folder in ("results", "log", "diagnostic", "raptor-compile-cache", "db-cpp/default/cache"):
         (saved / folder).mkdir()
         (saved / folder / "file").write_text("from an analysis")
     return saved
@@ -40,9 +40,7 @@ def take(cache):
     manager.db_root = cache.parent.parent
     digest = database_content_digest(cache)
 
-    def take(just_built=False):
-        if just_built:
-            return manager.copy_for_run(cache, "cpp", digest)
+    def take():
         with patch.object(manager, "load_metadata") as metadata:
             metadata.return_value.content_digest = digest
             return manager.copy_for_run(cache, "cpp")
@@ -74,31 +72,61 @@ def test_a_linked_folder_for_copies_is_refused(cache, take, tmp_path):
     assert not list(elsewhere.iterdir())
 
 
-def test_a_changed_saved_database_is_not_used(cache, take):
+@pytest.mark.parametrize("record_first, clock, stays", [
+    (True, 1, True),        # put in place just now, its record may follow
+    (True, 3600, False),
+    (True, -3600, False),   # the clock was set back
+    (False, 1, False),      # the record is the one of this database
+])
+def test_a_damaged_saved_database_makes_room(cache, take, monkeypatch, record_first, clock, stays):
+    record = cache.parent / "cpp-metadata.json"
+
+    def place():
+        cache.rename(cache.with_name("elsewhere"))
+        cache.with_name("elsewhere").rename(cache)
     (cache / "db-cpp" / "default" / "data.rel").write_bytes(b"\3" * 4096)
+    for step in (record.touch, place) if record_first else (place, record.touch):
+        step()
+        time.sleep(0.05)
+    now = time.time() + clock
+    monkeypatch.setattr("packages.codeql.database_manager.time", SimpleNamespace(
+        time=lambda: now, time_ns=time.time_ns))
     assert take() is None
     assert not _folders(cache)
+    # Renamed, not deleted: another scan may still read it.
+    aside = list(cache.parent.glob("cpp-db.stale.*"))
+    assert cache.exists() is stays and len(aside) == (not stays)
+    assert all((path / "db-cpp").is_dir() for path in aside)
+
+
+def test_a_full_disk_message_names_the_space_of_other_copies(cache, take, caplog):
+    other = take().parent
+    (other / "cpp-db" / "db-cpp" / "big").write_bytes(b"\0" * 3 * 1024 * 1024)
+    save_json(other / "owner.json", {**load_json(other / "owner.json"), "pid_namespace": "another"})
+    with patch.object(run_copies.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+        assert take().is_dir()
+    assert other.is_dir()
+    assert f"Copies of other runs hold 3 MB in {other.parent}" in caplog.text
 
 
 def test_without_space_only_one_scan_gets_the_saved_database(cache, take):
     with patch.object(run_copies.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
         own = take()
         assert own.is_dir() and not cache.exists()
-        assert not (own / "results").exists()
+        assert not (own / "results").exists() and not (own / "raptor-compile-cache").exists()
         assert take() is None
     assert _folders(cache) == [own.parent]
 
 
-@pytest.mark.parametrize("just_built", [True, False])
 @pytest.mark.parametrize("problem", [errno.ENOSPC, errno.EACCES])
-def test_a_copy_that_fails_half_way_leaves_nothing(cache, take, problem, just_built):
+def test_a_copy_that_fails_half_way_leaves_nothing(cache, take, problem):
     def fail(source, target, **_options):
         Path(target).mkdir()
         (Path(target) / "half").write_text("half")
         raise shutil.Error([(source, target, str(OSError(problem, os.strerror(problem))))])
     with patch.object(run_copies.shutil, "copytree", side_effect=fail):
-        own = take(just_built)
-    if problem == errno.ENOSPC or just_built:
+        own = take()
+    if problem == errno.ENOSPC:
         assert own.is_dir() and not (own / "half").exists() and not cache.exists()
         assert _folders(cache) == [own.parent]
     else:
@@ -112,24 +140,32 @@ def test_the_copy_of_a_living_command_stays_however_old_it_is(cache, take):
     assert folder.is_dir()
 
 
-def test_the_copy_of_a_killed_command_is_removed_after_a_day(cache, take):
+def test_the_copy_of_a_killed_command_is_removed_by_the_next_scan(cache, take):
     folder = take().parent
     ended = subprocess.Popen([sys.executable, "-c", ""])
     ended.wait()
     save_json(folder / "owner.json", {
         **load_json(folder / "owner.json"), "pid": ended.pid, "start": "1"})
+    assert run_copies.remove_leftovers(cache.parent.parent, dry_run=True) == [str(folder)]
+    own = take().parent
+    assert _folders(cache) == [own] and cache.is_dir()
+
+
+@pytest.mark.parametrize("record", [None, "[]", "{", "{}"])
+def test_a_folder_without_a_record_may_belong_to_a_scan_that_starts_now(cache, take, record):
+    folder = take().parent
+    (folder / "owner.json").unlink()
+    if record is not None:
+        (folder / "owner.json").write_text(record)
     assert run_copies.remove_leftovers(cache.parent.parent) == []
     _make_old(folder, DAY + 60)
-    assert run_copies.remove_leftovers(cache.parent.parent, dry_run=True) == [str(folder)]
     assert run_copies.remove_leftovers(cache.parent.parent) == [str(folder)]
-    assert not folder.exists() and cache.is_dir()
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="start times are read on Linux only")
 def test_another_process_with_the_same_number_does_not_keep_a_copy(cache, take):
     folder = take().parent
     save_json(folder / "owner.json", {**load_json(folder / "owner.json"), "start": "1"})
-    _make_old(folder, DAY + 60)
     assert run_copies.remove_leftovers(cache.parent.parent) == [str(folder)]
 
 

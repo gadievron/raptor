@@ -42,6 +42,7 @@ from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.settings import bind_settings
 from core.run.safe_io import cannot_write
 from core.run.scratch import write_temp_text
+from core.run.waiting_notice import rebuild_notice
 from packages.codeql.temp_env import temporary_command
 
 
@@ -1083,7 +1084,7 @@ class DatabaseManager:
                 created_at = created_at.replace(tzinfo=timezone.utc)
             age = datetime.now(timezone.utc) - created_at
             if age > timedelta(days=max_age_days):
-                logger.debug("Cached database too old: %s days", age.days)
+                logger.info(rebuild_notice(language, "old"))
                 return None
         except Exception as e:  # noqa: BLE001 — best-effort; never fail the run
             logger.debug("Failed to parse database age: %s", e)
@@ -1116,21 +1117,16 @@ class DatabaseManager:
         logger.info("✓ Saved database fits for %s: %s", language, db_path)
         return db_path
 
-    def copy_for_run(self, saved: Path, language: str,
-                     content_digest: str | None = None) -> Path | None:
+    def copy_for_run(self, saved: Path, language: str) -> Path | None:
         """This run's own copy of a saved database, with its content checked.
 
         Only the copy is analysed. If there is no room for one, the run takes
         the saved database itself. The rename lets only one run win it, and the
         next scan builds a new one. ``None`` if neither works or the content is
-        not the saved one: the caller then builds. The scan that has just built
-        the database gives its *content_digest*, and takes the database itself
-        if it cannot be copied. Otherwise the signed record tells the digest.
+        not the one in the signed record: the caller then builds.
         """
-        just_built = content_digest is not None
-        if content_digest is None:
-            metadata = self.load_metadata(saved.parent.name, language)
-            content_digest = metadata.content_digest if metadata else None
+        metadata = self.load_metadata(saved.parent.name, language)
+        content_digest = metadata.content_digest if metadata else None
         if not content_digest:
             return None
         for last_attempt in (False, True):
@@ -1148,26 +1144,25 @@ class DatabaseManager:
                     logger.info("The saved %s database could not be copied (%s)", language, exc)
                     no_space = any(os.strerror(full) in str(exc)
                                    for full in (errno.ENOSPC, errno.EDQUOT))
-                    if not no_space and not (just_built and last_attempt):
+                    if not no_space:
                         continue
                     copied = False
-                else:
-                    no_space = not copied
                 if not copied:
                     logger.warning(
-                        "%s: this scan takes the saved %s database itself, and the next scan "
-                        "makes a new one", "Not enough disk space for a copy" if no_space
-                        else "The copy failed", language)
+                        "Not enough disk space for a copy: this scan takes the saved %s database "
+                        "itself, and the next scan makes a new one%s", language,
+                        run_copies.space_of_others(self.db_root))
                     os.rename(saved, target)
                     if not self._purge_unauthenticated_analysis_state(target, language):
                         return None
                 if database_content_digest(target) == content_digest:
                     kept = True
                     return target
-                logger.info("The copy of the saved %s database does not have the saved content",
-                            language)
+                logger.debug("the copy of the saved %s database has other content", language)
                 if not copied:
-                    return None
+                    break
+                if last_attempt:
+                    self._set_aside_damaged(saved, language, content_digest)
             except OSError as exc:
                 logger.warning("The saved %s database could not be taken for this scan (%s)",
                                language, exc)
@@ -1175,7 +1170,73 @@ class DatabaseManager:
             finally:
                 if folder is not None and not kept:
                     rmtree_hardened(folder)
+        logger.info(rebuild_notice(language, "damaged"))
         return None
+
+    def _set_aside_damaged(self, saved: Path, language: str, recorded: str) -> None:
+        """Rename a saved database that does not fit its signed record.
+
+        Otherwise it would block its place, and every scan would build again.
+        One that was put in place just now may only wait for its record: that
+        is so if the record is older than the database and little time passed.
+        A wrong answer, for example after a jump of the clock, costs a build and
+        nothing else: every scan checks its own copy.
+        """
+        try:
+            placed = os.lstat(saved).st_ctime
+            written = os.lstat(self.get_metadata_path(saved.parent.name, language)).st_ctime
+            metadata = self.load_metadata(saved.parent.name, language)
+            if metadata is None or metadata.content_digest != recorded:
+                return  # Replaced by another scan in the meantime.
+            if written < placed and (0 <= time.time() - placed
+                                     < RaptorConfig.CODEQL_DB_MISSING_METADATA_GRACE):
+                return
+            aside = saved.with_name(self._stale_marker_name(saved))
+            os.rename(saved, aside)
+            os.utime(aside, None)
+        except OSError as exc:
+            logger.debug("damaged %s database not set aside: %s", language, exc)
+
+    def _copy_of_new(self, built: Path, language: str, saved: Path) -> Path | None:
+        """This run's copy of a database it has just built and not saved yet.
+
+        Made first, so nothing another scan does to the saved one matters here.
+        """
+        folder: Path | None = None
+        own: Path | None = None
+        reason = "Not enough disk space for a copy"
+        try:
+            folder = run_copies.new_folder(self.db_root, saved)
+            target = folder / f"{language}-db"
+            if run_copies.copy(built, target):
+                reason = "It has links or cannot be read completely"
+                if database_content_digest(target) is not None:
+                    own = target
+        except OSError as exc:
+            reason = f"No copy could be made: {str(exc)[:300]}"
+        finally:
+            if folder is not None and own is None:
+                rmtree_hardened(folder)
+        if own is None:
+            logger.warning("The new %s database is used for this scan only, and the next scan "
+                           "builds it again. %s%s", language, reason,
+                           run_copies.space_of_others(self.db_root))
+        return own
+
+    def _move_to_run_folder(self, kept: Path, language: str, saved: Path) -> Path:
+        """Put a database that is used once where it is removed with the run."""
+        folder: Path | None = None
+        try:
+            folder = run_copies.new_folder(self.db_root, saved)
+            target = folder / f"{language}-db"
+            os.rename(kept, target)
+        except OSError as exc:
+            logger.debug("%s stays where it is: %s", kept, exc)
+            if folder is not None:
+                rmtree_hardened(folder)
+            return kept
+        self._remove_kept(kept)
+        return target
 
     def reuse_for_run(self, repo_path: Path, language: str,
                       out_dir: Path | None = None) -> Path | None:
@@ -1197,7 +1258,6 @@ class DatabaseManager:
             return None
         own = self.copy_for_run(saved, language)
         if own is None:
-            logger.warning("The saved %s database is not used; a new one is made", language)
             return None
         return DatabaseResult(
             success=True, language=language, database_path=own, saved_path=saved,
@@ -1205,11 +1265,6 @@ class DatabaseManager:
             extraction_summary=report_cpp_extraction(own) if language == "cpp" else None,
             errors=[], duration_seconds=time.time() - start_time, cached=True,
         )
-
-    #: Top-level analyze-writable regions deliberately OUTSIDE the
-    #: content digest (see ``_digest_included``): ``database analyze``
-    #: owns them, so the MAC'd sidecar cannot vouch for their bytes.
-    _ANALYZE_WRITABLE_TOP = ("results", "log", "diagnostic")
 
     def _purge_unauthenticated_analysis_state(
         self, db_path: Path, language: str,
@@ -1235,10 +1290,10 @@ class DatabaseManager:
         bytes are still in the tree and the caller must treat the
         entry as unservable (cache miss / fall back to own staging).
         """
-        doomed: list[Path] = [
-            db_path / name for name in self._ANALYZE_WRITABLE_TOP
-        ]
+        doomed: list[Path] = []
         try:
+            doomed.extend(child for child in db_path.iterdir()
+                          if not run_copies.is_saved_state(child.name))
             for child in sorted(db_path.iterdir()):
                 if (
                     not child.name.startswith("db-")
@@ -1340,8 +1395,9 @@ class DatabaseManager:
                     continue
                 data = load_json(slot / f"{language}-metadata.json", max_bytes=1024 * 1024)
                 if isinstance(data, dict) and data.get("repo_path") == str(repo_path):
-                    logger.info("The saved CodeQL database for %s does not match the source files "
-                                "as they are now — building a new one", language)
+                    # Names of another length come from older versions.
+                    logger.info(rebuild_notice(
+                        language, "source" if len(slot.name) == len(repo_hash) else "version"))
                     return
         except OSError as exc:
             logger.debug("saved databases not listed: %s", exc)
@@ -1668,9 +1724,11 @@ class DatabaseManager:
                 "grant's reach (%s) — refusing to serve a database the "
                 "build's own processes can still rewrite", language, e,
             )
+            self._remove_kept(kept)
             return None
         if not self._is_real_directory(kept):
             self._remove_planted_dirent(kept, language)
+            self._remove_kept(kept)
             return None
         # Same hostile-shape sweep as the promote sites, on the same
         # decision-grade footing (kept now sits outside the build
@@ -1682,9 +1740,19 @@ class DatabaseManager:
                 "symlink/special file or unreadable content) — "
                 "refusing to serve it", language,
             )
-            rmtree_hardened(kept)
+            self._remove_kept(kept)
             return None
         return kept
+
+    @staticmethod
+    def _remove_kept(kept: Path) -> None:
+        """Remove a database beside the saved one that this scan does not need."""
+        if os.path.lexists(kept):
+            rmtree_hardened(kept)
+        try:
+            kept.with_name(f"{kept.name}.owner").unlink(missing_ok=True)
+        except OSError as exc:
+            logger.debug("record of %s not removed: %s", kept, exc)
 
     def _evict_stale_canonical(
         self, repo_hash: str, language: str, max_age_days: int,
@@ -2512,6 +2580,7 @@ class DatabaseManager:
             content_digest: str | None = None
             source_after_build: str | None = None
             saved_path: Path | None = None
+            own: Path | None = None
             if success and not staging_is_real:
                 success = False
                 errors.append(
@@ -2636,7 +2705,10 @@ class DatabaseManager:
                 final_path = canonical_path
                 did_promote = False
                 used_cached = False
+                own = self._copy_of_new(staging_path, language, canonical_path)
                 try:
+                    if own is None:
+                        raise OSError(errno.ENOSPC, "this scan has no copy of its own")
                     after = source_manifest(repo_path, self.db_root, audit_run_dir)
                     if changed_since(source, after, new_files_allowed=executes_build):
                         # Used for this run only: it may hold older or newer
@@ -2726,33 +2798,11 @@ class DatabaseManager:
                             )
                         )
                         if verdict == self._SIBLING_ADOPT:
-                            own_copy = self.copy_for_run(canonical_path, language)
-                            if own_copy is not None:
-                                logger.info(
-                                    "✓ Database promoted by sibling; using cached %s", canonical_path
-                                )
-                                rmtree_hardened(staging_path)
-                                final_path, saved_path = own_copy, canonical_path
-                                used_cached = True
-                            else:
-                                logger.warning(
-                                    "No copy of the database at %s "
-                                    "could be made — analysing from this "
-                                    "run's own staging build",
-                                    canonical_path,
-                                )
-                                final_path = self._detach_staging_from_gc(
-                                    staging_path, language,
-                                    slot_dir=canonical_path.parent,
-                                )
-                                if final_path is None:
-                                    success = False
-                                    errors.append(
-                                        f"{language} staging database "
-                                        "could not be safely detached "
-                                        "from the build grant — "
-                                        "output refused"
-                                    )
+                            logger.info(
+                                "✓ Database promoted by sibling; using cached %s", canonical_path
+                            )
+                            rmtree_hardened(staging_path)
+                            used_cached = True
                         elif verdict == self._SIBLING_STAGING:
                             # Unproven: no verified sidecar vouches for
                             # the tree (a genuine winner's save may not
@@ -2761,13 +2811,10 @@ class DatabaseManager:
                             # serve-time lookups to judge once its
                             # sidecar lands; analyse from our own
                             # staging, which we just built ourselves.
-                            logger.warning(
-                                "Canonical %s exists but no verified "
-                                "metadata record vouches for its "
-                                "content — leaving the slot alone and "
-                                "analysing from this run's own staging "
-                                "build",
-                                canonical_path,
+                            logger.info(
+                                "Another scan is saving the %s database of the same source, or "
+                                "the saved one has no valid record. This scan uses the one it "
+                                "has just built", language,
                             )
                             final_path = self._detach_staging_from_gc(
                                 staging_path, language,
@@ -2881,7 +2928,7 @@ class DatabaseManager:
                         if e.errno == errno.ECANCELED:
                             logger.warning("The source changed while the CodeQL database was made; "
                                            "it is used for this scan only")
-                        else:
+                        elif own is not None:
                             logger.warning(
                                 "Could not promote staging to canonical (%s); using staging path", e
                             )
@@ -2949,17 +2996,26 @@ class DatabaseManager:
             # failure or I/O error fallback) the metadata file at canonical
             # path doesn't apply — saving it would mislead future cache
             # lookups about what's at canonical.
+            if did_promote and own is not None and database_content_digest(own) != content_digest:
+                logger.warning("The new %s database changed while it was saved, so it is not used "
+                               "by later scans", language)
+                did_promote = False
             if did_promote:
                 self.save_metadata(metadata)
             extraction_summary = (report_cpp_extraction(final_path)
                                   if success and final_path is not None and language == "cpp"
                                   else None)
-            if did_promote and success:
-                saved_path = canonical_path
-                final_path = self.copy_for_run(canonical_path, language, content_digest)
-                if final_path is None:
-                    success = False
-                    errors.append(f"the finished {language} database could not be taken for this scan")
+            if not success:
+                if own is not None:
+                    rmtree_hardened(own.parent)
+            elif own is None:
+                if final_path is not None:
+                    final_path = self._move_to_run_folder(final_path, language, canonical_path)
+            else:
+                if final_path is not None and final_path != canonical_path:
+                    self._remove_kept(final_path)
+                saved_path = canonical_path if did_promote or used_cached else None
+                final_path = own
 
             if not success:
                 fallback = self._buildless_fallback(
@@ -3369,8 +3425,7 @@ class DatabaseManager:
                 repo_dir, max_age_seconds=max(24 * 3600, days * 86400),
                 dry_run=dry_run,
             ))
-        deleted.extend(run_copies.remove_leftovers(
-            self.db_root, max_age_seconds=days * 86400, dry_run=dry_run))
+        deleted.extend(run_copies.remove_leftovers(self.db_root, dry_run=dry_run))
         if deleted:
             logger.info("%s %d database/cache entries",
                         "Would clean up" if dry_run else "Cleaned up", len(deleted))

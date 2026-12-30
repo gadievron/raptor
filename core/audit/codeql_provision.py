@@ -188,26 +188,30 @@ def databases_for_resume(
     The earlier part's own copies end with it: this one takes a new copy of the
     saved database for the same source, or makes a new database.
     """
+    from core.config import RaptorConfig
     from packages.codeql import run_copies
     from packages.codeql.source_identity import saved_for_other_source
     lasting = [p for p in recorded if not run_copies.is_run_copy(Path(p))]
     usable = validate_db_paths(lasting)
     current = [p for p in usable
                if not saved_for_other_source(Path(p), target_path, out_dir)]
-    if len(current) == len(usable) and len(lasting) == len(recorded):
+    # Older versions recorded the saved database itself. It is not analysed.
+    cache = RaptorConfig.get_codeql_db_dir().resolve()
+    named = [p for p in current if cache not in Path(p).resolve().parents]
+    if len(named) == len(recorded):
         return list(dict.fromkeys([*current, *discover_codeql_dbs(target_path, out_dir)])), None
     if len(current) < len(usable):
         print("CodeQL: the databases of the earlier part of this audit do not match the "
               "source as it is now; they are made again", flush=True)
     load_key_for_builds(target_path, out_dir=out_dir)
     provision = provision_codeql_dbs(target_path, out_dir=out_dir)
-    had = {Path(p).name.removesuffix("-db") for p in recorded if p not in lasting}
+    had = {Path(p).name.removesuffix("-db") for p in recorded if p not in named}
     again = [language for language in provision.building_languages if language in had]
     if again and len(current) == len(usable):
         print(f"CodeQL: the database of the earlier part of this audit ({', '.join(again)}) is made "
               "again, because no saved one fits the source as it is now (the source changed, or "
               "the saved one expired or was removed)", flush=True)
-    return list(dict.fromkeys([*current, *provision.db_paths])), provision.build_future
+    return list(dict.fromkeys([*named, *provision.db_paths])), provision.build_future
 
 
 def stamp_run_config_dbs(out_dir: Path, paths: list[str]) -> None:

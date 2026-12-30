@@ -26,6 +26,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.build.build_detector import BuildSystem
+from packages.codeql import run_copies
 from packages.codeql.database_manager import DatabaseManager
 
 
@@ -186,9 +187,8 @@ class TestPromoteFailureFallback:
     def test_detach_lifts_fallback_db_into_the_slot(
             self, db_manager, tmp_path):
         # Promote fails with a genuine I/O error (outcome D); the
-        # fallback DB must land at SLOT level under `.kept-*` — a kept
-        # name nested inside the `.staging-*` workspace would die with
-        # the workspace's 1h GC or the create finally.
+        # fallback DB must leave the `.staging-*` workspace, which is
+        # removed at the end, for the folder of this run.
         canonical = db_manager.db_root / "abc" / "python-db"
         import packages.codeql.database_manager as dbm
         with patch.object(dbm.os, 'rename',
@@ -196,11 +196,9 @@ class TestPromoteFailureFallback:
             result, _captured, slot = _create(db_manager, tmp_path)
         assert result.success
         final = Path(result.database_path)
-        assert final.parent == slot
-        assert final.name.startswith(".kept-python-")
+        assert run_copies.is_run_copy(final)
         assert (final / "db-info.json").exists()
-        # Workspace reaped; only the kept DB remains.
-        assert not list(slot.glob(".staging-*"))
+        assert not list(slot.iterdir())
 
     def test_failed_detach_refuses_grant_covered_db(
             self, db_manager, tmp_path):

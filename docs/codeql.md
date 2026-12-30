@@ -341,11 +341,11 @@ are not compared; after changing those, use `--force`.
 CodeQL writes into a database while it analyses it. Each run therefore works on
 its own copy, in a private folder in the database cache, and the saved database
 is never changed. Several scans of one project can run at the same time. The
-copy is removed when the command ends. If the command was killed, a later
-run removes the copy after a day. If the disk has no space for a copy, the
-scan takes the saved database itself, says so in one line, and the next scan
-builds a new one. `codeql_report.json` names both: `database_path` is the copy
-and `saved_database_path` the saved database.
+copy is removed when the command ends. If the command was killed, the next run
+removes it. If the disk has no space for a copy, the scan takes the saved
+database itself, says so in one line, and the next scan builds a new one.
+`codeql_report.json` names both: `database_path` is the copy and
+`saved_database_path` the saved database.
 
 A database that you name yourself with `--codeql-db` is used where it is,
 without a copy. Do not let two scans share one such database at the same time:

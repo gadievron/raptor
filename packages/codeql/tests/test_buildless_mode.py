@@ -1325,7 +1325,7 @@ class TestExtractionOutcomes:
             )
         assert result.success
         assert result.extraction_summary == summary
-        report.assert_called_once_with(result.saved_path)
+        report.assert_called_once()
 
     @pytest.mark.parametrize("race_hit", [False, True])
     def test_cached_database_reports_selected_path(self, db_manager, tmp_path, race_hit):

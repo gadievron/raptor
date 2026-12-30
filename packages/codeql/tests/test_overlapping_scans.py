@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from core.config import RaptorConfig
+from packages.codeql import run_copies
 from packages.codeql.database_manager import DatabaseManager
 
 pytestmark = pytest.mark.usefixtures("_owned_codeql_writer_metadata")
@@ -63,3 +65,35 @@ def test_an_analysis_does_not_cost_the_next_scan_a_build(scan):
     second = scan()
     assert second.cached
     assert not (second.database_path / "results").exists()
+
+
+def test_a_scan_keeps_its_new_database_if_another_one_takes_the_saved_one(scan, monkeypatch):
+    save = DatabaseManager.save_metadata
+
+    def save_then_lose(self, metadata):
+        save(self, metadata)
+        self.get_database_dir(metadata.repo_hash, metadata.language).rename(self.db_root / "taken")
+    monkeypatch.setattr(DatabaseManager, "save_metadata", save_then_lose)
+    assert (scan().database_path / "db-python" / "default" / "data.rel").is_file()
+
+
+def test_without_space_a_new_database_is_used_once_and_goes_with_the_run(scan, monkeypatch, caplog):
+    with monkeypatch.context() as full:
+        full.setattr(run_copies, "copy", lambda _saved, _target: False)
+        first = scan()
+    assert run_copies.is_run_copy(first.database_path) and first.saved_path is None
+    assert "Not enough disk space for a copy" in caplog.text
+    slots = [path for path in first.database_path.parents[2].iterdir() if path.name != "runs"]
+    assert not [entry for slot in slots for entry in slot.iterdir()]
+    second = scan()
+    assert not second.cached and second.saved_path.is_dir()
+
+
+def test_a_damaged_saved_database_is_replaced_once(scan, monkeypatch, caplog):
+    monkeypatch.setattr(RaptorConfig, "CODEQL_DB_MISSING_METADATA_GRACE", 0)
+    _analyse(scan().saved_path)  # as older versions did
+    second, third = scan(), scan()
+    assert not second.cached and third.cached
+    assert second.saved_path == third.saved_path
+    lines = [record for record in caplog.records if "is incomplete or was changed" in record.message]
+    assert [record.levelname for record in lines] == ["INFO"]

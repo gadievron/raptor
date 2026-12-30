@@ -33,12 +33,11 @@ logger = get_logger()
 RUNS = "runs"
 _OWNER = "owner.json"
 _FOLDER_NAME = re.compile(r"[0-9a-f]{32}")
-#: What an analysis writes. It is not part of the saved state of a database.
-ANALYSIS_FOLDERS = ("results", "log", "diagnostic")
 #: Space that stays free after a copy.
 _RESERVE = 512 * 1024 * 1024
-#: How long the copies of a run that ended without removing them stay.
-LEFTOVER_SECONDS = 24 * 3600
+#: How long a folder without a readable record stays. A scan that starts now
+#: makes the folder first and writes the record next.
+NO_RECORD_SECONDS = 24 * 3600
 #: The same if the owner cannot be checked, because it ran in another container
 #: or on another computer with the same cache.
 _UNKNOWN_OWNER_SECONDS = 7 * 24 * 3600
@@ -66,8 +65,8 @@ def owner_is_alive(record: Any, age: float) -> bool:
     """Whether the process in *record* still runs. *age* decides if that is unknown."""
     from core.project.sessions import boot_id, machine_id, pidns_id
     from core.run.metadata import _tool_pid_alive
-    if not isinstance(record, dict):
-        return False
+    if not isinstance(record, dict) or not {"pid", "machine", "boot"} <= record.keys():
+        return age < NO_RECORD_SECONDS
     if record.get("machine") != machine_id():
         return age < _UNKNOWN_OWNER_SECONDS
     if record.get("boot") != boot_id():
@@ -125,10 +124,20 @@ def belongs_to_this_run(record: dict[str, Any]) -> bool:
     return any(_same_process(record, pid) for pid in (os.getpid(), os.getppid()))
 
 
+def is_saved_state(name: str) -> bool:
+    """Whether an entry of a database folder belongs to the database as built.
+
+    Everything else was left by an analysis, for example results, logs and
+    compiled queries. No check covers those, so they are never used again.
+    """
+    return name.startswith("db-") or name in (
+        "codeql-database.yml", "src.zip", "baseline-info.json")
+
+
 def _not_copied(root: Path):
     def ignore(folder: str, names: list[str]) -> list[str]:
         if Path(folder) == root:
-            return [name for name in names if name in ANALYSIS_FOLDERS]
+            return [name for name in names if not is_saved_state(name)]
         return [name for name in names if name == "cache"]
     return ignore
 
@@ -176,6 +185,20 @@ def _folders(db_root: Path) -> list[tuple[Path, Any, float]]:
     return found
 
 
+def space_of_others(db_root: Path) -> str:
+    """One sentence on the space that copies of other runs hold, or nothing."""
+    try:
+        size = sum(_size(database) for folder, record, _age in _folders(db_root)
+                   if not (isinstance(record, dict) and belongs_to_this_run(record))
+                   for database in folder.iterdir() if database.is_dir())
+    except OSError:
+        return ""
+    if size < 1024 * 1024:
+        return ""
+    return (f". Copies of other runs hold {size // (1024 * 1024)} MB in {Path(db_root) / RUNS}; "
+            "a folder there can be deleted if no scan uses it, also not in another container")
+
+
 def remove_own(db_root: Path) -> None:
     """Remove the copies that belong to this process."""
     try:
@@ -205,13 +228,12 @@ def _remove_in_process(pid: int, db_root: str) -> None:
         remove_own(Path(db_root))
 
 
-def remove_leftovers(db_root: Path, *, max_age_seconds: float = LEFTOVER_SECONDS,
-                     dry_run: bool = False) -> list[str]:
+def remove_leftovers(db_root: Path, *, dry_run: bool = False) -> list[str]:
     """Remove the copies of commands that ended without doing it themselves."""
     removed = []
     try:
         for folder, record, age in _folders(db_root):
-            if age >= max(LEFTOVER_SECONDS, max_age_seconds) and not owner_is_alive(record, age):
+            if not owner_is_alive(record, age):
                 if dry_run or rmtree_hardened(folder):
                     removed.append(str(folder))
     except OSError as exc:

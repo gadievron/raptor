@@ -124,7 +124,7 @@ def test_a_build_that_edits_the_source_is_used_once(scan, project, monkeypatch):
                         lambda text, *args, **_kwargs: lines.append(text % args if args else text))
     scan.build = lambda language: (project / "main.c").write_text("int changed;\n")
     result = scan("cpp")["cpp"]
-    assert result.database_path.name.startswith(".kept-")
+    assert result.saved_path is None
     assert ("The source changed while the CodeQL database was made; it is used for this scan only"
             in lines)
 
@@ -139,12 +139,12 @@ def test_a_file_changed_and_changed_back_is_used_once(scan, project, monkeypatch
         source.write_text(content)
 
     scan.build = edit_and_undo
-    assert scan("cpp", traced=False)["cpp"].database_path.name.startswith(".kept-")
+    assert scan("cpp", traced=False)["cpp"].saved_path is None
 
 
 def test_only_a_signed_state_after_the_build_is_accepted(scan, project):
     scan.build = _object_files(project)
     first = scan("cpp")["cpp"]
-    record = first.database_path.parent / "cpp-metadata.json"
+    record = first.saved_path.parent / "cpp-metadata.json"
     record.write_text(record.read_text().replace('"file_count": 1', '"file_count": 2'))
     assert not scan("cpp")["cpp"].cached

@@ -469,6 +469,22 @@ class TestResumeRevalidation:
         assert provision.databases_for_resume(tmp_path, tmp_path, [str(removed)])[0] == []
         assert "(cpp) is made again, because no saved one fits" in capsys.readouterr().out
 
+    def test_resume_copies_a_saved_database_that_an_older_version_recorded(self, tmp_path, monkeypatch):
+        from core.audit import codeql_provision as provision
+        from core.config import RaptorConfig
+        from packages.codeql import source_identity
+        cache = tmp_path / "cache"
+        saved = cache / "abc" / "cpp-db"
+        saved.mkdir(parents=True)
+        (saved / "codeql-database.yml").write_text("primaryLanguage: cpp\n")
+        monkeypatch.setattr(RaptorConfig, "get_codeql_db_dir", lambda: cache)
+        monkeypatch.setattr(source_identity, "saved_for_other_source", lambda *a: False)
+        monkeypatch.setattr(provision, "load_key_for_builds", lambda *a, **k: None)
+        monkeypatch.setattr(provision, "provision_codeql_dbs", lambda *a, **k:
+                            provision.CodeqlProvision(db_paths=["/new/copy/cpp-db"]))
+        found, _future = provision.databases_for_resume(tmp_path, tmp_path, [str(saved)])
+        assert found == ["/new/copy/cpp-db"]
+
     def test_stamp_merges_built_paths_into_run_config(self, tmp_path):
         from core.audit.resume import load_run_config, save_run_config
 

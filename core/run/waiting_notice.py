@@ -9,6 +9,7 @@ import logging
 import re
 import subprocess
 import threading
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +18,20 @@ _NOTICE = re.compile(
     rf"\bWaiting for ({'|'.join(_NAMES.values())}) to answer; this machine seems busy\s*$")
 _LANGUAGE = "cpp|csharp|go|java|javascript|kotlin|python|ruby|rust|swift|typescript"
 _RELEASE = r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,2}"
+#: Why a saved CodeQL database is not used.
+_REBUILD_REASONS = {
+    "source": "does not match the source files as they are now",
+    "version": "was made by an older version of RAPTOR",
+    "old": "is older than the time set for saved databases",
+    "damaged": "is incomplete or was changed, often by a stopped scan",
+}
+_READING_SOURCE = ("Reading all source files of the project, to see if a saved CodeQL database fits. "
+                   "This can take minutes for a large project")
+_READING = re.compile(re.escape(_READING_SOURCE) + r"\s*$")
 _OTHER_NOTICES = re.compile(
-    rf"(?:RAPTOR's own CodeQL queries for (?:{_LANGUAGE}) "
+    rf"(?:The saved CodeQL database for (?:{_LANGUAGE}) "
+    rf"(?:{'|'.join(map(re.escape, _REBUILD_REASONS.values()))})\. RAPTOR builds a new one"
+    rf"|RAPTOR's own CodeQL queries for (?:{_LANGUAGE}) "
     r"(?:are starting; the first run prepares them and can take several minutes"
     r"|are still running \([0-9]{1,4} min\))"
     rf"|The installed CodeQL is {_RELEASE}\. RAPTOR uses (codeql/(?:{_LANGUAGE})-queries) {_RELEASE}, "
@@ -51,11 +64,28 @@ def too_new_queries_notice(cli_version: str, pack: str, downloaded: str, release
             f"{instead}Update CodeQL to use the newer queries")
 
 
+def rebuild_notice(language: str, reason: str) -> str:
+    """Why RAPTOR builds a CodeQL database although it has saved one."""
+    return f"The saved CodeQL database for {language} {_REBUILD_REASONS[reason]}. RAPTOR builds a new one"
+
+
+_reading_said = threading.Event()
+
+
+def say_source_is_read(show: Callable[[str], object]) -> None:
+    """Tell once per process that all source files are being read."""
+    if not _reading_said.is_set():
+        _reading_said.set()
+        show(_READING_SOURCE)
+
+
 def relay_waiting_notice(line: str) -> None:
     """Show *line* of a child if it is one of the notices; nothing else is passed on."""
     match = _NOTICE.search(line[-200:])
     if match:
         logger.warning("Waiting for %s to answer; this machine seems busy", match.group(1))
+    elif _READING.search(line[-400:]):
+        say_source_is_read(logger.warning)
     elif match := _OTHER_NOTICES.search(line[-400:]):
         logger.warning("%s", match.group(0).rstrip())
 
