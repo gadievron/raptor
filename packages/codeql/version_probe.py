@@ -9,7 +9,8 @@ import subprocess
 from core.logging import get_logger
 
 from core.analysis.rule_versions import version_tuple
-from core.run.toolprobe import probe
+from core.run.scratch import scratch_dir
+from core.run.toolprobe import PATIENT_TIMEOUT_S, ToolInfo, probe_patiently
 from .temp_env import temporary_command
 
 logger = get_logger()
@@ -17,6 +18,10 @@ logger = get_logger()
 _BANNER = "CodeQL command-line toolchain release "
 _BARE_RELEASE = re.compile(r"v?[0-9]{1,6}\.[0-9]{1,6}(?:\.[0-9]{1,6})?")
 _MAX_VERSION_TEXT_CHARS = 64 * 1024
+
+#: For the operator, when an unanswered version check cost something.
+NO_ANSWER = (f"CodeQL gave no usable answer to the version check within {PATIENT_TIMEOUT_S:.0f} s; "
+             "the machine may be busy. Run again")
 
 
 def parse_version_output(stdout: str, stderr: str) -> str | None:
@@ -49,7 +54,6 @@ def _run_in_sandbox(executable: str, command: list[str], *, timeout: float,
     It can read its own installation, write a temporary folder and use no
     network. The sandbox chooses the environment and the working folder.
     """
-    from core.run.scratch import scratch_dir
     from core.sandbox import SandboxSetupError, run
     from core.sandbox.python_paths import python_runtime_tool_paths
     from .tool_paths import codeql_tool_paths
@@ -70,7 +74,10 @@ def _run_in_sandbox(executable: str, command: list[str], *, timeout: float,
 
 
 def read_codeql_version(executable: str) -> str | None:
-    """Read a fresh version with bounded retained text and parsing input."""
+    """The CLI's version, or ``None`` if it is unknown, which is not "too old".
+
+    An answer is remembered for this process and this exact file.
+    """
     try:
         resolved = shutil.which(executable)
         if resolved is None:
@@ -79,11 +86,49 @@ def read_codeql_version(executable: str) -> str | None:
         # The existing probe interface accepts a program plus argv. When a
         # temporary-directory wrapper is needed, probe that trusted wrapper
         # with the pinned CodeQL executable retained in its argument list.
-        info = probe(command[0], args=tuple(command[1:]), timeout=30,
-                     run=functools.partial(_run_in_sandbox, resolved))
+        info = probe_patiently(
+            command[0], args=tuple(command[1:]), executable=resolved,
+            run=functools.partial(_run_in_sandbox, resolved))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         logger.warning("CodeQL version probe unavailable: %s", type(exc).__name__)
         return None
     if info is None or info.returncode != 0:
         return None
     return parse_version_output(info.stdout, info.stderr)
+
+
+def build_free_option_refused(executable: str | None) -> bool:
+    """Whether the CLI itself says that it does not know ``--build-mode=none``.
+
+    For a CLI whose version is unknown. The question is asked in an empty folder
+    and never names the scanned project, so nothing in a project can influence the
+    answer. ``False`` means "known, or no answer": then use the option, and an
+    old CLI refuses the real command too. Whether the CLI knows the option does
+    not depend on the language, so it is asked once and for a fixed one.
+    """
+    if executable is None:
+        return False
+    option = "--build-mode=none"
+    try:
+        resolved = shutil.which(executable)
+        if resolved is None:
+            return False
+        # The source folder does not exist: a CLI that knows the option stops there.
+        command = temporary_command(
+            [os.path.realpath(resolved), "database", "create", option,
+             "--language=cpp", "--source-root=none", "db"], scoped=True)
+        info = probe_patiently(
+            command[0], args=tuple(command[1:]), executable=resolved,
+            run=functools.partial(_run_in_sandbox, resolved),
+            answered=lambda info: info.returncode in (0, 2), attempts=1)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        logger.warning("CodeQL option check unavailable: %s", type(exc).__name__)
+        return False
+    return _refuses(info, option)
+
+
+def _refuses(info: ToolInfo | None, option: str) -> bool:
+    if info is None or info.returncode != 2:
+        return False
+    names = {f"Unknown option: '{option}'", f"Unknown option: '{option.partition('=')[0]}'"}
+    return any(line.strip() in names for line in info.stderr.splitlines())

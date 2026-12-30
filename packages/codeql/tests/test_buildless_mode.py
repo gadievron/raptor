@@ -147,14 +147,18 @@ class TestSupportsBuildlessCpp:
         assert not supported
         assert "2.16" in detail
 
-    def test_missing_version_unsupported(self, db_manager):
-        supported, detail = self._probe(db_manager, None)
-        assert not supported
-        assert "could not be determined" in detail
-
-    def test_unparseable_version_unsupported(self, db_manager):
-        supported, _detail = self._probe(db_manager, "release candidate")
-        assert not supported
+    @pytest.mark.parametrize("version", [None, "release candidate"])
+    @pytest.mark.parametrize("language", ["cpp", "java", "csharp"])
+    def test_unknown_version_uses_the_build_free_mode(self, db_manager, monkeypatch, version, language):
+        from packages.codeql import version_probe
+        refused = MagicMock(side_effect=[False, True])
+        monkeypatch.setattr(version_probe, "build_free_option_refused", refused)
+        with patch.object(db_manager, 'get_codeql_version', return_value=version):
+            assert db_manager.supports_buildless(language) == (True, version_probe.NO_ANSWER)
+            # A missing answer is not kept; the CLI's own refusal is.
+            assert not db_manager.supports_buildless(language)[0]
+            assert not db_manager.supports_buildless(language)[0]
+        assert refused.call_count == 2
 
     def test_probe_is_cached_per_instance(self, db_manager):
         calls = []
@@ -335,12 +339,15 @@ class TestOldCliDegradation:
         # fallback to a traced build.
         assert cmd is None
 
-    def test_unknown_version_clear_error(self, db_manager, tmp_path):
-        result, cmd = _run_create(
-            db_manager, tmp_path, language="cpp", version=None,
+    @pytest.mark.parametrize("language", ["cpp", "java", "csharp"])
+    def test_unknown_version_creates_build_free(self, db_manager, tmp_path, monkeypatch, language):
+        from packages.codeql import version_probe
+        monkeypatch.setattr(version_probe, "build_free_option_refused", lambda *_args: False)
+        _result, cmd = _run_create(
+            db_manager, tmp_path, language=language, version=None,
         )
-        assert not result.success
-        assert cmd is None
+        assert "--build-mode=none" in cmd
+        assert not any(str(part).startswith("--command") for part in cmd)
 
     def test_error_mentions_explicit_opt_in(self, db_manager, tmp_path):
         result, _cmd = _run_create(

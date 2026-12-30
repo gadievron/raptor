@@ -248,8 +248,15 @@ construction: `database create` runs with the sandbox network
 blocked, so an autobuild that needs to fetch dependencies always
 fails, while buildless extraction proceeds with unresolved
 dependencies at reduced type fidelity. Version floors: CLI >= 2.16
-for C/C++, >= 2.16.4 for Java, >= 2.17.1 for C#; older CLIs get a
-clear skip, never a silent fallback to a traced build. When an
+for C/C++, >= 2.16.4 for Java, >= 2.17.1 for C#. With an older CLI,
+C/C++ is skipped with a clear message, and Java and C# run the
+project's own build in the sandbox, disclosed by a loud banner and in
+the run report. An unknown version does not count as an older one: the
+version check may take 60 seconds and is repeated once, because a busy
+machine can be slow to start Java. If there is still no answer, RAPTOR
+uses the build-free mode, and the project's build is not started. When
+a language has no results, the console, the report and the run record
+name the language and the reason, and the run counts as partial. When an
 operator's explicit traced build (`--traced-build` /
 `--build-command`) fails for a buildless-capable language, one
 buildless retry runs with a loud degradation warning and a

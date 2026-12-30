@@ -94,7 +94,7 @@ def test_shared_probe_keeps_resolved_path_sandbox_and_temporary_wrapper(binary, 
     assert wrapped == [[str(binary), 'version']]
     command, options = calls[0]
     assert command == [str(wrapper_path), str(binary), 'version']
-    assert options['block_network'] and options['restrict_reads'] and options['timeout'] == 30
+    assert options['block_network'] and options['restrict_reads'] and options['timeout'] == 60
     assert options['cwd'] == options['output'] and str(binary.parent) in options['tool_paths']
 
 

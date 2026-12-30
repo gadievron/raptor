@@ -582,6 +582,16 @@ class DatabaseResult:
     extraction_summary: dict[str, int | bool] | None = None
 
 
+def old_cli_runs_project_build(language: str) -> bool:
+    """The one place that decides what a verified old CLI does.
+
+    For a CLI without the build-free mode for *language*: ``True`` runs the
+    project's own build (sandboxed and disclosed), ``False`` leaves the
+    language out. Never asked because of a missing answer.
+    """
+    return language != "cpp"
+
+
 class DatabaseManager:
     """
     Manages CodeQL database lifecycle.
@@ -699,11 +709,15 @@ class DatabaseManager:
         success, a human-readable reason on failure.  Version floors
         come from :data:`BUILDLESS_MIN_VERSIONS`; a language absent
         from that table has no buildless mode and reads as
-        unsupported.  Never raises; an absent/unparseable CLI reads as
-        unsupported so callers can degrade with a clear skip (cpp) or
-        a disclosed traced build (java/csharp) instead of a crash.
-        Cached per manager instance and language (the CLI doesn't
-        change mid-run).
+        unsupported.  Never raises.
+
+        An unknown version is not an old one. The CLI is then asked
+        whether it knows the option, and only its own refusal reads as
+        unsupported. Without any answer the result is ``(True,
+        NO_ANSWER)``: extraction uses the build-free mode, which an old
+        CLI refuses, and the project's build never runs because of a
+        missing answer. Verified results are cached per manager instance
+        and language.
         """
         cache: dict[str, tuple[bool, str]] = getattr(self, "_buildless_probes", None)  # type: ignore[assignment]
         if cache is None:
@@ -721,25 +735,32 @@ class DatabaseManager:
             cache[language] = result
             return result
         version = self.get_codeql_version()
-        if not version:
-            result = (False, "CodeQL CLI version could not be determined")
-        else:
+        parts = None
+        if version:
             try:
                 parts = tuple(int(p) for p in version.split(".")[:3])
             except ValueError:
-                result = (False, f"unparseable CodeQL version {version!r}")
-            else:
-                if parts < min_version:
-                    result = (
-                        False,
-                        (
-                            f"CodeQL {version} < "
-                            f"{'.'.join(map(str, min_version))} "
-                            f"— {language} --build-mode=none unsupported"
-                        ),
-                    )
-                else:
-                    result = (True, version)
+                logger.warning("unparseable CodeQL version %r", version)
+        if parts is None:
+            from .version_probe import NO_ANSWER, build_free_option_refused
+            if not build_free_option_refused(self.codeql_cli):
+                logger.warning(
+                    "%s: %s if results are missing. Using the build-free mode.",
+                    language, NO_ANSWER,
+                )
+                return True, NO_ANSWER
+            result = (False, "this CodeQL CLI does not know --build-mode=none")
+        elif parts < min_version:
+            result = (
+                False,
+                (
+                    f"CodeQL {version} < "
+                    f"{'.'.join(map(str, min_version))} "
+                    f"— {language} --build-mode=none unsupported"
+                ),
+            )
+        else:
+            result = (True, str(version))
         cache[language] = result
         return result
 
@@ -1984,7 +2005,7 @@ class DatabaseManager:
         )
         if buildless:
             supported, detail = self.supports_buildless(language)
-            if not supported and language == "cpp":
+            if not supported and not old_cli_runs_project_build(language):
                 # C/C++ has no safe alternative on an old CLI:
                 # hard-skip rather than silently running the repo's
                 # build.

@@ -1062,7 +1062,7 @@
     "packages/code_understanding/tests/test_reporting.py": "691c0de2d62d85a5bc6bffdc03fb345606828d1de244af2f1436283846ddf88f",
     "packages/code_understanding/tests/test_understand_resume.py": "d8e68740f54d176d3659cf5af691770fc371c8bef70ff8e13b605161b6282a8e",
     "packages/codeql/tests/conftest.py": "6ee0307a94c36ce1eb97fe7cf018d2ab05694e3837be102895756a57e00155dd",
-    "packages/codeql/tests/test_buildless_mode.py": "c19076cc2e0d4ddb8c4e139f3939eb93014eb85691acbba00669036d158d22ea",
+    "packages/codeql/tests/test_buildless_mode.py": "d67552176b43e6a07a79b09f80fe42d504f0467b5f5ee7d827571380c9f50c58",
     "packages/codeql/tests/test_cache_key_after_launch.py": "ca1a84629e83bcc6d638e3a2e6ab9097947b87457b82164d6790fd270db85bc6",
     "packages/codeql/tests/test_curated_queries.py": "1a059a6ea8b202cc66e213b881e67dfebc754fe4438b836e6b6b8c33182948d8",
     "packages/codeql/tests/test_database_manager.py": "23f11a7fdb8feb67135c8c44b065dc320a2d48b26ac6356855c332eeaeff248d",
@@ -1073,11 +1073,12 @@
     "packages/codeql/tests/test_language_detector.py": "e03c9b3d1ab71e3fa5b3352c135462cea2eae898ccc40f3e3e9c46a631407ab8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
     "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286",
-    "packages/codeql/tests/test_offline.py": "925fdf7ea38066a8bbb2b5690900fa69d3621bf6cbc67a2bd5464e5582ae8315",
+    "packages/codeql/tests/test_offline.py": "cb83a3bf780d6aa65b1e9d1fb6f1f5d3dffc6aacde739ece37ac1ffd23a8b721",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
     "packages/codeql/tests/test_taint_mad_pass.py": "26795ba5a15b8950c0557614aed9851025caf2eed82cbfb780168d2b5974e005",
     "packages/codeql/tests/test_temp_env.py": "82517f5bb7000f4fac6bcc036f051ed7600d58c692d88fe7133cd04b2c20a81b",
     "packages/codeql/tests/test_threat_models.py": "191defdc6d184f7dbc0320676ec914c5e5ccb2de9b2ab62173544bd529e1e771",
+    "packages/codeql/tests/test_unknown_version.py": "129bc7f9daf3cb7c4a6fa87f1de43d0bc46e8b9858873532aba9be572072fa79",
     "packages/cve_diff/tests/unit/cli/test_libexec_lifecycle.py": "63f673cec5c1bdac20de9c56438041c9a1648dee292941df6df6797275071b79",
     "packages/cve_diff/tests/unit/cli/test_libexec_parse.py": "65c97f20192969910c367e7eb3ea101771a99b0fbd460b477dc530c5bc0f41d8",
     "packages/cve_diff/tests/unit/cli/test_libexec_trajectory_e2e.py": "679e1866b784b3a9615a4105749c79f2ddf8b49260edb2b5ebb1b42d2cc00a1a",
@@ -58340,6 +58341,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check in a fresh process that the cache key is loaded before the sample builds start running concurrently."
+    },
+    {
+      "path": "packages/codeql/tests/test_unknown_version.py",
+      "scope": "cli.make",
+      "signature": "33d550ad0c380ab6b03b74c406daf192835e000c2dd04abdccfecc1d0d5842c2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Start a sample CodeQL program that answers slowly, refuses an option or gives no answer to its version check."
     },
     {
       "path": "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py",

@@ -109,6 +109,7 @@ _DIR_PREFIXES = (
     "raptor-crash-",
     "raptor-replay-",
     "raptor-semgrep-version-",
+    "raptor-codeql-version-",
     "raptor-codeql-resolve-",
     "raptor-llm-",
     "raptor-cc-cwd-",

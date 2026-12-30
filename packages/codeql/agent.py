@@ -40,9 +40,11 @@ from packages.codeql.database_manager import (
     SOURCE_EXTRACTED_LANGUAGES,
     DatabaseManager,
     DatabaseResult,
+    old_cli_runs_project_build,
 )
 from packages.codeql.language_detector import LanguageDetector, LanguageInfo
 from packages.codeql.query_runner import QueryResult, QueryRunner
+from packages.codeql.version_probe import NO_ANSWER
 
 if TYPE_CHECKING:
     from core.reporting.options import ReportOptions
@@ -124,6 +126,12 @@ def _write_candidates_sarif(augmented_sarif, new_ids, out_path):
         return None
 
 
+def _short_reason(errors: list[str], default: str) -> str:
+    """The first error as one short printable line; its text may come from a project."""
+    first = next((" ".join(str(error).split()) for error in errors if str(error).strip()), default)
+    return sanitise_for_terminal(first, max_len=200)
+
+
 @dataclass
 class CodeQLWorkflowResult:
     """Complete workflow result."""
@@ -170,6 +178,9 @@ class CodeQLWorkflowResult:
     # language, e.g. "IRIS (python)".
     failed_passes: list[str] = field(default_factory=list)
 
+    # Why a language in ``lost_languages`` has no results, one line each.
+    lost_language_reasons: dict[str, str] = field(default_factory=dict)
+
     @property
     def lost_languages(self) -> list[str]:
         """Detected or requested languages without a successful analysis."""
@@ -196,7 +207,10 @@ class CodeQLWorkflowResult:
         """What this run did not cover, in words; empty when nothing is known."""
         parts = []
         if self.lost_languages:
-            parts.append(f"No results for: {', '.join(self.lost_languages)}")
+            named = [f"{lang} ({self.lost_language_reasons[lang]})"
+                     if self.lost_language_reasons.get(lang) else lang
+                     for lang in self.lost_languages]
+            parts.append(f"No results for: {', '.join(named)}")
         if self.failed_passes:
             parts.append(f"Failed query passes: {', '.join(self.failed_passes)}")
         return "; ".join(parts)
@@ -456,6 +470,7 @@ class CodeQLAgent:
         cache_integrity.prepare_for_run()
 
         errors = []
+        lost_language_reasons: dict[str, str] = {}
         build_cleanup_paths: list[Path] = []
 
         sage_build_cmd: str | None = None
@@ -566,6 +581,7 @@ class CodeQLAgent:
             language_build_map = {}
             traced_languages = set()
             buildless_languages = set()
+            unanswered_languages = set()
             for lang in detected:
                 if traced_build or (build_commands and lang in build_commands):
                     # Operator explicitly opted this language into a
@@ -593,7 +609,9 @@ class CodeQLAgent:
                     supported, detail = (
                         self.database_manager.supports_buildless(lang)
                     )
-                    if not supported and lang == "cpp":
+                    if detail == NO_ANSWER:
+                        unanswered_languages.add(lang)
+                    if not supported and not old_cli_runs_project_build(lang):
                         # No safe alternative for C/C++ — skip rather
                         # than silently run the repo's build.
                         msg = (
@@ -604,6 +622,8 @@ class CodeQLAgent:
                         )
                         logger.warning(msg)
                         errors.append(msg)
+                        lost_language_reasons[lang] = (
+                            f"{detail}; update the CodeQL CLI and run again")
                         continue
                     if supported:
                         logger.info(
@@ -738,6 +758,9 @@ class CodeQLAgent:
                 for lang, result in failed_dbs.items():
                     logger.warning("  - %s: %s", lang, ', '.join(result.errors[:2]))
                     errors.extend(result.errors)
+                    lost_language_reasons[lang] = (
+                        (f"{NO_ANSWER}; " if lang in unanswered_languages else "")
+                        + _short_reason(result.errors, "no database was created"))
 
             if not successful_dbs:
                 error = "No databases created successfully"
@@ -754,6 +777,7 @@ class CodeQLAgent:
                     sarif_files=[],
                     errors=[error] + errors,
                     untrusted_build_languages=untrusted_build_languages,
+                    lost_language_reasons=lost_language_reasons,
                 )
 
             logger.info("\n✓ Created %d database(s):", len(successful_dbs))
@@ -824,6 +848,8 @@ class CodeQLAgent:
                 else:
                     logger.error("  - %s: Analysis failed", lang)
                     errors.extend(result.errors)
+                    lost_language_reasons[lang] = _short_reason(
+                        result.errors, "the analysis failed")
 
             for lang, result in iris_results.items():  # type: ignore[assignment]
                 if result.success and result.sarif_path:  # type: ignore[attr-defined]
@@ -859,6 +885,9 @@ class CodeQLAgent:
                         failed_passes.append(f'{label} ({language})')
                         errors.append(f'{prefix}{label} analysis failed for {language}')
                         errors.extend(query_result.errors)
+
+            if self.query_runner.threat_models_unverified():
+                failed_passes.append(f"threat models ({NO_ANSWER})")
 
             threat_model_overlap = None
             if self.query_runner.active_threat_models():
@@ -923,6 +952,7 @@ class CodeQLAgent:
                 taint_mad=taint_mad_cell,
                 untrusted_build_languages=untrusted_build_languages,
                 failed_passes=failed_passes,
+                lost_language_reasons=lost_language_reasons,
             )
 
             if workflow_result.missing_coverage:
@@ -1297,6 +1327,7 @@ class CodeQLAgent:
                 "execution_status": getattr(result, "execution_status", "error"),
                 "lost_languages": list(getattr(result, "lost_languages", [])),
                 "missing_coverage": getattr(result, "missing_coverage", ""),
+                "lost_language_reasons": dict(getattr(result, "lost_language_reasons", {})),
                 "total_findings": int(getattr(result, "total_findings", 0)),
                 "sarif_files": [str(p) for p in getattr(result, "sarif_files", [])],
                 "error": "to_dict() raised mid-serialization; see raptor.log",

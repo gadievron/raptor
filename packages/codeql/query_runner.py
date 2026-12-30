@@ -572,6 +572,12 @@ class QueryRunner:
                             ".".join(map(str, THREAT_MODEL_MIN_VERSION)))
         return models if gate else ()
 
+    def threat_models_unverified(self) -> bool:
+        """Whether the configured threat models were left out for want of a version."""
+        return (not self.active_threat_models() and RaptorConfig.CODEQL_THREAT_MODELS_ENABLED
+                and bool(RaptorConfig.CODEQL_THREAT_MODELS)
+                and _release_version(self._codeql_version()) is None)
+
     def _threat_model_args(self) -> list:
         """``--threat-model=<name>`` flags for the analyze command."""
         return [f"--threat-model={m}" for m in self.active_threat_models()]

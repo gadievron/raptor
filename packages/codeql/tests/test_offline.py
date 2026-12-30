@@ -321,6 +321,7 @@ def test_agent_reports_missing_query_pass(tmp_path, monkeypatch, offline_mode, l
     agent.build_detector = MagicMock()
     agent.database_manager = MagicMock()
     agent.query_runner = MagicMock()
+    agent.query_runner.threat_models_unverified.return_value = False
     agent.database_manager.create_databases_parallel.return_value = {
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False)}
     agent.query_runner.analyze_all_databases.return_value = {
