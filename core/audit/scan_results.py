@@ -231,7 +231,7 @@ class EarlierResults:
         parts = []
         if self.repeated:
             parts.append(f"CodeQL scans again ({', '.join(sorted(self.repeated))}), because its "
-                         "earlier results do not belong to the source as it is now")
+                         "earlier results come from another database")
         if self.baseline_repeated:
             parts.append("the baseline scan was made again, because the source changed")
         if self.changed:

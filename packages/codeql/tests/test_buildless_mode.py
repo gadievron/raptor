@@ -965,7 +965,7 @@ class TestBuildModeCacheContract:
                 db_manager, repo, traced_build=False, expect_build=False,
             )
         assert result.cached is True
-        assert result.database_path == planted
+        assert result.saved_path == planted and result.database_path != planted
         assert any(
             "Serving traced-build cached" in rec.getMessage()
             for rec in caplog.records
@@ -978,7 +978,7 @@ class TestBuildModeCacheContract:
             db_manager, repo, traced_build=False, expect_build=False,
         )
         assert result.cached is True
-        assert result.database_path == planted
+        assert result.saved_path == planted and result.database_path != planted
 
     def test_explicit_build_replaces_source_only_cache(
             self, db_manager, repo):
@@ -1154,7 +1154,7 @@ class TestBuildModeCacheContract:
 
 @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
 class TestServePurgesAnalyzeWritableState:
-    """A cache serve must clear the analyze-writable regions the
+    """A run's copy must not have the analyze-writable regions the
     content digest deliberately leaves uncovered (results/, log/,
     diagnostic/, evaluator cache under db-*): ``--no-rerun`` replays
     result state found inside the database, so planted pre-baked
@@ -1173,31 +1173,32 @@ class TestServePurgesAnalyzeWritableState:
         cache.mkdir(parents=True)
         (cache / "stale.bin").write_bytes(b"\2" * 64)
 
-    def test_serve_clears_planted_results_and_evaluator_cache(
+    def test_the_copy_has_no_planted_results_or_evaluator_cache(
             self, db_manager, repo):
         planted = _plant_cached_db(db_manager, repo, "cpp", "buildless")
         # Planted AFTER the digest stamp — all four regions are
         # digest-excluded, so the serve-time recompute still matches.
         self._plant_analysis_state(planted)
 
-        served = db_manager.get_cached_database(repo, "cpp")
+        copy = db_manager.reuse_for_run(repo, "cpp")
 
-        assert served == planted
-        assert not (planted / "results").exists()
-        assert not (planted / "log").exists()
-        assert not (planted / "diagnostic").exists()
-        assert not (planted / "db-cpp" / "default" / "cache").exists()
-        # Digest-covered content is untouched.
-        assert (planted / "codeql-database.yml").exists()
-        assert (planted / "db-cpp" / "blob.bin").exists()
+        assert copy is not None and copy != planted
+        assert not (copy / "results").exists()
+        assert not (copy / "log").exists()
+        assert not (copy / "diagnostic").exists()
+        assert not (copy / "db-cpp" / "default" / "cache").exists()
+        # Digest-covered content is there, and the saved one is untouched.
+        assert (copy / "codeql-database.yml").exists()
+        assert (copy / "db-cpp" / "blob.bin").exists()
+        assert (planted / "results").exists()
 
-    def test_serve_refused_when_purge_fails(self, db_manager, repo):
+    def test_a_database_taken_without_space_is_refused_when_purge_fails(self, db_manager, repo):
         _plant_cached_db(db_manager, repo, "cpp", "buildless")
-        with patch.object(
+        with patch("packages.codeql.run_copies.copy", return_value=False), patch.object(
             db_manager, '_purge_unauthenticated_analysis_state',
             return_value=False,
         ):
-            assert db_manager.get_cached_database(repo, "cpp") is None
+            assert db_manager.reuse_for_run(repo, "cpp") is None
 
     def test_purge_helper_clears_odd_shapes(self, db_manager, repo):
         """Direct helper contract: a regular FILE squatting on an
@@ -1324,7 +1325,7 @@ class TestExtractionOutcomes:
             )
         assert result.success
         assert result.extraction_summary == summary
-        report.assert_called_once_with(result.database_path)
+        report.assert_called_once_with(result.saved_path)
 
     @pytest.mark.parametrize("race_hit", [False, True])
     def test_cached_database_reports_selected_path(self, db_manager, tmp_path, race_hit):
@@ -1333,6 +1334,7 @@ class TestExtractionOutcomes:
         with patch.object(db_manager, "get_cached_database",
                           side_effect=[None, cached] if race_hit else [cached]), \
              patch.object(db_manager, "compute_repo_hash", return_value="abc"), \
+             patch.object(db_manager, "copy_for_run", side_effect=lambda saved, _language: saved), \
              patch.object(db_manager, "load_metadata", return_value=None), \
              patch.object(db_manager, "get_codeql_version", return_value="2.26.3"), \
              patch("packages.codeql.database_manager.report_cpp_extraction",

@@ -46,6 +46,9 @@ class _FakeManager:
         self.cache_probes.append(language)
         return self.cached.get(language)
 
+    def reuse_for_run(self, repo_path, language, out_dir=None):
+        return self.get_cached_database(repo_path, language, out_dir=out_dir)
+
     def supports_buildless(self, language):
         if language in self.buildless:
             return True, ""
@@ -450,6 +453,21 @@ class TestResumeRevalidation:
         assert found == ([str(own)] if changed else [str(own), str(saved)])
         assert future is (build if changed else None)
         assert ("made again" in capsys.readouterr().out) is changed
+
+    def test_resume_takes_a_new_copy_and_never_asks_for_the_removed_one(
+        self, tmp_path, monkeypatch, capsys, caplog,
+    ):
+        from core.audit import codeql_provision as provision
+        removed = tmp_path / "runs" / ("0" * 32) / "cpp-db"
+        monkeypatch.setattr(provision, "load_key_for_builds", lambda *a, **k: None)
+        given = provision.CodeqlProvision(db_paths=["/new/copy/cpp-db"])
+        monkeypatch.setattr(provision, "provision_codeql_dbs", lambda *a, **k: given)
+        found, _future = provision.databases_for_resume(tmp_path, tmp_path, [str(removed)])
+        assert found == ["/new/copy/cpp-db"]
+        assert str(removed) not in caplog.text and not capsys.readouterr().out
+        given.db_paths, given.building_languages = [], ["cpp"]
+        assert provision.databases_for_resume(tmp_path, tmp_path, [str(removed)])[0] == []
+        assert "(cpp) is made again, because no saved one fits" in capsys.readouterr().out
 
     def test_stamp_merges_built_paths_into_run_config(self, tmp_path):
         from core.audit.resume import load_run_config, save_run_config

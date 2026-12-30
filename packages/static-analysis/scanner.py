@@ -1756,6 +1756,9 @@ def run_codeql(
         # Orphan opt-in for the agent itself (core.run.parent_liveness)
         # — paired with start_new_session below by contract.
         agent_env["RAPTOR_PARENT_WATCHDOG"] = str(os.getpid())
+        # The databases of the child belong to this command.
+        from packages.codeql.run_copies import remove_at_exit
+        remove_at_exit()
         proc = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,

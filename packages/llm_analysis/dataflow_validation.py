@@ -91,10 +91,9 @@ def discover_codeql_databases(out_dir: Path) -> dict[str, Path]:
       1. Read `<out_dir>/codeql/codeql_report.json` for the
          `databases_created` field. This is the authoritative source —
          packages/codeql/agent.py writes it after a successful build.
-         The actual DB lives under a content-addressed cache path
-         (`<repo>/codeql_dbs/<hash>/<lang>-db`) outside the run dir,
-         and only the report knows the path. Most production runs hit
-         this branch.
+         The database lies in the cache, outside the run dir, and only
+         the report knows the path. Most production runs hit this branch.
+         A later command gets its own copy of the saved database.
 
       2. Fallback: scan `<out_dir>/codeql/` for DB-shaped directories
          (those containing `codeql-database.yml`). Useful when the
@@ -120,14 +119,12 @@ def discover_codeql_databases(out_dir: Path) -> dict[str, Path]:
             for lang, info in (data.get("databases_created") or {}).items():
                 if not isinstance(info, dict) or not info.get("success"):
                     continue
-                db_path = info.get("database_path")
-                if not db_path:
-                    continue
-                p = Path(db_path)
-                if (p / "codeql-database.yml").is_file():
-                    norm = _normalise_language(lang) or lang
-                    if norm not in out:
-                        out[norm] = p
+                norm = _normalise_language(lang) or lang
+                if norm not in out:
+                    from packages.codeql.database_manager import database_of_report
+                    database = database_of_report(info, lang)
+                    if database is not None:
+                        out[norm] = database
         except OSError:
             # Parse failures already fold to None inside load_json;
             # only filesystem probes below the parse can still raise.

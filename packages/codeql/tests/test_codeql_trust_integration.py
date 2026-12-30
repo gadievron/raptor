@@ -96,6 +96,7 @@ def test_unsafe_target_proceeds_with_trust_override(tmp_path):
     fake_db = tmp_path / "fake-db"
     fake_db.mkdir()
     with patch.object(dm, "get_cached_database", return_value=fake_db), \
+         patch.object(dm, "copy_for_run", return_value=fake_db), \
          patch.object(dm, "load_metadata", return_value=None):
         result = dm.create_database(target, "python")
 
@@ -130,6 +131,7 @@ def test_safe_target_does_not_short_circuit_at_trust_gate(tmp_path):
     fake_db = tmp_path / "fake-db"
     fake_db.mkdir()
     with patch.object(dm, "get_cached_database", return_value=fake_db), \
+         patch.object(dm, "copy_for_run", return_value=fake_db), \
          patch.object(dm, "load_metadata", return_value=None):
         result = dm.create_database(target, "python")
 

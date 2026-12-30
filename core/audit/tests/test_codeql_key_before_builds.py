@@ -30,6 +30,8 @@ def test_both_databases_are_signed_and_the_key_is_kept_from_the_builds(tmp_path,
         def get_cached_database(self, *_args, **_kwargs):
             return None
 
+        reuse_for_run = get_cached_database
+
         def supports_buildless(self, _language):
             return True, ""
 
@@ -86,6 +88,8 @@ def test_without_a_build_the_key_is_not_loaded(tmp_path, monkeypatch):
         def get_cached_database(self, *_args, **_kwargs):
             return tmp_path / "cached"
 
+        reuse_for_run = get_cached_database
+
     class Detector:
         def __init__(self, _target):
             pass
@@ -115,6 +119,8 @@ def test_no_key_for_a_build_that_will_not_happen(tmp_path, monkeypatch, why):
     class Manager:
         def get_cached_database(self, *_args, **_kwargs):
             return None
+
+        reuse_for_run = get_cached_database
 
     class Detector:
         def __init__(self, _target):

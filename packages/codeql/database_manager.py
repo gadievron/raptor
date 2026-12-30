@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
 
-from typing import TypedDict
+from typing import Any, TypedDict
 
 # Path setup for direct CLI invocation. `os.environ["RAPTOR_DIR"]`
 # (no fallback) is the canonical project root marker — see CLAUDE.md
@@ -106,6 +106,7 @@ from core.security.credential_env import (
     is_credential_redirect_shaped,
 )
 from packages.codeql.cache_integrity import EntryUnchecked
+from packages.codeql import run_copies
 from packages.codeql.source_identity import (
     SourceManifest, changed_since, manifest_digest, source_manifest,
 )
@@ -582,6 +583,46 @@ class DatabaseResult:
     cached: bool = False  # Was this from cache?
     # Invocation outcomes, not a function-coverage or bug-detection verdict.
     extraction_summary: dict[str, int | bool] | None = None
+    # The saved database that database_path is this run's copy of.
+    saved_path: Path | None = None
+
+
+_COPIES_OF_REPORTS: dict[str, Path] = {}
+
+
+def database_of_report(entry: dict[str, Any], language: str) -> Path | None:
+    """The database that a CodeQL report names, for a later step or a later run.
+
+    The scan that wrote the report analysed its own copy, which is removed when
+    its command ends. A later command gets a new copy of the saved database. If
+    there is none any more, one line says so.
+    """
+    named, saved = entry.get("database_path"), entry.get("saved_database_path")
+    if not isinstance(named, str) or not named:
+        return None
+    path = Path(named)
+    present = (path / "codeql-database.yml").is_file()
+    record = run_copies.record_of(path)
+    if present and (record is None or run_copies.belongs_to_this_run(record)):
+        return path
+    earlier = _COPIES_OF_REPORTS.get(named)
+    if earlier is not None and earlier.is_dir():
+        return earlier
+    if isinstance(saved, str) and saved:
+        try:
+            manager = DatabaseManager()
+            known = manager.get_database_dir(Path(saved).parent.name, language)
+            copy = manager.copy_for_run(known, language) if known == Path(saved) else None
+        except (OSError, RuntimeError, ValueError) as exc:
+            logger.debug("no copy of the database of an earlier scan: %s", exc)
+            copy = None
+        if copy is not None:
+            _COPIES_OF_REPORTS[named] = copy
+            return copy
+    logger.warning(
+        "The %s CodeQL database of the earlier scan is no longer there, so checks that need it "
+        "are left out. Run /codeql or /agentic again to make a new one", language)
+    return None
 
 
 def old_cli_runs_project_build(language: str) -> bool:
@@ -900,6 +941,7 @@ class DatabaseManager:
         repo_hash: str | None = None,
         build_command: str | None = None,
         out_dir: Path | None = None,
+        check_content: bool = True,
     ) -> Path | None:
         """
         Check if valid cached database exists.
@@ -936,9 +978,12 @@ class DatabaseManager:
                 ``None`` skips the check.
             out_dir: The folder for the results of this run. It does not
                 count as source if it lies inside the project.
+            check_content: Compare the bytes too. Left out by callers that
+                check them on their own copy.
 
         Returns:
-            Path to cached database or None
+            Path of the saved database or None. It is never analysed: take a
+            copy with :meth:`copy_for_run`.
         """
         if max_age_days is None:
             max_age_days = self._cache_ttl_days()
@@ -946,7 +991,7 @@ class DatabaseManager:
             repo_hash = self.compute_repo_hash(repo_path, out_dir=out_dir)
         for slot in (repo_hash, *self._slots_after_build(repo_hash, language)):
             found = self._serve_slot(slot, repo_hash, language, max_age_days,
-                                     traced_build, build_command)
+                                     traced_build, build_command, check_content)
             if found is not None:
                 return found
         return None
@@ -973,7 +1018,7 @@ class DatabaseManager:
 
     def _serve_slot(
         self, repo_hash: str, source_key: str, language: str, max_age_days: int,
-        traced_build: bool | None, build_command: str | None,
+        traced_build: bool | None, build_command: str | None, check_content: bool,
     ) -> Path | None:
         """The database of one entry, if it passes every check for this request."""
         db_path = self.get_database_dir(repo_hash, language)
@@ -1058,7 +1103,7 @@ class DatabaseManager:
         # the unstamped-sidecar upgrade path. A None recompute means
         # the tree is unreadable or hostile-shaped (internal symlink /
         # special file) — never served either way.
-        digest = database_content_digest(db_path)
+        digest = database_content_digest(db_path) if check_content else metadata.content_digest
         if digest is None or metadata.content_digest != digest:
             logger.warning(
                 "Cached %s database content does not match its stamped "
@@ -1068,20 +1113,98 @@ class DatabaseManager:
             )
             return None
 
-        # The digest deliberately leaves the analyze-writable regions
-        # uncovered — so nothing vouches for their bytes, and
-        # ``--no-rerun`` would replay them as this run's verdicts.
-        # Clear them before serving; a failed clear is a miss.
-        if not self._purge_unauthenticated_analysis_state(db_path, language):
-            logger.warning(
-                "Cached %s database carries analyze-written state "
-                "that could not be cleared — treating as a cache "
-                "miss and rebuilding", language,
-            )
-            return None
-
-        logger.info("✓ Using cached database for %s: %s", language, db_path)
+        logger.info("✓ Saved database fits for %s: %s", language, db_path)
         return db_path
+
+    def copy_for_run(self, saved: Path, language: str,
+                     content_digest: str | None = None) -> Path | None:
+        """This run's own copy of a saved database, with its content checked.
+
+        Only the copy is analysed. If there is no room for one, the run takes
+        the saved database itself. The rename lets only one run win it, and the
+        next scan builds a new one. ``None`` if neither works or the content is
+        not the saved one: the caller then builds. The scan that has just built
+        the database gives its *content_digest*, and takes the database itself
+        if it cannot be copied. Otherwise the signed record tells the digest.
+        """
+        just_built = content_digest is not None
+        if content_digest is None:
+            metadata = self.load_metadata(saved.parent.name, language)
+            content_digest = metadata.content_digest if metadata else None
+        if not content_digest:
+            return None
+        for last_attempt in (False, True):
+            folder: Path | None = None
+            kept = False
+            try:
+                if not self._is_real_directory(saved):
+                    return None
+                folder = run_copies.new_folder(self.db_root, saved)
+                target = folder / f"{language}-db"
+                try:
+                    copied = run_copies.copy(saved, target)
+                except OSError as exc:
+                    # Another scan may just have replaced the saved one.
+                    logger.info("The saved %s database could not be copied (%s)", language, exc)
+                    no_space = any(os.strerror(full) in str(exc)
+                                   for full in (errno.ENOSPC, errno.EDQUOT))
+                    if not no_space and not (just_built and last_attempt):
+                        continue
+                    copied = False
+                else:
+                    no_space = not copied
+                if not copied:
+                    logger.warning(
+                        "%s: this scan takes the saved %s database itself, and the next scan "
+                        "makes a new one", "Not enough disk space for a copy" if no_space
+                        else "The copy failed", language)
+                    os.rename(saved, target)
+                    if not self._purge_unauthenticated_analysis_state(target, language):
+                        return None
+                if database_content_digest(target) == content_digest:
+                    kept = True
+                    return target
+                logger.info("The copy of the saved %s database does not have the saved content",
+                            language)
+                if not copied:
+                    return None
+            except OSError as exc:
+                logger.warning("The saved %s database could not be taken for this scan (%s)",
+                               language, exc)
+                return None
+            finally:
+                if folder is not None and not kept:
+                    rmtree_hardened(folder)
+        return None
+
+    def reuse_for_run(self, repo_path: Path, language: str,
+                      out_dir: Path | None = None) -> Path | None:
+        """This run's copy of the saved database that fits the source as it is now."""
+        saved = self.get_cached_database(repo_path, language, out_dir=out_dir,
+                                         check_content=False)
+        return self.copy_for_run(saved, language) if saved else None
+
+    def _reuse(
+        self, repo_path: Path, repo_hash: str, language: str, *, traced_build: bool | None,
+        build_command: str | None, start_time: float,
+    ) -> DatabaseResult | None:
+        """The result for a saved database that fits, with a copy for this run."""
+        saved = self.get_cached_database(
+            repo_path, language, traced_build=traced_build, repo_hash=repo_hash,
+            build_command=build_command, check_content=False,
+        )
+        if not saved:
+            return None
+        own = self.copy_for_run(saved, language)
+        if own is None:
+            logger.warning("The saved %s database is not used; a new one is made", language)
+            return None
+        return DatabaseResult(
+            success=True, language=language, database_path=own, saved_path=saved,
+            metadata=self.load_metadata(saved.parent.name, language),
+            extraction_summary=report_cpp_extraction(own) if language == "cpp" else None,
+            errors=[], duration_seconds=time.time() - start_time, cached=True,
+        )
 
     #: Top-level analyze-writable regions deliberately OUTSIDE the
     #: content digest (see ``_digest_included``): ``database analyze``
@@ -1452,6 +1575,12 @@ class DatabaseManager:
                 info = entry.lstat()
                 if not math.isfinite(info.st_mtime) or info.st_mtime >= entry_cutoff:
                     continue
+                if name.startswith(".kept-") and run_copies.owner_is_alive(
+                    load_json(entry.with_name(f"{name.removesuffix('.owner')}.owner"),
+                              max_bytes=64 * 1024),
+                    now - info.st_mtime,
+                ):
+                    continue
                 if not dry_run:
                     if stat.S_ISDIR(info.st_mode):
                         if not rmtree_hardened(entry):
@@ -1531,6 +1660,7 @@ class DatabaseManager:
             slot_dir if slot_dir is not None else staging_path.parent
         ) / f".kept-{language}-{os.getpid()}-{secrets.token_hex(4)}"
         try:
+            save_json(kept.with_name(f"{kept.name}.owner"), run_copies.owner_record())
             os.rename(staging_path, kept)
         except OSError as e:
             logger.error(
@@ -1829,25 +1959,11 @@ class DatabaseManager:
         # cached buildless DB (fidelity downgrade against an operator
         # trust assertion — see get_cached_database).
         if not force:
-            cached_db = self.get_cached_database(
-                repo_path, language, traced_build=traced_build,
-                repo_hash=repo_hash, build_command=build_command,
-            )
-            if cached_db:
+            reused = self._reuse(repo_path, repo_hash, language, traced_build=traced_build,
+                                 build_command=build_command, start_time=start_time)
+            if reused:
                 held.close()
-                duration = time.time() - start_time
-                metadata = self.load_metadata(cached_db.parent.name, language)
-                return DatabaseResult(
-                    success=True,
-                    language=language,
-                    database_path=cached_db,
-                    extraction_summary=(report_cpp_extraction(cached_db)
-                                        if language == "cpp" else None),
-                    metadata=metadata,
-                    errors=[],
-                    duration_seconds=duration,
-                    cached=True,
-                )
+                return reused
 
             if source is not None:
                 self._say_why_not_reused(repo_path, repo_hash, language)
@@ -1905,21 +2021,11 @@ class DatabaseManager:
         # promoted their staging to canonical between our initial cache
         # miss (line 304) and now. If so, use theirs and skip the build.
         if not force:
-            cached = self.get_cached_database(
-                repo_path, language, traced_build=traced_build,
-                repo_hash=repo_hash, build_command=build_command,
-            )
-            if cached:
+            reused = self._reuse(repo_path, repo_hash, language, traced_build=traced_build,
+                                 build_command=build_command, start_time=start_time)
+            if reused:
                 held.close()
-                duration = time.time() - start_time
-                metadata = self.load_metadata(cached.parent.name, language)
-                return DatabaseResult(
-                    success=True, language=language,
-                    database_path=cached, metadata=metadata,
-                    extraction_summary=(report_cpp_extraction(cached)
-                                        if language == "cpp" else None),
-                    errors=[], duration_seconds=duration, cached=True,
-                )
+                return reused
 
         # Stale eviction independent of force — handles the case where
         # canonical exists but is older than the TTL.
@@ -2405,6 +2511,7 @@ class DatabaseManager:
             # None on every non-promote outcome.
             content_digest: str | None = None
             source_after_build: str | None = None
+            saved_path: Path | None = None
             if success and not staging_is_real:
                 success = False
                 errors.append(
@@ -2619,24 +2726,18 @@ class DatabaseManager:
                             )
                         )
                         if verdict == self._SIBLING_ADOPT:
-                            # Adoption is a cache serve: clear the
-                            # analyze-writable regions the digest
-                            # cannot vouch for (--no-rerun would
-                            # replay them as this run's verdicts).
-                            if self._purge_unauthenticated_analysis_state(
-                                canonical_path, language,
-                            ):
+                            own_copy = self.copy_for_run(canonical_path, language)
+                            if own_copy is not None:
                                 logger.info(
                                     "✓ Database promoted by sibling; using cached %s", canonical_path
                                 )
                                 rmtree_hardened(staging_path)
+                                final_path, saved_path = own_copy, canonical_path
                                 used_cached = True
                             else:
                                 logger.warning(
-                                    "Sibling's canonical %s "
-                                    "authenticated but its analyze-"
-                                    "written state could not be "
-                                    "cleared — analysing from this "
+                                    "No copy of the database at %s "
+                                    "could be made — analysing from this "
                                     "run's own staging build",
                                     canonical_path,
                                 )
@@ -2850,6 +2951,15 @@ class DatabaseManager:
             # lookups about what's at canonical.
             if did_promote:
                 self.save_metadata(metadata)
+            extraction_summary = (report_cpp_extraction(final_path)
+                                  if success and final_path is not None and language == "cpp"
+                                  else None)
+            if did_promote and success:
+                saved_path = canonical_path
+                final_path = self.copy_for_run(canonical_path, language, content_digest)
+                if final_path is None:
+                    success = False
+                    errors.append(f"the finished {language} database could not be taken for this scan")
 
             if not success:
                 fallback = self._buildless_fallback(
@@ -2869,11 +2979,8 @@ class DatabaseManager:
                 errors=errors,
                 duration_seconds=time.time() - start_time,
                 cached=used_cached,
-                extraction_summary=(
-                    report_cpp_extraction(final_path)
-                    if success and final_path is not None and language == "cpp"
-                    else None
-                ),
+                saved_path=saved_path,
+                extraction_summary=extraction_summary,
             )
 
         except subprocess.TimeoutExpired:
@@ -3056,7 +3163,7 @@ class DatabaseManager:
             if (result.success and saved is not None and saved.source_after_build is not None
                     and before_key in (saved.repo_hash, saved.source_after_build)
                     and saved.source_after_build != after_key
-                    and result.database_path == self.get_database_dir(saved.repo_hash, language)):
+                    and result.saved_path == self.get_database_dir(saved.repo_hash, language)):
                 saved.source_after_build = after_key
                 self.save_metadata(saved)
 
@@ -3262,6 +3369,8 @@ class DatabaseManager:
                 repo_dir, max_age_seconds=max(24 * 3600, days * 86400),
                 dry_run=dry_run,
             ))
+        deleted.extend(run_copies.remove_leftovers(
+            self.db_root, max_age_seconds=days * 86400, dry_run=dry_run))
         if deleted:
             logger.info("%s %d database/cache entries",
                         "Would clean up" if dry_run else "Cleaned up", len(deleted))

@@ -269,6 +269,8 @@ class CodeQLWorkflowResult:
                 'success': result.success,
                 'language': result.language,
                 'database_path': str(result.database_path) if result.database_path else None,
+                # database_path is a copy that is removed when the command ends.
+                'saved_database_path': str(result.saved_path) if result.saved_path else None,
                 'metadata': result.metadata.to_dict() if result.metadata else None,
                 'errors': result.errors,
                 'duration_seconds': result.duration_seconds,

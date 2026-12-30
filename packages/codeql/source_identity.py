@@ -255,7 +255,12 @@ def saved_for_other_source(database: Path, repo_path: Path, out_dir: Path | None
     earlier one. A database that RAPTOR did not save is the operator's choice.
     """
     from core.config import RaptorConfig
-    from packages.codeql import cache_integrity
+    from packages.codeql import cache_integrity, run_copies
+    copy = run_copies.record_of(database)
+    if copy is not None:
+        if not isinstance(copy.get("saved"), str):
+            return True
+        database = Path(copy["saved"])
     slot, name = os.path.split(os.path.realpath(database))
     root, slot_name = os.path.split(slot)
     if name.startswith(".kept-"):

@@ -85,7 +85,7 @@ def test_a_traced_build_is_not_repeated_over_its_own_output(scan, project):
     first = scan("cpp")["cpp"]
     second = scan("cpp")["cpp"]
     assert not scan.started
-    assert second.cached and second.database_path == first.database_path
+    assert second.cached and second.saved_path == first.saved_path
     assert second.metadata.content_digest == first.metadata.content_digest
     # The state before the build fits too.
     (project / "cpp.o").unlink()

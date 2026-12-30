@@ -150,9 +150,7 @@ def discover_codeql_dbs(target_path: Path, out_dir: Path | None = None) -> list[
         detected = detector.detect_languages_tiered(codeql_filter=True)
         found: list[str] = []
         for language in sorted(detected):
-            cached = manager.get_cached_database(
-                Path(target_path), language, out_dir=out_dir,
-            )
+            cached = manager.reuse_for_run(Path(target_path), language, out_dir)
             if cached is not None:
                 found.append(str(cached))
         return found
@@ -187,17 +185,28 @@ def databases_for_resume(
 
     A recorded database from RAPTOR's cache was made from the source as it was
     then. If the source changed since, it is not used and a new one is made.
+    The earlier part's own copies end with it: this one takes a new copy of the
+    saved database for the same source, or makes a new database.
     """
+    from packages.codeql import run_copies
     from packages.codeql.source_identity import saved_for_other_source
-    usable = validate_db_paths(recorded)
+    lasting = [p for p in recorded if not run_copies.is_run_copy(Path(p))]
+    usable = validate_db_paths(lasting)
     current = [p for p in usable
                if not saved_for_other_source(Path(p), target_path, out_dir)]
-    if len(current) == len(usable):
+    if len(current) == len(usable) and len(lasting) == len(recorded):
         return list(dict.fromkeys([*current, *discover_codeql_dbs(target_path, out_dir)])), None
-    print("CodeQL: the databases of the earlier part of this audit do not match the "
-          "source as it is now; they are made again", flush=True)
+    if len(current) < len(usable):
+        print("CodeQL: the databases of the earlier part of this audit do not match the "
+              "source as it is now; they are made again", flush=True)
     load_key_for_builds(target_path, out_dir=out_dir)
     provision = provision_codeql_dbs(target_path, out_dir=out_dir)
+    had = {Path(p).name.removesuffix("-db") for p in recorded if p not in lasting}
+    again = [language for language in provision.building_languages if language in had]
+    if again and len(current) == len(usable):
+        print(f"CodeQL: the database of the earlier part of this audit ({', '.join(again)}) is made "
+              "again, because no saved one fits the source as it is now (the source changed, or "
+              "the saved one expired or was removed)", flush=True)
     return list(dict.fromkeys([*current, *provision.db_paths])), provision.build_future
 
 
@@ -214,9 +223,11 @@ def stamp_run_config_dbs(out_dir: Path, paths: list[str]) -> None:
         cfg = load_run_config(Path(out_dir))
         if not isinstance(cfg, dict):
             return
+        from packages.codeql.run_copies import is_run_copy
         earlier = cfg.get("codeql_db_paths") or []
         trusted = provenance.verify_codeql_dbs(cfg, Path(out_dir))
-        merged = list(dict.fromkeys([*earlier, *paths]))
+        lasting = [p for p in earlier if not is_run_copy(Path(p)) or Path(p).is_dir()]
+        merged = list(dict.fromkeys([*lasting, *paths]))
         cfg["codeql_db_paths"] = merged
         cfg["codeql_db_path"] = merged[0]
         # Never sign paths that were not signed before.
@@ -369,13 +380,8 @@ def provision_codeql_dbs(
     traced_languages: set[str] = set()
     for language in sorted(detected):
         try:
-            # TTL/TOCTOU residue: the cache probe validates age and
-            # structure NOW; the pre-sweep consumes the path minutes
-            # later, and a concurrent cleanup could evict it in
-            # between. The consumers already degrade per-call on a
-            # missing/invalid database (the run continues without the
-            # channel), so the race costs receipts, never correctness.
-            cached = manager.get_cached_database(target_path, language, out_dir=out_dir)
+            # The audit's own copy: no other run changes or removes it.
+            cached = manager.reuse_for_run(target_path, language, out_dir)
         except Exception:  # noqa: BLE001
             logger.debug(
                 "codeql cache probe failed for %s", language, exc_info=True,

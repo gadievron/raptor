@@ -667,7 +667,7 @@ code as vulnerable -- tool output is the verdict.
 | `--scope <dir>` | Restrict to a subdirectory (repeatable; successive scoped runs accumulate) |
 | `--pin <file:function>` | Guarantee a review slot ahead of the `--budget` cut (repeatable) |
 | `--out <dir>` | Output directory |
-| `--codeql-db <path>` | CodeQL database for query dispatch and pre-sweep (repeatable — one per language; dispatch routes by file language) |
+| `--codeql-db <path>` | CodeQL database for query dispatch and pre-sweep (repeatable — one per language; dispatch routes by file language). Used in place, so do not share one between two runs at the same time |
 | `--max-cost <USD>` | Stop after spending this many dollars on LLM calls |
 | `--deepen-reserve <fraction>` | Slice of `--max-cost` held back for the deepen phase so announced re-reviews can execute (default 0.15; 0 disables) |
 | `--max-time <seconds>` | Wall-clock time limit |

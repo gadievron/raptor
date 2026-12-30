@@ -4501,6 +4501,9 @@ def main() -> int:
         codeql_env.update(RaptorConfig.operator_settings_env())
         # Orphan opt-in — same contract as the scanner spawn above.
         codeql_env["RAPTOR_PARENT_WATCHDOG"] = str(os.getpid())
+        # The later steps read the databases too, so they are removed here.
+        from packages.codeql.run_copies import remove_at_exit
+        remove_at_exit()
         # Disable-consent extension — same contract as the scanner
         # spawn above.
         _export_disable_consent(codeql_env)

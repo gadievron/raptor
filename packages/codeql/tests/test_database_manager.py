@@ -771,7 +771,7 @@ class TestStagingPromote:
             result = db_manager.create_database(tmp_path, "python", bs)
 
         assert result.success is True
-        assert result.database_path == canonical
+        assert result.saved_path == canonical and result.database_path != canonical
         # Winner's content survived (loser's didn't overwrite)
         assert (canonical / "winner-marker").exists()
         assert not (canonical / "loser-marker").exists()
@@ -782,23 +782,18 @@ class TestStagingPromote:
         # Loser must NOT overwrite winner's metadata (winner already saved
         # consistent metadata; saving again would just be churn)
         save_meta_mock.assert_not_called()
-        # The adopted slot's unauthenticated analyze state was cleared.
-        assert not (canonical / "results").exists()
+        # The copy has none of the slot's unauthenticated analyze state.
+        assert not (result.database_path / "results").exists()
 
     @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
-    def test_lost_race_adopt_purge_failure_falls_back_to_staging(
+    def test_lost_race_without_a_copy_falls_back_to_staging(
             self, db_manager, tmp_path):
-        """When an authenticated sibling slot's analyze-written state
-        cannot be cleared, adoption is refused: --no-rerun would replay
-        those unauthenticated bytes as this run's verdicts. Fall back
-        to our own staging build; the slot itself is left alone."""
+        """If no copy of an authenticated sibling slot can be made, fall
+        back to our own staging build; the slot itself is left alone."""
         canonical = self._winner_canonical(db_manager)
         self._stamp_winner_metadata(db_manager, canonical, tmp_path)
 
-        with patch.object(
-            db_manager, '_purge_unauthenticated_analysis_state',
-            return_value=False,
-        ):
+        with patch.object(db_manager, 'copy_for_run', return_value=None):
             result, save_meta_mock = self._run_lost_race(
                 db_manager, tmp_path, canonical)
 
@@ -940,8 +935,8 @@ class TestStagingPromote:
         # staging into the empty slot (after evicting broken sibling copy).
         # Pre-R2 behaviour was final_path=staging; R2 now retries the
         # promote so future runs hit cache instead of redundantly rebuilding.
-        assert result.database_path == canonical, \
-            f"expected canonical (promoted via retry), got: {result.database_path}"
+        assert result.saved_path == canonical, \
+            f"expected canonical (promoted via retry), got: {result.saved_path}"
         assert (canonical / "codeql-database.yml").exists()
         assert (canonical / "valid-content").exists()
         # Broken canonical was evicted (renamed to .stale.*) — exactly one
@@ -1476,6 +1471,16 @@ class TestKeptFallbackDbGC:
         db_manager._gc_stale_markers(repo_dir)
 
         assert kept.exists()
+
+    def test_gc_spares_kept_dir_of_a_living_command(self, db_manager, tmp_path):
+        staging = db_manager.cache_dir / "abc" / ".staging-cpp-1234-abcd"
+        staging.mkdir(parents=True)
+        (staging / "codeql-database.yml").write_text("x")
+        kept = db_manager._detach_staging_from_gc(staging, "cpp")
+        for entry in staging.parent.iterdir():
+            os.utime(entry, (time.time() - 48 * 3600,) * 2)
+        assert db_manager._gc_stale_markers(staging.parent) == []
+        assert kept.is_dir()
 
     def test_gc_reaps_kept_dir_past_24h(self, db_manager, tmp_path):
         # Two-direction: abandoned fallbacks must not accumulate forever.
