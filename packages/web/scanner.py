@@ -61,7 +61,7 @@ from packages.web.external_validators import ExternalValidatorRunner, NucleiConf
 from packages.web.ffuf import FfufConfig, FfufRunner, parse_wordlist_args
 from packages.web.fuzzer import WebFuzzer
 from packages.web.models import WebFinding
-from packages.web.outside_tools import left_out_reason
+from packages.web.outside_tools import credentials_withheld, left_out_reason, sends_unchecked
 from packages.web.research_landscape import (
     assess_research_landscape,
     high_priority_theme_ids,
@@ -131,6 +131,16 @@ WEB_INJECTION_CWE = {
     "path_traversal": "CWE-22",
     "ssrf": "CWE-918",
 }
+
+
+def _unchecked_connection_notes(report: dict[str, Any]) -> list[str]:
+    """What the user must know of tools that check no certificates."""
+    notes = [f"Logged out: {row['phase']}: {row['reason']}" for row in report.get("phases_logged_out") or []]
+    validators = (report.get("external_tools") or {}).get("validators") or []
+    matches = sum(len(row.get("matches") or []) for row in validators if row.get("certificate_checked") is False)
+    if matches:
+        notes.append(f"{matches} match(es) of nuclei came over a connection without a certificate check")
+    return notes
 
 
 def _parse_oob_listen(spec: str) -> tuple[str, int]:
@@ -314,6 +324,8 @@ class WebScanner:
         self._phases_completed: list[str] = []
         # Phases that were asked for but do not cover the target.
         self._phases_incomplete: list[dict[str, str]] = []
+        # Phases whose outside tool did not get the user's credentials.
+        self._phases_logged_out: list[dict[str, str]] = []
         # Actionable preflight failure text (e.g. the target lives on
         # https); scan() surfaces it as the top-level error reason.
         self._preflight_failure: str | None = None
@@ -575,13 +587,7 @@ class WebScanner:
                     "Phase 2a: fingerprint-recommended extensions %s",
                     ",".join(recommended),
                 )
-        if not config.headers and not config.cookies:
-            updates.update(self._session_ffuf_credentials())
-        if self.origin_verify is not None:
-            from packages.web.origin_verify import with_origin_header
-            updates["headers"] = with_origin_header(
-                updates.get("headers", config.headers), self.origin_verify,
-            )
+        updates.update(self._ffuf_credentials(config))
         if (
             config.filter_size is None
             and config.filter_words is None
@@ -598,6 +604,39 @@ class WebScanner:
                     ", ".join(f"{k}={v}" for k, v in derived.items()),
                 )
         return _replace(config, **updates) if updates else config
+
+    def _tools_get_credentials(self) -> bool:
+        """ffuf and nuclei check no certificates: https only where the user switched the check off."""
+        return not self._client_kwargs["verify_ssl"] or urlparse(self.base_url).scheme.lower() != "https"
+
+    def _note_logged_out(self, phase: str, tool: str, *, login: bool = True) -> None:
+        """Say once which credentials *tool* went without in a phase that ran.
+
+        *login* is False if the user gave the tool headers or cookies of its own.
+        """
+        reason = credentials_withheld(
+            tool, given=self._tools_get_credentials(),
+            login=login and bool(self.session and self.session.authenticated),
+            origin_verify=self.origin_verify is not None)
+        if reason is None:
+            return
+        entry = {"phase": phase, "tool": tool, "reason": reason}
+        if entry not in self._phases_logged_out:
+            self._phases_logged_out.append(entry)
+            logger.warning("%s: %s", phase, reason)
+
+    def _ffuf_credentials(self, config: FfufConfig | None = None) -> dict:
+        """The header and cookie settings with which ffuf reaches the target as the scan does."""
+        if not self._tools_get_credentials():
+            return {}
+        own = config is not None and bool(config.headers or config.cookies)
+        updates = {} if own else self._session_ffuf_credentials()
+        if self.origin_verify is not None:
+            from packages.web.origin_verify import with_origin_header
+            updates["headers"] = with_origin_header(
+                updates.get("headers", config.headers if config else ()), self.origin_verify,
+            )
+        return updates
 
     def _session_ffuf_credentials(self) -> dict:
         """ffuf header/cookie updates carrying the live session's auth.
@@ -645,6 +684,8 @@ class WebScanner:
                 wire_profile=self.wire_profile,
             ).run(ffuf_config)
             self._external_tool_results.append(result)
+            own = self.ffuf_config is not None and bool(self.ffuf_config.headers or self.ffuf_config.cookies)
+            self._note_logged_out("external_discovery", "ffuf", login=not own)
             # Wordlist-effectiveness prior for SAGE: name only, never
             # the operator's filesystem path.
             self._ffuf_wordlist_used = ffuf_config.wordlist.name
@@ -1533,12 +1574,7 @@ class WebScanner:
             logger.warning("API sweep skipped: %s", self._redact(str(e)))
             self._note_incomplete("api_sweep", "ffuf", str(e), "skipped")
             return
-        credentials = self._session_ffuf_credentials()
-        if self.origin_verify is not None:
-            from packages.web.origin_verify import with_origin_header
-            credentials["headers"] = with_origin_header(
-                credentials.get("headers", ()), self.origin_verify,
-            )
+        credentials = self._ffuf_credentials()
         for index, op in enumerate(eligible):
             field_path = op.string_body_fields[0]
             raw = build_raw_request(op, self.base_url, field_path)
@@ -1597,6 +1633,7 @@ class WebScanner:
                 )
                 self._note_incomplete("api_sweep", "ffuf", str(e), "failed")
                 continue
+            self._note_logged_out("api_sweep", "ffuf")
             if result.get("incomplete"):
                 self._note_incomplete("api_sweep", "ffuf", result["incomplete"])
             omitted = int(result.get("omitted_result_count") or 0)
@@ -1894,6 +1931,7 @@ class WebScanner:
             user_agent=self.wire_profile.user_agent,
             wire_profile=self.wire_profile,
             addresses=self.client.checked_addresses(self.base_url),
+            verify_certificates=self._client_kwargs["verify_ssl"],
         )
 
     def _finish_browser_phase(self, phase: str, unloaded: dict[str, str]) -> None:
@@ -2645,7 +2683,7 @@ class WebScanner:
             ", ".join(self.external_validators),
         )
         nuclei_config = self.nuclei_config or NucleiConfig()
-        if self.origin_verify is not None:
+        if self.origin_verify is not None and self._tools_get_credentials():
             from dataclasses import replace
 
             from packages.web.origin_verify import with_origin_header
@@ -2670,6 +2708,8 @@ class WebScanner:
             "results": self._external_validation_results,
             "note": "External validator no-match results are not refutations.",
         })
+        if any("run" in row for row in self._external_validation_results):
+            self._note_logged_out("external_validation", "nuclei")
         gaps = [row for row in self._external_validation_results
                 if row.get("status") in ("skipped", "unavailable", "denied") or row.get("reason")]
         for row in gaps:
@@ -3168,6 +3208,7 @@ class WebScanner:
             },
             "phases_completed": self._phases_completed,
             "phases_incomplete": self._phases_incomplete,
+            "phases_logged_out": self._phases_logged_out,
             "research_landscape": {
                 "source_archive": research_landscape["source_archive"],
                 "archive_years_reviewed": research_landscape["archive_years_reviewed"],
@@ -3292,6 +3333,7 @@ class WebScanner:
         gaps = payload.get("phases_incomplete") or []
         diagnostics = ["Web checks failed, degraded, or did not complete; inspect recorded check outcomes."] if failed else []
         diagnostics += [f"{gap['phase']} ({gap['tool']}) does not cover the target: {gap['reason']}" for gap in gaps]
+        diagnostics += _unchecked_connection_notes(payload)
         from core.coverage.journal import resolved_run_id
         complete_native_result(NativeResult(
             "web", _redact_json_artifact(self.base_url), resolved_run_id(self.out_dir), payload,
@@ -3377,7 +3419,7 @@ Examples:
     )
     parser.add_argument("--max-depth", type=int, default=3, help="Maximum crawl depth (default: 3)")
     parser.add_argument("--max-pages", type=int, default=100, help="Maximum pages to crawl (default: 100)")
-    parser.add_argument("--insecure", action="store_true", help="Skip SSL/TLS certificate verification (INSECURE but you know what you are doing, right?). For an authority of your own, use --ca-file instead.")
+    parser.add_argument("--insecure", action="store_true", help="Skip SSL/TLS certificate verification (INSECURE but you know what you are doing, right?). For an authority of your own, use --ca-file instead. ffuf and nuclei never check certificates: without this option RAPTOR gives them neither its login nor X-Origin-Verify for an https target.")
     parser.add_argument(
         "--ca-file", metavar="FILE",
         help="PEM file with certificates of your own authorities, which this run accepts in addition to the usual "
@@ -4060,6 +4102,10 @@ def main():
           f"(mode: {wire_profile.ua_mode})")
     print(f"Max depth: {args.max_depth}")
     print(f"Max pages: {args.max_pages}")
+    if target is None and not args.ca_file:
+        notice = sends_unchecked(ffuf_config, args.url, checked=not args.insecure)
+        if notice:
+            print(f"⚠️  {notice}")
     print("=" * 70 + "\n")
 
     logger.info("=" * 70)
@@ -4140,6 +4186,8 @@ def main():
         for gap in results.get("phases_incomplete", []):
             line = f"{gap['phase']} ({gap['tool']}): {gap['reason']}"
             print(f"✗ Not covered: {sanitise_for_terminal(line, max_len=600)}")
+        for note in _unchecked_connection_notes(results):
+            print(f"✗ {sanitise_for_terminal(note, max_len=500)}")
         verification = results.get('verification')
         if verification:
             print(

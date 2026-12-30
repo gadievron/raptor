@@ -142,6 +142,7 @@ class BrowserEngine:
         user_agent: str | None = None,
         wire_profile: Any = None,
         addresses: tuple[str, ...] | None = None,
+        verify_certificates: bool = True,
     ) -> None:
         self._launch_kwargs = _launch_options(allow_unsandboxed_chromium=allow_unsandboxed_chromium)
         self._driver_scope: AbstractContextManager[Any] | None = None
@@ -172,6 +173,7 @@ class BrowserEngine:
         self._unloaded: dict[str, str] = {}
         # Why the gate did not deliver the page itself; "" if it lies elsewhere.
         self._page_problem: str | None = None
+        self._verify_certificates = verify_certificates
         self._blocked_requests = 0
         # Hosts the gate refused (bounded): blocked-attempt records are
         # evidence in their own right — a poisoned page whose generated
@@ -214,7 +216,8 @@ class BrowserEngine:
             # service_workers="block": a worker's fetches bypass page-level
             # routing; nothing the scan renders needs one.
             context_kwargs: dict[str, Any] = {
-                "ignore_https_errors": True,
+                # Counts for the pages and for the gate's own requests.
+                "ignore_https_errors": not self._verify_certificates,
                 "service_workers": "block",
             }
             if self._user_agent:

@@ -159,7 +159,8 @@ def test_required_hosts_cli_trims_environment_and_keeps_host_only(monkeypatch):
             required_host(value)
 
 
-def test_origin_header_reaches_private_ffuf_config_without_argv(tmp_path):
+@pytest.mark.parametrize("url, options", [("http://target.example", {}), ("https://target.example", {"verify_ssl": False})])
+def test_origin_header_reaches_private_ffuf_config_without_argv(tmp_path, url, options):
     from packages.web.discovery import DiscoveryResult
     from packages.web.ffuf import FfufConfig, FfufRunner
     from packages.web.origin_verify import with_origin_header
@@ -168,9 +169,9 @@ def test_origin_header_reaches_private_ffuf_config_without_argv(tmp_path):
     wordlist = tmp_path / "paths.txt"
     wordlist.write_text("admin\n")
     scanner = WebScanner(
-        "https://target.example", out_dir=tmp_path / "scan",
+        url, out_dir=tmp_path / "scan",
         ffuf_config=FfufConfig(wordlist=wordlist, filter_size=0),
-        origin_verify=value,
+        origin_verify=value, **options,
     )
     scanner.session = SimpleNamespace(authenticated=True, mode="bearer", token="token")
     config = scanner._enriched_ffuf_config(DiscoveryResult())
@@ -186,15 +187,18 @@ def test_origin_header_reaches_private_ffuf_config_without_argv(tmp_path):
     assert value not in " ".join(command)
 
 
-def test_origin_header_reaches_nuclei_private_config(tmp_path, monkeypatch):
+@pytest.mark.parametrize("url, options, given", [
+    ("http://target.example", {}, True), ("https://target.example", {"verify_ssl": False}, True),
+    ("https://target.example", {}, False)])
+def test_origin_header_reaches_nuclei_private_config(tmp_path, monkeypatch, url, options, given):
     from packages.web.external_validators import NucleiConfig
 
     value = "a" * 64
     scanner = WebScanner(
-        "https://target.example", out_dir=tmp_path / "scan",
+        url, out_dir=tmp_path / "scan",
         external_validators=["nuclei"],
         nuclei_config=NucleiConfig(headers=("X-Test: one",)),
-        origin_verify=value,
+        origin_verify=value, **options,
     )
     observed = []
 
@@ -207,7 +211,7 @@ def test_origin_header_reaches_nuclei_private_config(tmp_path, monkeypatch):
 
     monkeypatch.setattr("packages.web.scanner.ExternalValidatorRunner", CapturingRunner)
     scanner._phase_external_validation([])
-    assert observed[0].headers == ("X-Test: one", f"{HEADER_NAME}: {value}")
+    assert observed[0].headers == ("X-Test: one", *([f"{HEADER_NAME}: {value}"] if given else []))
 
 
 @pytest.mark.parametrize("place", ["https://login.example.net/sso", "http://target.example/", "https://target.example:8443/"])

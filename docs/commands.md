@@ -434,6 +434,16 @@ is set. See `.claude/commands/web.md` for recipes.
 ffuf and nuclei can only reach `https` targets on port 443. For any other target
 they are not started, and the closing summary says "Not covered" with the reason.
 
+Neither of them checks the certificate of the target. For an `https` target
+RAPTOR therefore gives them neither its login nor `X-Origin-Verify`, and they see
+what a visitor without an account sees. The closing summary and the report name
+such phases as "Logged out", and matches of nuclei as coming over a connection
+without a certificate check. `--insecure` hands both over, but switches the check
+off for the whole scan. Headers and cookies that you name with `--ffuf-header`,
+`--ffuf-cookie` or `--ffuf-request` are always sent, and the scan says so when it
+starts. nuclei never gets the login.
+The browser checks certificates like the rest of the scan.
+
 **Applications on your own computer or network**
 
 The target in `--url` may be on this computer or an internal network, for

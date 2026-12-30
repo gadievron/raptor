@@ -446,6 +446,7 @@ class ExternalValidatorRunner:
             logger.warning("%s", incomplete)
         results = []
         for target_url in targets:
+            https = urlparse(target_url).scheme.lower() == "https"
             matches = matches_by_target.get(target_url, [])
             results.append({
                 "tool": "nuclei",
@@ -453,9 +454,11 @@ class ExternalValidatorRunner:
                 "status": "matched" if matches else "incomplete" if incomplete else "no_match",
                 **({"reason": incomplete} if incomplete else {}),
                 "evidence_kind": "template_match",
+                **({"certificate_checked": False} if https else {}),
                 "matches": matches,
                 "run": run_meta,
-                "note": "No-match is not a refutation of RAPTOR's own web oracle.",
+                "note": "No-match is not a refutation of RAPTOR's own web oracle." + (
+                    " nuclei does not check the certificate of the target." if https else ""),
             })
         return results
 

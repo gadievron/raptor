@@ -33,6 +33,36 @@ def left_out_reason(tool: str, url: str, *, internal: bool = False, own_authorit
     return f"{tool} reaches only https targets on port 443 from RAPTOR's sandbox; this target is {scheme} on port {port}"
 
 
+def credentials_withheld(tool: str, *, given: bool, login: bool, origin_verify: bool) -> str | None:
+    """Say which credentials that the scan has *tool* ran without, or None.
+
+    ffuf and nuclei accept every certificate and have no option for a check, so
+    whoever answers in place of an https target would receive what they send.
+    *given* is False where RAPTOR holds the credentials back for that reason.
+    """
+    missing = ["login"] if login and (not given or tool == "nuclei") else []
+    if origin_verify and not given:
+        missing.append("X-Origin-Verify")
+    if not missing:
+        return None
+    # nuclei takes no login from RAPTOR, on any connection.
+    why = "RAPTOR passes no login on to it" if given else "it does not check the certificate of the target"
+    return f"{tool} ran without {' and '.join(missing)}, because {why}"
+
+
+def sends_unchecked(config: Any, url: str, *, checked: bool) -> str | None:
+    """Tell the user that ffuf sends the values of *config* without a certificate check, or None.
+
+    *checked* is False if the user switched the check off for the whole scan.
+    """
+    if not checked or origin_of(url)[0] != "https" or left_out_reason("ffuf", url):
+        return None
+    if config is None or not (config.headers or config.cookies or config.request_file):
+        return None
+    return ("ffuf cannot check the certificate of the target. It will send the headers and cookies "
+            "that you gave it to whoever answers.")
+
+
 def refused_connections(completed: Any) -> int:
     """How many connections of the sandboxed program the proxy refused."""
     events = (getattr(completed, "sandbox_info", None) or {}).get("proxy_events") or []

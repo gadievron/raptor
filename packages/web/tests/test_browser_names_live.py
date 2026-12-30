@@ -140,7 +140,7 @@ def test_the_certificate_is_asked_for_by_name(server, show, tmp_path):
     context.load_cert_chain(tmp_path / "certificate", tmp_path / "key")
     context.sni_callback = lambda _socket, name, _context: names.append(name)
     _target, port = server(context=context)
-    paths, unloaded = show(f"https://{NAME}:{port}/", addresses=("127.0.0.1",))
+    paths, unloaded = show(f"https://{NAME}:{port}/", addresses=("127.0.0.1",), verify_certificates=False)
     assert ({"built-by-script", "socket-open"} <= paths, unloaded) == (True, {})
     assert set(names) == {NAME}
 
