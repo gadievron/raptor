@@ -190,6 +190,24 @@ class TestAgainstRealRepo:
         blob = client.cat_file(head)
         assert "subject line" in blob
 
+    def test_the_history_of_all_branches_is_kept_as_evidence(self, repo: Path, tmp_path_factory):
+        """From the repository to the evidence file and back."""
+        from src.collectors.local import LocalGitCollector
+        from src.store import EvidenceStore
+
+        def _git(*args: str) -> None:
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.test",
+                            *args], capture_output=True, check=True, timeout=30)
+
+        _git("checkout", "-q", "-b", "side", "HEAD~1")
+        _git("commit", "-q", "--allow-empty", "-m", "only on the side branch")
+        _git("checkout", "-q", "-")
+        path = tmp_path_factory.mktemp("evidence") / "evidence.json"
+        EvidenceStore(LocalGitCollector(str(repo)).collect_log_commits(all_refs=True)).save(path)
+        kept = EvidenceStore.load(path)
+        assert {row.original_what for row in kept} == {"initial", "subject line", "only on the side branch"}
+        assert {row.verification.source.value for row in kept} == {"git"}
+
     def test_output_option_sha_is_refused_and_writes_nothing(
         self, repo: Path, tmp_path: Path,
     ):

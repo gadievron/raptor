@@ -7,7 +7,7 @@
     ".claude/skills/crash-analysis/tests/test_trace_instrument.py": "408872e0d85719261aff2bd0fabef116a8d37c922117bcb8ebe51ee845774f90",
     ".claude/skills/oss-forensics/github-evidence-kit/conftest.py": "0e7065122bd2e7a0f9fc8f4d7d35405b263daf0945cf6c1cff0ab1d619bbfba9",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/conftest.py": "b4b34ef558c3592b5a17c8c925c73e3ab67ddd459c55841a16c7039f689ffba0",
-    ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py": "1bb9f242636a440bf7128abbc8f79ca7760e91345d95dfd1d2f31ae0e25f926f",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py": "9b1e2beb99e6e392e28974d3f7e28c77154ee55fc8b7b79c22602d62611c9c3a",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py": "114c57b48c96e67c12df5db9f2151ef56d28e9a902274fb41e247d7599ecde3d",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_integration.py": "e3e98a4128fb296ade327e627d5eb0e913521cdbd2db1f0ab43261d70ed958d9",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py": "a8a0a240e86b0dbce91bbe5bbff1189a0d27200ed37b062459af7a25c5a8df41",
@@ -1542,6 +1542,38 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run a Git command in the test repository with a 30-second timeout and collect its output."
+    },
+    {
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence",
+      "signature": "354bba9b866093da571a6879da9955b22a5ca8f5a32602c5d938cad55901fb59",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make a second branch in the temporary repository, start a commit on it or go back to the first branch."
+    },
+    {
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence",
+      "signature": "5f2e489cf726d2cb8de81fdf23b626491496693bfa8a1ad3193099d6e18a3198",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make a second branch in the temporary repository, start a commit on it or go back to the first branch."
+    },
+    {
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence",
+      "signature": "be974ef7c98d0f8b7143adbfc608a190d5d42fe4eba77f94cf227803467ff512",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make a second branch in the temporary repository, start a commit on it or go back to the first branch."
+    },
+    {
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence._git",
+      "signature": "6211b577111ecbd19103c96222d8c23860f2cafc6b6190a2137dbd9696a2c99e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run Git in the temporary repository, for at most 30 seconds a command, to add a second branch."
     },
     {
       "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
