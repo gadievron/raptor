@@ -176,7 +176,7 @@ def _scan_rule(
     length-preserving except for stripped comments. ``ambiguous`` is
     True when the text contains quoting the scanner refuses to
     classify — spatch can lex a quoted span WIDER than this view in
-    three shapes, and each would hand live-looking text (embedded
+    four shapes, and each would hand live-looking text (embedded
     ``/*`` comment openers included) to the comment stripper,
     opening a phantom comment that truncates a following script
     header out of the gate's sight while spatch sees no comment at
@@ -185,13 +185,14 @@ def _scan_rule(
     - a ``'`` pair closing on the same line but only BEYOND
       ``_CHAR_LITERAL_CAP`` (a multi-char constant, one token for
       spatch);
+    - two ``'`` in a row, which no valid rule contains;
     - a ``'`` with no same-line close when ANY later ``'`` exists
       (spatch lexes a char constant ACROSS newlines to it);
     - a ``"`` with no same-line close — raw newline OR backslash
       continuation — when any later ``"`` exists (spatch lexes a
       string literal across both).
 
-    All three refuse. The only demoted quotes are truly unpairable
+    All four refuse. The only demoted quotes are truly unpairable
     ones (last quote of their kind in the text): probed inert on
     spatch 1.3 — it consumes to EOF hunting the close and executes
     nothing, even when the swallowed tail is independently
@@ -307,8 +308,10 @@ def _scan_rule(
                 bare.append(c)
                 i += 1
                 continue
-            if end - i > char_literal_cap:
-                # Over-cap multi-char constant: refuse to classify
+            if end == i + 1 or end - i > char_literal_cap:
+                # Two quotes in a row (spatch takes the second one as
+                # the first character of a constant), or an
+                # over-cap multi-char constant: refuse to classify
                 # (see _CHAR_LITERAL_CAP). Emit the quote as a plain
                 # character so the view stays inspectable.
                 ambiguous = True

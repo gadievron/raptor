@@ -2696,6 +2696,14 @@ class TestScriptingGateLexicalSpellings:
         rule = "@x@ expression E; @@\nfoo(E, 'aaaaaaaaaaaaa/*aa');\n"
         assert contains_script_block(rule)
 
+    @pytest.mark.parametrize("text", ["""f(''"')""", "f('')", """f('', "a")"""])
+    def test_two_quotes_in_a_row_are_refused(self, text):
+        assert contains_script_block(f"@x@ expression E; @@\n{text};\n")
+
+    @pytest.mark.parametrize("text", ["f('\\'')", """f("''")""", "f(E); // ''", """f('"')"""])
+    def test_quotes_that_only_look_alike_stay_clean(self, text):
+        assert not contains_script_block(f"@x@ expression E; @@\n{text};\n")
+
     def test_small_char_literals_stay_clean(self):
         rule = "@x@ expression E; @@\nfoo(E, 'a', '\\x41', '\\n');\n"
         assert not contains_script_block(rule)
