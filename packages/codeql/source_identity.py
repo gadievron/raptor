@@ -24,7 +24,6 @@ from core.logging import get_logger
 from core.run.metadata import RUN_METADATA_FILE
 from core.run.waiting_notice import say_source_is_read
 from core.security.log_sanitisation import sanitise_for_terminal
-from core.security.mac_key import KeyBusyRefused
 
 logger = get_logger()
 
@@ -287,5 +286,5 @@ def saved_for_other_source(database: Path, repo_path: Path, out_dir: Path | None
     try:
         return not (saved.get("source_after_build") == key
                     and cache_integrity.verify_entry(f"{slot_name}/{language}", saved))
-    except KeyBusyRefused:
-        return True
+    except cache_integrity.EntryUnchecked:
+        return True  # The key is busy or refused, so nothing is known.

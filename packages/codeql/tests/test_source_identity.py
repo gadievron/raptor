@@ -316,7 +316,8 @@ def test_a_recorded_database_of_other_source_is_recognised(tree, tmp_path, monke
 
 
 @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
-def test_a_database_from_another_cache_folder_is_recognised(tree, tmp_path):
+def test_a_database_from_another_cache_folder_is_recognised(tree, tmp_path, monkeypatch):
+    from core.security import mac_key
     from packages.codeql import cache_integrity
     folder = tmp_path / "earlier-cache"
 
@@ -335,6 +336,11 @@ def test_a_database_from_another_cache_folder_is_recognised(tree, tmp_path):
     assert saved_for_other_source(saved(before), tree)
     built = saved(before, source_after_build=after)
     assert not saved_for_other_source(built, tree)
+    with monkeypatch.context() as busy:
+        def refused(*_args):
+            raise mac_key.KeyBusyRefused("a launch is running")
+        busy.setattr(cache_integrity, "mint", refused)
+        assert saved_for_other_source(built, tree)
     forged = json.loads((built.parent / "cpp-metadata.json").read_text())
     forged["file_count"] = 7
     (built.parent / "cpp-metadata.json").write_text(json.dumps(forged))

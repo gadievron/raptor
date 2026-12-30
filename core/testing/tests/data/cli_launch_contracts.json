@@ -1094,7 +1094,7 @@
     "packages/codeql/tests/test_lost_language_reporting.py": "18ca1eae844db1aa964f6fb580b9663adb670dbce2bb09085430713939fe6f7c",
     "packages/codeql/tests/test_offline.py": "487e3f1271952f81981f5b800893082590dd009287e70e47384205b6c08763e4",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
-    "packages/codeql/tests/test_source_identity.py": "f7415442845acdcb58a8139b682b30c90970114091ef3880ce82bd6db9dc1749",
+    "packages/codeql/tests/test_source_identity.py": "ddce1a247f5a82020d253114b973c09340e3746be0a4e87f32eff700b63c7b07",
     "packages/codeql/tests/test_taint_mad_pass.py": "26795ba5a15b8950c0557614aed9851025caf2eed82cbfb780168d2b5974e005",
     "packages/codeql/tests/test_temp_env.py": "82517f5bb7000f4fac6bcc036f051ed7600d58c692d88fe7133cd04b2c20a81b",
     "packages/codeql/tests/test_threat_models.py": "f4b388e0098e2b20d7d55d29725c770baabe850efd18990ca4cf1b433184ab79",
