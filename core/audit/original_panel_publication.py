@@ -237,7 +237,7 @@ def _persist(value):
     payload=(g._PANEL_PUBLICATION_LOOKUP_BINDING[2]('_payload') if (g._PANEL_PUBLICATION_LOOKUP_BINDING is g._PANEL_PUBLICATION_ORIGINAL_BINDING and g._original_scalar_function_binding_current(g._PANEL_PUBLICATION_LOOKUP_BINDING,None)) else (_ for _ in ()).throw(ValueError('original_panel_publication_internal_definition_changed')))(value)
     root=g._reasoned_owner_data(fixed[14])['out_dir']
     try:
-        if not g._original_scalar_function_binding_current(writer,None):
+        if not g._original_scalar_function_binding_current(writer,(('expected_data_home',None),)):
             raise ValueError('original_panel_publication_writer_changed')
         writer[2](root,payload)
         if not (g._PANEL_PUBLICATION_LOOKUP_BINDING[2]('_disposition_rows_current') if (g._PANEL_PUBLICATION_LOOKUP_BINDING is g._PANEL_PUBLICATION_ORIGINAL_BINDING and g._original_scalar_function_binding_current(g._PANEL_PUBLICATION_LOOKUP_BINDING,None)) else (_ for _ in ()).throw(ValueError('original_panel_publication_internal_definition_changed')))(value,payload):
@@ -911,7 +911,7 @@ def record_original_adoption(outcome,acknowledgement,gap,result):
         'commit_id':descriptor['commit_id'],'signed_row_sha256':g._g_read(committed,'digest'),
         'descriptor':g._g_clone_data(descriptor),'authoritative':False}
     writer=_CUSTODY[15]
-    if not g._original_scalar_function_binding_current(writer,None):
+    if not g._original_scalar_function_binding_current(writer,(('expected_data_home',None),)):
         raise ValueError('original_panel_publication_history_writer_changed')
     writer[2](g._g_read(committed,'root'),payload)
     return None
@@ -1295,7 +1295,7 @@ def record_original_publication_failure(result,config,outcome,gap):
         'commit_id':descriptor['commit_id'],'signed_row_sha256':digest,
         'descriptor':g._g_clone_data(descriptor),'authoritative':False}
     writer=_CUSTODY[15]
-    if not g._original_scalar_function_binding_current(writer,None):
+    if not g._original_scalar_function_binding_current(writer,(('expected_data_home',None),)):
         raise ValueError('original_panel_failed_publication_writer_changed')
     writer[2](owned['out_dir'],payload)
     return None

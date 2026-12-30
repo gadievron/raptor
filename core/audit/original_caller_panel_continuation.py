@@ -2331,7 +2331,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
     issued_row=None
     try:
         if (writer is not g._CALLER_PANEL_RETAINED_CUSTODY[3]
-                or not g._original_scalar_function_binding_current(writer,None)
+                or not g._original_scalar_function_binding_current(writer,(('expected_data_home',None),))
                 or not g._original_scalar_function_binding_current(reader,None)):
             raise ValueError('original_caller_retention_event_definition_changed')
         writer[2](owner_data['out_dir'],event)

@@ -513,8 +513,11 @@ def test_actual_original_caller_panel_keeps_reservation_and_both_histories(
                 payload=json.loads(line)
                 if type(payload) is not dict or payload.get('action')!='original_caller_retained_assessment':
                     return original_append(path,line,mode=mode)
-                writer_frame=sys._getframe(1);issuer_frame=writer_frame.f_back
-                assert writer_frame.f_code is caller._RETAINED_EVENT_WRITER[2].__code__
+                writer_frame=sys._getframe(1)
+                while writer_frame is not None and writer_frame.f_code is not caller._RETAINED_EVENT_WRITER[2].__code__:
+                    writer_frame=writer_frame.f_back
+                assert writer_frame is not None
+                issuer_frame=writer_frame.f_back
                 assert issuer_frame is not None and issuer_frame.f_code is caller._retain_original_caller_DATA.__code__
                 assert seen['ACK'] is True and len(seen['native_returns'])==4
                 key=issuer_frame.f_locals['key'];row=issuer_frame.f_locals['row']
@@ -724,7 +727,10 @@ def test_actual_original_caller_panel_keeps_reservation_and_both_histories(
         if fault=='protected-stop':
             assert seen['budget_marker'] is protected and seen.get('budget_return') is True
             budget_result=seen['budget_result']
-            assert budget_result.terminated_by=='llm_budget_exceeded'
+            # The executor stopped for the budget. The cost of the open call is
+            # unknown, so the audit ends as interrupted and can be resumed.
+            assert budget_result.terminated_by=='environment'
+            assert 'billing is unknown' in budget_result.environment_fault
             assert budget_result.reviewed==1 and budget_result.suspicious==1 and budget_result.errors==0
             assert budget_result.total_cost_usd==pytest.approx(bundle.client.reported_spend_usd)
             assert len(seen.get('native_returns',[]))==2 and seen.get('ACK') is not True

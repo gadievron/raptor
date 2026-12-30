@@ -2628,8 +2628,9 @@ def begin_original_scalar_epoch(original, gap, config, runtime, result, selectio
 def _original_scalar_function_binding_current(binding: object, keywords) -> TypeGuard[_FunctionBinding]:
     """Closed function metadata comparison only; never a callback/issuer API.
 
-    All selected functions have no positional defaults and a fixed boolean
-    keyword signature. Capture is performed solely by original module seals.
+    All selected functions have no positional defaults and a fixed keyword
+    signature whose defaults are booleans or None. Capture is performed
+    solely by original module seals.
     """
     if type(binding) is not tuple or len(binding)!=6:
         return False
@@ -2647,9 +2648,9 @@ def _original_scalar_function_binding_current(binding: object, keywords) -> Type
     if type(keyword_defaults) is not dict or len(keyword_defaults)!=len(keywords):
         return False
     actual=tuple(dict.items(keyword_defaults))
-    if any(type(key) is not str or type(value) is not bool for key,value in actual):
+    if any(type(key) is not str or (value is not None and type(value) is not bool) for key,value in actual):
         return False
-    # All equality operands are closed builtin strings/bools from these exact
+    # All equality operands are closed builtin strings/bools/None from these exact
     # captured dictionaries; no foreign default's truth/equality/hash runs.
     return tuple(sorted(actual))==tuple(sorted(keywords))
 
