@@ -87,8 +87,13 @@ modes do not accept them and reject them with an
 The unified launcher accepts `--trust-repo` and `--no-trust-repo` before
 dispatch. Their effect depends on the mode; acceptance does not grant every
 mode a trust override. See each mode’s trust-policy guidance.
-`--version` is top-level only —
-`python3 raptor.py --version`, before any mode name.
+
+Run `python3 raptor.py --version` on its own and include the full output
+when reporting an issue. The launcher accepts `-V` and `version` as aliases,
+prints the version and exits without starting a mode. In a Git checkout,
+the version comes from `git describe` and may include a commit count, a
+commit ID and a `-local` suffix for changes to tracked files. Release archives
+and checkouts where Git cannot supply a version use the built-in release number.
 
 
 ## Examples
