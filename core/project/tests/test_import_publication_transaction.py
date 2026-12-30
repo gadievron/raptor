@@ -13,7 +13,7 @@ from core.project import sessions
 from core.testing.module_bindings import patch_module_attribute
 
 
-def prepare(tmp_path, monkeypatch, state='registered'):
+def _prepare(tmp_path, monkeypatch, state='registered'):
     home = tmp_path / 'state'
     monkeypatch.setenv('RAPTOR_REGISTRY_HOME', str(home))
     output_base = tmp_path / 'output'
@@ -77,7 +77,7 @@ SCENARIOS = [(state, phase) for state in ('registered', 'orphan', 'new')
 @pytest.mark.parametrize('after', [False, True], ids=['before-effect', 'after-effect'])
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_publication_failure_rolls_back_every_owned_effect(tmp_path, monkeypatch, state, phase, after, failure):
-    case = prepare(tmp_path, monkeypatch, state)
+    case = _prepare(tmp_path, monkeypatch, state)
     called = []
     def fault(original, match):
         def wrapped(*args, **kwargs):
@@ -110,7 +110,7 @@ def test_publication_failure_rolls_back_every_owned_effect(tmp_path, monkeypatch
 @pytest.mark.parametrize('state', ['registered', 'orphan', 'new'])
 @pytest.mark.parametrize('failure', [OSError, KeyboardInterrupt, SystemExit])
 def test_registration_preparation_fails_before_replacing_data(tmp_path, monkeypatch, state, failure):
-    case = prepare(tmp_path, monkeypatch, state)
+    case = _prepare(tmp_path, monkeypatch, state)
     original = transaction.save_json
     def failed(*args, **kwargs):
         original(*args, **kwargs)
@@ -123,7 +123,7 @@ def test_registration_preparation_fails_before_replacing_data(tmp_path, monkeypa
 
 @pytest.mark.parametrize('state', ['registered', 'orphan', 'new'])
 def test_success_publishes_one_complete_record_without_unbinding_sessions(tmp_path, monkeypatch, state):
-    case = prepare(tmp_path, monkeypatch, state)
+    case = _prepare(tmp_path, monkeypatch, state)
     result = run(case)
     assert result['output_dir'] == str(case.output)
     assert (case.output / 'new-data').read_text() == 'new output'
@@ -141,7 +141,7 @@ def test_success_publishes_one_complete_record_without_unbinding_sessions(tmp_pa
 
 @pytest.mark.parametrize('phase', ['registration', 'output'])
 def test_failed_rollback_retains_old_data_outside_disposable_staging(tmp_path, monkeypatch, phase):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     replace, rename = transaction.os.replace, transaction.rename_without_replace
     def fail_record(src, dst):
         if Path(src).name == 'project.json':
@@ -171,7 +171,7 @@ def test_failed_rollback_retains_old_data_outside_disposable_staging(tmp_path, m
 
 
 def test_unknown_output_replacement_is_never_removed_during_rollback(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     def occupied(src, dst):
         dst.mkdir()
         (dst / 'unrelated').write_text('other owner')
@@ -186,7 +186,7 @@ def test_unknown_output_replacement_is_never_removed_during_rollback(tmp_path, m
 
 
 def test_unknown_registry_replacement_is_never_overwritten_during_rollback(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     original = transaction.os.replace
     payload = json.loads(case.old_record)
     payload['description'] = 'other owner'
@@ -209,7 +209,7 @@ def test_unknown_registry_replacement_is_never_overwritten_during_rollback(tmp_p
 
 
 def test_cleanup_refusal_is_reported_after_successful_commit(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     original = transaction.rmtree_hardened
     monkeypatch.setattr(transaction, 'rmtree_hardened',
                         lambda path: False if path.name.startswith('.import-backup-') else original(path))
@@ -221,7 +221,7 @@ def test_cleanup_refusal_is_reported_after_successful_commit(tmp_path, monkeypat
 
 def test_operation_lock_inode_survives_the_output_swap(tmp_path, monkeypatch):
     import fcntl
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     original = transaction.os.replace
     checked = []
     def check(src, dst):
@@ -238,7 +238,7 @@ def test_operation_lock_inode_survives_the_output_swap(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('alias', ['relative', 'parent-symlink'])
 def test_aliases_of_the_same_output_do_not_self_deadlock(tmp_path, monkeypatch, alias):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     project = case.manager.load('demo')
     if alias == 'relative':
         monkeypatch.chdir(tmp_path)
@@ -253,7 +253,7 @@ def test_aliases_of_the_same_output_do_not_self_deadlock(tmp_path, monkeypatch, 
 
 
 def test_live_run_refusal_happens_before_any_backup_or_replacement(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     def live(self, project, **kwargs):
         raise ValueError('live run must finish')
     monkeypatch.setattr(model.ProjectManager, '_refuse_live_delete', live)
@@ -264,7 +264,7 @@ def test_live_run_refusal_happens_before_any_backup_or_replacement(tmp_path, mon
 
 @pytest.mark.parametrize('shape', ['file', 'fifo', 'directory-link', 'dangling-link'])
 def test_non_directory_destination_is_never_replaced_even_with_force(tmp_path, monkeypatch, shape):
-    case = prepare(tmp_path, monkeypatch, 'new')
+    case = _prepare(tmp_path, monkeypatch, 'new')
     case.base.mkdir()
     target = case.base / 'borrowed'
     target.mkdir()
@@ -285,7 +285,7 @@ def test_non_directory_destination_is_never_replaced_even_with_force(tmp_path, m
 
 @pytest.mark.parametrize('shape', ['fifo', 'directory', 'symlink', 'dangling'])
 def test_non_regular_registration_is_never_overwritten(tmp_path, monkeypatch, shape):
-    case = prepare(tmp_path, monkeypatch, 'orphan')
+    case = _prepare(tmp_path, monkeypatch, 'orphan')
     target = tmp_path / 'borrowed-record'
     target.write_text('operator data')
     if shape == 'fifo':
@@ -305,7 +305,7 @@ def test_non_regular_registration_is_never_overwritten(tmp_path, monkeypatch, sh
 
 @pytest.mark.parametrize('previous', ['parent', 'child'])
 def test_retarget_import_cannot_overlap_its_previous_output(tmp_path, monkeypatch, previous):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     project = case.manager.load('demo')
     project.output_dir = str(case.base if previous == 'parent' else case.output / 'nested')
     case.manager._save(project)
@@ -319,7 +319,7 @@ def test_retarget_import_cannot_overlap_its_previous_output(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('mode', [0o000, 0o400, 0o600, 0o640])
 def test_import_registration_retains_readable_modes_and_repairs_unreadable_ones(tmp_path, monkeypatch, mode):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     case.record.chmod(mode)
     run(case)
     assert case.manager.load('demo').notes == 'new notes'
@@ -327,7 +327,7 @@ def test_import_registration_retains_readable_modes_and_repairs_unreadable_ones(
 
 
 def test_registry_backup_cleanup_failure_is_reported_without_losing_commit(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     class RecordPath(type(case.manager.projects_dir)):
         def unlink(self, *args, **kwargs):
             if self.suffix == '.record':
@@ -345,7 +345,7 @@ def test_registry_backup_cleanup_failure_is_reported_without_losing_commit(tmp_p
 
 
 def test_custom_previous_output_remains_available_as_reported_orphan(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     previous = tmp_path / 'custom-output'
     case.output.rename(previous)
     project = case.manager.load('demo')
@@ -358,7 +358,7 @@ def test_custom_previous_output_remains_available_as_reported_orphan(tmp_path, m
 
 
 def test_transaction_pins_close_after_failed_publication(tmp_path, monkeypatch):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     real_open = transaction.os.open
     opened = []
     def open_fd(*args, **kwargs):
@@ -380,7 +380,7 @@ def test_transaction_pins_close_after_failed_publication(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('kind', ['output', 'registration'])
 def test_successful_import_never_cleans_an_unknown_backup_replacement(tmp_path, monkeypatch, kind):
-    case = prepare(tmp_path, monkeypatch)
+    case = _prepare(tmp_path, monkeypatch)
     original = transaction.os.replace
     saved = tmp_path / 'preserved-original'
     changed = []
