@@ -121,3 +121,22 @@ def test_the_report_says_why_a_language_is_missing(tmp_path, detail, supported):
     assert "\n" not in report["missing_coverage"]
     if supported:
         assert "--traced-build" not in " ".join(result.errors)
+
+
+@pytest.mark.parametrize("info,words", [
+    ({"returncode": 0, "stdout": "hello"}, "answered the version check, but the answer was not understood (exit code 0)"),
+    ({"returncode": 0}, "not understood (exit code 0)"),
+    ({"returncode": 3, "stderr": "broken"}, "not understood (exit code 3)"),
+    ({"error": "OSError: no sandbox"}, "could not be started for the version check (OSError: no sandbox)"),
+    ({"error": "TimeoutExpired: 60 s"}, "the machine may be busy"),
+])
+def test_the_reason_for_an_unknown_version_is_the_real_one(tmp_path, monkeypatch, info, words):
+    tool = tmp_path / "codeql"
+    tool.write_text("#!/bin/sh\n")
+    tool.chmod(0o755)
+    monkeypatch.setattr(version_probe, "probe_patiently", lambda *_a, **_k: toolprobe.ToolInfo(
+        name="codeql", path=str(tool), **info))
+    assert version_probe.read_codeql_version(str(tool)) is None
+    reason = version_probe.why_unknown(str(tool))
+    assert words in reason
+    assert ("busy" in reason) is ("TimeoutExpired" in info.get("error", ""))

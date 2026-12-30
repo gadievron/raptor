@@ -9,6 +9,7 @@ producing SARIF output for vulnerability analysis.
 import os
 import re
 import subprocess
+import threading
 import sys
 import tempfile
 import time
@@ -552,11 +553,17 @@ class QueryRunner:
         identity; the comparison and config reads stay fresh so recovery,
         executable changes and per-run overrides take effect immediately.
         """
+        return self._select_threat_models()[0]
+
+    _threat_model_lock = threading.Lock()
+
+    def _select_threat_models(self) -> tuple[tuple[str, ...], str]:
+        """The threat models to request, and why none if the version is unknown."""
         if not RaptorConfig.CODEQL_THREAT_MODELS_ENABLED:
-            return ()
+            return (), ""
         models = tuple(RaptorConfig.CODEQL_THREAT_MODELS or ())
         if not models:
-            return ()
+            return (), ""
         version = self._codeql_version()
         parts = _release_version(version)
         gate = parts is not None and parts >= THREAT_MODEL_MIN_VERSION
@@ -570,17 +577,25 @@ class QueryRunner:
             else:
                 logger.info("threat models skipped: CodeQL %s < %s", version,
                             ".".join(map(str, THREAT_MODEL_MIN_VERSION)))
-        return models if gate else ()
+        if parts is None:
+            from .version_probe import why_unknown
+            return (), why_unknown(getattr(self, "codeql_cli", None))
+        return (models if gate else ()), ""
 
-    def threat_models_unverified(self) -> bool:
-        """Whether the configured threat models were left out for want of a version."""
-        return (not self.active_threat_models() and RaptorConfig.CODEQL_THREAT_MODELS_ENABLED
-                and bool(RaptorConfig.CODEQL_THREAT_MODELS)
-                and _release_version(self._codeql_version()) is None)
+    #: What the analyze commands of this runner were built with, by language:
+    #: the threat models, or why they were left out for want of a version. The
+    #: report reads this record: a later version check can end differently.
+    threat_models_used: dict[str, tuple[str, ...]] | None = None
+    threat_models_left_out: dict[str, str] | None = None
 
-    def _threat_model_args(self) -> list:
-        """``--threat-model=<name>`` flags for the analyze command."""
-        return [f"--threat-model={m}" for m in self.active_threat_models()]
+    def _threat_model_args(self, language: str) -> list[str]:
+        """``--threat-model=<name>`` flags for the analyze command, and record them."""
+        models, reason = self._select_threat_models()
+        with self._threat_model_lock:
+            self.threat_models_used = {**(self.threat_models_used or {}), language: models}
+            left_out = {**(self.threat_models_left_out or {}), language: reason}
+            self.threat_models_left_out = {lang: why for lang, why in left_out.items() if why}
+        return [f"--threat-model={m}" for m in models]
 
     def run_suite(
         self,
@@ -720,7 +735,7 @@ class QueryRunner:
             # commandargs / stdin / file / database) on stock queries.
             # Empty on old CLIs / kill-switch; CLI-documented no-op for
             # packs without threat-model support.
-            *self._threat_model_args(),
+            *self._threat_model_args(language),
             *self._model_pack_args(language),
             f"--max-paths={RaptorConfig.CODEQL_MAX_PATHS}",
         ]

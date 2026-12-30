@@ -44,7 +44,7 @@ from packages.codeql.database_manager import (
 )
 from packages.codeql.language_detector import LanguageDetector, LanguageInfo
 from packages.codeql.query_runner import QueryResult, QueryRunner
-from packages.codeql.version_probe import NO_ANSWER
+from packages.codeql.version_probe import VersionUnknown
 
 if TYPE_CHECKING:
     from core.reporting.options import ReportOptions
@@ -581,7 +581,7 @@ class CodeQLAgent:
             language_build_map = {}
             traced_languages = set()
             buildless_languages = set()
-            unanswered_languages = set()
+            unanswered_languages: dict[str, str] = {}
             for lang in detected:
                 if traced_build or (build_commands and lang in build_commands):
                     # Operator explicitly opted this language into a
@@ -609,8 +609,8 @@ class CodeQLAgent:
                     supported, detail = (
                         self.database_manager.supports_buildless(lang)
                     )
-                    if detail == NO_ANSWER:
-                        unanswered_languages.add(lang)
+                    if isinstance(detail, VersionUnknown):
+                        unanswered_languages[lang] = detail
                     if not supported and not old_cli_runs_project_build(lang):
                         # No safe alternative for C/C++ — skip rather
                         # than silently run the repo's build.
@@ -759,7 +759,7 @@ class CodeQLAgent:
                     logger.warning("  - %s: %s", lang, ', '.join(result.errors[:2]))
                     errors.extend(result.errors)
                     lost_language_reasons[lang] = (
-                        (f"{NO_ANSWER}; " if lang in unanswered_languages else "")
+                        (f"{unanswered_languages[lang]}; " if lang in unanswered_languages else "")
                         + _short_reason(result.errors, "no database was created"))
 
             if not successful_dbs:
@@ -886,14 +886,15 @@ class CodeQLAgent:
                         errors.append(f'{prefix}{label} analysis failed for {language}')
                         errors.extend(query_result.errors)
 
-            if self.query_runner.threat_models_unverified():
-                failed_passes.append(f"threat models ({NO_ANSWER})")
+            for language, reason in sorted((self.query_runner.threat_models_left_out or {}).items()):
+                failed_passes.append(f"threat models for {language} ({reason})")
 
             threat_model_overlap = None
-            if self.query_runner.active_threat_models():
+            threat_models_used = self.query_runner.threat_models_used or {}
+            if any(threat_models_used.values()):
                 iris_langs = [
                     lang for lang, r in iris_results.items()
-                    if r.success and r.sarif_path
+                    if r.success and r.sarif_path and threat_models_used.get(lang)
                 ]
                 if iris_langs:
                     from packages.codeql.query_runner import (

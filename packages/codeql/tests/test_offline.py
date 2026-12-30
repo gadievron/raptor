@@ -232,7 +232,7 @@ def test_standard_suite_does_not_retry_downloads_offline(tmp_path, monkeypatch):
     runner.codeql_cli = '/fake/codeql'
     monkeypatch.setenv('RAPTOR_CODEQL_OFFLINE', '1')
     monkeypatch.delenv('CODEQL_QUERIES', raising=False)
-    monkeypatch.setattr(runner, '_threat_model_args', lambda: [])
+    monkeypatch.setattr(runner, '_threat_model_args', lambda _language: [])
     monkeypatch.setattr(runner, '_model_pack_args', lambda *args: [])
     calls = []
 
@@ -321,7 +321,8 @@ def test_agent_reports_missing_query_pass(tmp_path, monkeypatch, offline_mode, l
     agent.build_detector = MagicMock()
     agent.database_manager = MagicMock()
     agent.query_runner = MagicMock()
-    agent.query_runner.threat_models_unverified.return_value = False
+    agent.query_runner.threat_models_left_out = {}
+    agent.query_runner.threat_models_used = {}
     agent.database_manager.create_databases_parallel.return_value = {
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False)}
     agent.query_runner.analyze_all_databases.return_value = {
@@ -340,6 +341,34 @@ def test_agent_reports_missing_query_pass(tmp_path, monkeypatch, offline_mode, l
     assert result.missing_coverage == f'Failed query passes: {label} (python)'
     assert any(f'{label} analysis failed for python' in error for error in result.errors)
     assert 'missing codeql/python-all' in result.errors
+
+
+def test_agent_names_threat_models_that_were_left_out(tmp_path, monkeypatch):
+    import time
+    from unittest.mock import MagicMock
+    from packages.codeql.agent import CodeQLAgent
+    agent = CodeQLAgent.__new__(CodeQLAgent)
+    agent.repo_path, agent.out_dir, agent.start_time = tmp_path, tmp_path, time.time()
+    agent.language_detector = agent.build_detector = MagicMock()
+    agent.database_manager, agent.query_runner = MagicMock(), MagicMock()
+    # The version is known again when the report is written.
+    agent.query_runner.active_threat_models.return_value = ('local',)
+    agent.query_runner.threat_models_used = {'python': ()}
+    agent.query_runner.threat_models_left_out = {'python': 'no answer'}
+    agent.database_manager.create_databases_parallel.return_value = {
+        'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False)}
+    done = {'python': SimpleNamespace(success=True, sarif_path=tmp_path / 'a.sarif', findings_count=0, errors=[])}
+    agent.query_runner.analyze_all_databases.return_value = done
+    agent.query_runner.analyze_iris_packs.return_value = done
+    agent.query_runner.analyze_curated_packs.return_value = {}
+    for name in ('_run_source_summaries_pass', '_run_taint_pack_models_pass', '_run_learned_models_pass'):
+        monkeypatch.setattr(agent, name, lambda *args, **kwargs: None)
+    monkeypatch.setattr(agent, '_save_report', lambda *args: None)
+    monkeypatch.setattr('core.sage.hooks.recall_context_for_codeql_build', lambda *args, **kwargs: [])
+    result = agent.run_autonomous_analysis(languages=['python'])
+    assert result.execution_status == 'partial'
+    assert result.missing_coverage == 'Failed query passes: threat models for python (no answer)'
+    assert result.threat_model_overlap is None
 
 
 def test_operator_entry_point_works_outside_checkout_without_ambient_root(tmp_path):

@@ -114,9 +114,30 @@ class TestActiveThreatModels:
         monkeypatch.setattr(RaptorConfig, "CODEQL_THREAT_MODELS_ENABLED", True)
         monkeypatch.setattr(
             RaptorConfig, "CODEQL_THREAT_MODELS", ("local", "!environment"))
-        assert _bare_runner()._threat_model_args() == [
+        assert _bare_runner()._threat_model_args("python") == [
             "--threat-model=local", "--threat-model=!environment",
         ]
+
+    def test_the_record_keeps_what_the_analysis_was_built_with(self, monkeypatch):
+        from core.config import RaptorConfig
+        monkeypatch.setattr(RaptorConfig, "CODEQL_THREAT_MODELS_ENABLED", True)
+        monkeypatch.setattr(RaptorConfig, "CODEQL_THREAT_MODELS", ("local",))
+        runner = _bare_runner()
+        versions = iter([None, "2.26.3"])
+        runner._codeql_version = lambda: next(versions)
+        assert runner._threat_model_args("cpp") == []
+        # CodeQL answers again for the next language.
+        assert runner._threat_model_args("python") == ["--threat-model=local"]
+        assert runner.threat_models_used == {"cpp": (), "python": ("local",)}
+        assert list(runner.threat_models_left_out) == ["cpp"]
+
+    def test_an_old_version_is_not_reported_as_unknown(self, monkeypatch):
+        from core.config import RaptorConfig
+        monkeypatch.setattr(RaptorConfig, "CODEQL_THREAT_MODELS_ENABLED", True)
+        monkeypatch.setattr(RaptorConfig, "CODEQL_THREAT_MODELS", ("local",))
+        runner = _bare_runner(version="2.14.6")
+        assert runner._threat_model_args("cpp") == []
+        assert runner.threat_models_left_out == {}
 
 
 class TestVersionProbe:

@@ -19,9 +19,33 @@ _BANNER = "CodeQL command-line toolchain release "
 _BARE_RELEASE = re.compile(r"v?[0-9]{1,6}\.[0-9]{1,6}(?:\.[0-9]{1,6})?")
 _MAX_VERSION_TEXT_CHARS = 64 * 1024
 
-#: For the operator, when an unanswered version check cost something.
-NO_ANSWER = (f"CodeQL gave no usable answer to the version check within {PATIENT_TIMEOUT_S:.0f} s; "
-             "the machine may be busy. Run again")
+
+class VersionUnknown(str):
+    """For the operator: why RAPTOR does not know CodeQL's version."""
+
+
+NO_ANSWER = VersionUnknown(
+    f"CodeQL gave no answer to the version check within {PATIENT_TIMEOUT_S:.0f} s; "
+    "the machine may be busy. Run again")
+#: Program -> why its latest version check gave no version.
+_WHY_UNKNOWN: dict[str, VersionUnknown] = {}
+
+
+def why_unknown(executable: str | None) -> VersionUnknown:
+    """The reason of the latest version check, without asking again."""
+    return _WHY_UNKNOWN.get(os.path.realpath(executable), NO_ANSWER) if executable else NO_ANSWER
+
+
+def _describe_missing_version(info: ToolInfo) -> VersionUnknown:
+    if info.returncode is None:
+        if info.error.startswith(subprocess.TimeoutExpired.__name__):
+            return NO_ANSWER
+        return VersionUnknown("CodeQL could not be started for the version check "
+                              f"({info.error[:200] or 'no reason given'}). "
+                              "Check the installation and run again")
+    return VersionUnknown(
+        "CodeQL answered the version check, but the answer was not understood "
+        f"(exit code {info.returncode}). Check the installation with 'codeql version'")
 
 
 def parse_version_output(stdout: str, stderr: str) -> str | None:
@@ -91,10 +115,16 @@ def read_codeql_version(executable: str) -> str | None:
             run=functools.partial(_run_in_sandbox, resolved))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         logger.warning("CodeQL version probe unavailable: %s", type(exc).__name__)
+        _WHY_UNKNOWN[os.path.realpath(executable)] = VersionUnknown(
+            f"CodeQL could not be started for the version check ({type(exc).__name__}). "
+            "Check the installation and run again")
         return None
-    if info is None or info.returncode != 0:
+    if info is None:
         return None
-    return parse_version_output(info.stdout, info.stderr)
+    version = parse_version_output(info.stdout, info.stderr) if info.returncode == 0 else None
+    if version is None:
+        _WHY_UNKNOWN[os.path.realpath(resolved)] = _describe_missing_version(info)
+    return version
 
 
 def build_free_option_refused(executable: str | None) -> bool:

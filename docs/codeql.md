@@ -254,7 +254,9 @@ project's own build in the sandbox, disclosed by a loud banner and in
 the run report. An unknown version does not count as an older one: the
 version check may take 60 seconds and is repeated once, because a busy
 machine can be slow to start Java. If there is still no answer, RAPTOR
-uses the build-free mode, and the project's build is not started. When
+uses the build-free mode, and the project's build is not started. If the
+version is unknown but the CLI itself refuses `--build-mode=none`, it
+counts as an older one, and the rule for an older CLI above applies. When
 a language has no results, the console, the report and the run record
 name the language and the reason, and the run counts as partial. When an
 operator's explicit traced build (`--traced-build` /

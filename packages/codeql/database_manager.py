@@ -714,7 +714,7 @@ class DatabaseManager:
         An unknown version is not an old one. The CLI is then asked
         whether it knows the option, and only its own refusal reads as
         unsupported. Without any answer the result is ``(True,
-        NO_ANSWER)``: extraction uses the build-free mode, which an old
+        why_unknown(cli))``: extraction uses the build-free mode, which an old
         CLI refuses, and the project's build never runs because of a
         missing answer. Verified results are cached per manager instance
         and language.
@@ -742,13 +742,12 @@ class DatabaseManager:
             except ValueError:
                 logger.warning("unparseable CodeQL version %r", version)
         if parts is None:
-            from .version_probe import NO_ANSWER, build_free_option_refused
+            from .version_probe import build_free_option_refused, why_unknown
             if not build_free_option_refused(self.codeql_cli):
-                logger.warning(
-                    "%s: %s if results are missing. Using the build-free mode.",
-                    language, NO_ANSWER,
-                )
-                return True, NO_ANSWER
+                reason = why_unknown(self.codeql_cli)
+                logger.warning("%s: %s if results are missing. Using the build-free mode.",
+                               language, reason)
+                return True, reason
             result = (False, "this CodeQL CLI does not know --build-mode=none")
         elif parts < min_version:
             result = (
