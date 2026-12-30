@@ -58,9 +58,15 @@ class ReportOptions:
 
 
 def add_report_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--report-format", action="append", metavar="FORMAT", help="Report format (markdown, json, html, xml); repeat for multiple outputs")
-    parser.add_argument("--report-output", type=Path, metavar="PATH", help="Report file (one format) or directory")
-    parser.add_argument("--no-report", action="store_true", help="Disable full report files; keep the operator summary and evidence")
+    parser.add_argument("--report-format", action="append", metavar="FORMAT",
+                        help="Choose markdown, json, html or xml. Repeat for multiple formats.")
+    parser.add_argument("--report-output", type=Path, metavar="PATH",
+                        help="For one format, use a directory or a filename with the matching extension "
+                             "(.md, .json, .html or .xml). Multiple formats require a directory. "
+                             "A new path without an extension is treated as a directory.")
+    parser.add_argument("--no-report", action="store_true",
+                        help="Skip full report files but keep the operator summary and evidence. "
+                             "Omit both --report-format and --report-output.")
 
 
 def options_from_args(args: argparse.Namespace, parser: argparse.ArgumentParser | None = None) -> ReportOptions:
