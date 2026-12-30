@@ -43,6 +43,9 @@ from packages.web.tool_adapters import web_tool_adapter
 
 logger = get_logger()
 
+# nuclei's message when no template is left to run; it then ends with exit code 1.
+_NO_TEMPLATE = "no templates provided for scan"
+
 # Finding class -> nuclei template tags. Per-finding validation runs the
 # templates that could actually corroborate the class, not a broad
 # severity sweep that burns the request budget on irrelevant noise.
@@ -438,6 +441,8 @@ class ExternalValidatorRunner:
             "stderr": self._redact(stderr.strip()),
         }
         incomplete = incomplete_reason("nuclei", returncode=returncode, timed_out=timed_out, refused=refused)
+        if returncode and _NO_TEMPLATE in stderr:
+            incomplete = self._no_template_reason(templates_dir)
         if output_cut:
             incomplete = (
                 "nuclei printed more than RAPTOR can keep, so matches may be "
@@ -463,6 +468,16 @@ class ExternalValidatorRunner:
         return results
 
     # -- helpers --------------------------------------------------------
+
+    def _no_template_reason(self, templates_dir: Path) -> str:
+        """Why nuclei had nothing to run; it says the same for every cause."""
+        if not any(path.suffix in (".yaml", ".yml") for path in templates_dir.rglob("*")):
+            return f"there is no nuclei template in {templates_dir}; choose another folder with --nuclei-templates"
+        return (
+            f"nuclei has no template for this kind of finding in {templates_dir} with severity "
+            f"{self.nuclei_config.severity}; the folder is set with --nuclei-templates, "
+            "the severity with --nuclei-severity"
+        )
 
     def _attribute_target(self, matched_at: str, targets: dict[str, Any]) -> str:
         """Attribute a JSONL record to the batch target that produced it."""

@@ -251,21 +251,22 @@ def test_live_store_responses_writes_transcripts(
     )
 
 
-def test_live_no_match_is_reported_not_silent(
+def test_live_run_without_a_fitting_template_is_incomplete(
     tmp_path: Path, fixture_server, templates_dir, direct_nuclei
 ):
     base_url, _records = fixture_server
 
     # An xss finding selects only the xss-tagged template, whose /reflect
     # matcher fires — while a path_traversal finding selects lfi tags
-    # with no matching template at all: explicit no_match.
+    # with no matching template at all: nuclei checked nothing.
     results = _runner(base_url, tmp_path, templates_dir).run(
         [_finding(f"{base_url}/nothing-here", vuln_type="path_traversal")],
         ["nuclei"],
     )
 
     assert len(results) == 1
-    assert results[0]["status"] == "no_match"
+    assert results[0]["status"] == "incomplete"
+    assert "no template for this kind of finding" in results[0]["reason"]
     assert "not a refutation" in results[0]["note"]
 
 

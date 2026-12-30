@@ -438,6 +438,28 @@ def test_output_that_is_cut_short_is_no_clean_result(
         assert "reason" not in other
 
 
+@pytest.mark.parametrize("empty", [False, True])
+def test_run_without_a_template_says_why(tmp_path, templates_dir, monkeypatch, empty):
+    patch_module_attribute(monkeypatch, _mock_consumer_shutil, 'shutil', 'which', lambda _b: '/usr/bin/nuclei')
+    if empty:
+        (templates_dir / "sqli.yaml").unlink()
+
+    def fake_run(cmd, **_kwargs):
+        return subprocess.CompletedProcess(
+            cmd, 1, "", "[FTL] Could not run nuclei: no templates provided for scan\n")
+
+    monkeypatch.setattr(
+        "packages.web.external_validators.run_untrusted_networked", fake_run
+    )
+    [row] = _runner(tmp_path, templates_dir, severity="low").run(
+        [_finding("https://example.test/a")], ["nuclei"])
+    assert row["status"] == "incomplete"
+    assert str(templates_dir) in row["reason"]
+    assert "--nuclei-templates" in row["reason"]
+    assert ("no nuclei template in" in row["reason"]) is empty
+    assert ("severity low" in row["reason"]) is not empty
+
+
 def test_non_external_adapter_is_skipped(tmp_path, templates_dir):
     results = _runner(tmp_path, templates_dir).run(
         [_finding("https://example.test/a")], ["raptor-web-oracle"]

@@ -1370,7 +1370,7 @@
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
     "packages/web/tests/test_internal_target.py": "9a45dde0194768d3bd1df39965b3176dd9b64bd7969d2b9c55f0dc5823b94711",
     "packages/web/tests/test_internal_target_of_a_job.py": "f67b44fc39959fbc99adf34fc0406a403ecccb0e4209bc77a9b311d395aec2fa",
-    "packages/web/tests/test_nuclei_live.py": "ca8cdde9f52b7f06d92d52a21b2eaed4319ac4077e4eea416e7fb587d5f7f264",
+    "packages/web/tests/test_nuclei_live.py": "a4d060b460642c194a82afa1311daa81ae67264ca3a661d670840921a6f4120e",
     "packages/web/tests/test_origin_verify_fifo.py": "8d93667af112b13b47536a1fbf1c87a46893a36678cb7237d3323460d0153116",
     "packages/web/tests/test_own_certificate.py": "bf7da73884bc41c97cd10716be7d25ba494b0e320c75d4f608ed0a23252d527c",
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
