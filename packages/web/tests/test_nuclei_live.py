@@ -153,6 +153,10 @@ def direct_nuclei(monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(
             "packages.web.external_validators.run_untrusted_networked", _run
         )
+        # Only the sandbox keeps nuclei from a target on plain http, and it is bypassed here.
+        monkeypatch.setattr(
+            "packages.web.external_validators.left_out_reason", lambda *_args, **_options: None
+        )
         yield captured
     finally:
         shutil.rmtree(home, ignore_errors=True)
