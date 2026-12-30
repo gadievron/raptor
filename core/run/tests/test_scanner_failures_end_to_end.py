@@ -18,6 +18,7 @@ import pytest
 
 from core.run.tests.test_agentic_final_report import _CODEQL as _CODEQL_RUNS
 from core.run.tests.test_agentic_final_report import _SCANNERS
+from core.sandbox import check_net_available
 from core.testing.stand_in_account import stand_in_interpreter
 
 _REPO = Path(__file__).resolve().parents[3]
@@ -60,6 +61,7 @@ case "$1 $2" in
   "database create")
     for a in "$@"; do case "$a" in /*|*-db) db=$a; break;; esac; done
     mkdir -p "$db/db-python"; printf 'primaryLanguage: python\\nfinalised: true\\n' > "$db/codeql-database.yml"; exit 0;;
+  "pack download") echo "$3" >> "$HOME/.codeql/asked"; mkdir -p "$HOME/.codeql/packages/$3"; exit 0;;
   "database analyze") for a in "$@"; do case "$a" in --output=*) out=${a#*=};; esac; done
 %s
     ;;
@@ -85,6 +87,10 @@ _CODEQLS = {
     "declared failed": _writes(_FOUND % ("CodeQL", _BAD, "")),
     "declared errors": _writes(_FOUND % ("CodeQL", _NOTED, _ROW % "app.py"), _CLEAN),
     "cut off": _writes((_FOUND % ("CodeQL", _GOOD, _ROW % "app.py"))[:80]),
+    "no query pack": '[ -d "$HOME/.codeql/packages/codeql/python-queries" ] || { '
+                     "echo 'A fatal error occurred: Query pack codeql/python-queries:codeql-suites/x.qls "
+                     "cannot be found.' >&2; exit 2; }\n"
+                     + _writes(_FOUND % ("CodeQL", _GOOD, _ROW % "app.py"), _CLEAN),
     "crash": "echo 'A fatal error occurred: the query cache is damaged' >&2; exit 2",
     "killed": "kill -9 $$",
     "slow": "sleep 100",
@@ -316,6 +322,18 @@ def test_the_reason_of_a_lost_codeql_is_told_everywhere(lab, codeql, said):
     assert code == 1
     assert said in err.split("The run failed:")[1]
     assert said in lab.record["extra"]["error"]
+
+
+@pytest.mark.wall_budget(60)  # A whole real command: about ten seconds, twice that on a busy runner.
+def test_a_missing_codeql_query_pack_is_fetched_and_the_analysis_repeated(lab):
+    if not check_net_available():
+        pytest.skip("RAPTOR fetches a pack only from a network namespace of its own")
+    lab.install(None, "no query pack")
+    code, _out, err = lab.run("codeql")
+    assert code == 0, err[-3000:]
+    report = lab.json("codeql_report.json")
+    assert (report["execution_status"], report["total_findings"]) == ("ok", 1)
+    assert (lab.home / ".codeql/asked").read_text() == "codeql/python-queries\n"
 
 
 @pytest.mark.slow

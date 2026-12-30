@@ -10,7 +10,7 @@ from unittest.mock import Mock
 import pytest
 
 from core.orchestration.joern_scan import JoernScanOutcome
-from core.reporting.outcome import Gap
+from core.reporting.outcome import Gap, count_states
 from core.sandbox.errors import SandboxDisableRefusedError, SandboxSetupError
 from core.run.tests.test_agentic_entrypoint_hardening import _import_agentic
 
@@ -97,9 +97,10 @@ def test_only_the_files_of_the_completed_phase_are_named(tmp_path, name):
 _whole_command = pytest.mark.wall_budget(60)
 
 
-def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, before=None, others=()):
+def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, record=None, others=()):
     """(closing list, report, output folder) of the real main(), with imported
-    findings and a stand-in for the models."""
+    findings and a stand-in for the models. *record* gets what
+    these were given and what the command showed."""
     module = _import_agentic()
     target, out = tmp_path / "target", tmp_path / "run"
     (target / ".git").mkdir(parents=True)
@@ -114,7 +115,10 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, 
         "results": [{"ruleId": "r", "message": {"text": "m"}, "locations": [{"physicalLocation": {
             "artifactLocation": {"uri": name}, "region": {"startLine": 1}}}]} for name in ("app.py", *others)]}]}))
 
-    def agent(*_args, **_options):
+    record = {} if record is None else record
+
+    def agent(command, *_args, **_options):
+        record["command"] = command
         (out / "autonomous" / "autonomous_analysis_report.json").write_text(json.dumps(
             {"mode": "prep_only", "processed": 1, "analyzed": 0, "results": []}))
         return 0, "", ""
@@ -122,15 +126,17 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, 
     row = {"finding_id": "SARIF-0000", "file_path": "app.py"}
     row.update({"is_true_positive": True, "is_exploitable": False} if analysed
                else {"error": "no answer", "error_type": "blocked"})
+    row.update(record.pop("answer", {}))
     monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
         external_llm=True, claude_code=False, llm_available=True))
     def orchestrate(**given):
+        record["max_findings"] = given["max_findings"]
         if refusal:  # no analysis could start
             given["refusal"].append(refusal)
             return None
         return {"results": [row],
                 "orchestration": {"mode": "external_llm", "analysis_model": "stand-in",
-                                  "findings_analysed": analysed, "findings_failed": 1 - analysed}}
+                                  "findings_analysed": count_states([row])["analysed"], "findings_failed": 1 - analysed}}
 
     monkeypatch.setattr("packages.llm_analysis.orchestrator.orchestrate", orchestrate)
     monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
@@ -139,10 +145,36 @@ def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options, refusal=None, 
                                       "--sarif", str(sarif), *options])
     code = module.main()
     shown = capsys.readouterr()
-    if before is not None:
-        before.update(out=shown.out, err=shown.err, code=code)
+    record.update(out=shown.out, err=shown.err, code=code)
     closing = shown.out.split("RAPTOR has autonomously:")[1].split("Review the")[0]
     return closing, json.loads((out / "raptor_agentic_report.json").read_text()), out
+
+
+@_whole_command
+@pytest.mark.parametrize("limit", [None, 0, 3])
+def test_the_limit_of_findings_reaches_both_parts_of_the_analysis(tmp_path, monkeypatch, capsys, limit):
+    """None leaves the choice to them: 10 for models in the cloud, all for local ones."""
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    options = [] if limit is None else ["--max-findings", str(limit)]
+    record = {}
+    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", *options, record=record)
+    assert record["max_findings"] == limit
+    command = record["command"]
+    assert ("--max-findings" in command) == (limit is not None)
+    if limit is not None:
+        assert command[command.index("--max-findings") + 1] == str(limit)
+
+
+@_whole_command
+def test_an_answer_without_a_verdict_is_no_true_positive(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    record = {"answer": {"is_true_positive": None, "is_exploitable": None}}
+    closing, report, _ = _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", record=record)
+    assert "True positives: " not in record["out"]
+    assert "Unverdicted: 1 " in record["out"]
+    assert "Analysed: 0 of 1" in record["out"]
+    assert "Vulnerabilities were not analysed" in closing
+    assert report["outcome"]["state"] == "partial"
 
 
 @_whole_command
@@ -168,7 +200,7 @@ def test_what_the_user_leaves_out(tmp_path, monkeypatch, capsys, options, state,
     seen = {}
     everything = options[-1] == "*"
     closing, report, out = _whole_run(
-        tmp_path, monkeypatch, capsys, True, *options, before=seen, others=("vendor/a.py", "vendor/b.py"),
+        tmp_path, monkeypatch, capsys, True, *options, record=seen, others=("vendor/a.py", "vendor/b.py"),
         refusal=Gap("no findings.", "") if everything else None)
     assert (seen["code"], report["outcome"]["state"]) == (0, state)
     assert said in seen["out"] and ("NOT COMPLETE" in seen["out"]) == (state == "partial")
@@ -226,7 +258,7 @@ def test_failed_dependency_scan_never_reads_as_clean(
     monkeypatch.setattr("packages.sca.pipeline.run_sca", scan)
     shown = {}
     closing, report, out = _whole_run(
-        tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", option, before=shown)
+        tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", option, record=shown)
 
     assert len(launches) == 1
     assert launches == [{}] or option == "--sca"
@@ -573,7 +605,7 @@ def test_missing_call_edges_are_named_at_the_start_and_at_the_end(tmp_path, monk
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     shown = {}
 
-    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--binary-edges", before=shown)
+    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--binary-edges", record=shown)
 
     assert notice in shown["err"]
     assert notice in shown["out"].split("RAPTOR AGENTIC WORKFLOW")[1]
