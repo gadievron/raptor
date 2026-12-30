@@ -65,10 +65,11 @@ def names_with_folder(name: str) -> tuple[str, ...]:
 
 
 def _rules_folder(config: str) -> Path | None:
-    """Folder of a local rule file or folder; None for packs from the registry."""
-    if config.startswith(("p/", "category/")):
-        return None
-    path = Path(config).absolute()
+    """Folder of a local rule file or folder; None for rules that Semgrep fetches."""
+    path = Path(config)
+    if config.startswith(("p/", "category/")) or not (path.is_absolute() or path.exists()):
+        return None  # such as "auto" or a URL: the name does not depend on this machine
+    path = path.absolute()
     return path if path.is_dir() else path.parent
 
 

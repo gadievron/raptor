@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from core.coverage.record import read_semgrep_outputs
+from core.sarif.rule_names import rule_prefix
 from packages.semgrep import models, runner
 
 
@@ -96,7 +97,7 @@ def test_sarif_invocation_diagnostics_reach_runner(tmp_path, monkeypatch, channe
 
     result = runner.run_rule(source, str(rule), subprocess_runner=execute)
     assert result.ok is expected_ok
-    assert [finding.rule_id for finding in result.findings] == ["keep"]
+    assert [finding.rule_id for finding in result.findings] == [rule_prefix(str(rule)) + "keep"]
     assert bool(result.errors) is not expected_ok
 
 
@@ -304,7 +305,7 @@ def test_runner_retains_findings_but_cannot_claim_success_with_damaged_diagnosti
     result = runner.run_rule(source, str(rule), subprocess_runner=execute)
     assert result.returncode == 0
     assert result.errors and not result.ok
-    assert [(finding.rule_id, finding.file) for finding in result.findings] == [("keep", "good.py")]
+    assert [(finding.rule_id, finding.file) for finding in result.findings] == [(rule_prefix(str(rule)) + "keep", "good.py")]
     assert result.files_examined == [str(source)]
 
 
@@ -370,7 +371,7 @@ def test_malformed_metadata_preserves_runner_findings(tmp_path, monkeypatch, dam
 
     result = runner.run_rule(source, str(rule), subprocess_runner=execute)
     assert result.returncode == 0 and result.errors and not result.ok
-    assert [(finding.rule_id, finding.file) for finding in result.findings] == [('keep', 'good.py')]
+    assert [(finding.rule_id, finding.file) for finding in result.findings] == [(rule_prefix(str(rule)) + 'keep', 'good.py')]
     assert result.files_examined == [str(source)]
 
 

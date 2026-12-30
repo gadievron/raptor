@@ -99,6 +99,13 @@ def test_a_name_without_its_folder_is_still_marked_as_from_another_folder(tmp_pa
     assert name == rule_prefix(str(tmp_path)) + OWN
 
 
+@pytest.mark.parametrize("config", ["auto", "p/default", "r/python.lang.x", "https://semgrep.dev/p/default"])
+def test_names_of_fetched_rules_do_not_depend_on_the_current_folder(tmp_path, monkeypatch, config):
+    monkeypatch.chdir(tmp_path)
+    report = json.dumps({"results": [{"check_id": "python.lang.x"}]})
+    assert shorten_rule_names(report, config) == report
+
+
 def test_metadata_written_by_the_rule_author_is_not_a_rule_name(tmp_path):
     extra = {"message": "User input reaches sql here", "metadata": {
         "rule_id": "sql", "semgrep.dev": {"rule": {"rule_id": "pKU9LN"}}, "rules": ["here"]}}
