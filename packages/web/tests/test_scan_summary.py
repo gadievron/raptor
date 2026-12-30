@@ -344,3 +344,25 @@ def test_how_many_refused_pages_are_a_gap(refused, pages, is_gap):
     status = {str(number): 403 if number < refused else 200 for number in range(pages)}
     text, unread = scanner_mod._refused_pages(status, set(), set())
     assert (text is not None) is is_gap and not unread
+
+
+def test_the_number_of_parameters_is_the_real_one_everywhere(scan, out, monkeypatch):
+    discover = scanner_mod.WebScanner._phase_discovery
+    crawl = scanner_mod.WebScanner._phase_crawl
+
+    def with_two(self):
+        result = discover(self)
+        result.parameters = ["page", "lang"]
+        return result
+
+    def with_three(self, discovery):
+        return {**crawl(self, discovery), "discovered_parameters": ["id", "page", "q"]}
+
+    monkeypatch.setattr(scanner_mod.WebScanner, "_phase_discovery", with_two)
+    monkeypatch.setattr(scanner_mod.WebScanner, "_phase_crawl", with_three)
+    _code, said, _errors = scan()
+    assert "✓ Parameters found: 4\n" in said  # "page" is in both.
+    report = json.loads((out / "web_scan_report.json").read_text())
+    assert report["discovery"]["total_parameters"] == 4
+    assert report["crawl"]["total_parameters"] == 4
+    assert report["web_session_context"]["parameter_count"] == 4

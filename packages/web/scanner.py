@@ -3394,10 +3394,9 @@ class WebScanner:
             "total_pages",
             crawl_data.get("stats", {}).get("total_pages", 0),
         )
-        discovery_summary.setdefault(
-            "total_parameters",
-            crawl_data.get("stats", {}).get("total_parameters", 0),
-        )
+        # Discovery counts only its own; the scan also has those of the crawl and of the mining.
+        parameters_found = session_context["surface"]["parameter_count"]
+        discovery_summary["total_parameters"] = parameters_found
 
         result = {
             "target": self.base_url,
@@ -3418,7 +3417,7 @@ class WebScanner:
                 else "unauthenticated"
             ),
             "discovery": discovery_summary,
-            "crawl": crawl_data.get("stats", {}),
+            "crawl": {**crawl_data.get("stats", {}), "total_parameters": parameters_found},
             "findings_by_severity": by_sev,
             "check_failures": {
                 phase: sorted(names)
