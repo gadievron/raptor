@@ -47,6 +47,11 @@ _AT_EMPTY_PATH, _AT_RECURSIVE, _OPEN_TREE_CLONE = 0x1000, 0x8000, 1
 _FROM_AND_TO_DESCRIPTORS = 0x04 | 0x40  # MOVE_MOUNT_F_EMPTY_PATH, _T_EMPTY_PATH
 _RDONLY, _PRIVATE = 1, 1 << 18  # MOUNT_ATTR_RDONLY, MS_PRIVATE
 
+# What WSL mounts below /usr by itself: Windows' graphics drivers and its own
+# kernel modules, on 9p and overlayfs. No sandboxed program needs either.
+# /lib is usually another name for /usr/lib, and the view shows both.
+_NOT_NEEDED = ("/usr/lib/wsl", "/usr/lib/modules", "/lib/wsl", "/lib/modules")
+
 _SYSFS = "/sys"
 _libc = ctypes.CDLL(None, use_errno=True)
 
@@ -63,6 +68,7 @@ class _Mount(NamedTuple):
     detail: bytes = b""  # The filesystem's own options, still escaped.
 
 
+_hidden_any = False
 _COVERED = ("another mount lies on top of it, so it cannot be examined; "
             "unmount one of the two")
 
@@ -139,6 +145,66 @@ def _root_info(mount: _Mount, name: str) -> os.stat_result:
     if info is None:
         _refuse(_COVERED, name)
     return info
+
+
+def mounts_were_hidden() -> bool:
+    """Whether this process, or the one it was forked from, hid a mount of the view.
+
+    The program must then not get CAP_SYS_ADMIN: it could take the cover away.
+    """
+    return _hidden_any
+
+
+def _at_or_below(path: str, folders) -> bool:
+    return any(path == folder or path.startswith(folder + "/") for folder in folders)
+
+
+def _hide_unneeded(tree: int, name: str, hide) -> dict[str, int]:
+    """Cover the mounts of ``_NOT_NEEDED`` that cannot be judged with an empty folder.
+
+    *hide* mounts that folder on an open descriptor. The result holds the
+    number of each cover by its mount point; ``_require_verified`` checks them.
+    """
+    global _hidden_any
+    top = _mount_id(tree)
+    table = _mount_table()
+    covers: dict[str, int] = {}
+    for mount in sorted((mount for mount in table.values() if _is_below(table, mount, top)),
+                        key=lambda mount: mount.point):
+        point = os.fsdecode(mount.point)
+        shown = name + point[len(os.fsdecode(table[top].point)):]
+        if (mount.number == top or mount.kind in _DIRECT_FILESYSTEMS
+                or not _at_or_below(shown, _NOT_NEEDED) or _at_or_below(point, covers)):
+            continue
+        descriptor = _open_to_verify(mount.point, os.O_PATH | os.O_NOFOLLOW | os.O_DIRECTORY, shown)
+        try:
+            if _mount_id(descriptor) != mount.number:
+                _refuse(_COVERED, shown)
+            _hidden_any = True
+            hide(descriptor)
+        finally:
+            os.close(descriptor)
+        descriptor = _open_to_verify(mount.point, os.O_PATH | os.O_NOFOLLOW, shown)
+        try:
+            covers[point] = _mount_id(descriptor)
+        finally:
+            os.close(descriptor)
+        if covers[point] in table:
+            _refuse("it could not be hidden", shown)
+    return covers
+
+
+def _require_empty(table, mount: _Mount, shown: str) -> None:
+    """Refuse unless *mount* is an empty read-only cover with nothing on top or inside."""
+    descriptor = _open_to_verify(mount.point, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, shown)
+    try:
+        if (_mount_id(descriptor) != mount.number or mount.kind != b"tmpfs"
+                or mount.origin != b"/" or b"ro" not in mount.options or mount.propagation
+                or os.listdir(descriptor)
+                or any(other.parent == mount.number for other in table.values())):
+            _refuse("it could not be hidden", shown)
+    finally:
+        os.close(descriptor)
 
 
 def _is_below(table, mount: _Mount, ancestor: int) -> bool:
@@ -259,7 +325,7 @@ def _require_complete(existing, identities) -> dict[int, int]:
     return copies
 
 
-def _require_verified(tree: int, root: str, name: str, identities) -> None:
+def _require_verified(tree: int, root: str, name: str, identities, covers) -> None:
     descriptor = os.open(root, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         view = _mount_id(descriptor)
@@ -270,8 +336,16 @@ def _require_verified(tree: int, root: str, name: str, identities) -> None:
     if top == view or top not in table or not _is_below(table, table[top], view):
         _refuse("it is not inside the program's view")
     carried = [mount for mount in table.values() if _is_below(table, mount, top)]
+    for point, number in covers.items():
+        if number not in table or os.fsdecode(table[number].point) != point:
+            _refuse("it could not be hidden", name + point[len(os.fsdecode(table[top].point)):])
     for mount in carried:
         shown = name + os.fsdecode(mount.point[len(table[top].point):])
+        if _at_or_below(os.fsdecode(mount.point), covers):
+            # Every path to it ends at the cover, which is the one to check.
+            if mount.number == covers.get(os.fsdecode(mount.point)):
+                _require_empty(table, mount, shown)
+            continue
         if b"ro" not in mount.options:
             _refuse("it is writable", shown)
         if mount.propagation:
@@ -303,13 +377,16 @@ def _require_verified(tree: int, root: str, name: str, identities) -> None:
         _refuse("the mount table changed while it was being verified")
 
 
-def carry_sealed_tree(source: int, inside: str, root: str, name: str, key_exclusions) -> None:
+def carry_sealed_tree(source: int, inside: str, root: str, name: str, key_exclusions,
+                      hide=None) -> None:
     """Show *source* and all mounts below it at *inside*, or raise OSError.
 
     *source* is an open descriptor, *root* the root of the view being built
     and *name* what to call the folder in a refusal. The copy is sealed before
     it is attached and never looked up by path again. After an error the
     view must be abandoned.
+
+    With *hide*, the mounts of ``_NOT_NEEDED`` are covered instead of refused.
     """
     if not key_exclusions:
         _refuse("no protected identities to compare with")
@@ -326,7 +403,8 @@ def carry_sealed_tree(source: int, inside: str, root: str, name: str, key_exclus
                          ctypes.byref(attributes), ctypes.c_size_t(ctypes.sizeof(attributes)))
             _system_call("move_mount", _MOVE_MOUNT, tree, b"", place, b"",
                          ctypes.c_uint(_FROM_AND_TO_DESCRIPTORS))
-            _require_verified(tree, root, name, key_exclusions)
+            covers = _hide_unneeded(tree, name, hide) if hide else {}
+            _require_verified(tree, root, name, key_exclusions, covers)
         finally:
             os.close(tree)
     finally:

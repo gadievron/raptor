@@ -98,6 +98,7 @@ from ._fork_safe_warn import warn_post_fork
 from . import _helper_proof
 from ._unix_scope import UnixScopeSupervisor as _UnixScopeSupervisor
 from .landlock import _make_landlock_preexec
+from ._carried_mounts import mounts_were_hidden
 from .mount_ns import ExtraRoBindError as _ExtraRoBindError
 from .mount_ns import _ESTALE as _PIN_TAMPER_ERRNO
 from .mount_ns import HiddenConfigError as _HiddenConfigError
@@ -5060,7 +5061,7 @@ def run_sandboxed(
                 _tgt_wstat_r, _tgt_wstat_w = os.pipe()
             if not skip_pid_ns:
                 os.unshare(CLONE_NEWPID)
-            if _hidden_config is not None and (
+            if (_hidden_config is not None or mounts_were_hidden()) and (
                     _parent_prctl is None or _parent_prctl(4, 0, 0, 0, 0) != 0):
                 # The target may trace, but not this process: it can unmount.
                 _status_step = b"C"
@@ -5301,7 +5302,7 @@ def run_sandboxed(
                 if landlock_fn:
                     _status_step = b"L"
                     landlock_fn()
-                if _hidden_config is not None:
+                if _hidden_config is not None or mounts_were_hidden():
                     _status_step = b"C"
                     drop_mount_capabilities(_parent_prctl)
                 # Step 13: seccomp (ships the unix-scope notify fd to

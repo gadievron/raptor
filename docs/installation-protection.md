@@ -108,7 +108,9 @@ that you allow a program to read stays visible to it, with and without
   without a disk beneath it that Linux reports;
 - the path to the config crosses a bind mount whose source is another folder;
 - a folder needed by the program holds a mount of any other filesystem type,
-  such as `/proc`, autofs or FUSE, or a mount hidden beneath another one;
+  such as `/proc`, autofs or FUSE, or a mount hidden beneath another one (what
+  WSL itself mounts in `/usr/lib/wsl` and `/usr/lib/modules` is not refused, but
+  hidden from the program);
 - a mount elsewhere on the filesystem of the config or a key is hidden beneath
   a different one.
 

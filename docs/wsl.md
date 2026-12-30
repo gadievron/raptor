@@ -287,6 +287,10 @@ WSL host:
 * `/proc/sys/fs/binfmt_misc` (the interop exec registration view)
   and `/usr/lib/wsl` (Windows driver/GPU library mounts) are masked
   with empty read-only views.
+* Beside a models config or a live signing key, the mounts in
+  `/usr/lib/wsl` and `/usr/lib/modules` (WSL's kernel modules) are
+  hidden before the program's view is checked. If one cannot be
+  hidden, the launch is refused.
 * `/dev/dxg` (GPU paravirtualisation) is never created — the
   sandbox builds a minimal `/dev`.
 * Caller-supplied readable/tool-path grants at or below any of

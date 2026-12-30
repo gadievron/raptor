@@ -67,6 +67,15 @@ if case == "overlay":
 if case == "nested-overlay":
     m._mount("overlay", at("source/other"), "overlay", 0,
              f"lowerdir={at('conf')}:{at('elsewhere')},userxattr")
+if case.startswith("hidden") and case != "hidden-config":
+    shown = "source/a/other" if case == "hidden-elsewhere" else "source/other"
+    os.makedirs(shown, exist_ok=True)
+    os.makedirs("elsewhere/inner")
+    m._mount("overlay", at(shown), "overlay", 0,
+             f"lowerdir={at('spare')}:{at('elsewhere')},userxattr")
+    bind("spare", shown + "/inner")
+if case == "hidden-config":  # Its filesystem can be judged.
+    bind("conf/keys", "source/other")
 if case == "procfs":
     m._mount("/proc/sys/kernel", at("source/other"), None, m.MS_BIND)
 if case == "special-file":
@@ -152,10 +161,26 @@ if case == "repeated-and-renamed":  # One of the two was another folder of that 
             tables[1][number] = tables[1][number]._replace(origin=b"/other")
         return tables[-1]
     carried._mount_table = renamed
+hide = None
+if case.startswith("hidden"):  # As for the mounts that WSL makes below /usr.
+    carried._NOT_NEEDED = ("/name/other",)
+    def hide(folder):
+        if case == "hidden-in-vain":
+            return
+        place = os.readlink(f"/proc/self/fd/{folder}")
+        if case == "hidden-with-a-mount-inside":
+            m._mount("tmpfs", place, "tmpfs")
+            os.mkdir(place + "/deep")
+            m._mount("tmpfs", place + "/deep", "tmpfs")
+            m._mount(None, place, None, m._ro_remount_flags(place))
+        else:
+            m._hide_mount(folder)
+        if case == "hidden-under-something":
+            m._mount(at("elsewhere"), place, None, m.MS_BIND)
 def carry(place, source="source"):
     descriptor = os.open(at(source), os.O_PATH)
     try:
-        carried.carry_sealed_tree(descriptor, at(place), at("view"), "/name", known)
+        carried.carry_sealed_tree(descriptor, at(place), at("view"), "/name", known, hide)
         return "carried"
     except OSError as error:
         assert error.filename is None or error.filename.startswith(("/name", base))
@@ -183,6 +208,9 @@ if case == "renamed-elsewhere":
     finally:
         os.kill(child, signal.SIGKILL)
         os.waitpid(child, 0)
+elif case == "hidden":
+    verdict = [carry("view/tree"), refuses_writes("view/tree"), carried.mounts_were_hidden(),
+               os.listdir(at("view/tree/other"))]
 elif case == "outside":
     verdict = carry("outside")
 elif case == "again":
@@ -238,6 +266,7 @@ def _namespaces():
     ("repeated-in-place", ["carried", True]),
     ("again", ["carried", "carried", True]),
     ("later", ["carried", True, []]),
+    ("hidden", ["carried", True, True, []]),
 ])
 def test_verified_mounts_are_carried_read_only(tmp_path, case, expected):
     assert _run(_CARRY_WORKER, tmp_path, case) == expected
@@ -272,6 +301,13 @@ def test_verified_mounts_are_carried_read_only(tmp_path, case, expected):
     ("covered-and-gone", "a mount point could not be examined: No such file or directory"),
     ("procfs", "only mounts on ext4, XFS, F2FS or tmpfs can be shown beside a "
      "models config or signing key; remove the mount"),
+    ("hidden-in-vain", "it could not be hidden"),
+    ("hidden-under-something", "it could not be hidden"),
+    ("hidden-with-a-mount-inside", "it could not be hidden"),
+    ("hidden-elsewhere", "only mounts on ext4, XFS, F2FS or tmpfs can be shown beside a "
+     "models config or signing key; remove the mount"),
+    ("hidden-config", "it would show the sandboxed program the models config, a signing "
+     "key or a folder above them; remove the mount"),
     ("outside", "it is not inside the program's view"),
     ("changed", "the mount table changed while it was being verified"),
     ("no-identities", "no protected identities to compare with"),
@@ -354,6 +390,9 @@ for source, place in (("/usr/bin", "/usr/bin"), (stdlib, stdlib),
 namespace._user_namespace(os.geteuid(), os.getegid(), mount_namespace=True)
 namespace._drop_capabilities()
 from core.sandbox import SandboxSetupError, run
+if sys.argv[4:]:  # As if WSL mounted its own folder there.
+    from core.sandbox import _carried_mounts
+    _carried_mounts._NOT_NEEDED = (sys.argv[4],)
 work = root + "/work"
 readable = [root + "/tool", root + "/tool/inner"]
 try:
@@ -401,6 +440,18 @@ def test_launch_is_refused_for_a_nested_mount_that_fails_a_check(layout, place):
     assert code != 0 and "ran" not in out
     assert "only mounts on ext4, XFS, F2FS or tmpfs can be shown" in err
     assert place.format(root=root) in err
+
+
+def test_launch_hides_what_wsl_mounts_below_usr_for_good(layout):
+    root, env = layout
+    code, out, err = _run(
+        _LAUNCH_WORKER, root, json.dumps([["/proc/sys/kernel", "/usr/share"]]),
+        "ls -A /usr/share; umount /usr/share; umount -l /usr/share;"
+        " unshare -r --mount umount /usr/share;"
+        " ls -A /usr/share; /usr/bin/python3 -I -c 'import ctypes;"
+        " print(ctypes.CDLL(None).prctl(23, 21))'",  # Could it ever get CAP_SYS_ADMIN?
+        "/usr/share", env=env)
+    assert (code, out) == (0, "0\n"), err
 
 
 @pytest.mark.parametrize("place, reason", [

@@ -1072,11 +1072,16 @@ def _recursive_bind_system_ro(source: str, inside: str) -> None:
         raise OSError(number, "recursive system-dir read-only sealing failed: " + os.strerror(number))
 
 
+def _hide_mount(descriptor: int) -> None:
+    _mount("tmpfs", f"/proc/self/fd/{descriptor}", "tmpfs",
+           MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=555")
+
+
 def _carry_beside_key(source: int, inside: str, root: str, name: str,
-                      key_exclusions) -> None:
+                      key_exclusions, hide=None) -> None:
     """Carry locked child mounts that are proven safe, or refuse the launch."""
     try:
-        carry_sealed_tree(source, inside, root, name, key_exclusions)
+        carry_sealed_tree(source, inside, root, name, key_exclusions, hide)
     except OSError as exc:
         raise ExposedKeyMountError(
             exc.errno or _EACCES, exc.strerror, exc.filename or name) from exc
@@ -1096,7 +1101,8 @@ def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
     Beside a protected key, the copy of /etc holds public files only, which no
     protected file ever is, so nothing has to be known about the mounts. Other
     directories are carried only if each mount is proven safe
-    (``_carried_mounts``). ``not_copied`` is left out of that copy as well: an
+    (``_carried_mounts``), except that what WSL itself mounts below /usr is
+    hidden from the program. ``not_copied`` is left out of that copy as well: an
     old LiteLLM config may be readable by every user.
     """
     if d == "etc" and etc_has_missing_targets:
@@ -1118,7 +1124,7 @@ def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
                 return
             source = os.open(host_dir, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
             try:
-                _carry_beside_key(source, inside, root, host_dir, key_exclusions)
+                _carry_beside_key(source, inside, root, host_dir, key_exclusions, _hide_mount)
             finally:
                 os.close(source)
             return
