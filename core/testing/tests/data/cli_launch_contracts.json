@@ -1082,6 +1082,7 @@
     "packages/codeql/tests/test_buildless_mode.py": "262bd9a4962420fe1011a25e7972d62a98c7a8bf8504edfba7ea701d03d970cf",
     "packages/codeql/tests/test_cache_key_after_launch.py": "cde4bc2e5d80c575eecfe5b8cc891ea65690f0359a34d237fea384dd73d8024c",
     "packages/codeql/tests/test_command_keys_before_builds.py": "3dd5db56e1257e91ec4312a38008f6e2d9187edfc89d705ec050fca1318aed63",
+    "packages/codeql/tests/test_build_synthesis.py": "bfa3d11fa835e82cb165cd1d5755386b1dfb120e8f3735972058112c96b4bea6",
     "packages/codeql/tests/test_curated_queries.py": "5de8c4ebce98b526073d42b91d6bbd1da4fef7e475733c0d0f9cb81d36e9f98e",
     "packages/codeql/tests/test_database_manager.py": "e8fc742d2c6a85c6911c411b3a1053f13696f78c2c8fda7f95f54642849b8b7b",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
@@ -42004,6 +42005,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the command script in this process so the resume tests can supply temporary run state."
+    },
+    {
+      "path": "packages/codeql/tests/test_build_synthesis.py",
+      "scope": "TestScriptSafety.test_a_repository_with_an_unusual_path_is_built",
+      "signature": "4d20a63f4c6b1bd70e3f59fe35d5ad8502f162661631b925c1d5e172857c8f56",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the generated build script for a repository with a space, a quote or shell characters in its path, for at most 60 seconds and with a stand-in compiler."
     },
     {
       "path": "packages/codeql/tests/test_buildless_mode.py",

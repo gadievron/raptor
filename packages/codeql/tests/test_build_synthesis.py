@@ -1,5 +1,7 @@
 """Tests for build synthesis (synthesise_build_command and helpers)."""
 
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -205,6 +207,24 @@ class TestScriptSafety:
         # Script should be valid Python
         import py_compile
         py_compile.compile(str(_find_script(tmp_path)), doraise=True)
+
+    @pytest.mark.parametrize("name", ["my project", "a;touch run.txt", "$(touch run.txt)", "it's"])
+    def test_a_repository_with_an_unusual_path_is_built(self, tmp_path, name):
+        """The command is split the way CodeQL splits it, and then really run."""
+        repo, tools = tmp_path / name, tmp_path / "tools"
+        for folder in (repo, tools):
+            folder.mkdir()
+        (repo / "main.c").write_text("int main() { return 0; }")
+        compiler = tools / "gcc"
+        compiler.write_text(f'#!/bin/sh\nfor a in "$@"; do echo "$a" >> {tools}/given; done\n')
+        compiler.chmod(0o755)
+        command = BuildDetector(repo).synthesise_build_command("cpp").command
+        done = subprocess.run(shlex.split(command), cwd=repo, capture_output=True, text=True, timeout=60,
+                              env={"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(tmp_path)})
+        assert done.returncode == 0, done.stdout + done.stderr
+        given = (tools / "given").read_text().splitlines()
+        assert any(Path(repo, argument).resolve() == repo / "main.c" for argument in given)
+        assert not list(tmp_path.rglob("run.txt"))
 
     def test_subprocess_uses_list_not_shell(self, tmp_path):
         (tmp_path / "main.c").write_text("int main() { return 0; }")
