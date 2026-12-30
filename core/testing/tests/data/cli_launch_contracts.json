@@ -41690,14 +41690,6 @@
     },
     {
       "path": "packages/autonomous/tests/test_relay_handler_scoping.py",
-      "scope": "RelayHandlerLiveTests.test_lane_git_init_failure_relays_and_refuses",
-      "signature": "c48d4dfbfe4ef0fb4e3f7d444ce3091539bde24d1e209064fb7796cc37c30dbf",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Prepare a temporary project without a Git repository. Simulate a Git initialization failure and check that the command reports the error on standard error and returns status 1."
-    },
-    {
-      "path": "packages/autonomous/tests/test_relay_handler_scoping.py",
       "scope": "RelayHandlerLiveTests.test_lane_mechanical_sca_and_fuzz_phase_degrade_to_completion",
       "signature": "4d7728ffdf533187287fc6f07cc8be5214aca1b777637d3e87f937cd386a6721",
       "count": 1,

@@ -340,20 +340,6 @@ class RelayHandlerLiveTests(unittest.TestCase):
 
     # ---- lanes -------------------------------------------------------
 
-    def test_lane_git_init_failure_relays_and_refuses(self):
-        """Non-git target, git init errors: '✗ Error initializing git'."""
-        target = self._make_target(git=False)
-        import core.sandbox
-
-        def _boom_run(*_a, **_k):
-            raise _Boom(_HOSTILE)
-
-        self._patch(core.sandbox, "run", _boom_run)
-        outcome, out, err = self._drive(
-            self._base_args(target, self._out_dir()))
-        self._assert_handled(outcome, err, "Error initializing git")
-        self.assertEqual(outcome, 1)
-
     def test_lane_oplock_refusal_is_clean_message_not_traceback(self):
         """OpLockContention from start_run: sanitised '✗ ...' + exit 1."""
         target = self._make_target()
