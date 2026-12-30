@@ -5,7 +5,7 @@ import pytest
 
 from core.analysis import binary_oracle as oracle
 
-pytestmark = [pytest.mark.integration, pytest.mark.slow]
+pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.fresh_process(whole_file=True)]
 
 
 @pytest.fixture

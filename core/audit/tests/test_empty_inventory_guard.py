@@ -29,6 +29,8 @@ from core.audit.orchestrator import (
     run_orchestrator,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _SCRIPT = Path(__file__).resolve().parents[3] / "libexec" / "raptor-audit"
 
 
