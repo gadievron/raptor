@@ -1205,6 +1205,12 @@ def run_rule(
                         target, {m.file for m in matches}, tree_files=tree_files,
                         no_includes=no_includes,
                     )
+                    if target.is_dir():
+                        hidden, error = _hidden_by_name(
+                            target, files_examined, {m.file for m in matches})
+                        if hidden:
+                            errors.append(error)
+                            files_examined = [f for f in files_examined if f not in hidden]
                 except OSError as exc:
                     errors.append(_source_inventory_error(exc))
                     files_examined = sorted({m.file for m in matches})
@@ -1756,6 +1762,12 @@ def run_rules_batched(
                 target, {m.file for m in all_matches},
                 no_includes=no_includes, tree_files=target_inventory(),
             )
+            if target.is_dir():
+                hidden, error = _hidden_by_name(
+                    target, batch_examined, {m.file for m in all_matches})
+                if hidden:
+                    errors.append(error)
+                    batch_examined = [f for f in batch_examined if f not in hidden]
         except OSError as exc:
             inventory_error = _source_inventory_error(exc)
             batch_examined = []
@@ -1880,6 +1892,10 @@ def _walk_c_h(target: Path) -> set[str]:
         if not path.name.endswith((".c", ".h")):
             continue
         try:
+            # In a folder spatch leaves out every link. A linked header can
+            # still be read through an #include.
+            if path.name.endswith(".c") and path.is_symlink():
+                continue
             if path.is_file():
                 files.add(str(path))
         except OSError as exc:
@@ -2150,6 +2166,11 @@ _ERROR_PATTERNS = (
 )
 
 
+#: In a folder spatch goes on after a file that it cannot open, or on which it
+#: fails, and still ends with exit code 0.
+_LEFT_OUT = ("Skipping unreadable file:", "EXN:")
+
+
 def _parse_errors(stderr: str) -> list[str]:
     """Extract error messages from spatch stderr, ignoring info lines."""
     errors = []
@@ -2168,7 +2189,28 @@ def _parse_errors(stderr: str) -> list[str]:
         low = line.lower()
         if any(p in low for p in _ERROR_PATTERNS):
             errors.append(line)
+        elif line.startswith(_LEFT_OUT):
+            errors.append(f"file not examined: {escape_nonprintable(line)[:500]}")
     return errors
+
+
+def _hidden_by_name(
+    folder: Path, files: Iterable[str], matched: set[str],
+) -> tuple[set[str], str]:
+    """Files below *folder* that spatch cannot have read, and the error for them.
+
+    spatch reads its list of a folder's files line by line. A name with a line
+    break falls apart there; when other files have the parts as their names,
+    spatch does not even report it. The path of the folder itself does no harm,
+    see _folder_operand.
+    """
+    above = str(folder)
+    hidden = {name for name in files if "\n" in name.removeprefix(above)} - matched
+    if not hidden:
+        return hidden, ""
+    names = ", ".join(escape_nonprintable(name)[:300] for name in sorted(hidden)[:3])
+    more = f" and {len(hidden) - 3} more" if len(hidden) > 3 else ""
+    return hidden, f"file not examined: line break in its name: {names}{more}"
 
 
 # ---------------------------------------------------------------------------
