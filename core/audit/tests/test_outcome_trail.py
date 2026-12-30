@@ -21,7 +21,7 @@ from core.audit.outcome_trail import (
     _MAX_TRAIL_ROWS,
     record_confirmed_outcomes,
 )
-from core.json import load_jsonl
+from core.json import append_jsonl, load_jsonl
 from core.labeled_attempts.view import (
     VERIFIED_OUTCOMES_FILENAME,
     Oracle,
@@ -120,6 +120,24 @@ def test_rerun_is_idempotent(tmp_path: Path) -> None:
     assert record_confirmed_outcomes(export, tmp_path) == 0
     rows = load_jsonl(tmp_path / VERIFIED_OUTCOMES_FILENAME)
     assert len(rows) == 1
+
+
+def test_a_finding_that_could_not_be_signed_is_added_later(
+        tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    export = {"findings": [_finding("f1")]}
+    key = tmp_path / "xdg" / "raptor" / "outcome-trail-mac.key"
+    key.parent.mkdir(parents=True, mode=0o700)
+    key.write_bytes(b"K" * 32)
+    key.chmod(0o644)
+    assert record_confirmed_outcomes(export, tmp_path) == 0
+    assert "were not all added" in caplog.text and "cannot be used" in caplog.text
+    # What an earlier version left behind: a row without a signature.
+    append_jsonl(tmp_path / VERIFIED_OUTCOMES_FILENAME, {
+        "finding_id": "f1", "oracle": "sandbox", "status": "verified", "produced_by": "audit"})
+    key.chmod(0o600)
+    assert record_confirmed_outcomes(export, tmp_path) == 1
+    assert record_confirmed_outcomes(export, tmp_path) == 0
+    assert "verified" in [o.status.value for o in collect_outcomes(tmp_path)]
 
 
 def test_malformed_rows_never_fatal(tmp_path: Path) -> None:

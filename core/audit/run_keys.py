@@ -68,3 +68,33 @@ def load_run_keys(out_dir: Path, checklist: Any) -> None:
     # Specs learned in earlier runs of the project are read, new ones saved.
     from core.iris.api import prepare_for_run
     prepare_for_run(out_dir, writes=_refines_specs(checklist))
+
+    # Confirmed findings are added to the signed list of verified outcomes.
+    from core.labeled_attempts import trail_provenance
+    trail_provenance.prepare_for_run()
+    _load_graph_keys(out_dir)
+
+
+def _load_graph_keys(out_dir: Path) -> None:
+    """The keys that check a stored code graph, or the graph of an earlier binary
+    analysis of this target, if there is one."""
+    from core.audit.binary_bridge import find_binary_run_dirs
+    from core.run.metadata import load_run_metadata
+    from core.understand_graph.store import graph_path_for_run
+    from packages.binary_analysis import graph_store
+
+    try:
+        meta = load_run_metadata(out_dir)
+        target = (meta.get("target_path") or meta.get("target")) if isinstance(meta, dict) else None
+        code = graph_path_for_run(out_dir, target).is_file()
+        binary = any(
+            graph_store.graph_path_for_run(run).is_file()
+            for run in find_binary_run_dirs(out_dir, target_path=Path(target) if target else None))
+    except (OSError, ValueError):
+        logger.warning("the stored graphs could not be examined", exc_info=True)
+        return
+    if code:
+        from core.understand_graph import integrity
+        integrity.prepare_for_run()
+    if binary:
+        graph_store.prepare_for_run()

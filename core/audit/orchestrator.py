@@ -9505,7 +9505,11 @@ def _iris_refine_and_bypass(
                             assumptions=assumptions or None,
                             target_path=Path(config.target_path),
                         )
-                    except Exception:
+                    except Exception as error:
+                        logger.warning(
+                            "%d IRIS rules that this audit refined were not saved for "
+                            "later runs of the project, because: %s",
+                            len(refined_specs), error)
                         logger.debug(
                             "IRIS refined-spec store persist failed",
                             exc_info=True,

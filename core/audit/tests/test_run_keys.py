@@ -76,8 +76,21 @@ def learned():
     store.persist_refined_specs(out, [found], target_path=Path(target))
     return sorted(api.get_project_sanitisers(out_dir=out, target_path=Path(target)))
 
+def outcome():
+    from core.audit.outcome_trail import record_confirmed_outcomes
+    from core.labeled_attempts.view import collect_outcomes
+    added = record_confirmed_outcomes({"findings": [{
+        "id": "FIND-1", "file": "a.c", "function": "first", "status": "finding",
+        "discovery": {"confirmed_by": ["dark_verify:sanitizer-violation"]}}]}, out)
+    return [added, sorted(found.status.value for found in collect_outcomes(out))]
+
+def graphs():
+    from core.understand_graph import integrity
+    from packages.binary_analysis import graph_store
+    return [integrity.key_usable(), graph_store.provenance_key_usable()]
+
 USES = {"sweep": sweep, "scorecard": scorecard, "verdict": verdict, "codeql": codeql,
-        "learned": learned}
+        "learned": learned, "outcome": outcome, "graphs": graphs}
 
 def in_a_review_thread(work):
     answers = []
@@ -99,6 +112,7 @@ def work(opts):
     facts["child"] = seen
     use = USES[case["use"]]
     facts["use"] = attempt(use) if after == "a time-out" else in_a_review_thread(use)
+    facts["protected"] = len(mac_key._NORMAL_DENIAL_RECORDS)
     facts["signed"] = attempt(lambda: resume.persist_spend_floor(out, 0.5, segment=1))
     facts["spent"] = [resume.spend_floor_usd(out), attempt(lambda: resume.spend_floor_trusted(out))]
     raise KeyboardInterrupt
@@ -281,3 +295,57 @@ def test_learned_specs_are_saved_and_trusted_after_a_tool(tmp_path, after):
 def test_an_audit_without_a_tool_to_check_specs_does_not_load_their_key(tmp_path):
     facts, _stderr = _run(tmp_path, _setup(tmp_path), "scorecard")
     assert "iris-store-mac.key" not in facts["keys"] and "scorecard-mac.key" in facts["keys"]
+
+
+@AFTER
+@pytest.mark.parametrize("command", ["run", "resume"])
+def test_a_confirmed_finding_is_a_verified_outcome_after_a_tool(tmp_path, command, after):
+    env = _setup(tmp_path)
+    if command == "resume":
+        _run(tmp_path, env, "scorecard")
+        (tmp_path / "data" / "raptor" / "outcome-trail-mac.key").unlink()
+    facts, stderr = _run(tmp_path, env, "outcome", command=command, after=after)
+    assert facts["use"] == [1, ["verified"]], stderr[-2000:]
+    _still_signs(facts)
+
+
+def test_an_unusable_outcome_key_is_named_and_turns_off_only_the_list(tmp_path):
+    env = _setup(tmp_path)
+    key = tmp_path / "data" / "raptor" / "outcome-trail-mac.key"
+    key.write_bytes(b"K" * 32)
+    key.chmod(0o644)
+    facts, stderr = _run(tmp_path, env, "outcome")
+    assert facts["use"] == [0, []]
+    _still_signs(facts)
+    assert "outcome-trail provenance: refusing key" in stderr and str(key) in stderr
+
+
+def _store_graphs(tmp_path, env):
+    """A code graph beside the run, and an earlier binary analysis of the target."""
+    (tmp_path / "out" / "graph").mkdir(parents=True)
+    (tmp_path / "earlier" / "graph").mkdir(parents=True)
+    code = (
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "from core.understand_graph.store import graph_path_for_run\n"
+        "from packages.binary_analysis import graph_store\n"
+        "root, target = Path(sys.argv[1]), sys.argv[2]\n"
+        "graph_path_for_run(root / 'out', target).touch()\n"
+        "graph_store.graph_path_for_run(root / 'earlier').touch()\n"
+        "(root / 'earlier' / '.raptor-run.json').write_text(json.dumps({\n"
+        "    'command': 'binary', 'status': 'completed', 'target_path': target}))\n")
+    subprocess.run([sys.executable, "-c", code, str(tmp_path), str(tmp_path / "target")],
+                   env=env, check=True, timeout=60)
+
+
+def test_stored_graphs_are_checked_after_a_tool(tmp_path):
+    env = _setup(tmp_path)
+    _store_graphs(tmp_path, env)
+    facts, _stderr = _run(tmp_path, env, "graphs")
+    assert facts["use"] == [True, True], facts
+    _still_signs(facts)
+
+
+def test_an_audit_without_stored_graphs_does_not_load_their_keys(tmp_path):
+    facts, _stderr = _run(tmp_path, _setup(tmp_path), "scorecard")
+    assert not {"graph-mac.key", "graph-store-mac.key"} & set(facts["keys"])

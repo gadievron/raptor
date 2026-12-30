@@ -61,7 +61,7 @@ from typing import Any
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
-from core.security._late_key import reader_for
+from core.security._late_key import is_switched_off, prepare_optional_key, reader_for
 
 logger = get_logger(__name__)
 
@@ -111,10 +111,18 @@ def _load_or_create_key() -> bytes | None:
     when a key file exists but is unusable — the suspect key is never
     used, never replaced."""
     path = _key_path()
+    if is_switched_off(path):
+        return None
     return mac_key.load_or_create_key(
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=reader_for(path, _read_existing_key, _DEFAULT_READ_EXISTING_KEY),
         recreate_hint="a fresh key is created on the next ingest")
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed command. Without a
+    usable key no stored call edge counts as verified."""
+    return prepare_optional_key(_key_path(), _load_or_create_key, _warn_once_suspect_key)
 
 
 def key_usable() -> bool:

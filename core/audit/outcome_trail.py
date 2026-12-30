@@ -52,21 +52,28 @@ def record_confirmed_outcomes(
 ) -> int:
     """Append one stamped trail row per execution-confirmed finding.
 
-    Idempotent: an existing audit row for the same finding id is never
-    duplicated. Best-effort by contract — the export write must never
+    Idempotent: a finding that has a signed audit row gets no second one. A
+    finding is left out if its row cannot be signed, so that a later export of
+    the run can still add it. Best-effort by contract — the export write must never
     fail because the trail could not be updated. Returns the number of
     rows appended.
     """
     try:
         return _record(export, Path(out_dir))
-    except Exception:  # noqa: BLE001 — trail is derived, never fatal
+    except Exception as error:  # noqa: BLE001 — trail is derived, never fatal
+        logger.warning("the findings that this audit confirmed were not all added to its list of "
+                       "verified outcomes, because: %s. The findings export has them", error)
         logger.debug("verified-outcome trail append failed", exc_info=True)
         return 0
 
 
 def _record(export: dict[str, Any], out_dir: Path) -> int:
     from core.json import append_jsonl, load_jsonl
-    from core.labeled_attempts.trail_provenance import stamp_outcome_record
+    from core.labeled_attempts.trail_provenance import (
+        TRAIL_PROVENANCE_KEY,
+        stamp_outcome_record,
+        verify_outcome_record,
+    )
     from core.labeled_attempts.view import (
         VERIFIED_OUTCOMES_FILENAME,
         Oracle,
@@ -83,6 +90,7 @@ def _record(export: dict[str, Any], out_dir: Path) -> int:
         rec.get("finding_id")
         for rec in load_jsonl(trail)
         if isinstance(rec, dict) and rec.get("produced_by") == "audit"
+        and verify_outcome_record(rec)
     }
 
     appended = 0
@@ -131,6 +139,8 @@ def _record(export: dict[str, Any], out_dir: Path) -> int:
         # to inconclusive (the run dir is writable by less-trusted
         # code).
         stamp_outcome_record(record)
+        if TRAIL_PROVENANCE_KEY not in record:
+            raise ValueError("the key that signs them cannot be used")
         append_jsonl(trail, record)
         existing.add(fid)
         appended += 1

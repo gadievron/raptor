@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 from core.hash import sha256_file
 from core.security import mac_key
-from core.security._late_key import reader_for
+from core.security._late_key import is_switched_off, prepare_optional_key, reader_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -106,11 +106,19 @@ _DEFAULT_READ_EXISTING_PROVENANCE_KEY = _read_existing_provenance_key
 
 def _load_or_create_provenance_key() -> bytes | None:
     path = _provenance_key_path()
+    if is_switched_off(path):
+        return None
     return mac_key.load_or_create_key(
         path, key_len=_PROVENANCE_KEY_LEN,
         warn=_warn_once_suspect_key,
         read_existing=reader_for(path, _read_existing_provenance_key, _DEFAULT_READ_EXISTING_PROVENANCE_KEY),
         recreate_hint="a fresh key is created on the next store stamp")
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed command. Without a
+    usable key a stored binary graph is not read."""
+    return prepare_optional_key(_provenance_key_path(), _load_or_create_provenance_key, _warn_once_suspect_key)
 
 
 def provenance_key_usable() -> bool:
