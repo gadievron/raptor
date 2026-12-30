@@ -39,7 +39,8 @@ def left_behind():
              "dispatches": len(retirement._DISPATCHES),
              "current": int(retirement._CURRENT.get() is not None),
              "custody": int(mac._NORMAL_MATERIAL_CUSTODY.get() is not None),
-             "fork depth": descriptors._FORK_TURN.depth}
+             "fork depth": descriptors._FORK_TURN.depth,
+             "parser starts held": int(not turns.PARSER_STARTS_ALLOWED.is_set())}
     return {name: count for name, count in found.items() if count}
 '''
 
@@ -118,7 +119,7 @@ def test_interrupt_between_a_child_and_its_bookkeeping(tmp_path, config):
     assert "requires verified child retirement" in str(asked) and not exists, seen
 
 
-@pytest.mark.parametrize("work", ["stub", "nested", "custody", "late", "alone", "fork"])
+@pytest.mark.parametrize("work", ["stub", "nested", "custody", "late", "late_key", "alone", "fork"])
 def test_no_interrupt_point_leaves_anything_behind(tmp_path, config, work):
     # Ctrl-C at every point of the bookkeeping, one at a time, without children.
     # Python delivers a signal when a function starts, after a call into C and
@@ -140,7 +141,8 @@ _EVERY_POINT = '''
             contextlib.__file__: {"__enter__", "__exit__"},
             mac.__file__: {"guarded", "launch", "_admit_normal_launch", "_end_normal_launch",
                            "_launch_admission_turn", "_original_late_key_custody",
-                           "_normal_key_launch_epoch_context", "__enter__", "__exit__"},
+                           "_normal_key_launch_epoch_context", "__enter__", "__exit__",
+                           "forbid_parser_starts", "allow_parser_starts", "finish_exit"},
             turns.__file__: {"launch_turn", "alone", "completion", "lock"},
             retirement.__file__: {"close", "_begin_original_dispatch",
                                   "_acknowledge_original_lease_retirement",
@@ -190,11 +192,14 @@ _EVERY_POINT = '''
             with mac.normal_key_launch_epoch():
                 stub()
         def custody():
-            with mac._original_normal_custody():
-                pass
+            with mac._original_normal_custody() as held:
+                held.forbid_parser_starts()
         def late():
             with mac._original_late_key_custody():
                 pass
+        def late_key():
+            with mac._original_late_key_custody():
+                mac._NORMAL_MATERIAL_CUSTODY.get().forbid_parser_starts()
         def alone():
             with turns.alone(mac._NORMAL_DENIAL_LOCK, mac._NORMAL_LIVE_LAUNCHES.values):
                 pass
@@ -207,11 +212,13 @@ _EVERY_POINT = '''
             descriptors._after_parent()
         faults, number, again = [], FIRST, 0
         descriptors.ensure_fork_hook()
+        if WORK is late_key:
+            stub()  # Only after a launch does a late key need the custody.
         while place := interrupt_at(number, WORK):
             number += 1
             # Python itself calls __exit__: nothing can cover its very first step.
             if place[0].startswith("custody ") and place[0].endswith("entering __exit__"):
-                assert left_behind() == {"launch lock": 1, "custody": 1}
+                assert left_behind() == {"launch lock": 1, "custody": 1, "parser starts held": 1}
                 again = number
                 break
             if left_behind():

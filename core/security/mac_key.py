@@ -2406,11 +2406,36 @@ class _original_normal_custody:
         self.locked = False
         self.depth = 0  # This thread's hold on the mutex before entering.
         self.closed = False
+        self.parser_starts = None  # Set while this custody forbids them.
         self.inert = sys.platform != "linux"
 
     def require_owner(self):
         if self.closed or not _parent_owner_identity_matches(self.owner):
             raise ParentDataExclusionRefused("original NORMAL custody owner changed")
+
+    def forbid_parser_starts(self):
+        """Let the proxy start no parser worker until this custody ends."""
+        from core.security._launch_turn import PARSER_STARTS_ALLOWED
+        self.require_owner()
+        self.parser_starts = PARSER_STARTS_ALLOWED  # First, so that the exit undoes it.
+        PARSER_STARTS_ALLOWED.clear()
+
+    def allow_parser_starts(self):
+        """Undo forbid_parser_starts, once. The caller still holds the mutex.
+
+        After an interrupt a second call finishes it; once done, a call does
+        nothing, so it cannot undo what a later custody forbids.
+        """
+        if self.parser_starts is not None:
+            self.parser_starts.set()
+            self.parser_starts = None
+
+    def finish_exit(self):
+        """End what an interrupted exit left. The caller still holds the mutex."""
+        self.closed = True
+        if _NORMAL_MATERIAL_CUSTODY.get() is self:
+            _NORMAL_MATERIAL_CUSTODY.set(None)  # None was installed on entry.
+        self.allow_parser_starts()
 
     def __enter__(self):
         if self.inert:
@@ -2493,13 +2518,15 @@ class _original_normal_custody:
                     _NORMAL_MATERIAL_CUSTODY.reset(token)
                 except BaseException as error:
                     faults.append(error)
+            self.allow_parser_starts()
             if self.locked:
                 self.locked = False
                 try:
                     _NORMAL_DENIAL_LOCK.release()
                 except BaseException as error:
                     faults.append(error)
-        finally:  # An interrupt between the steps above must not keep the lock.
+        finally:  # An interrupt between the steps above must not keep either.
+            self.allow_parser_starts()
             while _NORMAL_DENIAL_LOCK._recursion_count() > self.depth:
                 _NORMAL_DENIAL_LOCK.release()
         return _finish_parent_context(value, faults, self.budget_type)
@@ -2533,22 +2560,28 @@ def _original_late_key_custody():
     _normal_denial_process()  # Never touch an inherited mutex first.
     _refuse_beside_tracked_launch()
     depth = _NORMAL_DENIAL_LOCK._recursion_count()
+    custody = None
     try:
-        while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.02):
-            _refuse_beside_tracked_launch()
-        _refuse_beside_tracked_launch()
-        if _NORMAL_DENIAL_SEALED:
-            with _original_normal_custody():
-                yield
-        else:
-            yield
-    finally:  # Also covers an interrupt before the lock was noticed, or here.
         try:
+            while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.02):
+                _refuse_beside_tracked_launch()
+            _refuse_beside_tracked_launch()
+            if _NORMAL_DENIAL_SEALED:
+                custody = _original_normal_custody()
+                with custody:
+                    yield
+            else:
+                yield
+        finally:  # Also covers an interrupt before the lock was noticed.
+            if custody is not None:
+                custody.finish_exit()
             while _NORMAL_DENIAL_LOCK._recursion_count() > depth:
                 _NORMAL_DENIAL_LOCK.release()
-        finally:
-            while _NORMAL_DENIAL_LOCK._recursion_count() > depth:
-                _NORMAL_DENIAL_LOCK.release()
+    finally:  # Again, for an interrupt on the way to or within the steps above.
+        if custody is not None:
+            custody.finish_exit()
+        while _NORMAL_DENIAL_LOCK._recursion_count() > depth:
+            _NORMAL_DENIAL_LOCK.release()
 
 
 class _original_parent_data_exclusion:

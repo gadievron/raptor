@@ -165,7 +165,7 @@ def test_an_audit_without_sweeps_does_not_load_the_sweep_key(tmp_path, more):
     if not more:
         (tmp_path / "target" / "a.c").rename(tmp_path / "target" / "a.py")
         (tmp_path / "target" / "a.py").write_text("def first(a):\n    return a\n")
-    facts, _stderr = _run(tmp_path, env, "verdict", **more)
+    facts, _stderr = _run(tmp_path, env, "verdict", after="a tool of another thread", **more)
     assert "sweep-checkpoint-mac.key" not in facts["keys"] and "resume-state-mac.key" in facts["keys"]
     # A key that no audit uses is not loaded either, and stays refused.
     assert "verified child retirement" in str(facts["use"])

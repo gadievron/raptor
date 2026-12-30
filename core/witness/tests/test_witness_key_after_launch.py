@@ -85,30 +85,45 @@ def fresh(request, tmp_path):
     return run
 
 
+_TIME_OUT = 'attempt(lambda: launch("/bin/sleep", "30", timeout=1))'
 _LATE = {
     "another thread launched last": 'in_thread(lambda: launch("/bin/true"))',
-    "a launch timed out": 'attempt(lambda: launch("/bin/sleep", "30", timeout=1))',
+    # Whether its processes are gone is not proven when a clean-up step failed.
+    "an unproven time-out": f"""
+        from core.sandbox import _spawn
+        def fail(*_):
+            raise OSError("no")
+        real, _spawn._cleanup_stub = _spawn._cleanup_stub, fail
+        {_TIME_OUT}
+        _spawn._cleanup_stub = real
+    """,
 }
 
 
 @pytest.mark.parametrize("key", ["new", "existing"])
 @pytest.mark.parametrize("late", _LATE.values(), ids=_LATE)
 def test_a_first_use_the_guard_refuses_still_bars_later_launches(fresh, key, late):
-    seen = fresh(f'''
-        {late}
+    seen = fresh(textwrap.dedent(late) + textwrap.dedent('''
         report(answer=attempt(put), later=attempt(lambda: launch("/bin/true")))
-    ''', key=key)
+    '''), key=key)
     assert seen == {"answer": "ExistingKeyRefused", "later": "SandboxSetupError",
                     "failed": True, "files": 0}
 
 
+@pytest.mark.parametrize("key", ["new", "existing"])
+def test_a_first_use_after_a_proven_time_out(fresh, key):
+    seen = fresh(f'''
+        {_TIME_OUT}
+        report(answer=attempt(put), later=launch("/bin/true"))
+    ''', key=key)
+    assert seen == {"answer": "signed", "later": 0, "failed": False, "files": 2}
+
+
 @pytest.mark.parametrize("late", _LATE.values(), ids=_LATE)
 def test_a_key_in_use_before_the_first_launch_is_not_affected(fresh, late):
-    seen = fresh(f'''
-        usable = provenance.key_usable()
-        {late}
+    seen = fresh("usable = provenance.key_usable()\n" + textwrap.dedent(late) + textwrap.dedent('''
         report(usable=usable, answer=attempt(put), later=launch("/bin/true"))
-    ''')
+    '''))
     assert seen == {"usable": True, "answer": "signed", "later": 0, "failed": False, "files": 2}
 
 

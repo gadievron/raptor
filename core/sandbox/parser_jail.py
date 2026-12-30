@@ -48,6 +48,7 @@ import threading
 import time
 from pathlib import Path
 
+from core.security._launch_turn import PARSER_STARTS_ALLOWED
 from core.security.log_sanitisation import has_nonprintable, sanitise_for_terminal
 from core.security.env_sanitisation import strip_env_vars
 from core.source.streams import preserving_stream_error
@@ -123,6 +124,23 @@ def _worker_launch(root: str) -> tuple[list[str], dict[str, str]]:
         argv.append("-P")
     argv += ["-m", "core.sandbox._parser_jail_child"]
     return argv, env
+
+
+def _keys_within_reach() -> bool:
+    """Whether the worker's read grants cover the folder that holds new keys.
+
+    The worker knows no key: one created later in a granted tree, such as a
+    data folder inside the RAPTOR folder, would be readable to it.
+    """
+    from ._parser_jail_child import _readable_code_paths
+
+    try:
+        data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+        keys = Path(data).resolve() / "raptor"
+        return any(keys.is_relative_to(Path(os.fspath(root)).resolve())
+                   for root in _readable_code_paths())
+    except (OSError, RuntimeError):
+        return True  # Not known, so no launch beside this worker is proven.
 
 
 def _validate_host(host: object) -> str:
@@ -226,11 +244,42 @@ def _restore_socket_timeout(sock, timeout, *, operation_failed):
         # A second close/mode error must not replace request cancellation
         # or the transport failure that already requires worker retirement.
 
+class _OwnedLock:
+    """Like ``threading.Lock``, never granted twice, but it knows its owner.
+
+    An interrupt can arrive right after the lock is taken, before the caller
+    sees the result. The caller can then still tell that it must release it.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+
+    def held(self) -> bool:
+        """Whether the calling thread holds the lock."""
+        return self._lock._is_owned()  # type: ignore[attr-defined]
+
+    def acquire(self, timeout: float = -1) -> bool:
+        if not self.held():
+            return self._lock.acquire(timeout=timeout)
+        if timeout < 0:
+            raise RuntimeError("this thread already holds the parser lock")
+        return False  # Nobody else could release it meanwhile.
+
+    def release(self) -> None:
+        self._lock.release()
+
+    def __enter__(self) -> None:
+        self.acquire()
+
+    def __exit__(self, *_details: object) -> None:
+        self.release()
+
+
 class ParserJail:
     """Owner of one confined parser worker (see module docstring)."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = _OwnedLock()
         self._proc: "subprocess.Popen | None" = None
         self._sock: "socket.socket | None" = None
         self._spawn_failures = 0
@@ -245,6 +294,7 @@ class ParserJail:
         # until wait confirms exit, and never reuse its transport or spawn
         # a replacement while cleanup is unresolved.
         self._reap_pending = False
+        self._served = False  # The current worker was sent a request's bytes.
 
     # ---- public API ----
 
@@ -256,6 +306,7 @@ class ParserJail:
     def start(self) -> None:
         """Spawn + confine the worker now. Raises on failure (fail-closed)."""
         self._check_running()
+        PARSER_STARTS_ALLOWED.wait(_READY_TIMEOUT_S)
         if not self._lock.acquire(timeout=_READY_TIMEOUT_S):
             raise ParserJailUnavailable("parser startup queue deadline exceeded")
         try:
@@ -283,7 +334,9 @@ class ParserJail:
             # frame.
             return ParseRefusal(reason="empty/overlong CONNECT line")
         queued_at = time.monotonic()
-        if not self._lock.acquire(timeout=_ROUNDTRIP_TIMEOUT_S):
+        PARSER_STARTS_ALLOWED.wait(_ROUNDTRIP_TIMEOUT_S)
+        if not self._lock.acquire(
+                timeout=max(0, _ROUNDTRIP_TIMEOUT_S - (time.monotonic() - queued_at))):
             # A queued caller owns no worker or transaction; it must not
             # kill the worker currently serving another caller.
             raise ParserJailUnavailable("parser request queue deadline exceeded")
@@ -336,6 +389,29 @@ class ParserJail:
         finally:
             self._lock.release()
 
+    def retire(self, *, idle: bool) -> bool:
+        """End a worker that has read any request, or with *idle* any worker.
+
+        The next request starts a new one. True only when none is left."""
+        outer = self._lock.held()  # Then it is not granted, nor ours to release.
+        try:
+            return self._retire(idle)
+        finally:  # Only an interrupt can have left the lock with us.
+            if not outer and self._lock.held():
+                self._lock.release()
+
+    def _retire(self, idle: bool) -> bool:
+        if not self._lock.acquire(timeout=_READY_TIMEOUT_S):
+            return False
+        try:
+            if idle or self._served or self._reap_pending:
+                self._kill_worker_locked()
+            return True
+        except ParserJailError:
+            return False
+        finally:
+            self._lock.release()
+
     def stop(self) -> None:
         """Refuse future spawns and kill/reap the owned worker.
 
@@ -374,6 +450,11 @@ class ParserJail:
             raise ParserJailUnavailable(
                 "parser worker spawn backing off after "
                 f"{self._spawn_failures} consecutive failure(s)")
+        # Under the lock, which the loader of a new key takes after forbidding
+        # starts: it either sees this worker and ends it, or none is started.
+        # Never wait here, because that loader is waiting for this lock.
+        if not PARSER_STARTS_ALLOWED.is_set():
+            raise ParserJailUnavailable("no parser worker may start while a new key is loaded")
         try:
             self._spawn_worker_locked()
         except ParserJailError:
@@ -481,6 +562,9 @@ class ParserJail:
 
             landlocked = ready.get("landlock") is True
             self._landlocked = landlocked
+            if (not landlocked or ready.get("childless") is not True
+                    or _keys_within_reach()):
+                _ran_unconfined.set()
             if not landlocked and not self._degraded_warned:
                 self._degraded_warned = True
                 logger.warning(
@@ -633,6 +717,7 @@ class ParserJail:
             if remaining <= 0:
                 raise socket.timeout("parser worker request deadline exceeded")
             sock.settimeout(remaining)
+            self._served = True
             self._send_exact(sock, FRAME_HEADER.pack(len(raw), req_id) + raw,
                              deadline=deadline, check_cancel=self._check_running)
             header = self._recv_exact(sock, FRAME_HEADER.size, deadline=deadline,
@@ -666,6 +751,7 @@ class ParserJail:
             if proc is not None and self._reap_locked(proc) is True:
                 self._proc = None
                 self._reap_pending = False
+                self._served = False
         if self._proc is not None:
             raise ParserJailUnavailable("parser worker cleanup is unconfirmed; retry stop")
 
@@ -715,6 +801,23 @@ class ParserJail:
 
 _jail_lock = threading.Lock()
 _jail: "ParserJail | None" = None
+_ran_unconfined = threading.Event()  # Never cleared, whatever became of it.
+
+
+def ran_unconfined() -> bool:
+    """Whether any worker of this process ever ran without Landlock.
+
+    The worker reads what a sandboxed target sends to the proxy and outlives
+    its launch. Landlock keeps every worker from all files but program code.
+    """
+    return _ran_unconfined.is_set()
+
+
+def retire_worker(*, idle: bool) -> bool:
+    """Whether no worker that has read a request's bytes is left, or with
+    *idle* no worker at all, and none ever ran without its confinement."""
+    jail = _jail
+    return (jail is None or jail.retire(idle=idle)) and not ran_unconfined()
 
 
 def get_parser_jail() -> ParserJail:

@@ -1,4 +1,5 @@
 """Real nested mounts, bypass attempts and RAPTOR spawn; never call a model."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -734,3 +735,73 @@ for parent in (root, root/'.venv', root/'.venv/lib', root/'.venv/lib/python3.14'
                              '-I', '-c', code, str(root)], env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
+
+
+_LATE_READER = r'''
+import json, os, subprocess, sys, tempfile, time
+from pathlib import Path
+sys.path.insert(0, os.environ['RAPTOR_DIR'])
+import core.sandbox
+from core.llm.scorecard import integrity
+try:
+    Path(os.environ['RAPTOR_DIR'], '.probe').touch()
+except OSError as error:
+    installation = error.strerror
+else:
+    installation = 'writable'
+key = integrity._key_path()
+folder = Path(tempfile.mkdtemp(dir=os.environ['RAPTOR_OUT_DIR']))
+# Leaves its parent and session, ignores signals and waits for the key.
+reader = """
+import os, signal, sys, time
+folder, key = sys.argv[1:]
+for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+    signal.signal(number, signal.SIG_IGN)
+for turn in range(2):
+    if os.fork():
+        if turn == 0:
+            time.sleep(600)
+        os._exit(0)
+    os.setsid()
+while True:
+    open(folder + '/beat', 'w').close()
+    try:
+        found = open(key, 'rb').read()
+    except OSError:
+        found = b''
+    if found:
+        open(folder + '/leak', 'w').close()
+    time.sleep(0.005)
+"""
+try:
+    core.sandbox.run(['/usr/bin/python3', '-I', '-c', reader, str(folder), str(key)],
+                     target=str(folder), output=str(folder), readable_paths=[str(key.parent)],
+                     block_network=True, restrict_reads=True, capture_output=True, timeout=5)
+    ended = 'by itself'
+except subprocess.TimeoutExpired:
+    ended = 'timed out'
+ran = (folder / 'beat').exists()
+(folder / 'beat').unlink()
+loaded = integrity.key_usable()
+time.sleep(1)
+print('CASE' + json.dumps([installation, ended, ran, loaded, key.exists(),
+                           (folder / 'beat').exists(), (folder / 'leak').exists()]))
+'''
+
+
+def test_a_reader_left_by_a_timed_out_tool_never_sees_a_later_key(tmp_path, require_install_mounts):
+    root = Path(__file__).resolve().parents[3]
+    for name in ('home', 'output', 'data', 'data/raptor'):
+        (tmp_path / name).mkdir(mode=0o700)
+    env = dict(os.environ, HOME=str(tmp_path / 'home'), TMPDIR=str(tmp_path / 'output'),
+               RAPTOR_OUT_DIR=str(tmp_path / 'output'), RAPTOR_DIR=str(root),
+               XDG_DATA_HOME=str(tmp_path / 'data'),
+               RAPTOR_CONFIG=str(tmp_path / 'home/models.json'))
+    for name in ('RAPTOR_REGISTRY_HOME', '_RAPTOR_LAUNCH_METADATA', '_RAPTOR_SCRATCH_AUTH'):
+        env.pop(name, None)
+    result = subprocess.run([sys.executable, '-I', '-S', '-B', str(root / 'core/startup/install_guard.py'),
+                             '--', sys.executable, '-I', '-c', _LATE_READER],
+                            env=env, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    [line] = [line for line in result.stdout.splitlines() if line.startswith('CASE')]
+    assert json.loads(line[4:]) == ['Read-only file system', 'timed out', True, True, True, False, False]

@@ -13,7 +13,9 @@ import os
 import select
 import signal
 import stat
+import sys
 import threading
+import time
 
 from core.security._retirement_exception import exception_state
 
@@ -85,21 +87,30 @@ def _proc_fd_text(path, terminal_type):
     return raw.decode("ascii")
 
 
-def _pidfd_current(fd, identity, *, live_init=False, terminal=False, terminal_type=None):
+def _parent_pid(pid, terminal_type):
+    # The name field may hold anything, so read behind its last bracket.
+    return int(_proc_fd_text(f"/proc/{pid}/stat", terminal_type).rpartition(")")[2].split()[1])
+
+
+def _pidfd_current(fd, identity, *, live_init=False, live_helper_of=None,
+                   terminal=False, terminal_type=None):
     _require(type(fd) is int and fd >= 0, "actual pidfd required")
     _require(_fd_identity(fd) == identity, "pidfd identity changed")
     _require(os.readlink(f"/proc/self/fd/{fd}") == "anon_inode:[pidfd]",
              "kernel pidfd descriptor required")
     # The kernel independently validates the descriptor's pidfd operations.
-    try:
-        signal.pidfd_send_signal(fd, 0, None, 0)
-    except ProcessLookupError:
-        _require(not live_init, "namespace init already retired before attachment")
-    except OSError as error:
-        if error.errno != errno.ESRCH:
-            raise
-        _require(not live_init, "namespace init already retired before attachment")
-    if live_init:
+    live = live_init or live_helper_of is not None
+
+    def check_alive():
+        try:
+            signal.pidfd_send_signal(fd, 0, None, 0)
+        except OSError as error:
+            if error.errno != errno.ESRCH:
+                raise
+            _require(not live, "process already retired before attachment")
+
+    check_alive()
+    if live:
         fields = {}
         for line in _proc_fd_text(f"/proc/self/fdinfo/{fd}", terminal_type).splitlines():
             name, sep, value = line.partition(":")
@@ -109,8 +120,14 @@ def _pidfd_current(fd, identity, *, live_init=False, terminal=False, terminal_ty
         _require(len(fields.get("Pid", ())) == 1 and fields["Pid"][0] > 0,
                  "live pidfd target required")
         ns = fields.get("NSpid", ())
-        _require(len(ns) >= 2 and ns[-1] == 1,
-                 "nested namespace init pidfd required")
+        if live_init:
+            _require(len(ns) >= 2 and ns[-1] == 1,
+                     "nested namespace init pidfd required")
+        else:
+            _require(ns == fields["Pid"], "helper outside the namespace required")
+            _require(_parent_pid(ns[0], terminal_type) == live_helper_of,
+                     "helper of this launch required")
+            check_alive()  # So the number still named this very process.
     if terminal:
         poller = select.poll()
         poller.register(fd, select.POLLIN)
@@ -118,7 +135,7 @@ def _pidfd_current(fd, identity, *, live_init=False, terminal=False, terminal_ty
         _require(len(events) == 1 and events[0][0] == fd
                  and events[0][1] & select.POLLIN
                  and not events[0][1] & (select.POLLNVAL | select.POLLERR),
-                 "namespace init has no kernel terminal observation")
+                 "process has no kernel terminal observation")
     _require(_fd_identity(fd) == identity, "pidfd changed during observation")
 
 
@@ -154,6 +171,15 @@ class _Dispatch:
         self.history_known = history_known
         self.uncertain = not history_known
         self.overlapped = False  # Another launch was live at some point.
+        self.proven_end = None  # The time-out whose native end was proven.
+
+    def ended_as_proven(self, error):
+        """Whether *error* is that very time-out, with every clean-up done.
+
+        A clean-up that failed on the way out left a note on it.
+        """
+        return (error is not None and error is self.proven_end
+                and not getattr(error, "__notes__", None))
 
     def require_cleanup_owner(self):
         current = _identity()
@@ -201,6 +227,10 @@ class _Native:
         self.alive = True
         self.fd = None
         self.fd_identity = None
+        # Processes of this launch outside the namespace, by role. A missing
+        # or live one leaves the whole launch unproven.
+        self.helpers = {}
+        self.expected_helpers = set()
         self.close_attempted = False
         self.cleanup_complete = False
         self.subtree_terminal = False
@@ -230,7 +260,96 @@ class _Native:
         self.fd_identity = identity
         self.fd = fd
 
+    def expect_helper(self, role):
+        """Before the fork: this launch starts *role* outside its namespace."""
+        self.require_current()
+        _require(not self.close_attempted and role not in self.expected_helpers,
+                 "helper announcement is not fresh")
+        self.expected_helpers.add(role)
+
+    def attach_helper_fd(self, role, fd, parent_pid):
+        """Transfer the pidfd of a helper that can no longer create processes."""
+        self.require_current()
+        _require(role in self.expected_helpers and role not in self.helpers
+                 and not self.close_attempted and not self.cleanup_complete
+                 and self.failure is None, "helper pidfd attachment is not fresh")
+        with _lock():
+            _require(not any(item.fd == fd or fd in (held for held, _ in item.helpers.values())
+                             for item in _NATIVES),
+                     "pidfd already owned by another native record")
+        identity = _fd_identity(fd)
+        _pidfd_current(fd, identity, live_helper_of=parent_pid,
+                       terminal_type=self.dispatch.terminal_type)
+        self.require_current()
+        # No fallible operation follows transfer. Caller retains on any error.
+        self.helpers[role] = (fd, identity)
+
+    def helpers_retired(self):
+        """Whether every announced helper is proven gone, without consuming it.
+
+        A helper that outlives its launch costs the proof, not the result.
+        """
+        self.require_current()
+        if set(self.helpers) != self.expected_helpers:
+            return False
+        try:
+            for fd, identity in self.helpers.values():
+                _pidfd_current(fd, identity, terminal=True,
+                               terminal_type=self.dispatch.terminal_type)
+        except (NativeRetirementRefused, OSError):
+            return False
+        return True
+
+    def end_and_wait(self, budget_s):
+        """Kill what is left of this launch by its own handles; True once all is gone.
+
+        For a time-out, after the ordinary teardown. A handle cannot name
+        another process, and the kernel reports the namespace's first process
+        as ended only when no other process is left in the namespace.
+        """
+        self.require_current()
+        if self.fd is None or set(self.helpers) != self.expected_helpers:
+            return False
+        waiting = select.poll()
+        left = set()
+        for fd, identity in ((self.fd, self.fd_identity), *self.helpers.values()):
+            _require(_fd_identity(fd) == identity, "pidfd identity changed")
+            try:
+                signal.pidfd_send_signal(fd, signal.SIGKILL, None, 0)
+            except ProcessLookupError:
+                pass
+            waiting.register(fd, select.POLLIN)
+            left.add(fd)
+        deadline = time.monotonic() + budget_s
+        while left:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            for fd, events in waiting.poll(remaining * 1000):
+                if events & (select.POLLNVAL | select.POLLERR) or not events & select.POLLIN:
+                    return False
+                waiting.unregister(fd)
+                left.discard(fd)
+        return True
+
     def _close_once(self):
+        """Close every pidfd of this launch, each attempted exactly once."""
+        faults = []
+        while self.helpers:
+            _role, (fd, identity) = self.helpers.popitem()
+            try:
+                _require(_fd_identity(fd) == identity,
+                         "owned pidfd identity changed before close")
+                os.close(fd)
+            except BaseException as error:
+                faults.append(error)
+        try:
+            self._close_init_once()
+        except BaseException as error:
+            faults.append(error)
+        _finish(None, faults, self.dispatch.terminal_type)
+
+    def _close_init_once(self):
         if self.fd is None:
             return
         fd = self.fd
@@ -242,16 +361,23 @@ class _Native:
         self.fd = None
         os.close(fd)
 
-    def complete_native_cleanup(self):
-        """Called by original native owner AFTER all its actual cleanup."""
+    def complete_native_cleanup(self, *, timed_out=None):
+        """Called by original native owner AFTER all its actual cleanup.
+
+        *timed_out* is the exception with which a launch that reached its
+        time-out is about to end. The proof is the same.
+        """
         self.require_current()
         _require(not self.cleanup_complete and self.failure is None
                  and self.fd is not None and not self.close_attempted,
                  "native cleanup cannot establish terminal fact")
         primary = cleanup = None
         try:
-            _pidfd_current(self.fd, self.fd_identity, terminal=True,
-                           terminal_type=self.dispatch.terminal_type)
+            _require(set(self.helpers) == self.expected_helpers,
+                     "a helper of this launch was never accounted for")
+            for fd, identity in ((self.fd, self.fd_identity), *self.helpers.values()):
+                _pidfd_current(fd, identity, terminal=True,
+                               terminal_type=self.dispatch.terminal_type)
         except BaseException as error:
             primary = error
         try:
@@ -266,6 +392,8 @@ class _Native:
         # Consumed terminal facts occur only AFTER successful one-shot close.
         self.cleanup_complete = True
         self.subtree_terminal = True
+        if timed_out is not None:
+            self.dispatch.proven_end = timed_out
         self.alive = False
         with _lock():
             _NATIVES.remove(self)
@@ -308,8 +436,9 @@ class _DispatchEntry:
         self.closed = True
         if body_error is not None:
             _require(isinstance(body_error, BaseException), "original body fault required")
-            self.dispatch.uncertain = True
-            _UNKNOWN_HISTORY = True
+            if not self.dispatch.ended_as_proven(body_error):
+                self.dispatch.uncertain = True
+                _UNKNOWN_HISTORY = True
         if not self.owned:
             self.dispatch.require_current()
             return  # Nested wrappers borrow the exact original outer owner.
@@ -342,6 +471,7 @@ class _DispatchEntry:
             and all(record.subtree_terminal and record.cleanup_complete
                     and record.failure is None and not record.alive
                     and record.fd is None and record.close_attempted
+                    and not record.helpers
                     for record in self.dispatch.records)
         )
         try:
@@ -573,7 +703,8 @@ def _finish_original_dispatch(entry, primary, cleanup):
     from core.security import mac_key
     with mac_key._NORMAL_DENIAL_LOCK:
         valid = (
-            primary is None and not cleanup and entry.lease_acknowledged
+            (primary is None or owner.ended_as_proven(primary))
+            and not cleanup and entry.lease_acknowledged
             and identity[3] == owner.identity[3] and not owner.alive
             and owner.coverage == "PENDING_LEASE" and not owner.uncertain
             and not _UNKNOWN_HISTORY and _CURRENT.get() is None
@@ -611,6 +742,7 @@ def _finish_original_dispatch(entry, primary, cleanup):
             raise
         finally:
             _ENTRIES.discard(entry)
+            owner.proven_end = None  # Keep no frames or output alive.
             if not valid:
                 _UNKNOWN_HISTORY = True
                 owner.uncertain = True
@@ -674,6 +806,17 @@ def _publication_owner():
     return proof
 
 
+def _no_parser_worker():
+    """End the proxy's parser worker, the one process that serves many launches.
+
+    A launch counts as over only once a worker that read its bytes is gone. The
+    proxy may still hold bytes of a finished launch and hand them to the next
+    worker, so none may be left when a new key loads.
+    """
+    module = sys.modules.get("core.sandbox.parser_jail")
+    return module is None or module.retire_worker(idle=True)
+
+
 def _publication_window_available():
     from core.security import mac_key
     if _publication_custody() is None:
@@ -682,7 +825,7 @@ def _publication_window_available():
         _normal_metadata_current()
         return True  # Actual initial source state, not a caller admission bit.
     proof = _publication_owner()
-    if proof is None:
+    if proof is None or not _no_parser_worker():
         return False
     _require(mac_key._NORMAL_DENIAL_GENERATION == proof.mac_generation,
              "untracked key publication generation")
@@ -699,6 +842,11 @@ def _commit_original_publication(identity, value):
     proof = _publication_owner()
     _require(proof is not None, "original retired publication owner required")
     from core.security import mac_key
+    # The proxy may have started a worker since the check before the publication.
+    # No byte of the key has been read or written yet, and until the custody
+    # ends no other worker starts.
+    mac_key._NORMAL_MATERIAL_CUSTODY.get().forbid_parser_starts()
+    _require(_no_parser_worker(), "a parser worker outlived the publication check")
     _require(mac_key._NORMAL_DENIAL_GENERATION == proof.mac_generation + 1,
              "original publication generation did not advance once")
     _require(identity not in dict(proof.records)

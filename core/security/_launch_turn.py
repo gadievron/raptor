@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 import math
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -36,6 +37,10 @@ class _Policy:
 
 
 _POLICY: ContextVar[_Policy] = ContextVar("sandbox_launch_turn_policy", default=_Policy())
+#: Clear while a new key is read or written after a launch: the proxy may then
+#: start no parser worker. Only the custody of that key clears it and sets it.
+PARSER_STARTS_ALLOWED = threading.Event()
+PARSER_STARTS_ALLOWED.set()
 #: One token for each thread that waits to run alone. A set, so that taking a
 #: token back is safe wherever an interrupt arrived.
 _ALONE_WAITING: set[object] = set()

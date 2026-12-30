@@ -92,3 +92,41 @@ def test_only_a_dead_namespace_completes_a_launch_record(namespace, alive):
             assert alive
     assert retirement._UNKNOWN_HISTORY is alive
     assert entry.dispatch.coverage == ("UNKNOWN" if alive else "PENDING_LEASE")
+
+
+@pytest.mark.parametrize("alive", [True, False], ids=["alive", "dead"])
+def test_a_live_helper_keeps_a_launch_record_from_completing(namespace, alive):
+    pidfd, end = namespace
+    helper = subprocess.Popen(["sleep", "120"], stdin=subprocess.DEVNULL)
+    helper_fd = os.pidfd_open(helper.pid)
+    try:
+        with mac_key.normal_key_launch_epoch() as epoch:
+            entry = retirement._begin_original_dispatch(
+                epoch, mac_key._normal_launch_credentials(), None)
+            record = retirement._current_native_owner()
+            retirement.note_original_native_context_entry()
+            record.attach_namespace_init_fd(pidfd)
+            record.expect_helper("relay")
+            record.attach_helper_fd("relay", helper_fd, os.getpid())
+            end()  # The namespace is gone either way.
+            if alive:
+                with pytest.raises(retirement.NativeRetirementRefused,
+                                   match="no kernel terminal observation"):
+                    record.complete_native_cleanup()
+            else:
+                helper.kill()
+                assert select.select([helper_fd], [], [], 20)[0]
+                record.complete_native_cleanup()
+            assert record.subtree_terminal is not alive
+            try:
+                entry.close()
+            except retirement.NativeRetirementRefused:
+                assert alive
+        assert retirement._UNKNOWN_HISTORY is alive
+    finally:
+        helper.kill()
+        helper.wait()
+        try:
+            os.close(helper_fd)
+        except OSError:
+            pass  # The record under test took ownership and closed it.

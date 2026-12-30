@@ -25,6 +25,7 @@ This test pins that fix by:
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -237,3 +238,22 @@ def test_graceful_teardown_keeps_zombie_until_group_sweep(monkeypatch):
     finally:
         os.close(read_fd)
         process.wait(timeout=2)
+
+
+def test_teardown_says_whether_it_reaped_the_child() -> None:
+    popen = subprocess.Popen(["/bin/sleep", "60"], start_new_session=True)
+    read_fd, write_fd = os.pipe()
+    try:
+        assert _spawn._teardown_target(popen.pid, write_fd, {write_fd}, grace_s=0) is True
+        assert _spawn._teardown_target(popen.pid, write_fd, set(), grace_s=0) is None
+    finally:
+        os.close(read_fd)
+        popen.returncode = -signal.SIGKILL
+
+
+@pytest.mark.parametrize("reaped, gone", [(True, True), (None, False)])
+def test_only_an_unreaped_child_is_waited_for(reaped, gone) -> None:
+    other = subprocess.Popen(["/bin/sh", "-c", "exit 7"])  # Has the number now.
+    os.waitid(os.P_PID, other.pid, os.WEXITED | os.WNOWAIT)
+    assert _spawn._supervisor_gone(other.pid, reaped, time.monotonic() + 5) is gone
+    assert other.wait(timeout=10) == 7

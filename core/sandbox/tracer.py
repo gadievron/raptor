@@ -597,6 +597,9 @@ def _denial_type(syscall_name: str) -> str:
 # helper calls.
 _LIBC_UNAVAILABLE = object()
 _libc: object = None
+# find_library runs other programs. The spawned tracer may not start any, so
+# its entry point names the library, which is loaded already.
+_libc_fallback: str | None = None
 
 
 def _get_libc() -> ctypes.CDLL | None:
@@ -611,7 +614,7 @@ def _get_libc() -> ctypes.CDLL | None:
         return None
     if _libc is not None:
         return _libc  # type: ignore[return-value]
-    name = ctypes.util.find_library("c")
+    name = ctypes.util.find_library("c") or _libc_fallback
     if name is None:
         _libc = _LIBC_UNAVAILABLE
         return None
@@ -2357,5 +2360,6 @@ def _set_non_dumpable() -> None:
 
 
 if __name__ == "__main__":
+    _libc_fallback = "libc.so.6"
     _set_non_dumpable()
     raise SystemExit(_cli_main())

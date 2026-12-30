@@ -95,6 +95,7 @@ from ._pathpin import is_per_process_procfs as _is_per_process_procfs
 from ._fd_sweep import close_fds_except as _close_fds_except
 from ._fd_sweep import require_plain_data_descriptor as _require_plain_data_descriptor
 from ._fork_safe_warn import warn_post_fork
+from . import _helper_proof
 from ._unix_scope import UnixScopeSupervisor as _UnixScopeSupervisor
 from .landlock import _make_landlock_preexec
 from .mount_ns import ExtraRoBindError as _ExtraRoBindError
@@ -990,12 +991,18 @@ def _set_rlimits(limits: dict, status_fd: "int | None" = None) -> None:
 
 
 _CHILD_CLEANUP_TIMEOUT_S = 5.0
+# How long a timed-out launch may take, after its teardown, to be seen gone.
+_TIMEOUT_PROOF_S = 10.0
 
 
-def _kill_and_reap(pid: int) -> None:
+def _kill_and_reap(pid: int) -> bool | None:
     """SIGKILL `pid` AND its descendants, then reap. Best-effort — if
     the child already exited (ProcessLookupError) or was reaped
     elsewhere (ChildProcessError), we just return.
+
+    Returns True if this call reaped it, False if it is still our unreaped
+    child, and None if it was not ours to wait for: its number may be in use
+    again.
 
     Cleanup waits share a bounded monotonic deadline, including when
     signaling is unavailable. The caller must be the sole reaper until
@@ -1024,7 +1031,7 @@ def _kill_and_reap(pid: int) -> None:
     swept the leader; that's fine.
     """
     if type(pid) is not int or not 0 < pid <= 0x7fffffff:
-        return
+        return None
     deadline = time.monotonic() + _CHILD_CLEANUP_TIMEOUT_S
 
     def owns_child() -> bool:
@@ -1044,7 +1051,7 @@ def _kill_and_reap(pid: int) -> None:
                 return False
 
     if not owns_child():
-        return
+        return None
     pidfd_open = getattr(os, "pidfd_open", None)
     pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
     # Capture the PGID FIRST — before any signal fires. If the leader
@@ -1085,7 +1092,7 @@ def _kill_and_reap(pid: int) -> None:
                     pass
     if needs_pid_signal:
         if not owns_child():
-            return
+            return None
         try:
             os.kill(pid, signal.SIGKILL)
         except OSError as exc:
@@ -1123,19 +1130,19 @@ def _kill_and_reap(pid: int) -> None:
         except OSError as exc:
             if not isinstance(exc, ChildProcessError) and exc.errno != errno.ECHILD:
                 logger.warning("sandbox: child %d reap failed: %s", pid, exc)
-            return
+            return None
         else:
             if waited == pid and (os.WIFEXITED(status) or os.WIFSIGNALED(status)):
-                return
+                return True
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             logger.warning("sandbox: child %d did not reap within cleanup budget", pid)
-            return
+            return False
         time.sleep(min(0.01, remaining))
 
 
 def _teardown_target(child_pid: int, death_w: int, parent_fds: set,
-                     grace_s: float = 1.0) -> None:
+                     grace_s: float = 1.0) -> bool | None:
     """Timeout/exception teardown for the intermediate child and the
     sandboxed target it forked.
 
@@ -1163,7 +1170,15 @@ def _teardown_target(child_pid: int, death_w: int, parent_fds: set,
     Observe exit without reaping: the zombie pins the numeric PID/PGID
     until the final sweep. If another owner already reaped it, do not
     signal cached numbers, which may now belong to unrelated processes.
+
+    Returns what :func:`_kill_and_reap` says about the intermediate child.
     """
+    reaped = None
+
+    def kill_and_reap():
+        nonlocal reaped
+        reaped = _kill_and_reap(child_pid)
+
     def graceful_stop():
         if death_w in parent_fds:
             parent_fds.discard(death_w)
@@ -1183,7 +1198,46 @@ def _teardown_target(child_pid: int, death_w: int, parent_fds: set,
                 if status is not None:
                     break
                 time.sleep(0.01)
-    _retire_parent_resources(graceful_stop, lambda: _kill_and_reap(child_pid))
+    _retire_parent_resources(graceful_stop, kill_and_reap)
+    return reaped
+
+
+def _proxy_worker_remains() -> bool:
+    """A worker that read a target's bytes is left, or ran unconfined.
+
+    Ask only once the launch's own processes are gone, so that none of them
+    can send the next worker anything.
+    """
+    module = sys.modules.get("core.sandbox.parser_jail")
+    return module is not None and not module.retire_worker(idle=False)
+
+
+def _setup_confirmed(setup_status, observation) -> bool:
+    """The setup child reported that the target execed, and nothing after it."""
+    return (setup_status is None and observation is not None
+            and observation[0] is None and observation[1] == "read-eof"
+            and observation[3] is True)
+
+
+def _supervisor_gone(child_pid: int, reaped: bool | None, deadline: float) -> bool:
+    """Whether our own setup child is reaped, waiting for it until *deadline*.
+
+    *reaped* is what the teardown reported. Only a child that is still ours is
+    waited for. Any other number may by now be a child of another thread.
+    """
+    if reaped is not False:
+        return reaped is True
+    while True:
+        try:
+            if os.waitpid(child_pid, os.WNOHANG)[0] == child_pid:
+                return True
+        except InterruptedError:
+            pass
+        except ChildProcessError:
+            return False  # Something else took its status.
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.01)
 
 
 def _reap_tracer(tracer_pid: int, timeout_s: float = 2.0) -> None:
@@ -2422,6 +2476,8 @@ def _collect_parent_result(
     stdout_buf = b"" if _capture_any else None
     stderr_buf = b"" if _capture_any else None
     _truncated = {1: False, 2: False}
+    _own_timeout: subprocess.TimeoutExpired | None = None
+    _supervisor_reaped: bool | None = None  # As the teardown reported it.
 
     def _timeout_with_capture_facts() -> subprocess.TimeoutExpired:
         """Timeout carrying the capture owner's truncation facts.
@@ -2431,12 +2487,14 @@ def _collect_parent_result(
         data must never present as complete (the in-band marker is
         display-only and target-forgeable).
         """
+        nonlocal _own_timeout
         exc = subprocess.TimeoutExpired(
             list(cmd), timeout,  # type: ignore[arg-type]
             output=stdout_buf if _capture_stdout else None,
             stderr=stderr_buf if _capture_stderr else None,
         )
         _record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])
+        _own_timeout = exc
         return exc
 
     # Raw wait-status once the capture loop's exit poll reaps the
@@ -2532,7 +2590,7 @@ def _collect_parent_result(
                         # setsid()'d target escapes the killpg sweep
                         # and only the (still-alive) watcher can
                         # reach it by pid.
-                        _teardown_target(child_pid, death_w, _parent_fds)
+                        _supervisor_reaped = _teardown_target(child_pid, death_w, _parent_fds)
                         _materialize()
                         # In-band markers on this early exit too — the
                         # post-loop append below is skipped by the
@@ -2622,7 +2680,7 @@ def _collect_parent_result(
                     if time.monotonic() > deadline:
                         # Death-pipe EOF first — same setsid-escape
                         # rationale as the capture_output branch above.
-                        _teardown_target(child_pid, death_w, _parent_fds)
+                        _supervisor_reaped = _teardown_target(child_pid, death_w, _parent_fds)
                         raise _timeout_with_capture_facts()
                     time.sleep(0.01)
             else:
@@ -2638,7 +2696,10 @@ def _collect_parent_result(
             status = 9
     except BaseException as error:
         collection_error = error
-        _fail_native_retirement(error)
+        if error is not _own_timeout:
+            _fail_native_retirement(error)
+        # Else the clean-up below decides: the target was killed, and that
+        # its processes are gone can be proven as after an ordinary end.
         raise
     finally:
         def retire_status():
@@ -2698,6 +2759,26 @@ def _collect_parent_result(
                 # attempt completion after a reported setup refusal.
                 _native_retirement_owner = None
 
+        def certify_timeout(error):
+            # The same facts as for an ordinary end below. A teardown step
+            # that failed left a note instead of raising.
+            unproven = None
+            try:
+                deadline = time.monotonic() + _TIMEOUT_PROOF_S
+                if (_native_retirement_faults or getattr(error, "__notes__", None)
+                        or not _setup_confirmed(setup_status, status_observation)
+                        or not _native_retirement_owner.end_and_wait(_TIMEOUT_PROOF_S)
+                        or not _supervisor_gone(child_pid, _supervisor_reaped, deadline)
+                        or _proxy_worker_remains()):
+                    unproven = SandboxSetupError(
+                        "end of the timed-out launch could not be certified")
+                else:
+                    _native_retirement_owner.complete_native_cleanup(timed_out=error)
+            except Exception as fault:  # noqa: BLE001 — costs the proof, not the time-out
+                unproven = fault
+            if unproven is not None:
+                _native_retirement_owner.fail_native_cleanup(unproven)
+
         callbacks = [retire_status, retire_attestation,
                      lambda: _close_parent_fd(death_w),
                      lambda: _retire_scope_after_setup(
@@ -2710,6 +2791,9 @@ def _collect_parent_result(
                           lambda: _cleanup_stub(_root_dir)))
         try:
             _retire_parent_resources(*callbacks, primary_error=collection_error)
+            if (_own_timeout is not None and collection_error is _own_timeout
+                    and _native_retirement_owner is not None):
+                certify_timeout(_own_timeout)
         except BaseException as error:
             _fail_native_retirement(error)
             raise
@@ -2802,13 +2886,12 @@ def _collect_parent_result(
         _record_pidns_attestation(cp, _decode_attestation(_attest_data))
     if _native_retirement_owner is not None:
         if ("echild" in wait_origin or _native_retirement_faults
-                or setup_status is not None or caller_kill_exemption_applied
-                or status_observation is None
-                or status_observation[0] is not None
-                or status_observation[1] != "read-eof"
-                or status_observation[3] is not True
+                or caller_kill_exemption_applied
+                or not _setup_confirmed(setup_status, status_observation)
                 or wait_origin not in ("capture-poll-waitpid", "final-poll-waitpid",
-                                       "final-blocking-waitpid")):
+                                       "final-blocking-waitpid")
+                or not _native_retirement_owner.helpers_retired()
+                or _proxy_worker_remains()):
             _native_retirement_owner.fail_native_cleanup(
                 SandboxSetupError("native original cleanup could not be certified"))
         else:
@@ -3023,6 +3106,8 @@ def run_sandboxed(
         _native_retirement_terminal_type = LLMBudgetExceededError
     _native_retirement_faults = []
     _native_retirement_parent_sock = _native_retirement_child_sock = None
+    _relay_proof = _relay_proof_parent_sock = _relay_proof_child_sock = None
+    _tracer_proof = _tracer_proof_parent_sock = _tracer_proof_child_sock = None
 
     def _fail_native_retirement(error):
         if _native_retirement_owner is not None:
@@ -3583,8 +3668,14 @@ def run_sandboxed(
 
     def _close_native_retirement_channels():
         nonlocal _native_retirement_parent_sock, _native_retirement_child_sock
-        sockets = (_native_retirement_parent_sock, _native_retirement_child_sock)
+        nonlocal _relay_proof_parent_sock, _relay_proof_child_sock
+        nonlocal _tracer_proof_parent_sock, _tracer_proof_child_sock
+        sockets = (_native_retirement_parent_sock, _native_retirement_child_sock,
+                   _relay_proof_parent_sock, _relay_proof_child_sock,
+                   _tracer_proof_parent_sock, _tracer_proof_child_sock)
         _native_retirement_parent_sock = _native_retirement_child_sock = None
+        _relay_proof_parent_sock = _relay_proof_child_sock = None
+        _tracer_proof_parent_sock = _tracer_proof_child_sock = None
         _retire_parent_resources(*(sock.close for sock in sockets if sock is not None))
 
     def _close_leftover() -> None:
@@ -4356,16 +4447,28 @@ def run_sandboxed(
         # exec of the non-root Node image drops those capabilities normally.
         _mapped_id = 1000 if (seccomp_profile == "chromium" or _key_launch_exclusions) else 0
         if _native_retirement_owner is not None:
-            # Audit and proxy owners still lack a complete retirement join.
+            # Extra bridges lead to services other than our proxy; what those
+            # do for the target has no complete retirement join.
             # The UNIX owner below retains its receiver and every worker.
-            if (_audit_engaged or _proxy_forwarder_fn is not None
-                    or not hasattr(os, "pidfd_open")):
+            if extra_unix_bridges or not hasattr(os, "pidfd_open"):
                 _disable_native_retirement(RuntimeError(
                     "native terminal certification is unavailable for this owner set"))
             else:
                 try:
                     _native_retirement_parent_sock, _native_retirement_child_sock = (
                         _socket_mod.socketpair(_socket_mod.AF_UNIX, _socket_mod.SOCK_SEQPACKET))
+                    if _proxy_forwarder_fn is not None:
+                        # The relay runs outside the namespace: announced
+                        # here, it must be proven gone as well.
+                        _native_retirement_owner.expect_helper("relay")
+                        _relay_proof = _helper_proof.prepare(_parent_libc)
+                        _relay_proof_parent_sock, _relay_proof_child_sock = (
+                            _socket_mod.socketpair(
+                                _socket_mod.AF_UNIX, _socket_mod.SOCK_SEQPACKET))
+                    if _audit_engaged:
+                        # Announced before anything runs; proven at its fork.
+                        _native_retirement_owner.expect_helper("tracer")
+                        _tracer_proof = _helper_proof.prepare(_parent_libc)
                 except BaseException as error:
                     _disable_native_retirement(error)
         with _DEATH_W_LOCK:
@@ -4386,6 +4489,8 @@ def run_sandboxed(
         # ================ CHILD ================
         if _native_retirement_parent_sock is not None:
             _native_retirement_parent_sock.close()
+        if _relay_proof_parent_sock is not None:
+            _relay_proof_parent_sock.close()
         # Close the ends of the pipes we don't use.
         os.close(p_ready_r)
         os.close(p_go_w)
@@ -4724,6 +4829,10 @@ def run_sandboxed(
                         if _native_retirement_child_sock is not None:
                             _native_retirement_child_sock.close()
                         os.close(_fwd_death_w)
+                        if _relay_proof_child_sock is not None:
+                            # Before any data of the target arrives here.
+                            with contextlib.suppress(BaseException):
+                                _helper_proof.prove(_relay_proof_child_sock, _relay_proof)
                         # Bind-source pins belong to the mount-setup
                         # path (step 9), not the relay — drop this
                         # process's copies so it doesn't hold the
@@ -4765,6 +4874,10 @@ def run_sandboxed(
                     # in the namespace still shared with the relay.
                     if (target or output or rootfs) and not skip_mount_ns:
                         os.unshare(CLONE_NEWNS)
+            # Only the relay may speak on its proof channel, never the target.
+            if _relay_proof_child_sock is not None:
+                _relay_proof_child_sock.close()
+                _relay_proof_child_sock = None
 
             # Step 9: mount-ns pivot_root if target/output supplied.
             # readable_paths from the caller also get bind-mounted at
@@ -5692,6 +5805,9 @@ def run_sandboxed(
         if _native_retirement_child_sock is not None:
             _native_retirement_child_sock.close()
             _native_retirement_child_sock = None
+        if _relay_proof_child_sock is not None:
+            _relay_proof_child_sock.close()
+            _relay_proof_child_sock = None
         # Close the ends the child owns — parent doesn't write to them.
         _close_parent_fd(p_ready_w)
         _close_parent_fd(p_go_r)
@@ -5952,6 +6068,13 @@ def run_sandboxed(
                 sys.executable, child_pid, audit_run_dir, t_ready_w,
                 _audit_config_arg,
             )
+            if _native_retirement_owner is not None:
+                try:
+                    _tracer_proof_parent_sock, _tracer_proof_child_sock = (
+                        _socket_mod.socketpair(
+                            _socket_mod.AF_UNIX, _socket_mod.SOCK_SEQPACKET))
+                except BaseException as error:
+                    _disable_native_retirement(error)
             tracer_pid = os.fork()
             if tracer_pid == 0:
                 # ===== TRACER SUBPROCESS =====
@@ -5967,6 +6090,10 @@ def run_sandboxed(
                     os.setsid()
                 except OSError:
                     pass
+                if _tracer_proof_child_sock is not None:
+                    # The kernel keeps this restriction across the exec below.
+                    with contextlib.suppress(BaseException):
+                        _helper_proof.prove(_tracer_proof_child_sock, _tracer_proof)
                 # Close the read end — only the parent reads.
                 os.close(t_ready_r)  # type: ignore[arg-type]
                 # Defence-in-depth: close all inherited fds except
@@ -6026,6 +6153,17 @@ def run_sandboxed(
                     # from the documented codes so it's not
                     # confused with a successful run.
                     os._exit(125)
+
+            if _tracer_proof_child_sock is not None:
+                _proof_sock, _tracer_proof_child_sock = _tracer_proof_child_sock, None
+                _proof_sock.close()
+            if _tracer_proof_parent_sock is not None:
+                _proof_sock, _tracer_proof_parent_sock = _tracer_proof_parent_sock, None
+                try:
+                    _helper_proof.receive(
+                        _proof_sock, _native_retirement_owner, "tracer", os.getpid())
+                except BaseException as error:
+                    _disable_native_retirement(error)
 
             # Parent: drop our copy of the anonymous config fd now —
             # the tracer holds its own inherited copy (and closes it
@@ -6170,6 +6308,18 @@ def run_sandboxed(
         else:
             _close_parent_fd(p_go_w)
 
+        # Helpers first: the target starts only after the namespace's own
+        # handle was attached below.
+        if _relay_proof_parent_sock is not None:
+            _proof_sock, _relay_proof_parent_sock = _relay_proof_parent_sock, None
+            try:
+                _helper_proof.receive(
+                    _proof_sock, _native_retirement_owner, "relay", child_pid)
+            except BaseException as error:
+                _disable_native_retirement(error)
+        if _native_retirement_owner is None:
+            # Already unproven: do not let the namespace wait for an answer.
+            _close_native_retirement_channels()
         if _native_retirement_parent_sock is not None:
             _retirement_sock, _native_retirement_parent_sock = (
                 _native_retirement_parent_sock, None)

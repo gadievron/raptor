@@ -258,10 +258,15 @@ A signing key that RAPTOR first needs after a launch loads only when every
 earlier sandboxed child is proven gone, no launch is running, and the thread
 asking is the one that launched last. This covers the CodeQL cache, audit sweep
 checkpoint, scorecard and verdict keys. A key already in use stays usable beside
-later launches. After an unsandboxed, audited, failed or timed-out launch, or one
-through the egress proxy, a new key is refused until the process ends. The proof
-covers children started through the sandbox, not plain subprocesses or other
-RAPTOR processes.
+later launches. After an unsandboxed, failed or interrupted launch, a new key is
+refused until the process ends. So it is after a time-out, unless every process
+of that launch is seen to be gone within ten seconds of its teardown. The relay
+of the egress proxy and the tracer of audit mode run outside the sandbox. They
+give up the ability to start processes, and their launch counts as gone only
+when they are proven gone too, and with them the proxy's parser worker. That
+worker cannot start while a new key is read or written. A launch with
+extra loopback bridges is never proven. The proof covers children started through
+the sandbox, not plain subprocesses or other RAPTOR processes.
 
 While a sandboxed launch is starting or running, a new one of these keys is
 reported as busy: no key file is opened, nothing is signed or accepted, and the
@@ -856,6 +861,14 @@ says so loudly: a one-time warning at startup and a
 `parser_jail_degraded` event in every registration's audit stream.
 If Landlock is available but its policy fails to install, the worker
 does not serve at all — that is a fault, not a degradation.
+
+A worker that has read a request ends with the launch that sent it, and the
+next request starts a new one. No worker at all is left while a signing key is
+loaded for the first time after a launch. The worker can start no process and
+open no socket. After a worker that could not give this up, ran without
+Landlock, or could read the folder of the signing keys, no launch counts as
+proven gone, and a signing key not yet in use is refused. The last case arises
+when `XDG_DATA_HOME` lies inside the RAPTOR folder.
 
 Method accounting is unaffected: the `requests_connect` /
 `requests_non_connect` counters keep their historical meaning, fed by

@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from core.sandbox._pathpin import PythonRuntimeAlias
 
 
+import ctypes
 import json
 import os
 import resource
@@ -262,6 +263,7 @@ def main(argv: "list[str]") -> int:
         # also happens here, before restrict-reads could interfere with
         # module loading — as does the closure BUILD (grant-path
         # resolution reads the filesystem).
+        from core.sandbox import _helper_proof
         from core.sandbox.landlock import (
             LandlockInstallError,
             _make_landlock_preexec,
@@ -296,6 +298,18 @@ def main(argv: "list[str]") -> int:
                     "error": f"landlock install failed: {exc}",
                 }).encode("utf-8"))
                 return 1
+
+        # RLIMIT_NPROC does not bind root, and Landlock lets a process connect
+        # to a service's socket file. Without this proof the parent never
+        # counts a launch beside this worker as over.
+        stage = "process creation filter"
+        try:
+            _helper_proof._give_up_process_creation(
+                _helper_proof.prepare(
+                    ctypes.CDLL(None, use_errno=True), sockets=False))
+            childless = True
+        except OSError:
+            childless = False
     except Exception as exc:  # noqa: BLE001 — attribution frame: any startup failure must reach the parent, not vanish as EOF
         try:
             _send_frame(sock, READY_FRAME_ID, json.dumps({
@@ -309,6 +323,7 @@ def main(argv: "list[str]") -> int:
 
     ready: dict = {
         "ready": True, "landlock": landlock_ok, "pid": os.getpid(),
+        "childless": childless,
     }
     if rlimits_failed:
         ready["rlimits_failed"] = rlimits_failed

@@ -156,12 +156,16 @@ def test_detached_descendant_is_dead_before_the_key_loads(tmp_path):
     assert (seen["started"], seen["during"], seen["token"]) == (True, [0], 64)
 
 
+# Time-outs after which nothing proves that the target ever started. The
+# proven kind is in core/security/tests/test_timed_out_launch_retirement.py.
 REFUSED = {
     "timeout": '''
+        from core.sandbox import _spawn
+        confirmed, _spawn._setup_confirmed = _spawn._setup_confirmed, lambda *_: False
         try:
             launch("/bin/sleep", "30", timeout=1)
         except subprocess.TimeoutExpired:
-            pass
+            _spawn._setup_confirmed = confirmed
         else:
             raise AssertionError("expected a timeout")
     ''',
@@ -174,10 +178,12 @@ REFUSED = {
             raise AssertionError("expected a missing program")
     ''',
     "failure-then-clean-launch": '''
+        from core.sandbox import _spawn
+        confirmed, _spawn._setup_confirmed = _spawn._setup_confirmed, lambda *_: False
         try:
             launch("/bin/sleep", "30", timeout=1)
         except subprocess.TimeoutExpired:
-            pass
+            _spawn._setup_confirmed = confirmed
         assert launch("/bin/true").returncode == 0
     ''',
     "launch-on-another-thread": '''

@@ -23,7 +23,11 @@ def refuse_a_new_key():
     import subprocess, tempfile
     import core.sandbox
     from core.run import verdict_mac
+    from core.sandbox import _spawn
     folder = tempfile.mkdtemp()
+    def fail(*_):  # The end of the timed-out command is then not proven.
+        raise OSError("no")
+    _spawn._cleanup_stub = fail
     try:
         core.sandbox.run(["/bin/sleep", "60"], timeout=1, target=folder, output=folder,
                          block_network=True, restrict_reads=True, capture_output=True)

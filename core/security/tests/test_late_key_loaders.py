@@ -141,11 +141,15 @@ def test_later_child_cannot_read_the_new_key(fresh):
 
 
 UNCERTAIN = {
+    # The target was never seen to start; test_timed_out_launch_retirement.py
+    # has the time-outs after which everything is proven gone.
     "timeout": '''
+        from core.sandbox import _spawn
+        confirmed, _spawn._setup_confirmed = _spawn._setup_confirmed, lambda *_: False
         try:
             launch("/bin/sleep", "30", timeout=1)
         except subprocess.TimeoutExpired:
-            pass
+            _spawn._setup_confirmed = confirmed
         assert launch("/bin/true").returncode == 0
     ''',
     "another-thread": '''
@@ -155,7 +159,11 @@ UNCERTAIN = {
         assert launch("/bin/true").returncode == 0
         core.sandbox.run(["/bin/true"], profile="none", capture_output=True)
     ''',
+    # A relay that never proved it can start no process; see
+    # test_proxied_launch_retirement.py for the proven kind.
     "network-proxy": '''
+        from core.sandbox import _helper_proof
+        _helper_proof.prove = lambda sock, prepared: sock.close()
         assert launch("/bin/true", block_network=False, use_egress_proxy=True,
                       proxy_hosts=["example.invalid"]).returncode == 0
         assert launch("/bin/true").returncode == 0
