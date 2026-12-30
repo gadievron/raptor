@@ -170,6 +170,13 @@ path homology's direction-aware β₁ on real binaries (AUC 0.707 vs
 complexity", [arXiv:2003.00944](https://arxiv.org/abs/2003.00944)
 (2020).
 
+Both the `radare2` program and the optional Python module `r2pipe` are
+needed. If one is missing, or radare2 fails, `map` and `investigate` end
+with a non-zero exit code and mark the run as failed, naming the cause and,
+for a missing part, the install command. When a runtime trace or a fuzzing
+campaign did examine the program, the run is kept and the summary says that
+the static part is missing.
+
 For Mach-O universal binaries, radare2 selects a slice automatically;
 use `--slice-arch` to pin a specific architecture.
 

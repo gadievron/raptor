@@ -49,7 +49,12 @@ from .input_channels import (
 )
 from .manifest import BinaryManifest, build_manifest
 from .parser_boundary import extract_parser_boundaries
-from .radare2_understand import BinaryContextMap, FunctionInfo, analyse_binary_context
+from .radare2_understand import (
+    BinaryContextMap,
+    FunctionInfo,
+    Radare2MissingError,
+    analyse_binary_context,
+)
 from .runtime_evidence import load_runtime_evidence
 from .surface_classification import classify_security_api
 from .topology import build_component_topology
@@ -1983,6 +1988,9 @@ def _resolve_requested_slice_arch(binary: Path, slice_arch: str) -> str:
     return resolved.arch
 
 
+_UNAVAILABLE_NOTE = "radare2 analysis unavailable: "
+
+
 def analyse_blackbox_binary(
     binary_path: Path,
     *,
@@ -2026,10 +2034,14 @@ def analyse_blackbox_binary(
             string_anchors=string_anchors,
         )
     except Exception as exc:
-        logger.warning("radare2 analysis failed for %s: %s", binary, exc, exc_info=True)
+        # The callers name the reason; the stack is of use only to a developer.
+        logger.debug("radare2 analysis failed for %s", binary, exc_info=True)
+        reason = str(exc) if isinstance(exc, Radare2MissingError) else (
+            f"radare2 failed: {type(exc).__name__}: {exc}")
+        logger.warning("%s was not analysed statically: %s", binary, reason)
         context = BinaryContextMap(binary_path=binary)
         context.analysis_depth = "unavailable"
-        context.notes.append(f"radare2 analysis unavailable: {exc}")
+        context.notes.append(_UNAVAILABLE_NOTE + reason)
 
     manifest = build_manifest(binary, context, requested_slice_arch=slice_arch)
     _align_context_anchor(context, manifest)
@@ -2751,6 +2763,17 @@ def _load_investigation_summary(out_dir: Path) -> dict[str, Any]:
     }
 
 
+def missing_static_analysis(result: BinaryAnalysisResult) -> str:
+    """Why radare2 did not analyse the program; empty when it did."""
+    scope = result.context_map.get("analysis_scope") or {}
+    if scope.get("analysis_depth") != "unavailable":
+        return ""
+    for note in result.context_map.get("notes") or []:
+        if str(note).startswith(_UNAVAILABLE_NOTE):
+            return str(note)[len(_UNAVAILABLE_NOTE):]
+    return "radare2 gave no result"
+
+
 def map_result_payload(result: BinaryAnalysisResult, out_dir: Path) -> dict[str, Any]:
     context = result.context_map
     class_summary = (context.get("class_inventory") or {}).get("summary") or {}
@@ -2796,4 +2819,5 @@ __all__ = [
     "append_runtime_evidence_to_run",
     "graph_summary",
     "map_result_payload",
+    "missing_static_analysis",
 ]

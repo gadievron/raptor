@@ -61,7 +61,7 @@ from packages.binary_analysis.corpus_profile import (
 from packages.binary_analysis.investigation import write_investigation
 from packages.binary_analysis.harness import generate_binary_harness
 from packages.binary_analysis.manifest import BinaryManifest
-from packages.binary_analysis.pipeline import map_result_payload
+from packages.binary_analysis.pipeline import map_result_payload, missing_static_analysis
 from packages.binary_analysis.pipeline import analyse_blackbox_binary, append_runtime_evidence_to_run
 
 if TYPE_CHECKING:
@@ -362,6 +362,30 @@ def _analyse_for_args(
     )
 
 
+def _other_evidence(result: Any, active_phases: Sequence[dict[str, Any]] = ()) -> bool:
+    """Did a trace or a fuzzing campaign look at the program?"""
+    return bool(
+        result.context_map.get("runtime_observations")
+        or result.fuzz.crashes
+        or any(phase.get("kind") in {"runtime", "fuzz"} and phase.get("status") == "completed"
+               for phase in active_phases)
+    )
+
+
+def _refuse_unexamined(target: Path, out_dir: Path, reason: str) -> int:
+    """End a run in which nothing looked at the program: no counts, no success."""
+    text = sanitise_for_terminal(reason, max_len=1200)
+    fail_run(out_dir, f"the program was not examined: {text}")
+    print(f"raptor-binary: {sanitise_for_terminal(str(target), max_len=300)} "
+          f"was not examined: {text}", file=sys.stderr)
+    return 1
+
+
+def _print_missing_part(reason: str) -> None:
+    print("Not examined statically, so the counts leave that part out: "
+          f"{sanitise_for_terminal(reason, max_len=1200)}")
+
+
 def _run_map(args: argparse.Namespace) -> int:
     resolved = _resolve_target_and_out(args)
     if resolved is None:
@@ -379,7 +403,12 @@ def _run_map(args: argparse.Namespace) -> int:
         return 1
     try:
         result = _analyse_for_args(args, target, out_dir)
+        missing = missing_static_analysis(result)
+        if missing and not _other_evidence(result):
+            return _refuse_unexamined(target, out_dir, missing)
         payload = map_result_payload(result, out_dir)
+        if missing:
+            payload["static_analysis_missing"] = missing
         output_path = out_dir / "map-result.json"
         save_json(output_path, payload)
         complete_run(out_dir)
@@ -392,6 +421,8 @@ def _run_map(args: argparse.Namespace) -> int:
               f"{sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         return 1
     _print_map_summary(payload, output_path)
+    if missing:
+        _print_missing_part(missing)
     _complete_map_report(args, payload, result, out_dir, 0)
     return 0
 
@@ -684,8 +715,13 @@ def _run_investigate(args: argparse.Namespace) -> int:
                     ),
                 ))
 
+        missing = missing_static_analysis(result)
+        if missing and not _other_evidence(result, active_phases):
+            return _refuse_unexamined(target, out_dir, missing)
         payload = map_result_payload(result, out_dir)
         payload["mode"] = "investigate"
+        if missing:
+            payload["static_analysis_missing"] = missing
         payload["artifacts"]["binary_investigation"] = str(out_dir / "binary-investigation.json")
         payload["artifacts"]["binary_investigation_report"] = str(out_dir / "binary-investigation-report.md")
         save_json(out_dir / "map-result.json", payload)
@@ -700,6 +736,8 @@ def _run_investigate(args: argparse.Namespace) -> int:
               f"{sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         return 1
     _print_investigation_summary(investigation, out_dir)
+    if missing:
+        _print_missing_part(missing)
     _complete_map_report(args, payload, result, out_dir, 0, active_phases=active_phases)
     return 0
 

@@ -69,6 +69,7 @@ uv sync --locked                                                  # core runtime
 uv sync --locked --group dev                                      # tests + linting
 uv sync --locked --extra web                                      # /web scanner support
 uv sync --locked --extra web --extra smt --extra llm --extra sage # optional stacks
+uv sync --locked --inexact --extra r2pipe                         # add one stack, keep the others
 source .venv/bin/activate                                         # use the installed environment
 ```
 

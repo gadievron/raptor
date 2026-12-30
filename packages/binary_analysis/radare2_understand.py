@@ -13,7 +13,7 @@ analysis uniformly.
 
 Capability requirements:
   - radare2 in PATH (binary)
-  - r2pipe python module (uv pip install r2pipe)
+  - r2pipe python module (uv sync --locked --inexact --extra r2pipe)
   - r2ghidra plugin for high-quality decompilation (recommended).
     Falls back to built-in pdc which is rougher but always present.
 """
@@ -635,6 +635,27 @@ def probe_capability() -> dict[str, Any]:
     }
 
 
+def missing_parts_message(cap: dict[str, Any]) -> str:
+    """Which of radare2 and r2pipe is missing, and how to install it."""
+    from core.startup.extras import extra_install_command
+    from packages.describe.package_manager import format_install_advice
+
+    module_command = extra_install_command("r2pipe")
+    if cap.get("r2_bin"):
+        return ("the Python module r2pipe is missing (radare2 itself is installed). "
+                f"Install it with: {module_command}")
+    program_command = format_install_advice("radare2")
+    if cap.get("has_r2pipe"):
+        return f"the program radare2 is missing. Install it with: {program_command}"
+    return ("the program radare2 and the Python module r2pipe are missing. "
+            f"Install radare2 with: {program_command}; "
+            f"install r2pipe with: {module_command}")
+
+
+class Radare2MissingError(RuntimeError):
+    """radare2, or the Python module that drives it, is not installed."""
+
+
 class BinaryUnderstand:
     """Drive radare2 to produce an adversarial context map for a binary."""
 
@@ -650,12 +671,7 @@ class BinaryUnderstand:
         self.slice_arch = slice_arch
         self.cap = probe_capability()
         if not self.cap["available"]:
-            msg = (
-                "radare2 not available. Install with: "
-                "'brew install radare2' (macOS) or 'apt install radare2' (Linux). "
-                "Then: 'uv pip install r2pipe'."
-            )
-            raise RuntimeError(msg)
+            raise Radare2MissingError(missing_parts_message(self.cap))
 
     def _r2_open_flags(self) -> list[str]:
         flags = ["-2"]

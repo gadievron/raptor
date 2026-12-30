@@ -205,7 +205,7 @@ class TestBinaryUnderstand(unittest.TestCase):
             tmp.write_bytes(b"\x7fELF" + b"\x00" * 60)
             with self.assertRaises(RuntimeError) as ctx:
                 BinaryUnderstand(tmp)
-            self.assertIn("radare2 not available", str(ctx.exception))
+            self.assertIn("radare2 and the Python module r2pipe are missing", str(ctx.exception))
 
     def test_entry_point_recovery_does_not_promote_main_suffix_methods(self):
         understand = BinaryUnderstand.__new__(BinaryUnderstand)
