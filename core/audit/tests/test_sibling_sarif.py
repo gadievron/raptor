@@ -512,7 +512,7 @@ class TestOrchestratorWiring:
         src = inspect.getsource(orch_mod._compute_audit_prep)
         assert "import_sibling_sarif" in src
         assert "run_baseline_pre_scan" in src
-        assert "config.pre_scan and not sarif_cache" in src
+        assert "config.pre_scan and earlier_results.baseline_needed(sarif_cache)" in src
         assert "prior_scan_hit_keys=prior_scan_keys" in src
 
     def test_config_default_off(self):

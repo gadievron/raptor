@@ -464,6 +464,10 @@ Changed source blocks resume by default. `--allow-drift` permits continuation
 and re-reviews affected functions. Completed runs require a new audit rather
 than resume; prior eligible verdicts can be reused there.
 
+With changed source, earlier CodeQL and Semgrep results of a changed file are not
+used. A CodeQL database that no longer fits the source is made again and scanned.
+The audit says so in one line.
+
 Only one audit may write a run directory at a time. If another worker is still
 active, wait for it to finish. Unverifiable or invalid lock state is reported
 with recovery guidance; do not remove a live run's lock.

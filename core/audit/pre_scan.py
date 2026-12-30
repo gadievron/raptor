@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -99,9 +100,11 @@ def run_baseline_pre_scan(
         logger.info("pre-scan: semgrep not installed — skipped")
         return []
 
+    from .scan_results import save_source_state
     scan_dir = Path(out_dir) / "scan"
     written: list[Path] = []
     for label, target in _scan_targets(Path(target_path), scope):
+        started_ns = time.time_ns()
         try:
             result = run_rule_fn(
                 target,
@@ -127,6 +130,7 @@ def run_baseline_pre_scan(
         except OSError:
             logger.debug("pre-scan: SARIF write failed", exc_info=True)
             continue
+        save_source_state(path, Path(target_path), started_ns=started_ns)
         written.append(path)
         logger.info(
             "pre-scan: baseline SARIF written for %s → %s "

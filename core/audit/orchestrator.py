@@ -6417,7 +6417,13 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
 
     variant_targets = _load_variants(config.out_dir)
 
-    sarif_cache = SarifCache.from_directory(config.out_dir)
+    from .scan_results import EarlierResults
+    earlier_results = EarlierResults(
+        config.out_dir, config.target_path,
+        resumed=config.same_run_reuse or config.resume_segment > 1,
+    )
+    sarif_cache = SarifCache()
+    earlier_results.read_other(sarif_cache)
 
     # Cross-run SARIF reuse: prior /scan and /agentic runs in the same
     # project left SARIF one directory over — import it (bounded,
@@ -6445,7 +6451,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
 
     # Opt-in bounded baseline pass when nothing exists to corroborate
     # against.
-    if config.pre_scan and not sarif_cache:
+    if config.pre_scan and earlier_results.baseline_needed(sarif_cache):
         try:
             from .pre_scan import run_baseline_pre_scan
 
@@ -6458,7 +6464,17 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
                     else ([config.scope] if config.scope else None)
                 ),
             ):
-                sarif_cache = SarifCache.from_directory(config.out_dir)
+                earlier_results.baseline_repeated = bool(
+                    earlier_results.changed or earlier_results.unknown)
+                earlier_results.changed.clear()
+                earlier_results.unknown.clear()
+                sarif_cache = SarifCache()
+                earlier_results.read_other(sarif_cache)
+                if earlier_results.baseline_repeated:
+                    from .sweep import import_sibling_sarif
+                    import_sibling_sarif(
+                        sarif_cache, config.out_dir, config.target_path,
+                    )
         except Exception:
             logger.debug("baseline pre-scan failed", exc_info=True)
 
@@ -6501,12 +6517,15 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
                 # the config was first persisted.
                 stamp_run_config_dbs(config.out_dir, _built_dbs)
 
-    if config.codeql_db_paths and not sarif_cache:
-        # One suite per database; run_suite writes per-language SARIF
-        # (codeql_<language>.sarif), so multi-database runs don't
-        # clobber each other's output.
-        for _db in config.codeql_db_paths:
-            _codeql_pre_sweep_raw(_db, config.out_dir, sarif_cache)
+    # One suite per database; run_suite writes per-language SARIF
+    # (codeql_<language>.sarif), so multi-database runs don't
+    # clobber each other's output.
+    _databases_to_scan = earlier_results.read_codeql(
+        sarif_cache, config.codeql_db_paths or [])
+    if _message := earlier_results.message():
+        print(_message, flush=True)
+    for _db in _databases_to_scan:
+        _codeql_pre_sweep_raw(_db, config.out_dir, sarif_cache, config.target_path)
 
     sarif_silent_files = _sarif_silent_files_from_cache(sarif_cache, checklist)
     if sarif_silent_files:

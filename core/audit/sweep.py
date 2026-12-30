@@ -600,6 +600,7 @@ def import_sibling_sarif(
     import time as _time
 
     from .joern_backend import sibling_run_dirs
+    from .scan_results import saved_source_state
 
     siblings = sibling_run_dirs(out_dir, target_path=target_path)
     if not siblings:
@@ -629,8 +630,12 @@ def import_sibling_sarif(
     imported = 0
     disk_hash_cache: dict[str, str | None] = {}
     for _newest, run_dir, files in candidates[:max_runs]:
-        recorded_hashes = _load_checklist_hashes(run_dir)
+        checklist_hashes = _load_checklist_hashes(run_dir)
         for sarif_file in files:
+            # The files as they were scanned. The checklist of a resumed run
+            # can be newer than its results.
+            scanned = saved_source_state(sarif_file)
+            recorded_hashes = scanned["files"] if scanned else checklist_hashes
             try:
                 sarif_mtime = sarif_file.stat().st_mtime
             except OSError:

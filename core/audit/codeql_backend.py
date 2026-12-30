@@ -107,7 +107,7 @@ def _detect_db_language(stdout: str) -> str | None:
 
 
 def codeql_pre_sweep(
-    codeql_db_path, out_dir, sarif_cache,
+    codeql_db_path, out_dir, sarif_cache, target_path=None,
 ) -> None:
     """Step 0g: run standard CodeQL suites before the LLM loop."""
     try:
@@ -196,6 +196,10 @@ def codeql_pre_sweep(
             result.success, result.sarif_path, result.errors,
         )
         return
+
+    if target_path is not None:
+        from .scan_results import save_source_state
+        save_source_state(Path(result.sarif_path), Path(target_path), database=db_path)
 
     ingested = _ingest_pre_sweep_sarif(result.sarif_path, sarif_cache)
     if ingested is None:
