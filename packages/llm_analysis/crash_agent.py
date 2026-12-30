@@ -323,6 +323,7 @@ def _crash_feasibility_summary(crash_context: CrashContext) -> dict | None:
         return None
     try:
         from packages.exploit_feasibility.api import analyze_binary
+        from packages.exploit_feasibility.protection_state import in_words, unknown_names
 
         result = analyze_binary(
             str(binary),
@@ -339,6 +340,11 @@ def _crash_feasibility_summary(crash_context: CrashContext) -> dict | None:
         "blockers": result.get("blockers", [])[:10],
         "suggestions": result.get("suggestions", [])[:10],
     }
+    unknown = unknown_names(result.get("protections"))
+    if unknown:
+        summary["unknown_protections"] = (
+            f"{in_words(unknown)}: RAPTOR could not find out whether they are "
+            f"enabled. Assume neither.")
     paths = result.get("exploitation_paths") or {}
     for vuln, cell in paths.items():
         entry: dict = {"verdict": cell.get("verdict")}

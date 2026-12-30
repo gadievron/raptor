@@ -4024,6 +4024,13 @@ def main() -> int:
                 print("NOTE: EXPLOITATION DIFFICULT - REVIEW CONSTRAINTS ABOVE")
                 print("=" * 70)
 
+            elif verdict == 'unknown':
+                print("\n" + "=" * 70)
+                print("NOTE: EXPLOITABILITY UNKNOWN - SEE THE WARNINGS ABOVE")
+                print("=" * 70)
+                print("\nRAPTOR could not read everything it needs from the binary. "
+                      "Continuing scan...")
+
             else:
                 print("\nMitigation check passed - exploitation may be feasible")
 

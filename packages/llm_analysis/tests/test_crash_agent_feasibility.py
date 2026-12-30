@@ -89,6 +89,16 @@ class TestFeasibilitySummary:
         assert og["feasible"] is False
         assert og["conditioned_on_crash_state"] is True
 
+    def test_an_unknown_protection_is_named(self, tmp_path, monkeypatch):
+        import packages.exploit_feasibility.api as api
+        protections = {"canary": None, "nx": True}
+        monkeypatch.setattr(api, "analyze_binary", lambda *_args, **_options: {
+            **_FEAS_RESULT, "protections": protections})
+        ctx = FakeCrashContext(binary_path=_real_binary(tmp_path))
+        assert "Stack canary" in _crash_feasibility_summary(ctx)["unknown_protections"]
+        protections["canary"] = False
+        assert "unknown_protections" not in _crash_feasibility_summary(ctx)
+
     def test_analysis_failure_degrades_to_none(self, tmp_path, monkeypatch):
         import packages.exploit_feasibility.api as api
 
