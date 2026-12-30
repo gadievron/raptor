@@ -56,3 +56,18 @@ def test_cut_preprocessed_text_does_not_refute(sweep):
     result = sweep(preprocessed="// \u4f60\u597d\n", cut="preprocessed")
     assert result.outcome == "inconclusive"
     assert compiler_sweep.PP_TEXT_CUT in result.errors[0]
+
+
+def test_silence_in_cut_diagnostics_does_not_refute(sweep):
+    result = sweep(cut="diagnostics")
+    assert result.outcome == "error"
+    assert result.errors == [compiler_sweep.DIAGNOSTICS_CUT]
+
+
+@pytest.mark.parametrize("cut", ["", "diagnostics"])
+def test_a_match_counts_whether_or_not_more_followed(sweep, cut):
+    result = sweep(cut=cut, diagnostics=(
+        "{file}:2:5: warning: Use of memory after it is freed [unix.Malloc]\n"
+        "    p[0] = 1;\n"))
+    assert result.outcome == "confirmed"
+    assert [match["line"] for match in result.matches] == [2]

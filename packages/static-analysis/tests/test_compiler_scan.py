@@ -878,6 +878,35 @@ def test_a_construct_in_cut_text_is_still_named(tmp_path, monkeypatch):
     assert "pragma" in tu.suppression_witness.lower()
 
 
+@pytest.mark.parametrize("cut", [True, False])
+def test_findings_from_cut_diagnostics_stay_and_the_file_is_named(
+    tmp_path, monkeypatch, cut,
+):
+    source = tmp_path / "t.c"
+    source.write_text("void f(char *p) {\n    p[0] = 1;\n}\n", encoding="utf-8")
+    _fake_clang(monkeypatch)
+
+    def run(cmd, **_options):
+        if "-E" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, f'# 1 "{source}"\nint x;\n', "")
+        done = subprocess.CompletedProcess(
+            cmd, 0, "", f"{source}:2:5: warning: Use of memory after it is "
+                        "freed [unix.Malloc]\n    p[0] = 1;\n")
+        if cut:
+            record_truncation(done, stderr=True)
+        return done
+
+    monkeypatch.setattr(_cs, "_sandbox_runner", lambda: run)
+    result = _cs.scan_target(tmp_path, out_dir=tmp_path / "out")
+    assert [finding["line"] for finding in result.findings] == [2]
+    assert result.cut_tus == (["t.c"] if cut else [])
+    assert ("review them by hand: t.c" in result.summary_line()) is cut
+    invocation = _cs.to_sarif(result)["runs"][0].get("invocations", [{}])[0]
+    kinds = [note["properties"]["coverage_limitation"]
+             for note in invocation.get("toolExecutionNotifications", [])]
+    assert kinds == (["compiler_output_cut"] if cut else [])
+
+
 def test_vet_tu_over_byte_cap_fails_closed(tmp_path, monkeypatch):
     """A TU too large to scan cannot be vetted, and no -E run is spent
     on it."""

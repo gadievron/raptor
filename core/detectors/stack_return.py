@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from core.audit.preprocessor_view import ExpandedView
 
 from .budget import WorkBudget, bounded_futures
-from .compiler import CompilerRequest, run_compiler_analysis
+from .compiler import DIAGNOSTICS_CUT, CompilerRequest, run_compiler_analysis
 from .pipeline import Detector, DetectorResult, Stage, StageResult, run_detector
 
 RULE_ID = "raptor.compiler.stack-return"
@@ -117,14 +117,16 @@ def _corroborate(state: StackReturnAnalysis) -> StageResult:
                 mapped = {**diagnostic, "file": str(state.target / origin[0]), "line": origin[1]}
                 if locate(mapped, tu) in state.candidates[tu]:
                     matches.append(mapped)
-            return matches
+            return matches, bool(record.get("output_cut"))
 
     attempted = set()
     for tu, future in bounded_futures(sorted(state.candidates), one,
                                      workers=state.max_workers, budget=state.budget):
         attempted.add(tu)
         try:
-            state.diagnostics[tu] = future.result()
+            state.diagnostics[tu], output_cut = future.result()
+            if output_cut:
+                state.limitations.append({"tu": tu, "reason": DIAGNOSTICS_CUT})
         except Exception as exc:
             state.limitations.append({
                 "tu": tu, "reason": f"stack-return corroboration failed: {str(exc)[:200]}",

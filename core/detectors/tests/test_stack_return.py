@@ -7,8 +7,9 @@ from types import SimpleNamespace
 import pytest
 
 from core.audit.preprocessor_view import ExpandedView
-from core.detectors.compiler import CompilerRequest
+from core.detectors.compiler import DIAGNOSTICS_CUT, CompilerRequest
 from core.detectors import stack_return as detector
+from core.sandbox._capture import record_truncation
 
 
 @pytest.fixture
@@ -54,10 +55,13 @@ def setup(tmp_path):
             raise state['raises']
         if state.get('advance'):
             state['advance']()
-        return SimpleNamespace(returncode=state['rc'], stderr=json.dumps([{
+        done = SimpleNamespace(returncode=state['rc'], stderr=json.dumps([{
             'id': state['id'], 'kind': state['kind'], 'file': state['filename'] or str(source),
             'line': state['line'], 'message': state['message'],
         }]))
+        if state.get('cut'):
+            record_truncation(done, stderr=True)
+        return done
 
     def execute(seeds=None, available=True, budget=None, workers=2):
         return detector.run_stack_return(root, seeds or {'a.c': [seed()]},
@@ -112,6 +116,15 @@ def test_invalid_candidates_do_not_prepare_or_spawn(setup, change):
     result = run({'a.c': [candidate]})
     assert result.status == 'skipped' and not state['calls'] and not state['prepared']
     assert not result.value.limitations
+
+
+def test_a_cut_answer_keeps_its_match_and_names_the_gap(setup):
+    _, state, _, run = setup
+    state['cut'] = True
+    result = run()
+    assert result.status == 'partial'
+    assert [found['line'] for found in result.value.diagnostics['a.c']] == [3]
+    assert result.value.limitations == [{'tu': 'a.c', 'reason': DIAGNOSTICS_CUT}]
 
 
 def test_missing_clang_limits_only_this_detector(setup):

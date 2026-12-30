@@ -89,7 +89,7 @@ from core.audit.compiler_sweep import (
 from core.audit.run_memo import BoundedMemo
 from core.inventory.exclusions import DEFAULT_EXCLUDES, should_exclude
 from core.detectors.compiler import (
-    CompilerDiagnosticError, CompilerInvocationError, CompilerRequest, run_compiler_analysis,
+    DIAGNOSTICS_CUT, CompilerDiagnosticError, CompilerInvocationError, CompilerRequest, run_compiler_analysis,
 )
 from core.detectors.compiler_paths import valid_diagnostic_location
 from core.detectors.budget import DEFAULT_COMPILER_SCAN_SECONDS, WorkBudget, bounded_futures, positive_seconds
@@ -221,6 +221,7 @@ class TuDiagnostics:
     suppression_unvetted: str = ""
     stack_return_candidates: list[dict[str, Any]] = field(default_factory=list)
     review_candidates: list[dict[str, Any]] = field(default_factory=list)
+    output_cut: bool = False  # the diagnostics kept here are not all of them
 
 
 def _rel_under_target(diag_file: str, target_path: Path, tu_dir: Path) -> str | None:
@@ -426,6 +427,7 @@ def analyze_tu(
                                      and d.get("kind") == "warning" and valid_diagnostic_location(d)],
             review_candidates=_scan_diagnostics(record["diags"], target_path, full_path,
                                                  compiler_name, rel_path, review_candidates=True),
+            output_cut=bool(record.get("output_cut")),
         )
 
     try:
@@ -439,6 +441,7 @@ def analyze_tu(
                     workdir, stderr, compiler_name=compiler_name,
                     mode=mode, full_path=full_path,
                 ),
+                diagnostics_on_stderr=mode != "sarif-file",
             ),
             sandbox_run,
         )
@@ -500,6 +503,7 @@ class CompilerScanResult:
     # where the include closure could not be vetted for one.
     suppressed_tus: list[dict[str, str]] = field(default_factory=list)
     unvetted_tus: list[dict[str, str]] = field(default_factory=list)
+    cut_tus: list[str] = field(default_factory=list)  # some diagnostics missing
 
     detector_limitations: list[dict[str, str]] = field(default_factory=list)
     tus_skipped_budget: int = 0  # never submitted before the analysis deadline
@@ -546,6 +550,13 @@ class CompilerScanResult:
             parts.append(
                 f"⚠️  {len(self.unvetted_tus)} TU(s) not vetted for "
                 f"analyzer suppression — silence there is not evidence"
+            )
+        if self.cut_tus:
+            parts.append(
+                f"⚠️  the compiler printed more warnings than RAPTOR can keep "
+                f"for {len(self.cut_tus)} TU(s), so findings may be missing "
+                f"there — review them by hand: {', '.join(self.cut_tus[:3])}"
+                f"{', …' if len(self.cut_tus) > 3 else ''}"
             )
         if self.detector_limitations:
             parts.append(f"{len(self.detector_limitations)} additional analyzer limitation(s)")
@@ -652,6 +663,7 @@ def scan_target(
                 parse=lambda workdir, stderr: _parse_analyzer_output(
                     workdir, stderr, compiler_name="gcc", mode=mode, full_path=full,
                 ),
+                diagnostics_on_stderr=mode != "sarif-file",
             )
 
         try:
@@ -813,6 +825,8 @@ def scan_target(
             logger.debug("compiler-scan: %s — %s", rel, tu.reason)
             continue
         result.tus_analyzed += 1
+        if tu.output_cut:
+            result.cut_tus.append(rel)
         if tu.suppression_witness:
             result.suppressed_tus.append({
                 "tu": rel, "suppression_witness": _relativise(
@@ -943,6 +957,9 @@ def to_sarif(result: CompilerScanResult) -> dict[str, Any]:
             reason=u["reason"],
         )
         for u in result.unvetted_tus
+    ] + [
+        _limitation_note(tu, "compiler_output_cut", DIAGNOSTICS_CUT)
+        for tu in result.cut_tus
     ] + [
         _limitation_note(item["tu"], item.get("detector", "memcpy_overlap"), item["reason"])
         for item in result.detector_limitations

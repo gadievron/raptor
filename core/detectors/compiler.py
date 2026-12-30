@@ -31,6 +31,13 @@ class CompilerDiagnosticError(ValueError):
 _MAX_CAPTURE_BYTES = 64_000_000
 
 
+# What a user reads when the sandbox kept only the start of the diagnostics.
+DIAGNOSTICS_CUT = (
+    "the compiler printed more warnings than RAPTOR can keep, so some are "
+    "missing; review this file by hand"
+)
+
+
 class CompilerExecutionError(CompilerDiagnosticError):
     """Well-formed diagnostics report an unsuccessful compiler execution."""
 
@@ -54,6 +61,9 @@ class CompilerRequest:
     scratch_root: str | None = None
     raw_limit: int = 0
     analyze: Callable[[dict[str, Any], Path], Any] | None = None
+    # False when the compiler writes its diagnostics to a file: stderr then
+    # holds nothing that ``parse`` reads.
+    diagnostics_on_stderr: bool = True
 
 
 @dataclass
@@ -66,6 +76,7 @@ class CompilerAnalysis:
     _workdir: Path | None = field(default=None, repr=False)
     _returncode: int = field(default=0, repr=False)
     _stderr: str = field(default="", repr=False)
+    _output_cut: bool = field(default=False, repr=False)
 
 
 def _prepare(state: CompilerAnalysis) -> StageResult:
@@ -81,6 +92,7 @@ def _invoke(state: CompilerAnalysis) -> StageResult:
     request = state.request
     assert request is not None
     assert state._workdir is not None and state.sandbox_run is not None
+    from core.sandbox._capture import capture_truncated
     try:
         proc = state.sandbox_run(
             list(request.command),
@@ -107,6 +119,7 @@ def _invoke(state: CompilerAnalysis) -> StageResult:
 
     state._returncode = proc.returncode
     state._stderr = proc.stderr or ""
+    state._output_cut = request.diagnostics_on_stderr and capture_truncated(proc)[1]
     # Even a failed compile needs parsing for its diagnostic error message.
     # The parse stage records the execution failure before any consumer runs.
     return StageResult()
@@ -125,8 +138,10 @@ def _parse(state: CompilerAnalysis) -> StageResult:
         # Preserve the owned process exit; no diagnostic evidence or analysis
         # may be produced from that run.
         diags = []
-    except CompilerDiagnosticError:
+    except CompilerDiagnosticError as exc:
         if state._returncode >= 0:
+            if state._output_cut:
+                raise CompilerDiagnosticError(DIAGNOSTICS_CUT) from exc
             raise
         # Signal death can leave empty or truncated structured output.
         # Preserve the return code so callers classify transport failure.
@@ -136,6 +151,9 @@ def _parse(state: CompilerAnalysis) -> StageResult:
         "diags": diags,
         "raw": state._stderr[:max(0, request.raw_limit)],
     }
+    if state._output_cut:
+        # The diagnostics are real, but silence is not evidence.
+        state.record["output_cut"] = True
     if state._returncode != 0:
         return StageResult("error", f"compiler exited {state._returncode}")
     return StageResult()

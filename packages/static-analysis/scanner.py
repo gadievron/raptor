@@ -2248,7 +2248,7 @@ def run_compiler_scan_stage(
     summary = result.summary_line()
     logger.info("%s; SARIF at %s; review candidates at %s", summary, sarif_path, review_path)
     if (result.tus_skipped_cap or result.tus_failed or result.budget_exhausted or result.review_candidates
-            or result.suppressed_tus or result.unvetted_tus or result.detector_limitations):
+            or result.suppressed_tus or result.unvetted_tus or result.cut_tus or result.detector_limitations):
         # Cap skips, failed TUs and suppression-limited TUs must reach
         # the operator without log-level spelunking — same posture as
         # the failed-pack line.

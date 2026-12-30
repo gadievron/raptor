@@ -54,7 +54,7 @@ from typing import Any, BinaryIO, cast
 from core.detectors.compiler_paths import PathBudget, json_paths, normalize_paths, attach_paths, local_uri_path, valid_diagnostic_location
 
 from core.detectors.compiler import (
-    CompilerDiagnosticError, CompilerExecutionError, CompilerInvocationError, CompilerRequest, run_compiler_analysis,
+    DIAGNOSTICS_CUT, CompilerDiagnosticError, CompilerExecutionError, CompilerInvocationError, CompilerRequest, run_compiler_analysis,
 )
 from core.json import load_json
 from core.sarif.parser import ArtifactUriResolver, ResultRuleResolver, _result_rule_id, _thread_flow_location, get_result_rule, get_run_execution_diagnostics, rule_default_level
@@ -2074,6 +2074,7 @@ def run_compiler_analyzer_sweep(
                         workdir, stderr, compiler_name=compiler_name,
                         mode=mode, full_path=full_path,
                     ),
+                    diagnostics_on_stderr=mode != "sarif-file",
                 ),
                 sandbox_run,
             )
@@ -2342,6 +2343,15 @@ def run_compiler_analyzer_sweep(
             details=details,
         )
         result.raw_output = raw
+        return result
+
+    if record.get("output_cut"):
+        result = _error(
+            file_path, function_name, DIAGNOSTICS_CUT,
+            rule_id=f"compiler:{norm_cwe.lower()}",
+        )
+        result.raw_output = raw
+        result.details = details
         return result
 
     if spec.reliable:

@@ -9,8 +9,10 @@ from types import SimpleNamespace
 import pytest
 
 from core.detectors.compiler import (
-    CompilerInvocationError, CompilerRequest, run_compiler_analysis,
+    DIAGNOSTICS_CUT, CompilerDiagnosticError, CompilerInvocationError,
+    CompilerRequest, run_compiler_analysis,
 )
+from core.sandbox._capture import record_truncation
 
 
 def request(tmp_path, **kwargs):
@@ -301,3 +303,26 @@ assert r.value.record['returncode']==0,r.value.record
     assert json.loads(completed.stdout.splitlines()[-1])['returncode'] == 0
     assert list(parent.iterdir()) == []
     assert source.read_text() == 'int increment(int value) { return value + 1; }\n'
+
+
+def _cut(cmd, **_options):
+    done = subprocess.CompletedProcess(cmd, 0, "", "warning")
+    record_truncation(done, stderr=True)
+    return done
+
+
+@pytest.mark.parametrize("on_stderr", [True, False])
+def test_a_record_says_when_diagnostics_were_cut(tmp_path, on_stderr):
+    record = run_compiler_analysis(
+        request(tmp_path, diagnostics_on_stderr=on_stderr), _cut).value.record
+    assert record == {"returncode": 0, "diags": [], "raw": "",
+                      **({"output_cut": True} if on_stderr else {})}
+
+
+def test_unreadable_diagnostics_name_the_cut_as_the_reason(tmp_path):
+    def parse(_workdir, _stderr):
+        raise CompilerDiagnosticError("no JSON")
+
+    with pytest.raises(CompilerDiagnosticError) as caught:
+        run_compiler_analysis(replace(request(tmp_path), parse=parse), _cut)
+    assert str(caught.value) == DIAGNOSTICS_CUT
