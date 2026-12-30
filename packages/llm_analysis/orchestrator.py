@@ -2133,6 +2133,8 @@ def orchestrate(
     low_confidence = sum(1 for r in per_finding_results if r.get("low_confidence"))
 
     analysis_models_list = role_resolution.get("analysis_models", [])
+    from core.reporting.outcome import ANALYSED, NOT_ANALYSED, SETTLED, count_states
+    answers = count_states(per_finding_results)
     merged["orchestration"] = {
         "mode": dispatch_mode,
         "multi_model": len(analysis_models_list) > 1,
@@ -2170,7 +2172,7 @@ def orchestrate(
         "aggregated": aggregation is not None,
         "calibrated_aggregation": calibrated_summary,
         "findings_dispatched": len(findings),
-        "findings_analysed": sum(1 for r in per_finding_results if "error" not in r),
+        "findings_analysed": answers[ANALYSED] + answers[SETTLED],
         "findings_failed": sum(1 for r in per_finding_results if "error" in r),
         "failed_by_model": _per_model_failure_summary(analysis_results),
         "structural_groups": len(groups),
@@ -2237,6 +2239,8 @@ def orchestrate(
             parts.append(f"{blocked} blocked")
         else:
             parts.append(f"{orch['findings_failed']} failed")
+    if answers[NOT_ANALYSED]:
+        parts.append(f"{answers[NOT_ANALYSED]} without a usable answer")
     parts.append(f"{_format_elapsed(orch['elapsed_seconds'])} elapsed")
     if cost_total > 0:
         parts.append(f"${cost_total:.2f}")

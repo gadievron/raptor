@@ -352,6 +352,25 @@ class TestOrchestrate:
         )
         assert result is None
 
+    def test_an_empty_answer_is_not_counted_as_analysed(self, tmp_path, capsys):
+        report_path = tmp_path / "report.json"
+        report_path.write_text(json.dumps(_make_prep_report(findings=[
+            _make_finding("f-001", "py/sql-injection", "db.py", 42),
+            _make_finding("f-002", "js/xss", "template.js", 18)])))
+        good = {key: value for key, value in _make_cc_result("f-001").items()
+                if key not in {"exploit_code", "patch_code", "tool", "rule_id"}}
+        answers = {"db.py": json.dumps(good), "template.js": json.dumps({"finding_id": "f-002"})}
+
+        with patch.dict(os.environ, {"RAPTOR_DIR": os.environ["RAPTOR_DIR"]}, clear=True), \
+             patch("core.llm.cc_adapter.resolve_claude_cli", return_value="/usr/bin/claude"), \
+             patch("core.sandbox.run_untrusted_networked", side_effect=_mock_subprocess_ok(answers)):
+            result = orchestrate(prep_report_path=report_path, repo_path=tmp_path, out_dir=tmp_path / "orch")
+
+        assert "error" not in result["results"][1]
+        assert result["orchestration"]["findings_analysed"] == 1
+        assert result["orchestration"]["findings_failed"] == 0
+        assert "1 analysed, 1 without a usable answer" in capsys.readouterr().out
+
     def test_dispatches_per_finding(self, tmp_path):
         """Dispatches one CC agent per finding and merges results."""
         findings = [
