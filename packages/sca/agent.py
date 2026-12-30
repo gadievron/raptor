@@ -21,12 +21,11 @@ SCA as a sandboxed subprocess rather than in-process:
     ``core.sandbox.run`` with egress restricted to
     :data:`packages.sca.SCA_ALLOWED_HOSTS`.
 
-When ``--sandbox`` is passed to the script form, the analysis runs
-inside a sandbox context with egress proxy enabled — the
-``EgressClient`` default in ``packages.sca.__init__`` already routes
-HTTP through the proxy, and the resolver subprocesses already sandbox
-themselves, so the outer context adds Landlock FS confinement for the
-manifest-parsing phase.
+Without ``--sandbox`` the script form reads the project in its own process,
+with the rights of the user. With ``--sandbox`` it starts itself through
+:func:`run_sca_subprocess` and that confined child scans the project. The
+launching process reads only the image names in container files, to know which
+registries the child may reach.
 """
 
 from __future__ import annotations
@@ -121,8 +120,12 @@ def run_sca_subprocess(
     output_dir: Path,
     *,
     agent_args: Sequence[str] = (),
+    readable: Sequence[str] = (),
+    profile: str | None = None,
+    audit: bool = False,
+    audit_verbose: bool = False,
     env: dict | None = None,
-    timeout: int = 600,
+    timeout: int | None = 600,
 ) -> tuple:
     """Run the SCA agent as a sandboxed subprocess.
 
@@ -136,6 +139,8 @@ def run_sca_subprocess(
 
     *agent_args* are the agent's own options, such as ``--offline``. Never
     pass ``--sandbox`` there: a second sandbox cannot open inside this one.
+    *readable* names further files or folders for reading; *profile* and the
+    audit switches are those of :func:`core.sandbox.run`.
 
     Returns ``(returncode, stdout, stderr)``.
     """
@@ -186,13 +191,17 @@ def run_sca_subprocess(
             # models config any launch that can read more is refused.
             restrict_reads=True,
             tool_paths=_read_scope.runtime_paths(),
-            readable_paths=[*override, *_read_scope.home_paths(),
+            readable_paths=[*override, *readable, *_read_scope.home_paths(),
                             *git_read_paths(target)],
             # The agent reads no input; an inherited socket is refused too.
             stdin=subprocess.DEVNULL,
             use_egress_proxy=True,
             require_proxy_netns=True,  # 00015
             keep_limits=True,
+            profile=profile,
+            audit=audit,
+            audit_verbose=audit_verbose,
+            audit_run_dir=str(output_dir) if audit else None,
             proxy_hosts=_compose_proxy_hosts(target),
             caller_label="sca-agent",
             target=str(target),
@@ -265,17 +274,19 @@ def main(argv=None) -> int:
     ap.add_argument("--no-cache", action="store_true")
     ap.add_argument("--sarif-dirs", nargs="*",
                     help="Sibling SARIF directories for cross-tool linking")
-    # Dynamic choices from the profile registry — a hardcoded subset
-    # silently excluded 'strict', the profile the threat model
-    # recommends for exactly this workload (LLM analysis over hostile
-    # dependency manifests).
+    # Choices from the profile registry, so that no profile is missing here.
     ap.add_argument("--sandbox", choices=sorted(_SANDBOX_PROFILES),
                     default=None,
-                    help="Sandbox profile (default: use egress proxy only)")
+                    help="Read the project in a sandbox with this profile, without "
+                         "LLM review and triage. A profile without file limits "
+                         "uses 'full'; 'none' means no sandbox (default: no "
+                         "sandbox, only the network proxy)")
     ap.add_argument("--no-sandbox", action="store_true",
-                    help="Disable all sandbox isolation")
-    ap.add_argument("--audit", action="store_true")
-    ap.add_argument("--audit-verbose", action="store_true")
+                    help="No sandbox, whatever --sandbox says")
+    ap.add_argument("--audit", action="store_true",
+                    help="With --sandbox: record accesses outside its limits")
+    ap.add_argument("--audit-verbose", action="store_true",
+                    help="With --audit: record every traced access")
     # ``parse_known_args`` rather than ``parse_args``: SCA is invoked
     # by raptor.py / ``/agentic --sca`` / future wrappers that pass
     # the standard RAPTOR run-lifecycle flag set (``--max-cost``,
@@ -291,79 +302,96 @@ def main(argv=None) -> int:
     output_dir = Path(args.out).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    use_sandbox = args.sandbox is not None and not args.no_sandbox
+    if args.sandbox not in (None, "none") and not args.no_sandbox:
+        return _run_confined(args, target, output_dir)
+    if args.sandbox or args.no_sandbox:
+        _say("No sandbox: this scan runs with all of your rights.")
+    if args.audit or args.audit_verbose:
+        _say("--audit has no effect without a sandbox.")
 
-    if use_sandbox:
-        result = _run_sandboxed(
-            target=target,
-            output_dir=output_dir,
-            offline=args.offline,
-            no_cache=args.no_cache,
-            sarif_dirs=sarif_dirs,
-            profile=args.sandbox,
-            audit=args.audit,
-            audit_verbose=args.audit_verbose,
-        )
-    else:
-        result = analyse(
-            target=target,
-            output_dir=output_dir,
-            offline=args.offline,
-            no_cache=args.no_cache,
-            sarif_dirs=sarif_dirs,
-        )
+    result = analyse(
+        target=target,
+        output_dir=output_dir,
+        offline=args.offline,
+        no_cache=args.no_cache,
+        sarif_dirs=sarif_dirs,
+    )
 
     print(json.dumps(result))
     return 0 if result.get("status") == "ok" else 1
 
 
-def _run_sandboxed(
-    *, target, output_dir, offline, no_cache, sarif_dirs, profile,
-    audit: bool = False, audit_verbose: bool = False,
-):
-    """Run analyse() inside a sandbox context.
+def _run_confined(args: argparse.Namespace, target: Path, output_dir: Path) -> int:
+    """``--sandbox``: scan the project in a confined child, never in this process.
 
-    ``audit`` / ``audit_verbose`` pair with
-    :func:`core.sandbox.context.sandbox`'s audit knob: when set,
-    Landlock filesystem denials and proxy host-allowlist
-    refusals get appended to ``<output_dir>/sandbox-audit.jsonl``
-    so operators can verify the sandbox engaged (and spot any
-    accidentally-blocked read that's degrading the run). Without
-    these wired through, the agent.py CLI exposes ``--audit`` but
-    the flag is silently inert — surfaced by the Tier-7 dev E2E
-    sweep.
+    The child is the one that ``/agentic`` starts. If its sandbox cannot start,
+    nothing is scanned.
     """
+    from core.sandbox import PROFILES, SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
+    from core.security.log_sanitisation import sanitise_for_terminal
+    from packages.sca._read_scope import unavailable
+
+    profile = args.sandbox
+    if not PROFILES[profile]["use_landlock"]:
+        _say(f"--sandbox {profile} has no file limits. This scan needs no wider access "
+             "and uses the full profile.")
+        profile = "full"
+    left_out = [] if args.offline else [
+        "LLM review and triage are off: model keys are not shared with the sandbox"]
+    _say(f"Scanning in the {profile} sandbox: the scan can read the project and write "
+         "only the output folder, RAPTOR's cache and its logs.")
+    if args.audit:
+        _say("--audit records accesses outside these limits and does not block all of them.")
+    for note in left_out:
+        _say(note + ".")
+    left_out += unavailable(target)
+
+    sarif_dirs = [str(Path(folder).resolve()) for folder in args.sarif_dirs or ()]
     try:
-        from core.sandbox.context import sandbox
-    except ImportError:
-        msg = (
-            "sca.agent: --sandbox requested but core.sandbox.context "
-            "is not importable; refusing to run unsandboxed"
-        )
-        raise RuntimeError(msg) from None
+        code, stdout, stderr = run_sca_subprocess(
+            Path(__file__).resolve(), target, output_dir,
+            agent_args=[*(["--offline"] if args.offline else []),
+                        *(["--no-cache"] if args.no_cache else []),
+                        *(["--sarif-dirs", *sarif_dirs] if sarif_dirs else [])],
+            readable=sarif_dirs, profile=profile,
+            audit=args.audit, audit_verbose=args.audit_verbose, timeout=None)
+    except SandboxSetupError as error:
+        _say("The project was not scanned: the sandbox could not start. "
+             + sanitise_for_terminal(str(error), max_len=4000, preserve_newlines=True))
+        return SANDBOX_ENGAGE_EXIT_CODE
 
-    from packages.sca import sca_cache_root as _sca_cache_root
-    cache_dir = _sca_cache_root()
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    # The project can influence this text.
+    sys.stderr.write(sanitise_for_terminal(
+        stderr or "", max_len=20_000, preserve_newlines=True))
+    result = _last_summary(stdout or "")
+    if result is None:
+        lines = (stderr or "").strip().splitlines()
+        result = {"status": "error", "error": sanitise_for_terminal(lines[-1], max_len=300)
+                  if lines else f"the scan ended with exit code {code} and no summary"}
+    result.update(sandbox=profile, left_out=left_out)
+    print(json.dumps(result))
+    if code != 0 or result.get("status") != "ok":
+        _say("The dependency scan failed; it has no result.")
+        return 1
+    if left_out:
+        _say("Scan finished. Left out in the sandbox: " + "; ".join(left_out) + ".")
+    return 0
 
-    with sandbox(
-        target=str(target),
-        output=str(output_dir),
-        profile=profile,
-        use_egress_proxy=True,
-        require_proxy_netns=True,  # 00015
-        proxy_hosts=_compose_proxy_hosts(target),
-        caller_label="sca-agent",
-        writable_paths=[str(cache_dir)],
-        audit=audit,
-        audit_verbose=audit_verbose,
-        audit_run_dir=str(output_dir) if audit else None,
-    ):
-        from packages.sca.api import analyse as _analyse
-        return _analyse(
-            target=target, output_dir=output_dir,
-            offline=offline, no_cache=no_cache, sarif_dirs=sarif_dirs,
-        )
+
+def _say(text: str) -> None:
+    """Progress goes to stderr; stdout carries only the summary."""
+    print(f"[*] {text}", file=sys.stderr, flush=True)
+
+
+def _last_summary(stdout: str) -> dict | None:
+    for line in reversed(stdout.strip().splitlines()):
+        if line.startswith("{"):
+            try:
+                found = json.loads(line)
+            except (ValueError, RecursionError):
+                return None
+            return found if isinstance(found, dict) else None
+    return None
 
 
 if __name__ == "__main__":

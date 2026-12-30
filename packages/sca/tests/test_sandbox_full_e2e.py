@@ -1,25 +1,8 @@
-"""Tier-7 E2E: ``--sandbox`` composition.
+"""``--sandbox`` of the SCA agent, with real sandboxes.
 
-Invokes the SCA agent under each sandbox profile and asserts the
-dispatcher routes correctly + the analysis completes. The deeper
-kernel-feature assertions (Landlock denial recording, namespace
-isolation) are exercised by core/sandbox tests; this tier
-validates the SCA-side wiring.
-
-Linux-only — Landlock + namespace primitives aren't available on
-darwin/win runners.
-
-The three sandbox profiles documented in the agent CLI:
-
-  * ``none`` — egress proxy only, no Landlock / namespace.
-  * ``network-only`` — egress proxy + Landlock read-only outside
-    target, plus the namespace setup for the egress.
-  * ``full`` — adds mount namespace, seccomp filter, plus
-    fake-home protection. Requires kernel + capabilities.
-
-This tier targets ``network-only`` as the broadest CI-compatible
-profile (``full`` needs more kernel features that may not be on
-every runner).
+The scan either finishes in the sandbox or stops with the exit code for a
+sandbox that cannot start. What the confined child can reach is covered by
+test_agent_beside_config.py.
 """
 
 from __future__ import annotations
@@ -31,7 +14,11 @@ from typing import List
 
 import pytest
 
+from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE
 from core.testing.standalone_cli import run_standalone_cli
+
+# Each test starts the whole agent, most of them in a real sandbox.
+pytestmark = pytest.mark.wall_budget(60)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -61,14 +48,20 @@ def _run_agent(
     )
 
 
+def _skip_without_sandbox(proc: subprocess.CompletedProcess, out: Path) -> None:
+    if proc.returncode == SANDBOX_ENGAGE_EXIT_CODE:
+        assert "The project was not scanned" in proc.stderr
+        assert not (out / "findings.json").exists()
+        pytest.skip("this host cannot start the sandbox")
+
+
 # ---------------------------------------------------------------------------
 # Composition paths
 # ---------------------------------------------------------------------------
 
 @pytest.mark.linux_native
 def test_sandbox_none_completes(tmp_path: Path) -> None:
-    """``--sandbox=none`` — no kernel isolation, just the egress
-    proxy. The lightest profile, should work everywhere."""
+    """``--sandbox=none`` scans in the agent's own process and says so."""
     repo = tmp_path / "repo"
     _build_fixture(repo)
     out = tmp_path / "out"
@@ -87,9 +80,7 @@ def test_sandbox_none_completes(tmp_path: Path) -> None:
 @pytest.mark.slow
 @pytest.mark.linux_native
 def test_sandbox_network_only_completes(tmp_path: Path) -> None:
-    """``--sandbox=network-only`` — Landlock + egress proxy.
-    Should work on stock Linux kernels with Landlock support
-    (~5.13+)."""
+    """A profile without file limits still scans within file limits."""
     repo = tmp_path / "repo"
     _build_fixture(repo)
     out = tmp_path / "out"
@@ -98,25 +89,9 @@ def test_sandbox_network_only_completes(tmp_path: Path) -> None:
         "--repo", str(repo), "--out", str(out),
         "--sandbox", "network-only", "--offline",
     ])
-    # Sandbox setup may fail on container hosts without
-    # CAP_SYS_ADMIN / older kernels; either we got a sandboxed
-    # successful run OR a graceful degraded-isolation warning.
-    if proc.returncode != 0:
-        # Acceptable: "sandbox not available" graceful fallback.
-        # Look for the diagnostic in stderr.
-        assert any(
-            marker in proc.stderr.lower()
-            for marker in (
-                "sandbox not available", "landlock", "permission denied",
-                "degraded", "not supported",
-            )
-        ), (
-            f"--sandbox=network-only failed without recognised cause:\n"
-            f"exit={proc.returncode}\nstderr:\n{proc.stderr[-2000:]}"
-        )
-        pytest.skip(
-            "sandbox=network-only not supported in this CI environment"
-        )
+    _skip_without_sandbox(proc, out)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert "uses the full profile" in proc.stderr
     assert (out / "findings.json").is_file()
 
 
@@ -133,11 +108,8 @@ def test_sandbox_audit_emits_audit_record(tmp_path: Path) -> None:
         "--repo", str(repo), "--out", str(out),
         "--sandbox", "network-only", "--audit", "--offline",
     ])
-    if proc.returncode != 0:
-        pytest.skip(
-            "sandbox composition not supported in CI; "
-            "audit assertion deferred"
-        )
+    _skip_without_sandbox(proc, out)
+    assert proc.returncode == 0, proc.stderr[-2000:]
     # Audit artifacts (lookup pattern: any file starting with
     # 'audit-' or under an 'audit/' dir within out). Loose check
     # because exact filename is sandbox-internal.
@@ -172,28 +144,15 @@ def test_sandbox_no_sandbox_overrides_profile(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Regression backfill: bug shapes the dev-E2E sweep found 2026-05-21
-# that the original Tier-7 tests didn't pin.
+# Audit
 # ---------------------------------------------------------------------------
 
 @pytest.mark.linux_native
 def test_sandbox_audit_engages_proxy_audit_log_mode(
     tmp_path: Path,
 ) -> None:
-    """Regression for the Tier-7 dev-E2E find (2026-05-21):
-    ``--audit`` was parsed at ``agent.py`` but never threaded
-    through to ``core.sandbox.context.sandbox`` — the flag was
-    silently inert. Operators passed it, got identical behaviour
-    to runs without it, and no engagement signal anywhere.
-
-    Fix in ``packages/sca/agent.py::_run_sandboxed`` to wire
-    ``audit=`` / ``audit_verbose=`` / ``audit_run_dir=`` through.
-    Post-fix, the canonical proxy banner ``"AUDIT-LOG mode"``
-    appears in stderr confirming the audit gate engaged. This
-    test pins the wiring by asserting the banner shows.
-
-    Works offline because the banner fires at sandbox setup
-    (when the audit ref-count is acquired), not on traffic."""
+    """``--audit`` reaches the sandbox of the scan: the proxy says that it
+    records instead of refusing. It does so when it starts, also offline."""
     repo = tmp_path / "repo"
     _build_fixture(repo)
     out = tmp_path / "out"
@@ -202,11 +161,8 @@ def test_sandbox_audit_engages_proxy_audit_log_mode(
         "--repo", str(repo), "--out", str(out),
         "--sandbox", "network-only", "--audit", "--offline",
     ])
-    if proc.returncode != 0:
-        pytest.skip(
-            "sandbox composition not supported in CI; "
-            "audit-banner assertion deferred"
-        )
+    _skip_without_sandbox(proc, out)
+    assert proc.returncode == 0, proc.stderr[-2000:]
     # Banner format (proxy.py:564): "...switched to AUDIT-LOG
     # mode (CONNECT to non-allowlisted ...)". Substring check on
     # the canonical phrase — robust to surrounding log formatting
@@ -234,10 +190,8 @@ def test_sandbox_no_audit_does_not_engage_audit_mode(
         "--repo", str(repo), "--out", str(out),
         "--sandbox", "network-only", "--offline",
     ])
-    if proc.returncode != 0:
-        pytest.skip(
-            "sandbox composition not supported in CI"
-        )
+    _skip_without_sandbox(proc, out)
+    assert proc.returncode == 0, proc.stderr[-2000:]
     assert "AUDIT-LOG mode" not in proc.stderr, (
         "proxy audit gate engaged WITHOUT --audit; the flag "
         "is supposed to be opt-in. stderr:\n"
@@ -248,10 +202,8 @@ def test_sandbox_no_audit_does_not_engage_audit_mode(
 @pytest.mark.skipif(
     sys.platform == "linux", reason="non-Linux skip test only"
 )
-def test_sandbox_non_linux_falls_back_gracefully(tmp_path: Path) -> None:
-    """On darwin / windows, sandbox primitives don't apply; the
-    agent should log a warning and run unsandboxed without
-    crashing."""
+def test_sandbox_elsewhere_finishes_or_stops(tmp_path: Path) -> None:
+    """Without the Linux backend: the platform's own sandbox, or no scan."""
     repo = tmp_path / "repo"
     _build_fixture(repo)
     out = tmp_path / "out"
@@ -260,5 +212,6 @@ def test_sandbox_non_linux_falls_back_gracefully(tmp_path: Path) -> None:
         "--repo", str(repo), "--out", str(out),
         "--sandbox", "network-only", "--offline",
     ])
-    assert proc.returncode == 0
+    _skip_without_sandbox(proc, out)
+    assert proc.returncode == 0, proc.stderr[-2000:]
     assert (out / "findings.json").is_file()

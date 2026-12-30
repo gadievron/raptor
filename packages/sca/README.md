@@ -287,6 +287,18 @@ For pre-commit / PR-comment workflows see `raptor-sca fix --cve-only --format=pr
 
 ## Sandbox + egress
 
+`raptor-sca` reads the project with your own rights. `/agentic` and
+`python3 packages/sca/agent.py --repo DIR --out DIR --sandbox full` read it in
+a sandboxed child instead. That child can read the project and a few named
+files, and write only the output folder, RAPTOR's cache and its logs. It gets
+no model keys and no Docker logins, so LLM review and triage are off and
+private images are read anonymously; the first lines and the summary say what
+was left out. The launching process itself reads only the image names in
+container and CI files, to know which registries to allow. If the sandbox
+cannot start, nothing is scanned and the exit
+code is 3. A profile without file limits (`network-only`) uses `full`;
+`--sandbox none` and `--no-sandbox` mean no sandbox.
+
 When invoked under `core.sandbox.run`, all egress flows through
 the in-process proxy with `SCA_ALLOWED_HOSTS` as the hostname
 allowlist (registries + vuln feeds + archive CDNs). Resolver

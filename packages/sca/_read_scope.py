@@ -64,14 +64,21 @@ def home_paths() -> list[str]:
 
 def warn_unavailable(target: Path) -> None:
     """Say what the restricted agent cannot use, instead of dropping it silently."""
+    for note in unavailable(target):
+        logger.warning("sca: %s", note)
+
+
+def unavailable(target: Path) -> list[str]:
+    """What the restricted agent cannot use for *target*, one sentence each."""
+    notes = []
     if (target / ".git").exists() and (
             Path.home() / ".gnupg/public-keys.d/pubring.db").is_file():
-        logger.warning(
-            "sca: GnuPG keeps its public keys in its key daemon (use-keyboxd), which "
+        notes.append(
+            "GnuPG keeps its public keys in its key daemon (use-keyboxd), which "
             "the SCA agent cannot reach; signed commits may count as unverified")
     config = Path(os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker") / "config.json"
     if not config.is_file():
-        return
+        return notes
     from core.oci.auth import lookup_credentials
     from .dockerfile_from import image_source_registry_hosts
     try:
@@ -79,9 +86,10 @@ def warn_unavailable(target: Path) -> None:
                    if lookup_credentials(host)]
     except Exception as error:  # noqa: BLE001 - advice only, over hostile manifests
         logger.debug("sca: registry login check failed: %s", type(error).__name__)
-        return
+        return notes
     if private:
-        logger.warning(
-            "sca: Docker logins are not shared with the SCA agent; images on %s are "
-            "read anonymously. Run `raptor-sca` on this project to use the login",
-            ", ".join(escape_nonprintable(host) for host in private))
+        hosts = ", ".join(escape_nonprintable(host) for host in private)
+        notes.append(
+            f"Docker logins are not shared with the SCA agent; images on {hosts} are "
+            "read anonymously. Run `raptor-sca` on this project to use the login")
+    return notes

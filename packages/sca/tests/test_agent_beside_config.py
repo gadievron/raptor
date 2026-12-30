@@ -86,6 +86,7 @@ def worktree(tmp_path):
     return linked
 
 
+@pytest.mark.wall_budget(120.0)  # A whole dependency scan in the sandbox.
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox lane")
 def test_agent_results_and_reads_beside_config(tmp_path, worktree):
     from core.sandbox import check_landlock_available, check_mount_available

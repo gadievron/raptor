@@ -745,6 +745,8 @@ _REPORT_WRITER_FILES = (
     "packages/llm_analysis/patch_gate.py",
     "packages/llm_analysis/tasks.py",
     "packages/sca/patch_apply.py",
+    # Relays the messages of the confined scan: sanitise_for_terminal.
+    "packages/sca/agent.py",
     "packages/static-analysis/scanner.py",
     "raptor_agentic.py",
     # OpenAnt workflow: openant-report.md interpolates finding fields

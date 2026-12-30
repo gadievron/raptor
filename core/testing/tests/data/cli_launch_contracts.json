@@ -1269,7 +1269,7 @@
     "packages/sca/supply_chain/tests/test_workflow_signing.py": "4939234281f53b457035d591ec69353ac12f2c5ed6f58c8ecb70f025500b11b0",
     "packages/sca/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/sca/tests/conftest.py": "c5c9a9cb6d361a7d00846caae51b57a594bc0d738dce574afc12f3c4229ce37a",
-    "packages/sca/tests/test_agent_beside_config.py": "31e10c744e2576168b8430a94d737e39e395d42486cd8effa2277366c99bd147",
+    "packages/sca/tests/test_agent_beside_config.py": "3df66caf59f09c10e88e869ca9861aab6ee0b0d267c9bf84fbde9d7e5f4dc62a",
     "packages/sca/tests/test_bump_e2e.py": "7732efaba37c7bf8cf8e8d79038bfce0deac140eedca0b86248b6275a47adc20",
     "packages/sca/tests/test_cache_budget.py": "1810742e74ab1fc1e01319a2b7114ef8c8080dca444e8fb33f2ffae1744bb168",
     "packages/sca/tests/test_cli_smoke.py": "0b0be0d453991260c7f1b04019df4d2a24f0f3d2418f8046383ae54c374aaecc",
@@ -1294,7 +1294,7 @@
     "packages/sca/tests/test_refresh_typosquat_lists.py": "63706243efb25a2951801025764991a859111312e503d63b4871f8556d9312c9",
     "packages/sca/tests/test_requirements_memory_trace_ownership.py": "ab0fd157bf33b2a905de3fb8bea0367789ca527119744cd3afad482527cf190e",
     "packages/sca/tests/test_resolver_real_tools.py": "2a2dea58c610fdf79239c02a139a84b4c270591d7bbdfad19f360c8a42623506",
-    "packages/sca/tests/test_sandbox_full_e2e.py": "b60fa8e650716f515a27d4f1d212864cd72c7a5814ea670acb2e6b0669b9572c",
+    "packages/sca/tests/test_sandbox_full_e2e.py": "e47c95fc9c4b4c271ff52038deb2e651fd98e232a2a78c572471c286bcfb08b4",
     "packages/sca/tests/test_sbom.py": "a12ea182d7ff133c3863d6a2463f65160d13a23f6fb58d367bd49cbf77c3c933",
     "packages/sca/tests/test_sbom_document.py": "a7db28c8b355efd2760390b1ff871d948e5cb7fe99c2d38702685b76514c564e",
     "packages/sca/tests/test_sbom_import.py": "6e682d0c9e4a54925133fbf04e07df0e5dfaa1aa22dfa89bf6d44196239ab018",
@@ -50185,7 +50185,7 @@
       "signature": "b286d71f2e5cb3aff54ca45cf330ee8d3cef743f5d658077accf6e9230f49d69",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the offline command with sandbox auditing enabled and check that any matching output files are nonempty. Skip the check if the command fails or no matching paths appear."
+      "purpose": "Run the offline command with sandbox auditing enabled and check that any matching output files are not empty. Skip the check only if the sandbox cannot start or no matching file appears."
     },
     {
       "path": "packages/sca/tests/test_sandbox_full_e2e.py",
@@ -50193,7 +50193,15 @@
       "signature": "b286d71f2e5cb3aff54ca45cf330ee8d3cef743f5d658077accf6e9230f49d69",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the offline command with auditing enabled. If it succeeds, check that the proxy announces audit logging on standard error."
+      "purpose": "Run the offline command with auditing enabled and check that the proxy announces audit logging on standard error. Skip the check only if the sandbox cannot start."
+    },
+    {
+      "path": "packages/sca/tests/test_sandbox_full_e2e.py",
+      "scope": "test_sandbox_elsewhere_finishes_or_stops",
+      "signature": "f2baeaf42a2c679dcc50939d20f4302382e7a7ed8f883b2e31e9a6b4cb39ef30",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "The test starts the SCA agent on a small project outside Linux. The scan either finishes in the sandbox of that platform or stops without a result; the call has a time limit."
     },
     {
       "path": "packages/sca/tests/test_sandbox_full_e2e.py",
@@ -50201,7 +50209,7 @@
       "signature": "f2baeaf42a2c679dcc50939d20f4302382e7a7ed8f883b2e31e9a6b4cb39ef30",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the offline command with the network-only sandbox. Require a findings file on success or a recognized explanation before skipping an unsupported setup."
+      "purpose": "Run the offline command with the network-only profile. It must say that it uses the full profile and write a findings file, or stop without a result because the sandbox cannot start."
     },
     {
       "path": "packages/sca/tests/test_sandbox_full_e2e.py",
@@ -50209,7 +50217,7 @@
       "signature": "f2baeaf42a2c679dcc50939d20f4302382e7a7ed8f883b2e31e9a6b4cb39ef30",
       "count": 1,
       "contract": "standalone",
-      "purpose": "Run the offline command without auditing. If it succeeds, check that the proxy's audit logging message is absent from standard error."
+      "purpose": "Run the offline command without auditing and check that the proxy's audit logging message is absent from standard error. Skip the check only if the sandbox cannot start."
     },
     {
       "path": "packages/sca/tests/test_sandbox_full_e2e.py",
@@ -50218,14 +50226,6 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Check that the offline command succeeds and writes a findings file when given conflicting sandbox settings."
-    },
-    {
-      "path": "packages/sca/tests/test_sandbox_full_e2e.py",
-      "scope": "test_sandbox_non_linux_falls_back_gracefully",
-      "signature": "f2baeaf42a2c679dcc50939d20f4302382e7a7ed8f883b2e31e9a6b4cb39ef30",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "On systems other than Linux, check that the offline command succeeds and writes a findings file when the network-only sandbox is requested."
     },
     {
       "path": "packages/sca/tests/test_sandbox_full_e2e.py",

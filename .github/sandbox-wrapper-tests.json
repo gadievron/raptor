@@ -721,7 +721,6 @@
     {
       "source": "packages/sca/agent.py",
       "entrypoints": [
-        "_run_sandboxed",
         "run_sca_subprocess"
       ],
       "contracts": [
