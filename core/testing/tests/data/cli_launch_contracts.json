@@ -1200,7 +1200,7 @@
     "packages/ghidra/tests/test_attach.py": "e648303231c5d5fa80131faf07825c9ea6eed5435bfba13429702d0028e2cf5b",
     "packages/ghidra/tests/test_binary_study_cli.py": "9bc48a5db35e379c69c5c643a85165843dce564d9cef53f801e04ca080226649",
     "packages/ghidra/tests/test_binary_study_oneshot_cli.py": "3cf8c36a926e561092fe2c21982c11c28c6d926be7bd9881c08f8f3a87ebc870",
-    "packages/ghidra/tests/test_cli_exception_relays.py": "1a21d9c25ee5f26b411d876cdb62bdeb9ec3eda72a6903bc9db46921ae8dacd5",
+    "packages/ghidra/tests/test_cli_exception_relays.py": "ba4a03726b82bf6a94c67c0f3bdc70a7ab1347d77e9460137098f209422b8f93",
     "packages/ghidra/tests/test_decomp_conformance.py": "836883e5efd1de5aa72dbad96be7f76d898243a097cf5751fd856c8f219731db",
     "packages/ghidra/tests/test_ghidra_cli_fallback_write.py": "02a67d5660e226927aaf42d50d55a0c56f408f9217c77c56421ef930d598fcf3",
     "packages/ghidra/tests/test_java_scripts_comment_api.py": "9d07be9f3300868819bd2516e176f1d1f1ce177f84c44be3d5926554621a4d12",
@@ -46575,6 +46575,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Check that a fallback import error is displayed as plain text."
+    },
+    {
+      "path": "packages/ghidra/tests/test_cli_exception_relays.py",
+      "scope": "test_the_fallback_names_the_missing_module_and_an_empty_result",
+      "signature": "50df3669ad971dec66aae33d4f371220299e2015fa02bb39252113919f0e383e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Load the Ghidra command to check that an import without Ghidra names the missing Python module and says that no function was recovered"
     },
     {
       "path": "packages/ghidra/tests/test_decomp_conformance.py",

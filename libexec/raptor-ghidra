@@ -453,15 +453,26 @@ def _import_binary_fallback(binary: Path, out_dir: Path) -> int:
             print("warning: r2 import failed "
                   f"({_safe_line(str(e), limit=300)}) — falling back to "
                   "objdump/nm", file=sys.stderr)
+    else:
+        # Without this the user does not learn that more is possible.
+        from packages.binary_analysis.radare2_understand import (
+            missing_parts_message,
+            probe_capability,
+        )
+        print("radare2 would recover more, but "
+              f"{_safe_line(missing_parts_message(probe_capability()), limit=1200)}",
+              file=sys.stderr)
     if db is None:
         from packages.ghidra.objdump_import import import_binary_objdump
         print("importing via objdump/nm "
               "(degraded: symbols + disassembly only)", file=sys.stderr)
         db = import_binary_objdump(binary)
     if not db.functions:
-        print("warning: no functions recovered — the binary may be "
-              "stripped, or objdump/nm are not installed; the written "
-              "database is empty", file=sys.stderr)
+        print("warning: no function was recovered, so the written database "
+              "holds no functions and gives a later step nothing to analyse. "
+              "The binary may be stripped, or objdump and nm are not "
+              "installed; Ghidra or radare2 can find functions in a "
+              "stripped binary.", file=sys.stderr)
     out_path = out_dir / "re-database.json"
     # Atomic like raptor-build-checklist's writer for the same
     # artifact: a crash mid-dump must not leave a torn database that

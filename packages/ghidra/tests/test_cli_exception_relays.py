@@ -152,3 +152,26 @@ def test_decompile_inprocess_failure_notice_is_inert(
     err = capsys.readouterr().err
     assert "in-process decompiler unavailable" in err
     _assert_inert(err)
+
+
+def test_the_fallback_names_the_missing_module_and_an_empty_result(
+    tmp_path, monkeypatch, capsys,
+):
+    import packages.binary_analysis.radare2_understand as understand
+    import packages.ghidra.objdump_import as objdump_import
+    from packages.ghidra.model import REDatabase
+
+    mod = _load_cli(monkeypatch)
+    binary = tmp_path / "app.bin"
+    binary.write_bytes(b"\x7fELF")
+    monkeypatch.setattr(understand, "probe_capability", lambda: {
+        "available": False, "r2_bin": "/usr/bin/r2", "has_r2pipe": False})
+    monkeypatch.setattr(objdump_import, "import_binary_objdump", lambda b: REDatabase(
+        source_tool="objdump", binary_path=str(b), architecture="x86:64", functions=[]))
+
+    mod._import_binary_fallback(binary, tmp_path / "out")
+
+    err = capsys.readouterr().err
+    assert "radare2 would recover more, but the Python module r2pipe is missing" in err
+    assert "--extra r2pipe" in err
+    assert "no function was recovered" in err
