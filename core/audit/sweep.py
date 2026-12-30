@@ -2082,7 +2082,9 @@ def run_coccinelle_file_sweep(
         # and cocci_flow's flow-channel handling).
         spatch_errors = list(getattr(result, "errors", []) or [])
         returncode = getattr(result, "returncode", 0)
-        if returncode != 0 or spatch_errors:
+        # Matches read before the output was cut are real; the errors name the gap.
+        kept = getattr(result, "usable_despite_cut", False) is True
+        if (returncode != 0 or spatch_errors) and not kept:
             return SweepResult(
                 tool="coccinelle",
                 file_path=file_path,
@@ -2112,6 +2114,7 @@ def run_coccinelle_file_sweep(
             function_name="",
             outcome="confirmed" if matches else ("inconclusive" if confirm_only else "refuted"),
             matches=matches,
+            errors=spatch_errors,
             rule_id=cocci_rule,
             details=details,
         )
@@ -2193,6 +2196,10 @@ def scope_coccinelle_result(
     # A genuinely empty file result retains its complete-file negative scope.
     fallback_discarded = bool(line_start and not line_end and scoped.matches and not matches)
     scoped.matches = matches
+    if scoped.errors and not matches:
+        # The output was cut: a match in this function may be among the lost ones.
+        scoped.outcome = "error"
+        return scoped
     # Carry the execution-time policy through memoization and function scoping.
     # A hit in another function cannot turn a confirm-only check into refutation.
     confirm_only = bool((scoped.details or {}).get("confirm_only"))
@@ -4885,7 +4892,8 @@ def run_consistency_check(
         # refutation — no-match means nothing when the tool never ran.
         spatch_errors = list(getattr(result, "errors", []) or [])
         returncode = getattr(result, "returncode", 0)
-        if returncode != 0 or spatch_errors:
+        kept = getattr(result, "usable_despite_cut", False) is True
+        if (returncode != 0 or spatch_errors) and not kept:
             return SweepResult(
                 tool="coccinelle_consistency",
                 file_path="<codebase>",
@@ -4917,6 +4925,7 @@ def run_consistency_check(
                 function_name=function_name,
                 outcome=outcome,
                 matches=matches,
+                errors=spatch_errors,
                 rule_id=cocci_rule,
                 details=details,
             ),

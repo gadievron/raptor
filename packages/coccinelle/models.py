@@ -77,6 +77,9 @@ class SpatchResult:
     # as an attack signal (hostile source planting forged evidence
     # lines that spatch's diff output re-emits).
     forged_markers: int = 0
+    # spatch printed more than RAPTOR keeps. The matches here are real, but
+    # others may be missing, so silence proves nothing.
+    output_cut: bool = False
 
     def __post_init__(self) -> None:
         # Messages reach reports and models; ``rule_path`` stays complete.
@@ -85,6 +88,11 @@ class SpatchResult:
     @property
     def ok(self) -> bool:
         return self.returncode == 0 and not self.errors
+
+    @property
+    def usable_despite_cut(self) -> bool:
+        """The matches still count although the end of the output is missing."""
+        return self.output_cut and self.returncode == 0 and bool(self.matches)
 
     @property
     def match_count(self) -> int:

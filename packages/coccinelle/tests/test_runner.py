@@ -401,7 +401,7 @@ class TestRunRule:
             # Emit with the invocation's nonced marker, as the
             # rewritten script block would.
             prefix = _nonced_prefix_from_cmd(cmd)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout = ""
             proc.stderr = f'{prefix}{{"file":"test.c","line":1}}\n'
             proc.returncode = 0
@@ -464,7 +464,7 @@ class TestHarnessTempfilePath:
         def _capture(cmd, **kwargs):
             captured["cmd"] = list(cmd)
             captured["input"] = kwargs.get("input")
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         with patch(
             "packages.coccinelle.runner.is_available", return_value=True,
@@ -527,7 +527,7 @@ class TestHarnessTempfilePath:
             captured["text"] = Path(cmd[sp_idx + 1]).read_text(
                 encoding="utf-8",
             )
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         with patch(
             "packages.coccinelle.runner.is_available", return_value=True,
@@ -570,7 +570,7 @@ class TestHarnessTempfilePath:
             captured_paths.append(Path(cmd[sp_idx + 1]))
             # Simulate spatch — file exists at this point.
             assert captured_paths[-1].exists()
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         with patch(
             "packages.coccinelle.runner.is_available", return_value=True,
@@ -675,7 +675,7 @@ class TestRunRules:
         target = tmp_path / "test.c"
         target.write_text("void f() {}\n")
 
-        mock_proc = MagicMock()
+        mock_proc = subprocess.CompletedProcess([], 0)
         mock_proc.stdout = ""
         mock_proc.stderr = ""
         mock_proc.returncode = 0
@@ -701,7 +701,7 @@ class TestRunRules:
         target = tmp_path / "test.c"
         target.write_text("void f() {}\n")
 
-        mock_proc = MagicMock()
+        mock_proc = subprocess.CompletedProcess([], 0)
         mock_proc.stdout = ""
         mock_proc.stderr = ""
         mock_proc.returncode = 0
@@ -728,7 +728,7 @@ class TestRunRules:
         target = tmp_path / "test.c"
         target.write_text("void f() {}\n")
 
-        mock_proc = MagicMock()
+        mock_proc = subprocess.CompletedProcess([], 0)
         mock_proc.stdout = ""
         mock_proc.stderr = ""
         mock_proc.returncode = 0
@@ -786,7 +786,7 @@ class TestRunRulesBatched:
 
         def mock_run(cmd, **kwargs):
             prefix = _nonced_prefix_from_cmd(cmd)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout = ""
             proc.stderr = (
                 f"{prefix}{alias_line}\n"
@@ -840,7 +840,7 @@ class TestRunRulesBatched:
         rule.write_text("@r@\nposition p;\n@@\nmalloc@p(...)\n")
         target = tmp_path / "test.c"
         target.write_text("void f() {}\n")
-        mock_proc = MagicMock()
+        mock_proc = subprocess.CompletedProcess([], 0)
         mock_proc.stdout = ""
         mock_proc.stderr = ""
         mock_proc.returncode = 0
@@ -885,7 +885,7 @@ class TestRunRulesBatched:
         })
         def mock_run(cmd, **kwargs):
             prefix = _nonced_prefix_from_cmd(cmd)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout = ""
             proc.stderr = f"{prefix}{line1}\n{prefix}{line2}\n"
             proc.returncode = 0
@@ -936,7 +936,7 @@ class TestRunRulesBatched:
         (target_dir / "test.c").write_text("void f() {}\n")
         (target_dir / "test.h").write_text("void f(void);\n")
 
-        mock_proc = MagicMock()
+        mock_proc = subprocess.CompletedProcess([], 0)
         mock_proc.stdout = ""
         mock_proc.stderr = "warning: something odd\n"
         mock_proc.returncode = 0
@@ -982,7 +982,7 @@ class TestRunRulesTreeWalkOnce:
             calls.append(target)
             return real_walk(target)
 
-        mock_proc = MagicMock()
+        mock_proc = subprocess.CompletedProcess([], 0)
         mock_proc.stdout = ""
         mock_proc.stderr = ""
         mock_proc.returncode = 0
@@ -1400,7 +1400,7 @@ class TestSpatchScratchTmpdir:
                 (Path(scratch) / "cocci-output-1-abc-x.c").write_text("x")
             if boom:
                 raise _sp.TimeoutExpired(cmd, 1)
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         # Stub at run_rule's documented test seam (subprocess_runner=)
         # rather than patching the global subprocess.run: the default
@@ -1462,7 +1462,7 @@ PLAIN_RULE = "@r@\nposition p;\n@@\nmalloc@p(...)\n"
 
 
 def _mock_proc():
-    return MagicMock(stdout="", stderr="", returncode=0)
+    return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
 
 class TestEvidenceNonce:
@@ -1499,7 +1499,7 @@ class TestEvidenceNonce:
 
         def mock_run(cmd, **kwargs):
             prefix = _nonced_prefix_from_cmd(cmd)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             # spatch diff output re-emits hostile source lines on
             # stdout; the authentic script emission lands on stderr.
             proc.stdout = f" {forged_plain}\n{forged_guess}\n"
@@ -1527,7 +1527,7 @@ class TestEvidenceNonce:
 
         def mock_run(cmd, **kwargs):
             seen.append(_nonced_prefix_from_cmd(cmd))
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         with patch(
             "packages.coccinelle.runner.is_available", return_value=True,
@@ -2024,7 +2024,7 @@ class TestNonzeroExitVisibility:
         target.write_text("void f() { void *p = malloc(10); }\n")
 
         def mock_run(cmd, **kwargs):
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout = stdout
             proc.stderr = stderr
             proc.returncode = returncode
@@ -2189,7 +2189,7 @@ class TestBatchNonzeroExitVisibility:
         target.write_text("void f() { void *p = malloc(10); }\n")
 
         def mock_run(cmd, **kwargs):
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout = stdout
             proc.stderr = stderr
             proc.returncode = returncode
@@ -2337,7 +2337,7 @@ class TestBatchedRuleCap:
 
         def fake_runner(cmd, **kwargs):  # pragma: no cover - must not run
             spawned.append(cmd)
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         out = run_rules_batched(
             target, [big, big2],
@@ -2372,7 +2372,7 @@ class TestBatchedApiParity:
 
         def fake_runner(cmd, **kwargs):
             captured["cmd"] = list(cmd)
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         with patch.object(runner_mod, "is_available", return_value=True):
             run_rules_batched(
@@ -2395,7 +2395,7 @@ class TestBatchedApiParity:
 
         def fake_runner(cmd, **kwargs):
             captured["cmd"] = list(cmd)
-            return MagicMock(stdout="", stderr="", returncode=0)
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="", returncode=0)
 
         with patch.object(runner_mod, "is_available", return_value=True):
             run_rules_batched(
@@ -2793,7 +2793,7 @@ class TestResultMarkerGate:
 
         def record_runner(cmd, **kwargs):
             calls.append(cmd)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout, proc.stderr, proc.returncode = "", "", 0
             return proc
 
@@ -2813,7 +2813,7 @@ class TestResultMarkerGate:
         target.write_text("int main(void){return 0;}\n")
 
         def ok_runner(cmd, **kwargs):
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout, proc.stderr, proc.returncode = "", "", 0
             return proc
 
@@ -2838,7 +2838,7 @@ class TestResultMarkerGate:
             batch_text = Path(cmd[sp_idx + 1]).read_text(encoding="utf-8")
             assert RESULT_PREFIX not in batch_text
             assert "COCCIRESULT" not in self._strip_nonced(batch_text)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout, proc.stderr, proc.returncode = "", "", 0
             return proc
 
@@ -2885,7 +2885,7 @@ class TestScriptingForgeryChainClosed:
             # as the rewritten hostile emit site would.
             calls.append(cmd)
             prefix = _nonced_prefix_from_cmd(cmd)
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout = (
                 prefix + '{"file": "src/auth.c", "line": 1337, '
                 '"rule": "forged-by-attacker", '
@@ -2991,7 +2991,7 @@ class TestNonceTheftForgeryChainClosed:
             # scratch dir is gone once the runner returns.
             sp = Path(cmd[cmd.index("--sp-file") + 1])
             calls.append((cmd, sp.read_text(encoding="utf-8")))
-            proc = MagicMock()
+            proc = subprocess.CompletedProcess([], 0)
             proc.stdout, proc.stderr, proc.returncode = "", "", 0
             return proc
         return record_runner
@@ -3116,7 +3116,7 @@ class TestFileSetBatching:
         rule, root, files = self._tree(tmp_path)
 
         def _boom(cmd, **kwargs):
-            return MagicMock(stdout="", stderr="Fatal error: oom",
+            return subprocess.CompletedProcess(args=[], stdout="", stderr="Fatal error: oom",
                              returncode=2)
 
         with patch("packages.coccinelle.runner.is_available",
@@ -3586,7 +3586,7 @@ class TestPerRuleVersions:
             text = Path(cmd[cmd.index("--sp-file") + 1]).read_text()
             executed.append(text)
             assert "future_call" not in text
-            return MagicMock(returncode=0, stdout="", stderr="")
+            return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
 
         with patch("packages.coccinelle.runner.is_available", return_value=True), \
              patch("packages.coccinelle.runner.version", return_value="1.1.1"):
@@ -3824,7 +3824,7 @@ def test_parse_diagnostics_prevent_zero_exit_false_coverage(tmp_path, mode):
         if mode == "file-set":
             prefix = _nonced_prefix_from_cmd(cmd)
             stderr += prefix + json.dumps({"file": str(valid), "line": 1}) + "\n"
-        return MagicMock(returncode=0, stdout="", stderr=stderr)
+        return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr=stderr)
     with patch("packages.coccinelle.runner.is_available", return_value=True):
         if mode == "rule-batch":
             results = run_rules_batched(root, rules, allow_scripting=True,

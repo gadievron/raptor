@@ -79,6 +79,19 @@ class TestCoccinelleAdapter:
         assert ev.matches == []
         assert "no matches" in ev.summary
 
+    def test_matches_survive_output_that_was_cut(self, tmp_path):
+        from packages.coccinelle.models import SpatchMatch, SpatchResult
+        match = SpatchMatch(file="a.c", line=10, rule="r")
+        a = CoccinelleAdapter()
+        for found in ([match], []):
+            fake_result = SpatchResult(
+                rule="r", matches=found, output_cut=True, errors=["some are missing"])
+            with patch.object(a, "is_available", return_value=True), \
+                 patch("packages.coccinelle.run_rule", return_value=fake_result):
+                ev = a.run("@r@\n@@\nx;\n", tmp_path)
+            assert ev.success is bool(found)
+            assert "some are missing" in (ev.summary if found else ev.error)
+
     def test_run_propagates_failure(self, tmp_path):
         from packages.coccinelle.models import SpatchResult
         fake_result = SpatchResult(

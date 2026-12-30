@@ -647,7 +647,9 @@ def run_flow_cocci_sweep(
 
     # spatch failure / parse errors → error, never refuted (mirrors
     # the landed per-hypothesis semgrep semantics).
-    if result.returncode != 0 or result.errors:
+    # Matches read before the output was cut are real; the errors name the gap.
+    kept = getattr(result, "usable_despite_cut", False) is True
+    if (result.returncode != 0 or result.errors) and not kept:
         return SweepResult(
             tool=TOOL_NAME,
             file_path=file_path,
@@ -672,8 +674,20 @@ def run_flow_cocci_sweep(
             function_name=function_name,
             outcome="confirmed",
             matches=matches,
+            errors=list(result.errors),
             rule_id=f"cocci-flow:{template}",
             details={"binding": binding},
+        )
+
+    if result.errors:
+        # The output was cut: a match in this function may be among the lost ones.
+        return SweepResult(
+            tool=TOOL_NAME,
+            file_path=file_path,
+            function_name=function_name,
+            outcome="error",
+            errors=list(result.errors),
+            rule_id=f"cocci-flow:{template}",
         )
 
     refuted = SweepResult(

@@ -186,7 +186,9 @@ class CoccinelleAdapter(ToolAdapter):
                 error=f"failed to invoke spatch: {e}",
             )
 
-        if not result.ok:
+        # Matches read before the output was cut are real; the summary names the gap.
+        kept = getattr(result, "usable_despite_cut", False) is True
+        if not result.ok and not kept:
             return ToolEvidence(
                 tool=self.name, rule=rule, success=False,
                 error="; ".join(result.errors) or f"spatch returned {result.returncode}",
@@ -199,6 +201,8 @@ class CoccinelleAdapter(ToolAdapter):
             summary = f"{n} match{'es' if n != 1 else ''} in {len(files)} file{'s' if len(files) != 1 else ''}"
         else:
             summary = "no matches"
+        if kept:
+            summary += "; " + "; ".join(result.errors)
 
         return ToolEvidence(
             tool=self.name,

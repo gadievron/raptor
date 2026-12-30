@@ -1064,7 +1064,7 @@
     "packages/binary_analysis/tests/test_stage_hints_cli.py": "a9658c18f673100dcce77e6c1a89397a06eac33a4aa143ce1fe8904f151e2c91",
     "packages/checker_synthesis/tests/conftest.py": "d6ad14e46c60f44b726bfc5762ff3f2975e8b7338cbda6cfa9d0f976cf0fe39c",
     "packages/checker_synthesis/tests/test_synthesise_checker_outdir.py": "8d17acd76dcc264f0dfbdad1876974b400b47150790c306fd02f99de5a95e58f",
-    "packages/coccinelle/tests/test_runner.py": "798e5ed8bb6c4c8bf312b2cdbc2e396e2ba327d9fbc7d8b02ca46fa1e8474e94",
+    "packages/coccinelle/tests/test_runner.py": "2555dda5a46842bf5de3c2157bbc0f94ebae5338c8f128417238d254db3ca473",
     "packages/coccinelle/tests/test_socket_input_beside_config.py": "2c7f523b7771ee6cdd3f67fc5d6cbf905f6bd3b0d3bf80d9d4b1bd8e84671875",
     "packages/code_understanding/tests/test_context_map_sites.py": "854bafd980debe8ef7541cb3af0fe174d89169b157fc1c1d2eb7e2048d6b837b",
     "packages/code_understanding/tests/test_graph_seed_envelope.py": "9e3a8eab0edd651231f2f59303f38a3681b2898005859d630c2db6dd6119dff1",

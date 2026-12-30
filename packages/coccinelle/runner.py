@@ -42,6 +42,7 @@ from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal,
 from core.config import RaptorConfig
 from core.run.scratch import scratch_dir
 from core.run.toolprobe import probe_patiently
+from core.sandbox._capture import capture_truncated
 from core.security.log_sanitisation import escape_nonprintable, sanitise_for_terminal
 from core.source import ReadBudgetExceededError, read_text_gated
 from core.source.lines import iter_splitlines
@@ -1163,6 +1164,8 @@ def run_rule(
 
         errors = [_real_names(error, target, folder_operand)
                   for error in _parse_errors(proc.stderr)]
+        lost = _lost_output(proc, single_file=target.is_file())
+        errors += lost
         matches = _dedup_matches(
             _parse_results(proc.stdout, rule_name, nonce=nonce, diagnostics=errors)
             + _parse_results(proc.stderr, rule_name, nonce=nonce, diagnostics=errors)
@@ -1214,6 +1217,9 @@ def run_rule(
                 except OSError as exc:
                     errors.append(_source_inventory_error(exc))
                     files_examined = sorted({m.file for m in matches})
+        elif lost:
+            # A file with a match may hold more that was cut off.
+            files_examined = []
         else:
             files_examined = sorted({m.file for m in matches})
 
@@ -1223,6 +1229,7 @@ def run_rule(
             matches=matches,
             files_examined=files_examined,
             errors=errors,
+            output_cut=bool(lost),
             elapsed_ms=elapsed,
             returncode=proc.returncode,
             forged_markers=_warn_forged_markers(
@@ -1714,6 +1721,7 @@ def run_rules_batched(
         elapsed = int((time.monotonic() - start) * 1000)
         errors = [_real_names(error, target, folder_operand)
                   for error in _parse_errors(proc.stderr)]
+        errors += _lost_output(proc, single_file=target.is_file())
         all_matches = _dedup_matches(
             _parse_results(proc.stdout, "batch", nonce=nonce, diagnostics=errors)
             + _parse_results(proc.stderr, "batch", nonce=nonce, diagnostics=errors),
@@ -2171,6 +2179,15 @@ _ERROR_PATTERNS = (
 _LEFT_OUT = ("Skipping unreadable file:", "EXN:")
 
 
+def _lost_output(proc: Any, *, single_file: bool) -> list[str]:
+    """An error when the sandbox kept only the start of spatch's output."""
+    if not any(capture_truncated(proc)):
+        return []
+    advice = "review this file by hand" if single_file else "scan a smaller folder"
+    return ["spatch printed more than RAPTOR can keep, so matches may be missing; "
+            + advice]
+
+
 def _parse_errors(stderr: str) -> list[str]:
     """Extract error messages from spatch stderr, ignoring info lines."""
     errors = []
@@ -2343,6 +2360,7 @@ def demux_result_by_file(
             matches=list(by_file.get(rel, [])),
             files_examined=[] if failed else [rel],
             errors=list(errors),
+            output_cut=result.output_cut,
             elapsed_ms=result.elapsed_ms,
             returncode=result.returncode,
             forged_markers=result.forged_markers,
