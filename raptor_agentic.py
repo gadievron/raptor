@@ -402,6 +402,16 @@ def _semgrep_results(folder: Path) -> tuple[dict, list[Path], str]:
     return metrics, [combined], ""
 
 
+def _scanner_count(metrics: dict | None, *, complete: bool) -> int | str:
+    """The number of findings to show for a scanner; never a bare number if it left something out."""
+    if not metrics:
+        return "did not finish"
+    found = metrics.get("total_findings", 0)
+    if complete:
+        return found
+    return f"at least {found} (not complete)" if found else "not complete"
+
+
 def _codeql_missing(metrics: dict) -> str:
     return sanitise_for_terminal(str(metrics.get("missing_coverage") or "unknown"), max_len=300)
 
@@ -5533,11 +5543,20 @@ def main() -> int:
 
     sarif_files = all_sarif_files
 
+    # Only scanners that were started have an entry.
+    scanner_counts: dict[str, int | str] = {}
+    if semgrep_proc is not None:
+        from core.reporting.scan_coverage import scan_execution_status
+        scanner_counts["Semgrep"] = _scanner_count(
+            semgrep_metrics,
+            complete=not semgrep_problem and scan_execution_status(semgrep_metrics) == "ok")
+    if run_codeql:
+        scanner_counts["CodeQL"] = _scanner_count(
+            codeql_metrics, complete=not _codeql_problem(codeql_metrics, codeql_reason))
+
     print(f"\nTotal findings: {total_findings}")
-    if semgrep_metrics:
-        print(f"  Semgrep: {semgrep_metrics.get('total_findings', 0)} findings")
-    if codeql_metrics:
-        print(f"  CodeQL: {codeql_metrics.get('total_findings', 0)} findings")
+    for name, number in scanner_counts.items():
+        print(f"  {name}: {number}" + (" findings" if isinstance(number, int) else ""))
     if joern_scan_metrics:
         print(f"  Joern: {joern_findings_count} findings"
               + (" (scan incomplete)" if joern_scan_metrics.get("degraded") else ""))
@@ -6342,10 +6361,8 @@ def main() -> int:
     print(f"   Total findings: {scan_metrics.get('total_findings', 0)}")
     if threat_model_findings_count:
         print(f"     Threat model candidates: {threat_model_findings_count}")
-    if semgrep_metrics:
-        print(f"     Semgrep: {semgrep_metrics.get('total_findings', 0)}")
-    if codeql_metrics:
-        print(f"     CodeQL: {codeql_metrics.get('total_findings', 0)}")
+    for name, number in scanner_counts.items():
+        print(f"     {name}: {number}")
     # Build findings funnel from orchestration results
     analysed_count = outcome.counts["analysed"]
     true_positives = 0
@@ -6724,12 +6741,7 @@ def main() -> int:
         extra_summary["Threat model candidates"] = threat_model_phase.get("generated_candidates", 0)
         extra_summary["Unchecked flows"] = threat_model_phase.get("unchecked_flows", 0)
     extra_summary["Total findings"] = scanning.get("total_findings", 0)
-    semgrep = scanning.get("semgrep", {})
-    if semgrep.get("enabled"):
-        extra_summary["Semgrep"] = semgrep.get("findings", 0)
-    codeql = scanning.get("codeql", {})
-    if codeql.get("enabled"):
-        extra_summary["CodeQL"] = codeql.get("findings", 0)
+    extra_summary.update(scanner_counts)
     if sca_findings_count:
         extra_summary["SCA"] = sca_findings_count
     if validation.get("completed"):

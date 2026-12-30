@@ -437,6 +437,8 @@ reason with the next step. The same list stands at the top of
 `analysed_count`, `not_analysed_count` and `failed_count` divide them).
 If the Semgrep scan was lost while CodeQL went on, `extra` also has
 `semgrep_failed` (exit code and reason) or `semgrep_timeout`.
+A scanner that did not finish has no number of findings in the summary: it says
+"did not finish", or "at least 3 (not complete)" if it left something out.
 
 A scanner counts as finished only if it ended without an error and its record
 and result files can be read. Otherwise the report says "Semgrep did not

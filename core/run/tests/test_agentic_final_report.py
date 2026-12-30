@@ -292,6 +292,27 @@ def test_a_lost_scanner_is_named_when_the_other_goes_on(tmp_path, monkeypatch, c
     assert record["execution_status"] == "partial"
     assert said in record["missing_coverage"]
     assert not marker or marker in record
+    lost_count, good_count = scanning[lost]["findings"], scanning[good]["findings"]
+    shown = f"at least {lost_count} (not complete)" if lost_count else "did not finish"
+    assert f"     {names[lost]}: {shown}\n" in console
+    assert f"     {names[good]}: {good_count}\n" in console
+    for name in ("agentic-report.md", "summary.md"):
+        text = (out / name).read_text()
+        assert shown in text
+        assert f"| {names[lost]} | 0 |" not in text
+        assert f"{names[lost]}: 0" not in text
+
+
+@pytest.mark.parametrize(("metrics", "complete", "shown"), [
+    ({"total_findings": 0}, True, 0),
+    ({"total_findings": 3}, True, 3),
+    ({"total_findings": 3}, False, "at least 3 (not complete)"),
+    ({"total_findings": 0}, False, "not complete"),
+    ({}, False, "did not finish"),
+    (None, False, "did not finish"),
+])
+def test_an_unfinished_scanner_never_shows_a_bare_number(metrics, complete, shown):
+    assert _import_agentic()._scanner_count(metrics, complete=complete) == shown
 
 
 @pytest.mark.parametrize(("semgrep", "codeql"), [("crash", "crash"), ("killed", "no report"), ("half sarif", "half sarif")])
