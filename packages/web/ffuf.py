@@ -41,6 +41,7 @@ logger = get_logger()
 # size is adversary-influenced. Each result row is a small dict —
 # even saturated wordlist runs stay far under this cap.
 _MAX_FFUF_OUTPUT_BYTES = 64 * 1024 * 1024
+_KEEP_REPORT = " To look into it, scan again with --reveal-secrets; the report then stays, with the login in it."
 
 # Applied when a request-multiplying mode (recursion, clusterbomb) is
 # enabled without an explicit -rate: unbounded fan-out against a live
@@ -1187,6 +1188,7 @@ class FfufRunner:
         # a backstop kill loses whatever ffuf had not yet written.
         grace = min(30, max(5, config.max_runtime // 10))
         timed_out = False
+        interrupted = True
         refused = 0
         stderr_cut = False
         returncode: int | None = None
@@ -1298,12 +1300,14 @@ class FfufRunner:
                     capture_output=True,
                     text=True,
                 )
+                interrupted = False
                 returncode = completed.returncode
                 refused = refused_connections(completed)
                 stderr_text = completed.stderr or ""
                 stderr_cut = capture_truncated(completed)[1]
             except subprocess.TimeoutExpired as exc:
                 timed_out = True
+                interrupted = False
                 stderr_raw = exc.stderr
                 if isinstance(stderr_raw, bytes):
                     stderr_text = stderr_raw.decode("utf-8", errors="replace")
@@ -1340,6 +1344,9 @@ class FfufRunner:
                 # displaces anything a pre-conversion child planted at
                 # the predictable work_dir name.
                 harvest_regular_file(child_output, output_file)
+                if interrupted and output_file.exists():
+                    # Nothing below cleans the report of a run that ends here.
+                    self._secure_unclean_report(output_file, config, "the ffuf run was interrupted")
 
         results: list[dict[str, Any]] = []
         if output_file.exists():
@@ -1352,18 +1359,16 @@ class FfufRunner:
                     output_file, max_bytes=_MAX_FFUF_OUTPUT_BYTES,
                 )
             except ValueError as exc:
-                # Malformed JSON, undecodable bytes, or over budget —
-                # either way the raw file may still embed the delivered
-                # credentials in its config block: restrict it.
+                # Malformed JSON, undecodable bytes, or over budget.
                 logger.warning("Could not parse ffuf JSON output: %s", exc)
-                self._restrict_report(output_file)
+                self._secure_unclean_report(output_file, config, "it is damaged or too large", _KEEP_REPORT)
             if isinstance(parsed, dict):
                 raw_results = parsed.get("results") or []
                 if isinstance(raw_results, list):
                     results = [r for r in raw_results if isinstance(r, dict)]
-                self._scrub_report(output_file, parsed)
+                self._scrub_report(output_file, parsed, config)
             elif parsed is not None:
-                self._restrict_report(output_file)
+                self._secure_unclean_report(output_file, config, "it has an unknown form", _KEEP_REPORT)
 
         summarized_results = [self._summarize_result(r) for r in results[: config.report_limit]]
         return {
@@ -1381,17 +1386,27 @@ class FfufRunner:
             "stderr": self._redact(self._redact_stderr(stderr_text.strip())),
         }
 
-    @staticmethod
-    def _restrict_report(output_file: Path) -> None:
-        """0600 fallback when the raw report cannot be rewritten: ffuf
-        embeds its full resolved config — delivered headers, cookies,
-        and body verbatim — in the report, at 0644 by default."""
-        try:
-            output_file.chmod(0o600)
-        except OSError:
-            logger.debug("could not restrict ffuf report mode", exc_info=True)
+    def _holds_login(self, config: FfufConfig) -> bool:
+        """Whether a report may hold a login: ffuf writes its headers, cookies and body into it."""
+        return (bool(config.cookies or config.data or config.request_file)
+                or any(header.partition(":")[0].strip().lower() != "user-agent" for header in config.headers))
 
-    def _scrub_report(self, output_file: Path, parsed: dict[str, Any]) -> None:
+    def _secure_unclean_report(self, output_file: Path, config: FfufConfig, reason: str,
+                               advice: str = "") -> None:
+        """Delete a report from which a login could not be removed."""
+        try:
+            if self.reveal_secrets or not self._holds_login(config):
+                output_file.chmod(0o600)
+                return
+            output_file.unlink()
+        except OSError as exc:
+            logger.warning("The ffuf report %s may contain the login of the scan and could not be secured (%s). "
+                           "Please delete it.", output_file, exc)
+        else:
+            logger.warning("The ffuf report %s was deleted. It may contain the login of the scan, which could "
+                           "not be removed because %s.%s", output_file, reason, advice)
+
+    def _scrub_report(self, output_file: Path, parsed: dict[str, Any], config: FfufConfig) -> None:
         """Strip ffuf's embedded config and command line from the kept raw
         report and rewrite it as a fresh 0600 inode.
 
@@ -1414,6 +1429,7 @@ class FfufRunner:
             save_json(output_file, scrubbed, mode=0o600)
         except OSError as exc:
             logger.warning("could not scrub ffuf report %s: %s", output_file, exc)
+            self._secure_unclean_report(output_file, config, "a clean copy could not be written")
 
     _BANNER_LINE_RE = re.compile(r"^(\s*::\s*(Header|Data)\s*:\s*)(.*)$")
 

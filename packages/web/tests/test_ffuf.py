@@ -2283,6 +2283,64 @@ def test_run_refuses_oversize_results_file(
     assert result["results"] == []
 
 
+@pytest.mark.parametrize(("content", "reason", "option_helps"), [
+    ('{"config": {"cookies": "sid=dummy-login"', "damaged or too large", True),
+    ('["dummy-login"]', "unknown form", True),
+    ("{}", "a clean copy could not be written", False),
+], ids=["damaged", "unknown form", "disk full"])
+@pytest.mark.parametrize(("given", "reveal", "kept"), [
+    ({"cookies": ("sid=dummy-login",)}, False, False),
+    ({"headers": ("Authorization: Bearer dummy-login",)}, False, False),
+    ({"data": "password=dummy-login"}, False, False),
+    ({"cookies": ("sid=dummy-login",)}, True, True),
+    ({}, False, True),
+], ids=["cookie", "header", "body", "shown on request", "no login"])
+def test_a_report_that_cannot_be_cleaned_is_not_kept_with_a_login(
+        tmp_path, monkeypatch, caplog, content, reason, option_helps, given, reveal, kept):
+    from packages.web import ffuf as ffuf_mod
+
+    wordlist = tmp_path / "words.txt"
+    wordlist.write_text("admin\n", encoding="utf-8")
+    patch_module_attribute(monkeypatch, _mock_consumer_shutil, 'shutil', 'which', lambda _binary: '/usr/bin/ffuf')
+
+    def fake_run(cmd, **kwargs):
+        Path(cmd[cmd.index("-o") + 1]).write_text(content.replace("{}", '{"config": {}, "results": []}'))
+        return SimpleNamespace(returncode=0, stderr=None)
+
+    def no_room(*_args, **_options):
+        raise OSError("no room")
+
+    monkeypatch.setattr(ffuf_mod, "run_untrusted_networked", fake_run)
+    monkeypatch.setattr(ffuf_mod, "save_json", no_room)
+    with caplog.at_level("WARNING"):
+        FfufRunner("https://example.test", tmp_path, reveal_secrets=reveal, user_agent="scan").run(
+            FfufConfig(wordlist=wordlist, **given))
+    report = tmp_path / "ffuf" / "ffuf_results.json"
+    assert report.exists() is kept
+    assert (f"{report} was deleted" in caplog.text and reason in caplog.text) is not kept
+    assert ("--reveal-secrets" in caplog.text) is (option_helps and not kept)
+    if kept:
+        assert report.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("given", [{}, {"cookies": ("sid=dummy-login",)}], ids=["no login", "cookie"])
+def test_the_report_of_an_interrupted_run_is_not_kept_with_a_login(tmp_path, monkeypatch, caplog, given):
+    wordlist = tmp_path / "words.txt"
+    wordlist.write_text("admin\n", encoding="utf-8")
+    patch_module_attribute(monkeypatch, _mock_consumer_shutil, 'shutil', 'which', lambda _binary: '/usr/bin/ffuf')
+
+    def interrupted(cmd, **kwargs):
+        Path(cmd[cmd.index("-o") + 1]).write_text('{"results": []}')
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("packages.web.ffuf.run_untrusted_networked", interrupted)
+    with caplog.at_level("WARNING"), pytest.raises(KeyboardInterrupt):
+        FfufRunner("https://example.test", tmp_path).run(FfufConfig(wordlist=wordlist, **given))
+    assert ("the ffuf run was interrupted" in caplog.text) is bool(given)
+    assert "--reveal-secrets" not in caplog.text
+    assert (tmp_path / "ffuf" / "ffuf_results.json").exists() is not bool(given)
+
+
 def test_build_command_raw_request_mode(tmp_path: Path):
     """-request replaces the URL template; the file's Host is the scope
     anchor and the keyword may live anywhere in the request."""
