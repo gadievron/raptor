@@ -217,7 +217,7 @@ def _setup_python_code(text: str) -> str:
     Incomplete or over-budget tokenization retains the legacy hint behavior.
     """
     # Token rows follow readline physical LF boundaries, not Unicode layout.
-    lines = text.split("\n")
+    lines = text.split("\n")  # line-model: offsets into the text must count a CR
     offsets = [0]
     for line in lines:
         offsets.append(offsets[-1] + len(line) + 1)

@@ -482,10 +482,10 @@ class JavaScriptExtractor:
             return []
         masked = _java_regex_code_mask(content)
         if masked is None or '/' in masked or any(
-                line.lstrip(' \t').startswith('#') for line in masked.split('\n')):
+                line.lstrip(' \t').startswith('#') for line in split_lines(masked)):
             return []
         result = []
-        for at, (raw, line) in enumerate(zip(content.split('\n'), masked.split('\n')), 1):
+        for at, (raw, line) in enumerate(zip(split_lines(content), split_lines(masked)), 1):
             if len(line) > cls._MAX_JS_LINE:
                 return []
             match = cls._COMMENT_DECLARATION.match(line)
@@ -1080,7 +1080,7 @@ class CExtractor:
         if (len(content) > 65536
                 or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
             return []
-        lines = content.split('\n')
+        lines = content.split('\n')  # line-model: each line drops its trailing CR below, and offsets count it
         candidates = {}
         quotes = set()
         offset = 0
@@ -1118,7 +1118,7 @@ class CExtractor:
                 if masked[at] not in '\r\n':
                     masked[at] = ' '
             pos = end
-        clean = ''.join(masked).split('\n')
+        clean = ''.join(masked).split('\n')  # line-model: compared by column with lines that still carry a CR
         braces = parens = brackets = 0
         found = []
         for i, line in enumerate(clean):
@@ -1789,8 +1789,8 @@ class JavaExtractor:
             r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
             1,
         )
-        lines = masked.split("\n")
-        raw_lines = raw_content.split("\n")
+        lines = masked.split("\n")  # line-model: the matches allow a CR, and rows are joined again with their CR
+        raw_lines = raw_content.split("\n")  # line-model: only the line length counts
         additional: dict[int, list[re.Match[str]]] = {}
         for start, first in enumerate(lines):
             if "(" not in first or len(raw_lines[start]) > cls._MAX_JAVA_LINE:
@@ -1879,7 +1879,7 @@ class JavaExtractor:
         owners: dict[int, str] = {}
         additional: dict[int, list[tuple[re.Match[str], str]]] = {}
         multiline = multiline or {}
-        for row, line in enumerate(masked.split("\n"), 1):
+        for row, line in enumerate(masked.split("\n"), 1):  # line-model: columns belong to the masked text; the patterns end before a CR
             openings = {
                 match.end() - 1: match.group(1)
                 for match in re.finditer(
@@ -1934,7 +1934,7 @@ class JavaExtractor:
         masked = _java_regex_code_mask(content)
         multiline = self._multiline_parameter_matches(masked, content) if masked is not None else {}
         additional_members = self._same_row_direct_member_matches(masked, multiline) if masked is not None else {}
-        masked_lines = (content if masked is None else masked).split('\n')
+        masked_lines = (content if masked is None else masked).split('\n')  # line-model: pairs with the lines of the next statement
         for i, (raw_line, line) in enumerate(zip(content.split('\n'), masked_lines), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
             stripped = line.lstrip()
 
@@ -2241,7 +2241,7 @@ class LuaExtractor:
             for i in range(start, end):
                 if masked[i] not in "\r\n":
                     masked[i] = " "
-        return "".join(masked).split("\n")
+        return "".join(masked).split("\n")  # line-model: the caller strips each line
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
@@ -3088,7 +3088,7 @@ class GenericExtractor:
         masked = _java_regex_code_mask(content)
         if masked is None:
             return []
-        lines = masked.split("\n")
+        lines = split_lines(masked)
         if any(line.lstrip().startswith("#") for line in lines):
             return []
         found = []
@@ -3123,7 +3123,7 @@ class GenericExtractor:
         masked = _java_regex_code_mask(content)
         if masked is None:
             return []
-        lines = masked.split("\n")
+        lines = split_lines(masked)
         if any(line.lstrip().startswith("#") for line in lines):
             return []
         found = []
@@ -3158,7 +3158,7 @@ class GenericExtractor:
         masked = _java_regex_code_mask(content)
         if masked is None:
             return []
-        lines = masked.split("\n")
+        lines = split_lines(masked)
         if any(line.lstrip().startswith("#") for line in lines):
             return []
         found = []
@@ -3217,7 +3217,7 @@ class GenericExtractor:
                        for char in content)):
             return []
         masked = _java_regex_code_mask(content)
-        if masked is None or any(line.lstrip().startswith("#") for line in masked.split("\n")):
+        if masked is None or any(line.lstrip().startswith("#") for line in split_lines(masked)):
             return []
         angles = list(masked)
         found = []
@@ -3269,7 +3269,7 @@ class GenericExtractor:
         masked = _java_regex_code_mask(content)
         if masked is None:
             return []
-        lines = masked.split("\n")
+        lines = split_lines(masked)
         if any(line.lstrip().startswith("#") for line in lines):
             return []
         found = []
@@ -3300,7 +3300,7 @@ class GenericExtractor:
         masked = _java_regex_code_mask(content)
         if masked is None:
             return []
-        lines = masked.split("\n")
+        lines = split_lines(masked)
         if any(line.lstrip().startswith("#") for line in lines):
             return []
         found = []
@@ -3346,7 +3346,7 @@ class GenericExtractor:
         if "!" in masked or re.search(r"\b(?:macro|macro_rules)\b", masked):
             return []
         found = []
-        for i, line in enumerate(masked.split("\n"), 1):
+        for i, line in enumerate(split_lines(masked), 1):
             if "#" not in line:
                 continue
             if len(line) > cls._MAX_LINE:
@@ -3385,7 +3385,7 @@ class GenericExtractor:
         if masked is None:
             return []
         found = []
-        for i, line in enumerate(masked.split("\n"), 1):
+        for i, line in enumerate(split_lines(masked), 1):
             if len(line) > cls._MAX_LINE:
                 continue
             match = cls._SCALA_SYMBOLIC_HEAD.match(line)
@@ -3407,7 +3407,7 @@ class GenericExtractor:
                 or any(marker in content for marker in ('"', "'", '`', '@', '$', '\\', '#'))
                 or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
             return None
-        raw_lines = content.split('\n')
+        raw_lines = content.split('\n')  # line-model: the check itself accepts one trailing CR
         if any(len(line) > cls._MAX_LINE or '\r' in line.removesuffix('\r')
                for line in raw_lines):
             return None
@@ -3433,7 +3433,7 @@ class GenericExtractor:
         masked = _java_regex_code_mask(content)
         if masked is None or '/' in masked:
             return None
-        return masked.split('\n')
+        return masked.split('\n')  # line-model: the caller drops the CR or matches a prefix
 
     _CS_CTOR_CLASS = re.compile(
         r'^[ \t]*(?:(?:public|internal|sealed|abstract|partial)[ \t]+){0,4}'
@@ -3568,7 +3568,7 @@ class GenericExtractor:
         masked = masked[:tag] + ' ' * 5 + masked[tag + 5:]
         braces = parens = brackets = 0
         found = []
-        for i, raw in enumerate(masked.split('\n'), 1):
+        for i, raw in enumerate(masked.split('\n'), 1):  # line-model: each line drops its trailing CR below
             line = raw.removesuffix('\r')
             if len(line) > cls._MAX_LINE or '\r' in line:
                 return []
@@ -3725,7 +3725,7 @@ class RubyExtractor:
         if len(content) > cls._OPERATOR_SOURCE_CAP:
             return None
         found: list[FunctionInfo] = []
-        for i, raw in enumerate(content.split("\n"), 1):
+        for i, raw in enumerate(content.split("\n"), 1):  # line-model: each line drops its trailing CR below
             line = raw.removesuffix("\r")
             if len(line) > cls._OPERATOR_LINE_CAP or "\r" in line:
                 return None
@@ -3770,7 +3770,7 @@ class RubyExtractor:
         if (len(content) > cls._OPERATOR_SOURCE_CAP
                 or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
             return None
-        lines = content.split('\n')
+        lines = content.split('\n')  # line-model: each line drops its trailing CR below
         masked = list(lines)
         seen = False
         at = 0
@@ -3809,7 +3809,7 @@ class RubyExtractor:
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
         seen: set = set()
-        lines = content.split('\n')
+        lines = content.split('\n')  # line-model: the end marker is compared without its CR; the rest is matched by prefix
         if len(content) <= self._OPERATOR_SOURCE_CAP:
             # Only the first exact physical column-zero marker is considered.
             # Existing closed admission proves it is not inside a literal/doc

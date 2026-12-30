@@ -495,7 +495,7 @@ def _python_test_function_spans(source: str) -> List[tuple] | None:
             tree = ast.parse(source)
     except (SyntaxError, ValueError, UnicodeError, RecursionError):
         return None
-    lines = source.split("\n")
+    lines = source.split("\n")  # line-model: offsets into the text must count a CR
     starts = []
     position = 0
     for line in lines:

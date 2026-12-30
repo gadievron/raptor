@@ -119,7 +119,7 @@ def _strip_indent_ascii(text: str) -> Any:
         return _REFUSE
     whitespace = "\t\n\v\f\r\x1c\x1d\x1e\x1f "
     # Keep the final empty line: a terminal line break opts out of outdenting.
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")  # line-model: line ends are already normalised
     counts = [len(line) - len(line.lstrip(whitespace)) for line in lines]
     margin = min(count for position, (line, count) in enumerate(zip(lines, counts))
                  if position == len(lines) - 1 or line.strip(whitespace))

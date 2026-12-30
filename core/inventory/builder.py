@@ -2134,7 +2134,7 @@ def _process_single_file(
             # Keep conflicting/unknown coding declarations on the legacy view;
             # ast.parse(str) cannot establish their original byte semantics.
             prefix = parse_text[1:4097]
-            physical_lines = prefix.replace("\r\n", "\n").replace("\r", "\n").split("\n", 2)
+            physical_lines = prefix.replace("\r\n", "\n").replace("\r", "\n").split("\n", 2)  # line-model: line ends are already normalised
             complete_prefix = len(parse_text) <= 4097 or len(physical_lines) == 3
             if complete_prefix and not any("coding" in line for line in physical_lines[:2]):
                 # Raw content/SHA/span hashes stay intact. LF rows are unchanged;

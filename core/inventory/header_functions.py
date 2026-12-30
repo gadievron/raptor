@@ -126,7 +126,7 @@ def _extract_function_body(lines: list[str], open_brace_line: int) -> str | None
     in_block = False
     start = open_brace_line
     stop = min(start + _MAX_BODY_LINES + 5, len(lines))
-    brace_lines = blank_c_noncode(
+    brace_lines = blank_c_noncode(  # line-model: only braces are counted
         "\n".join(lines[start:stop]), allow_digit_separators=True,
     ).split("\n")
     for offset, cleaned in enumerate(brace_lines):
@@ -194,7 +194,8 @@ def build_header_function_index(
             # Comments separate declaration tokens; preserve offsets and rows.
             code_text = (blank_c_noncode(text, allow_digit_separators=True)
                          if native_text else None)
-            code_lines = code_text.split("\n") if code_text is not None else None
+            code_lines = (code_text.split("\n")  # line-model: only braces are counted
+                          if code_text is not None else None)
             for m in _FUNC_DEF_RE.finditer(code_text if code_text is not None else text):
                 name = m.group(1)
                 if name in _SKIP_NAMES or name in index:

@@ -62,7 +62,7 @@ def _poetry_python() -> list[str] | None:
         return None
     try:
         with open(launcher, "rb") as fh:
-            head = fh.read(4096).decode("utf-8", errors="replace").split("\n")
+            head = fh.read(4096).decode("utf-8", errors="replace").split("\n")  # line-model: shlex drops a trailing CR
     except OSError:
         return None
     if not head[0].startswith("#!"):
