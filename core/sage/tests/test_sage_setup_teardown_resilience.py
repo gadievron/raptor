@@ -133,6 +133,30 @@ echo "SETUP_CONTINUES"
 
 
 @unittest.skipUnless(HAVE_JQ, "jq not available")
+class TestSetupReplacesAnEarlierEntry(_BashHarness):
+    DRIVER = """
+set -euo pipefail
+declare -a _RAPTOR_TMP_FILES=()
+MCP="$TEST_MCP"
+MCP_WRAPPER="/raptor/libexec/raptor-sage-mcp"
+{generate}
+generate_mcp_entry
+""".replace("{generate}", _extract_function("generate_mcp_entry"))
+
+    def test_an_entry_for_the_old_address_becomes_the_program(self):
+        mcp = self.dir / ".mcp.json"
+        other = {"command": "y"}
+        mcp.write_text(json.dumps({"mcpServers": {
+            "sage": {"type": "sse", "url": "http://localhost:8090/mcp/sse"}, "other": other}}))
+        proc = self._run_driver(self.DRIVER, {"TEST_MCP": str(mcp), "RAPTOR_DIR": str(REPO_ROOT)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        servers = json.loads(mcp.read_text())["mcpServers"]
+        self.assertEqual(servers["other"], other)
+        self.assertEqual(servers["sage"]["command"], "/raptor/libexec/raptor-sage-mcp")
+        self.assertEqual(set(servers["sage"]), {"command", "args", "env"})
+
+
+@unittest.skipUnless(HAVE_JQ, "jq not available")
 class TestUninstallTeardownContinues(_BashHarness):
     DRIVER = """
 set -euo pipefail
