@@ -782,6 +782,82 @@ def is_mechanical_echo(entry: Any) -> bool:
     )
 
 
+#: What the audit records for a function that it left out without asking a model.
+_LEFT_OUT_PRODUCERS = ("triage:classifier", "prefilter:skip", "mechanical:guard_sufficiency",
+                       "reachability:dead_code", "reachability:binary_oracle_absent")
+
+#: Words in the recorded reason, and what they mean for the user.
+_LEFT_OUT_REASONS = (
+    ("binary_oracle_absent", "not in the compiled program"),
+    ("simple accessor", "only returns a field or a constant"),
+    ("wrapper", "only calls another function"),
+    ("no sink path", "small, no risky call found"),
+    ("generated code", "generated code"),
+    ("guard-sufficiency", "all risky calls found are guarded"),
+    ("lexical_dead", "switched off in the source"),
+    ("module_aborts_on_load", "the file stops before it is defined"),
+    ("build_excluded", "not part of the build"),
+)
+
+
+def _pipeline_stamps(tools: Any) -> list[str]:
+    """The stamps without those that carry words of a model.
+
+    The prefix of such a stamp counts for all of it, also after a "+".
+    """
+    from core.audit.evidence_grade import LLM_CLAIM_PREFIX
+    return [tool for tool in tools if isinstance(tool, str) and LLM_CLAIM_PREFIX not in tool]
+
+
+def left_out_reason(entry: Any) -> str:
+    """Why the audit left this function out without asking a model, or ``""``.
+
+    Such a row keeps the verdict "clean" or "dormant" so that a later run does
+    not repeat the check, but nobody reviewed the function: counts for the user
+    state it apart and it earns no review coverage. A row that a tool has since
+    turned into a suspicion or a finding is not left out. Accepts a
+    :class:`ReviewJournalEntry`, a raw journal dict or a review outcome.
+    """
+    def read(name: str) -> Any:
+        return entry.get(name) if isinstance(entry, dict) else getattr(entry, name, None)
+
+    if (read("verdict") or read("status")) not in ("clean", "dormant"):
+        return ""
+    tools = read("evidence_tools") or read("evidence_tool") or []
+    stamps = _pipeline_stamps([tools] if isinstance(tools, str) else tools)
+    parts = [part.strip() for stamp in stamps for part in stamp.split("+")]
+    body = str(read("body") or "")
+    if any(part.startswith(("journal:recall", "sage:recall")) for part in parts):
+        # An earlier audit left it out and this one took that over.
+        result = read("review_result")
+        prior = result.get("prior_evidence_tools") if isinstance(result, dict) else None
+        note, end, rest = body.partition("]\n\n")
+        if end and note.startswith("[reused:"):
+            body = rest
+        if not (any(part.removeprefix("sage:recall:") in _LEFT_OUT_PRODUCERS for part in parts)
+                or any(tool in _LEFT_OUT_PRODUCERS for tool in _pipeline_stamps(prior or []))
+                or not read("model") and body.startswith(
+                    ("[triage: ", "[prefilter: ", "[guard-sufficiency: ", "[dead-code gate: "))):
+            return ""
+    elif not any(part in _LEFT_OUT_PRODUCERS for part in parts):
+        return ""
+    recorded = body[:300]
+    return next((text for words, text in _LEFT_OUT_REASONS if words in recorded), "reason in the earlier audit"
+                if "offloaded" in recorded or not recorded else "other reason")
+
+
+def left_out_lines(reasons: Any) -> list[str]:
+    """Tell the user how many functions were left out and why."""
+    from collections import Counter
+    counted = Counter(reasons)
+    total = sum(counted.values())
+    if not total:
+        return []
+    split = ", ".join(f"{text}: {n}" for text, n in sorted(counted.items(), key=lambda x: (-x[1], x[0])))
+    return [f"{total} function{'s' if total != 1 else ''} left out by the quick check, "
+            f"not reviewed by a model ({split})"]
+
+
 def is_agent_mark(entry: Any) -> bool:
     """True for ``--mark`` review assertions minted OUTSIDE an
     operator context.
@@ -3049,6 +3125,8 @@ def entry_earns_function_coverage(entry: ReviewJournalEntry) -> bool:
       would read it as reviewed in every store-derived view
       (including the gap-audit residual) and silently retire it from
       review scheduling;
+    * functions that were left out without asking a model
+      (:func:`left_out_reason`) — nobody reviewed them;
     * agent-context ``--mark`` assertions (:func:`is_agent_mark`) —
       review-grade marks are operator-tier; a non-operator context's
       assertion carries no evidence gate and must not retire the
@@ -3080,6 +3158,7 @@ def entry_earns_function_coverage(entry: ReviewJournalEntry) -> bool:
         entry.verdict not in ("error", "dark")
         and not entry.edge_callee
         and not is_mechanical_echo(entry)
+        and not left_out_reason(entry)
         and not is_agent_mark(entry)
     )
 

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from core.coverage.journal import is_mechanical_echo as _is_mechanical_echo
+from core.coverage.journal import left_out_lines, left_out_reason
 from core.coverage.journal_mac import busy_lock_refusals
 from core.coverage.record import READS_MANIFEST, read_manifest_lines
 from core.json import load_json, save_json
@@ -384,6 +385,17 @@ def generate_report(
         report["not_attempted"] = {
             "reason": not_attempted.get("reason", "budget"),
             "count": not_attempted_count,
+        }
+
+    left_out = [rec for rec in audit_data.get("functions_analysed", []) if rec.get("left_out")]
+    if left_out:
+        reasons: dict[str, int] = {}
+        for rec in left_out:
+            reasons[rec["left_out"]] = reasons.get(rec["left_out"], 0) + 1
+        report["left_out"] = {
+            "count": len(left_out), "reasons": reasons,
+            "functions": [{key: rec[key] for key in ("file", "function", "line_start", "left_out")}
+                          for rec in left_out],
         }
 
     # Vendored/generated triage decisions (per-function records in
@@ -980,6 +992,8 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
             # counting rule instead of silently inflating "reviewed".
             "mechanical": _is_mechanical_echo(entry),
         }
+        if not record["mechanical"] and (reason := left_out_reason(entry)):
+            record["left_out"] = reason
         site=(entry.file,entry.function,entry.line_start or 0)
         if site in retained:
             # Historical model DATA is visible in completed-review counts,
@@ -1273,7 +1287,7 @@ def _load_segments(out_dir: Path) -> dict[str, Any] | None:
     }
 
 
-def run_scope_coverage(out_dir: Path) -> tuple[int, int] | None:
+def run_scope_coverage(out_dir: Path, *, due_only: bool = False) -> tuple[int, int] | None:
     """``(reviewed, queued)`` over THIS run's scheduled gap queue.
 
     The run-scope coverage figure: how much of what the run set out
@@ -1281,7 +1295,9 @@ def run_scope_coverage(out_dir: Path) -> tuple[int, int] | None:
     gaps.json queue size; ``reviewed`` counts queue items covered by
     a non-mechanical, non-error journal entry (the same per-site rule
     as ``_count_remaining_gaps`` — errored reviews and mechanical
-    echoes stay unreviewed / gap-eligible). ``None`` when the run has
+    echoes stay unreviewed / gap-eligible). A function that was left
+    out without asking a model is not reviewed; with *due_only* it is
+    not part of the queue either. ``None`` when the run has
     no scheduled queue (absent or empty gaps.json) — callers fall
     back to checklist-wide figures.
     """
@@ -1289,9 +1305,15 @@ def run_scope_coverage(out_dir: Path) -> tuple[int, int] | None:
     total = normalised["count"]
     if total <= 0:
         return None
-    remaining = _count_remaining_gaps(normalised, _load_review_state(out_dir))
-    remaining = min(max(0, remaining), total)
-    return total - remaining, total
+    state = _load_review_state(out_dir)
+    asked = {**state, "functions_analysed": [
+        rec for rec in state.get("functions_analysed", []) if not rec.get("left_out")]}
+    unreviewed = min(max(0, _count_remaining_gaps(normalised, asked)), total)
+    reviewed = total - unreviewed
+    if due_only:
+        remaining = min(max(0, _count_remaining_gaps(normalised, state)), unreviewed)
+        return reviewed, reviewed + remaining
+    return reviewed, total
 
 
 def _normalised_gap_count_view(gaps_data: Any) -> dict[str, Any]:
@@ -1866,7 +1888,8 @@ def _compute_stats(audit_data: dict[str, Any]) -> dict[str, int]:
 
     One counting rule, shared with the console summary: ``reviewed``
     (and the per-status counts) cover LLM reviews only; post-loop
-    mechanical journal entries land in ``mechanical``. Pre-fix the
+    mechanical journal entries land in ``mechanical``, and functions that
+    the quick check left out in ``left_out``. Pre-fix the
     journal-derived report counted every entry as reviewed while the
     console counted only tallied LLM outcomes — one run printed
     14 reviewed / 8 suspicious in the report against 9 / 3 on the
@@ -1874,7 +1897,7 @@ def _compute_stats(audit_data: dict[str, Any]) -> dict[str, int]:
     """
     counts = {
         "reviewed": 0, "clean": 0, "suspicious": 0, "finding": 0,
-        "dormant": 0, "dark": 0, "error": 0, "mechanical": 0,
+        "dormant": 0, "dark": 0, "error": 0, "mechanical": 0, "left_out": 0,
     }
 
     if "files" in audit_data:
@@ -1888,6 +1911,9 @@ def _compute_stats(audit_data: dict[str, Any]) -> dict[str, int]:
         for func_data in audit_data["functions_analysed"]:
             if func_data.get("mechanical"):
                 counts["mechanical"] += 1
+                continue
+            if func_data.get("left_out"):
+                counts["left_out"] += 1
                 continue
             counts["reviewed"] += 1
             status = func_data.get("status", "clean")
@@ -2095,8 +2121,8 @@ def _completeness_lines(report: dict[str, Any]) -> list[str]:
             # a NEW run, whose cross-run verdict reuse imports this
             # run's journal verdicts at $0.
             lines.append(
-                "  Continue in a new run — cross-run verdict reuse "
-                "imports this run's verdicts at $0."
+                "  Continue in a new run: it takes over the verdicts that "
+                "still fit, the rest is reviewed again at cost."
             )
     # Run-ending validation-channel loss: every review behind the
     # trip issued its verdict without that channel's leg — a
@@ -2383,6 +2409,7 @@ def _format_summary(report: dict[str, Any]) -> str:
         f"  Suspicious: {stats.get('suspicious', 0)}",
         f"  Finding: {stats.get('finding', 0)}",
         f"  Error: {stats.get('error', 0)}",
+        *left_out_lines((report.get("left_out") or {}).get("reasons") or {}),
         "",
         f"Tool-confirmed findings: {report.get('findings_count', 0)}",
         f"Gaps remaining: {report.get('gaps_remaining', 0)}",

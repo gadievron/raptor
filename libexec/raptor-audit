@@ -2678,7 +2678,7 @@ def _finalize_run(
     from core.audit.report import run_scope_coverage
     limit_progress = None
     if result.terminated_by in _LIMIT_STOP_REASONS:
-        limit_progress = run_scope_coverage(out_dir)
+        limit_progress = run_scope_coverage(out_dir, due_only=True)
     limit_stop = limit_progress is not None and limit_progress[0] < limit_progress[1]
     # And a run in which a function that was due got no model review at all.
     from core.audit.review_failures import (
@@ -2766,8 +2766,8 @@ def _finalize_run(
         print(
             f"Supervisor wall bound reached — run completed with "
             f"remainder: {remaining} gaps left (see report). Continue "
-            f"in a new run; verdict reuse imports this run's verdicts "
-            f"at $0.",
+            f"in a new run: it takes over the verdicts that still fit, "
+            f"the rest is reviewed again at cost.",
             flush=True,
         )
 
@@ -2784,14 +2784,21 @@ def _finalize_run(
     # silently contradict each other).
     mech = getattr(result, "post_loop_mechanical", 0)
     mech_s = f" (+{mech} mechanical post-loop)" if mech else ""
+    from core.coverage.journal import left_out_lines, left_out_reason
+    left_out = [(outcome, reason) for outcome in getattr(result, "outcomes", ())
+                if (reason := left_out_reason(outcome))]
+    reviewed = result.reviewed - sum(not outcome.reused for outcome, _reason in left_out)
+    clean = result.clean - sum(outcome.status == "clean" for outcome, _reason in left_out)
     segment_s = f" (segment {segment})" if segment else ""
     errors = max(result.errors, len(review_failures["failed"]) if review_failures else 0)
     headline = ("Audit NOT complete" if interrupted
                 else "Audit complete")
     print(f"{headline}{segment_s} in {duration_str}: "
-          f"{result.reviewed} LLM-reviewed{mech_s}, "
+          f"{reviewed} LLM-reviewed{mech_s}, "
           f"{result.findings} findings, {result.suspicious} suspicious, "
-          f"{result.clean} clean, {errors} errors", flush=True)
+          f"{clean} clean, {errors} errors", flush=True)
+    for line in left_out_lines(reason for _outcome, reason in left_out):
+        print(line, flush=True)
     if review_failures:
         print(f"Model reviews {describe_failures(review_failures)}. These "
               f"functions are not reviewed and have no verdict.", flush=True)
@@ -3895,8 +3902,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
         print(
             f"error: no audit-run-config.json in {out_dir} — this run "
             "predates resumable audits (or the config persist failed). "
-            "Start a new run instead; cross-run verdict reuse imports "
-            "its journal verdicts at $0.",
+            "Start a new run instead: it takes over the verdicts that "
+            "still fit, the rest is reviewed again at cost.",
             file=sys.stderr,
         )
         return 1

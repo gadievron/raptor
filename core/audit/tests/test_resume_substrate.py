@@ -120,7 +120,7 @@ class TestEligibility(unittest.TestCase):
             msg = resume_ineligibility(out)
             self.assertIsNotNone(msg)
             self.assertIn("completed", msg)
-            self.assertIn("verdict reuse", msg)
+            self.assertIn("takes over the verdicts", msg)
 
     def test_interrupted_eligible(self):
         from core.run import interrupt_run, start_run

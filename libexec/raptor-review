@@ -896,8 +896,9 @@ def cmd_stats(args):
     # Post-loop mechanical echo rows (one $0 row per pattern-scan
     # finding, journalled for cross-layer visibility) are not LLM
     # reviews — counted separately so verdict tallies aren't inflated.
-    from core.coverage.journal import is_mechanical_echo
+    from core.coverage.journal import is_mechanical_echo, left_out_lines, left_out_reason
 
+    left_out: list[str] = []
     echo_rows = sum(1 for e in entries if is_mechanical_echo(e))
     verdicts: dict[str, int] = {}
     total_cost = 0.0
@@ -905,6 +906,9 @@ def cmd_stats(args):
     models: set[str] = set()
     for e in entries:
         if is_mechanical_echo(e):
+            continue
+        if reason := left_out_reason(e):
+            left_out.append(reason)
             continue
         verdicts[e.verdict] = verdicts.get(e.verdict, 0) + 1
         total_cost += e.cost_usd or 0.0
@@ -925,6 +929,8 @@ def cmd_stats(args):
     print("  Verdicts:")
     for v in sorted(verdicts):
         print(f"    {_line(v, max_chars=40):<15} {verdicts[v]}")
+    for line in left_out_lines(left_out):
+        print(f"  {line}")
 
 
 def cmd_notes(args):

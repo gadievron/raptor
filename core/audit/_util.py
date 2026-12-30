@@ -371,6 +371,15 @@ def _format_progress_line(idx: int, total: int, outcome: Any) -> str:
     """
     if idx < 0:
         return f"  {sanitise_for_terminal(outcome.body, max_len=512)}"
+    from core.coverage.journal import left_out_reason
+    reason = left_out_reason(outcome)
+    if reason:
+        return (
+            f"  [{idx + 1}/{total}] "
+            f"{sanitise_for_terminal(outcome.file)}:"
+            f"{sanitise_for_terminal(outcome.function)} "
+            f"→ left out, not reviewed ({reason})"
+        )
     glyph = STATUS_GLYPHS.get(outcome.status, "·")
     return (
         f"  [{idx + 1}/{total}] "

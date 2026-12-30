@@ -132,7 +132,7 @@ def test_a_limit_stop_is_resumable_while_reviews_are_open(
     statuses = []
     monkeypatch.setattr(report_mod, "generate_report",
                         lambda out, final_status=None: statuses.append(final_status) or {})
-    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out: (reviewed, 2))
+    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out, **_: (reviewed, 2))
     calls: list[list[str]] = []
     _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
     result.terminated_by = stop
@@ -197,7 +197,7 @@ def test_the_report_of_a_limit_stop_with_held_cost_does_not_say_completed(
     mod = _load_cli()
     out_dir, result = finalize_env
     monkeypatch.undo()  # The real report of this folder.
-    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out: (2, 2))
+    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out, **_: (2, 2))
     calls: list[list[str]] = []
     _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
     result.terminated_by = stop

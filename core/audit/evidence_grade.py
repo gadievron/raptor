@@ -740,13 +740,16 @@ MACHINE_BODY_MARKERS: tuple[str, ...] = (
     "[caller-contract:",
     "[consistency:",
     "[counter-hypothesis escalation:",
+    "[dead-code gate:",
     "[entry-unreachability:",
     "[gadget-absence:",
     "[gate violation:",
+    "[guard-sufficiency:",
     "[guarded-sink:",
     "[hypothesis-consistency:",
     "[mechanical]",
     "[precondition-verified via ",
+    "[prefilter:",
     "[rationale-consistency demotion:",
     "[reused:",
     "[sarif-clean gate]",
@@ -764,6 +767,7 @@ MACHINE_BODY_MARKERS: tuple[str, ...] = (
     "[sweep-promotion:",
     "[tool-confirmed]",
     "[tool-refuted]",
+    "[triage:",
 )
 
 #: What a known marker becomes inside model-authored text: the bracket

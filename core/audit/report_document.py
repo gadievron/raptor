@@ -118,9 +118,12 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
     if cost_usd > 0:
         metadata["Cost"] = f"${cost_usd:.2f}"
     reviewed = stats.get("reviewed", 0)
-    total = reviewed + report.get("gaps_remaining", 0)
+    left_out = stats.get("left_out", 0)
+    total = reviewed + left_out + report.get("gaps_remaining", 0)
     if total > 0:
         metadata["Functions reviewed"] = f"{reviewed:,} of {total:,} ({reviewed * 100 / total:.1f}%)"
+    if left_out:
+        metadata["Left out by the quick check"] = f"{left_out:,} (not reviewed)"
     recorded_scope = report.get("audit_scope")
     initial_binary_scope = (type(recorded_scope) is dict
         and recorded_scope.get("mode") == "native_binary_initial_only"
@@ -159,6 +162,9 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
     joern = [line.removeprefix("### ") for line in format_joern_channel_lines(report) if line]
     if joern:
         blocks.append(Block("section", title="Joern channel", children=[Block("paragraph", text=line) for line in joern]))
+    from core.coverage.journal import left_out_lines
+    blocks.extend(Block("paragraph", text=line) for line in
+                  left_out_lines((report.get("left_out") or {}).get("reasons") or {}))
     not_attempted = report.get("not_attempted")
     if not_attempted:
         blocks.append(Block("paragraph", text=f"Not attempted ({not_attempted.get('reason', 'budget')}): {int(not_attempted.get('count', 0) or 0):,} functions (see not-attempted.json; gap-eligible next run)"))

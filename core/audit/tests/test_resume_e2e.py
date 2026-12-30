@@ -776,7 +776,7 @@ class TestResumeCliGates:
         )
         assert r.returncode == 1
         assert "completed" in r.stderr
-        assert "verdict reuse" in r.stderr
+        assert "takes over the verdicts" in r.stderr
 
     def test_refuses_non_run_directory(self, tmp_path):
         r = _run_cli(
@@ -806,7 +806,8 @@ class TestResumeCliGates:
         assert r.returncode == 1
         if reviewed:
             assert "no audit-run-config.json in" in r.stderr
-            assert "cross-run verdict reuse imports its journal verdicts at $0" in r.stderr
+            assert ("takes over the verdicts that still fit, the rest is reviewed again "
+                    "at cost") in r.stderr
         else:
             assert (f"the audit in {out} was stopped while it was being prepared: "
                     "no model was called and nothing was reviewed. Start it with "

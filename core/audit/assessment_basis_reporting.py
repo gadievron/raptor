@@ -67,7 +67,7 @@ def assessment_basis_summary(audit_data: dict) -> dict[str, Any] | None:
     rows = []
     recorded = 0
     for item in audit_data.get("functions_analysed", []):
-        if item.get("mechanical"):
+        if item.get("mechanical") or item.get("left_out"):
             continue
         basis = item.get("assessment_basis")
         unit = {key: item.get(key) for key in ("file", "function", "line_start", "status")}

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from core.coverage.journal import left_out_reason
 from core.schema_constants import POSITIVE_STATUSES
 
 
@@ -120,7 +121,10 @@ def outcome_from_entry(entry: Any) -> Any:
         body=body if body.startswith(note) else note + body,
         hypothesis=hypothesis,
         hypotheses=hypotheses or None,
-        evidence_tool=f"journal:recall:{origin}",
+        # Nobody reviewed a function that was only left out. The row keeps the
+        # stamp of that check, also when it is taken over again and again.
+        evidence_tool=("+".join(entry.evidence_tools) if left_out_reason(entry) and entry.evidence_tools
+                       else f"journal:recall:{origin}"),
         cost_usd=0.0,
         model=entry.model or "",
         duration_s=0.0,

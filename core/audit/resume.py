@@ -402,9 +402,9 @@ def resume_ineligibility(out_dir: Path, reopen: bool = False) -> str | None:
         completion_artifacts=("audit-report.json",),
         reopen=reopen,
         completed_hint=(
-            "Start a new run on the same project instead: cross-run "
-            "verdict reuse imports this run's verdicts at $0 and "
-            "reviews only the remaining gaps."
+            "Start a new run on the same project instead: it takes "
+            "over the verdicts that still fit, the rest is reviewed "
+            "again at cost."
         ),
         contradiction_example=(
             " (e.g. a mapping-phase lifecycle complete on the audit "
