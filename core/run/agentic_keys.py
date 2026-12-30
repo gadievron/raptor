@@ -31,7 +31,7 @@ def prepare_main(*, analysis: bool, models: bool, sequential: bool, sca_review: 
     if not models:
         return
     if not sequential or sca_review:
-        _model_keys()
+        prepare_models()
     if sequential and exploits:
         # The closing summary verifies the evidence the agent's exploits left.
         _witness_key()
@@ -42,7 +42,7 @@ def prepare_agent(*, exploits: bool, journal: bool) -> None:
 
     It runs Coccinelle in the sandbox before its first model call.
     """
-    _model_keys()
+    prepare_models()
     if journal:
         # Signs the entry of each analysed finding.
         _journal_key()
@@ -52,7 +52,8 @@ def prepare_agent(*, exploits: bool, journal: bool) -> None:
         _witness_key()
 
 
-def _model_keys() -> None:
+def prepare_models() -> None:
+    """The keys of every command that calls models itself."""
     from core.llm import cache_integrity
     from core.llm.scorecard import integrity as scorecard
 

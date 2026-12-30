@@ -34,6 +34,7 @@ def _make_args(**overrides):
         "min_files": 1,
         "traced_build": False,
         "scan_only": False,
+        "max_findings": 0,
     }
     base.update(overrides)
     return SimpleNamespace(**base)

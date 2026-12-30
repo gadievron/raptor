@@ -277,6 +277,7 @@ class TestCodeqlCliFlag:
             "min_files": 1,
             "traced_build": False,
             "scan_only": False,
+            "max_findings": 0,
             "no_iris_tier1": False,
             "no_curated_queries": False,
         }

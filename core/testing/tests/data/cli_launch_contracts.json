@@ -1073,12 +1073,12 @@
     "packages/codeql/tests/conftest.py": "6ee0307a94c36ce1eb97fe7cf018d2ab05694e3837be102895756a57e00155dd",
     "packages/codeql/tests/test_buildless_mode.py": "04faaf9635c8a8c836678d149618160c0e2a3f50c47984445bad463b1bdc1832",
     "packages/codeql/tests/test_cache_key_after_launch.py": "ca1a84629e83bcc6d638e3a2e6ab9097947b87457b82164d6790fd270db85bc6",
-    "packages/codeql/tests/test_curated_queries.py": "1a059a6ea8b202cc66e213b881e67dfebc754fe4438b836e6b6b8c33182948d8",
+    "packages/codeql/tests/test_curated_queries.py": "5de8c4ebce98b526073d42b91d6bbd1da4fef7e475733c0d0f9cb81d36e9f98e",
     "packages/codeql/tests/test_database_manager.py": "31061cfe741e2529d7118b68c00545aa40af0cb7158f6470accbbb77bec86c1f",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
     "packages/codeql/tests/test_first_use_install.py": "5ab4499f48afeba8b297fdf23298eefdce60e4cdef960ddc556faa5ba5d2e114",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",
-    "packages/codeql/tests/test_iris_pack_killswitch.py": "dd4fd60b3f054594b8d021cf688315a8f90238c4089e9dc2e6c6d3834a3d4c63",
+    "packages/codeql/tests/test_iris_pack_killswitch.py": "726c3bd7e21cbf15a7400ed68b3343fbd48b1c4c286374024a91961aaa31f23f",
     "packages/codeql/tests/test_language_detector.py": "eabe523e755ce33616a44d11519384052c612e4f2605addae49cb0b32c5263b8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
     "packages/codeql/tests/test_lost_language_reporting.py": "d5e22eb2e9dae463e80efc76861022b216f915fad1efdff1b887bc2c7152da65",
@@ -1357,7 +1357,8 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    "packages/codeql/tests/test_command_keys_before_builds.py": "6e3acb78b0e15798688065e35c8e69d118cea0db16927561fac835ff2ca2db35"
   },
   "sites": [
     {
@@ -41743,6 +41744,30 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Forward unrelated commands to the original runner while the fixture supplies a fixed version for the tool."
+    },
+    {
+      "path": "packages/codeql/tests/test_command_keys_before_builds.py",
+      "scope": "_run",
+      "signature": "9a3e2073c5e2b7f14bd7573ebc8665edc501003f508afae57b48bfc56adda0c1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Starts the real CodeQL command in a new Python process. Two short sandboxed commands stand in for the builds, and a local test server stands in for the model. The process has its own home and data folders, receives no input and is stopped after a fixed time."
+    },
+    {
+      "path": "packages/codeql/tests/test_command_keys_before_builds.py",
+      "scope": "test_no_key_is_loaded_when_nothing_is_analysed",
+      "signature": "9b22d7a590106021d5734fdc3f89f0fbfc1059248af262c6a396bf5b1166c17d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _run to check that the command loads no signing key when it does not analyse results."
+    },
+    {
+      "path": "packages/codeql/tests/test_command_keys_before_builds.py",
+      "scope": "test_the_analysis_after_overlapping_builds_signs_its_results",
+      "signature": "6f5a6818c6a7ae45715d43786260f742bf3bf99f20fa2da285bbac275cf2c3e2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Uses the helper _run to check that results are signed after builds that ran at the same time."
     },
     {
       "path": "packages/codeql/tests/test_curated_queries.py",

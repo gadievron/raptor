@@ -401,6 +401,9 @@ suite is re-run with it, recording a baseline-vs-augmented finding
 diff -- data for whether learned specs widen real coverage. Disable
 with `--no-learned-models`.
 
+A run that analyses its findings loads the signing keys of the response cache
+and of the model scorecard before its first sandboxed command.
+
 ### Phase 5 -- Reporting
 
 The agent writes `codeql_report.json` containing language detection

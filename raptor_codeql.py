@@ -54,6 +54,18 @@ def get_llm_client():
     return get_client()
 
 
+def _will_call_a_model(args: argparse.Namespace) -> bool:
+    """Whether findings of the scan, if there are any, go to a model."""
+    if args.scan_only or args.max_findings <= 0:
+        return False
+    from core.llm.detection import detect_llm_availability
+    try:
+        return detect_llm_availability().llm_available
+    except Exception:  # noqa: BLE001 — get_llm_client reports it after the scan
+        logger.debug("no model foreseen", exc_info=True)
+        return False
+
+
 def get_exploit_validator(work_dir: Path):
     """Initialize exploit validator from existing RAPTOR system."""
     try:
@@ -164,6 +176,12 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     # markers or persisted binaries under an in-flight run.
     from core.run.pin import bootstrap_process_pin
     bootstrap_process_pin(agent.out_dir)
+
+    if _will_call_a_model(args):
+        # The builds of several languages overlap; a key that is first used
+        # after them is refused, and that ends every later sandboxed command.
+        from core.run.agentic_keys import prepare_models
+        prepare_models()
 
     scan_result = agent.run_autonomous_analysis(
         languages=languages,
