@@ -826,7 +826,8 @@ class TestCoccinelleCallerCap:
             run_rule=lambda *a, **k: fake_result,
             # Unrelated consumers of the runner module may import
             # during fixture teardown while the patch is active.
-            contains_script_block=lambda *a, **k: False,
+            SCRIPT_BLOCK_REFUSAL="refused",
+            rule_without_scripts=lambda text: (text, ""),
         )
 
     def test_matches_capped_at_max_callers_per_hop(

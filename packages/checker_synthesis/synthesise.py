@@ -18,7 +18,8 @@ from typing import Any, Protocol
 
 from core.atomic_fs import write_text_atomically
 from core.run.scratch import scratch_dir
-from packages.coccinelle.runner import RESULT_PREFIX, contains_script_block
+from packages.coccinelle.runner import (
+    RESULT_PREFIX, SCRIPT_BLOCK_REFUSAL, rule_without_scripts)
 
 from .languages import detect_engine, fallback_engine
 from .models import (
@@ -131,17 +132,22 @@ def _reject_cocci_scripting(body: str) -> str | None:
     ``@script:`` / ``@initialize:`` / ``@finalize:`` blocks execute
     code inside spatch — an LLM-synthesised rule carrying one is a
     code-execution vector and must never be persisted to the checkers
-    library. Shares the runner's matcher (contains_script_block) so
+    library. Shares the runner's matcher (rule_without_scripts) so
     the gate here and the runner's refusal agree on what counts as a
     scripting block. RAPTOR injects its own COCCIRESULT reporting
     harness at run time; rules need only declarative SmPL.
 
     Returns an error string on rejection, or None if OK.
     """
-    if contains_script_block(body):
+    refusal = rule_without_scripts(body)[1]
+    if refusal and refusal != SCRIPT_BLOCK_REFUSAL:
+        return refusal
+    if refusal:
         return (
             "rule body declares a scripting block (@script:/"
-            "@initialize:/@finalize:) — LLM-synthesised rules must be "
+            "@initialize:/@finalize:), a #spatch line with options or an "
+            "#include of a file in quotes — "
+            "LLM-synthesised rules must be "
             "declarative SmPL only; RAPTOR injects the reporting "
             "harness itself"
         )

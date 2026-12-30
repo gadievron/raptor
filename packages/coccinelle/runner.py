@@ -139,7 +139,7 @@ _COCCI_POS_VAR_DENY = frozenset({
 # harness is appended by _inject_harness AFTER the gate and is
 # exempt by construction.
 _SCRIPT_BLOCK_RE = re.compile(
-    r"\b(?:script|initialize|finalize)\s*:",
+    r"\b(?:script|initialize|finalize)[\s\\]*:",
     re.IGNORECASE,
 )
 
@@ -160,12 +160,14 @@ _LIFECYCLE_BLOCK_RE = re.compile(r"\b(?:initialize|finalize)\s*:", re.IGNORECASE
 _CHAR_LITERAL_CAP = 11  # MUST stay < len("script:ocaml") — pinned by test
 
 
-def _lexical_scan_uncached(
+def _scan_rule(
     text: str, char_literal_cap: int,
-) -> tuple[str, bool]:
+) -> tuple[str, str, bool]:
     """Normalise SmPL rule text the way spatch's lexer sees it.
 
-    Returns ``(view, ambiguous)``. ``view`` is the text with comments
+    Returns ``(view, bare, ambiguous)``. ``bare`` is the text with a space
+    for each comment, its line breaks and all literals kept; rules that may
+    not hold scripts are run from it (see ``rule_without_scripts``). ``view`` is the text with comments
     (``/*...*/`` and ``//`` to end-of-line) turned into whitespace
     and string/char-literal CONTENTS blanked (the quotes stay);
     length-preserving except for stripped comments. ``ambiguous`` is
@@ -204,6 +206,7 @@ def _lexical_scan_uncached(
       header out of a same-line string.
     """
     out: list[str] = []
+    bare: list[str] = []
     i = 0
     n = len(text)
     ambiguous = False
@@ -212,13 +215,16 @@ def _lexical_scan_uncached(
         if c == "/" and i + 1 < n and text[i + 1] == "*":
             end = text.find("*/", i + 2)
             out.append(" ")
+            bare.append(" ")
             if end == -1:
                 break
+            bare.append("\n" * text.count("\n", i, end))
             i = end + 2
             continue
         if c == "/" and i + 1 < n and text[i + 1] == "/":
             nl = text.find("\n", i + 2)
             out.append(" ")
+            bare.append(" ")
             if nl == -1:
                 break
             i = nl  # keep the newline itself
@@ -258,11 +264,13 @@ def _lexical_scan_uncached(
                 if text.find('"', i + 1) != -1:
                     ambiguous = True
                 out.append(c)
+                bare.append(c)
                 i += 1
                 continue
             out.append('"')
             out.append(" " * (end - i - 1))
             out.append('"')
+            bare.append(text[i:end + 1])
             i = end + 1
             continue
         if c == "'":
@@ -293,6 +301,7 @@ def _lexical_scan_uncached(
                 if text.find("'", i + 1) != -1:
                     ambiguous = True
                 out.append(c)
+                bare.append(c)
                 i += 1
                 continue
             if end - i > char_literal_cap:
@@ -301,16 +310,27 @@ def _lexical_scan_uncached(
                 # character so the view stays inspectable.
                 ambiguous = True
                 out.append(c)
+                bare.append(c)
                 i += 1
                 continue
             out.append("'")
             out.append(" " * (end - i - 1))
             out.append("'")
+            bare.append(text[i:end + 1])
             i = end + 1
             continue
         out.append(c)
+        bare.append(c)
         i += 1
-    return "".join(out), ambiguous
+    return "".join(out), "".join(bare), ambiguous
+
+
+def _lexical_scan_uncached(
+    text: str, char_literal_cap: int,
+) -> tuple[str, bool]:
+    """The view of the text and whether its quoting is ambiguous."""
+    view, _bare, ambiguous = _scan_rule(text, char_literal_cap)
+    return view, ambiguous
 
 
 # Keep at most 32 small rule bodies/views. Cache text, never a filename or
@@ -327,12 +347,14 @@ def _lexical_scan(text: str) -> tuple[str, bool]:
     return _lexical_scan_uncached(text, _CHAR_LITERAL_CAP)
 
 # Structured-refusal messages shared by run_rule / run_rules_batched.
-_SCRIPT_BLOCK_REFUSAL = (
+SCRIPT_BLOCK_REFUSAL = (
     "Rule contains a scripting block (@script:/@initialize:/@finalize: "
-    "header or script:-constraint), or quoting too ambiguous to prove "
-    "the absence of one (a multi-char character constant), and "
+    "header or script:-constraint), quoting too ambiguous to prove "
+    "the absence of one (a multi-char character constant), a "
+    "#spatch line with options, or an #include of a file in quotes, and "
     "allow_scripting=False — refused before spatch invocation. "
-    "Scripting blocks execute code inside spatch; pass "
+    "Scripting blocks, also those of an included file, execute code inside "
+    "spatch, and options in the rule change which files are searched; pass "
     "allow_scripting=True only for in-repo, code-trust rules."
 )
 
@@ -347,6 +369,16 @@ _RESULT_MARKER_REFUSAL = (
 )
 
 
+# spatch takes options from a line of the rule such as "#spatch --c++", also
+# from one inside a comment. This pattern accepts more than spatch does.
+_OPTIONS_LINE_RE = re.compile(r"#\s*spatch")
+
+# Before the first rule, #include "FILE" adds the rules and scripting blocks of
+# any file. Further down it is only a pattern for the C code. Both are refused:
+# <FILE> also works as a pattern and never adds rules.
+_INCLUDED_FILE_RE = re.compile(r'#\s*include\s*"')
+
+
 def contains_script_block(rule_text: str) -> bool:
     """True when ``rule_text`` declares an SmPL scripting construct
     (``@script:`` / ``@initialize:`` / ``@finalize:`` rule header, or
@@ -354,6 +386,10 @@ def contains_script_block(rule_text: str) -> bool:
     or when its quoting is lexically AMBIGUOUS (an over-cap
     multi-char char constant) so the scan cannot prove the absence
     of one (see ``_lexical_scan``); both refuse on untrusted paths.
+    So do a ``#spatch`` line, whose options can leave files out without
+    an error, an ``#include`` of a file in quotes, which can hold
+    scripting blocks itself, and any other line with ``#`` that
+    ``rule_without_scripts`` does not know.
 
     Shared gate: the runner refuses such rules unless the caller
     passes ``allow_scripting=True``, and checker synthesis uses the
@@ -362,8 +398,56 @@ def contains_script_block(rule_text: str) -> bool:
     whitespace spellings the real parser accepts cannot slip past a
     raw-text scan (see ``_SCRIPT_BLOCK_RE``).
     """
-    view, ambiguous = _lexical_scan(rule_text)
-    return ambiguous or bool(_SCRIPT_BLOCK_RE.search(view))
+    return bool(rule_without_scripts(rule_text)[1])
+
+
+# The only lines with "#" that a rule without scripts may hold. Coccinelle
+# reads some others, such as #pragma, as one piece up to the end of the line,
+# so that a comment or a quote in them does not mean what it seems to.
+_HASH_LINE_RE = re.compile(
+    r"#[ \t]*(?:include[ \t]*(?:<[\w.+/-]+>|\.\.\.)|(?:define|undef)[ \t]+\w)")
+
+# Coccinelle begins a line at these, the checks below do not.
+_OTHER_LINE_START_RE = re.compile(r"\r(?!\n)|\f")
+
+_SCRIPT_HEADER_RE = re.compile(
+    r"^[^\S\n]*@[^@\n]*\b(?:script|initialize|finalize)\s*:", re.IGNORECASE | re.MULTILINE)
+
+
+def rule_without_scripts(rule_text: str) -> tuple[str, str]:
+    """The text to run for a rule that may not hold scripts, and why not.
+
+    The second value is empty for a rule that may run. The text has no
+    comments, so Coccinelle gets exactly what was checked here: nothing that
+    was taken for a comment reaches it. Line breaks stay, so line numbers do.
+    """
+    if _OTHER_LINE_START_RE.search(rule_text):
+        return "", (
+            "Rule refused: it has a carriage return without a line feed, or a "
+            "form feed. Coccinelle begins a new line there. Use ordinary line ends."
+        )
+    _view, bare, ambiguous = _scan_rule(rule_text, _CHAR_LITERAL_CAP)
+    # What is checked is the text that will run, not the one it came from.
+    view, again, still_ambiguous = _scan_rule(bare, _CHAR_LITERAL_CAP)
+    if (ambiguous or still_ambiguous or again != bare
+            or _SCRIPT_BLOCK_RE.search(view) or _SCRIPT_HEADER_RE.search(bare)
+            or _INCLUDED_FILE_RE.search(view)
+            or _OPTIONS_LINE_RE.search(rule_text)):
+        return "", SCRIPT_BLOCK_REFUSAL
+    lines, given = view.split("\n"), rule_text.split("\n")
+    for number, line in enumerate(lines):
+        for sign in re.finditer("#", line):
+            # A comment over several lines would end the definition early.
+            continues = given[number].count("/*") > given[number].count("*/")
+            if continues or not _HASH_LINE_RE.match(line, sign.start()):
+                return "", (
+                    f"Rule refused at line {number + 1}, "
+                    f"{given[number].strip()[:80]!r}: a rule that may not run "
+                    "scripts can use # only for #include <FILE>, #include ..., "
+                    "#define NAME and #undef NAME, with any comment closed on "
+                    "the same line. Change or remove this line."
+                )
+    return bare, ""
 
 
 def _spatch_tool_paths(spatch: str | None) -> "list[str | PythonRuntimeAlias]":
@@ -741,12 +825,15 @@ def run_rule(
 
     # Scripting gate — refuse before any tempfile write or spatch
     # invocation. See contains_script_block / allow_scripting docs.
-    if not allow_scripting and contains_script_block(rule_text):
-        return SpatchResult(
-            rule=rule_name, rule_path=str(rule),
-            errors=[_SCRIPT_BLOCK_REFUSAL],
-            returncode=-1,
-        )
+    bare = rule_text
+    if not allow_scripting:
+        bare, refusal = rule_without_scripts(rule_text)
+        if refusal:
+            return SpatchResult(
+                rule=rule_name, rule_path=str(rule),
+                errors=[refusal],
+                returncode=-1,
+            )
 
     # Marker gate — an untrusted rule must never carry its own
     # COCCIRESULT emit site: the nonce rewrite below rewrites EVERY
@@ -762,6 +849,7 @@ def run_rule(
             errors=[_RESULT_MARKER_REFUSAL],
             returncode=-1,
         )
+    rule_text = bare
 
     if file_set is not None:
         # Member inputs are relative to the caller, before the child cwd changes.
@@ -1344,13 +1432,16 @@ def run_rules_batched(
         # Scripting + marker gates — same policy as run_rule, applied
         # before the batch tempfile is written. Refused rules never
         # reach spatch (and never reach the batch nonce rewrite).
-        if not allow_scripting and contains_script_block(text):
-            refused[r.stem] = SpatchResult(
-                rule=r.stem, rule_path=str(r),
-                errors=[_SCRIPT_BLOCK_REFUSAL],
-                returncode=-1,
-            )
-            continue
+        bare = text
+        if not allow_scripting:
+            bare, refusal = rule_without_scripts(text)
+            if refusal:
+                refused[r.stem] = SpatchResult(
+                    rule=r.stem, rule_path=str(r),
+                    errors=[refusal],
+                    returncode=-1,
+                )
+                continue
         if not allow_scripting and RESULT_PREFIX in text:
             refused[r.stem] = SpatchResult(
                 rule=r.stem, rule_path=str(r),
@@ -1358,6 +1449,7 @@ def run_rules_batched(
                 returncode=-1,
             )
             continue
+        text = bare
         view, ambiguous = _lexical_scan(text)
         needs_reporter = RESULT_PREFIX not in text and "script:python" not in view
         if ambiguous or _LIFECYCLE_BLOCK_RE.search(view) or needs_reporter:

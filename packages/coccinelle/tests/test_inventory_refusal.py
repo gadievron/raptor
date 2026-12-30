@@ -42,7 +42,6 @@ def sweep(tmp_path, monkeypatch):
     # unavailable-reporter refusal. This sentinel is never parsed or executed.
     monkeypatch.setattr(runner, "read_text_gated", lambda path, *a, **kw:
                         Path(path).stem + "\nscript:python")
-    monkeypatch.setattr(runner, "contains_script_block", lambda _: False)
     monkeypatch.setattr(runner, "_lexical_scan", lambda text: (text, False))
     monkeypatch.setattr(runner, "_LIFECYCLE_BLOCK_RE", SimpleNamespace(
         search=lambda text: state.mode == "isolation" and text.splitlines()[0] == "third"))

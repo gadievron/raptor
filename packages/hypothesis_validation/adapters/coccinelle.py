@@ -17,24 +17,35 @@ from pathlib import Path
 from core.run.scratch import temporary_text
 
 from packages import coccinelle as coccinelle_pkg
-from packages.coccinelle.runner import contains_script_block
+from packages.coccinelle.runner import SCRIPT_BLOCK_REFUSAL, rule_without_scripts
 
 from .base import ToolAdapter, ToolCapability, ToolEvidence, make_sandbox_runner
 
 
-def _contains_forbidden_blocks(rule: str) -> bool:
-    """Return True when the rule declares an SmPL scripting construct
-    (@script:/@finalize:/@initialize: header, or a script:-constraint).
+def _contains_forbidden_blocks(rule: str) -> str:
+    """Why the rule may not run; empty for one that may.
+
+    Refused are an SmPL scripting construct (@script:/@finalize:/@initialize:
+    header, or a script:-constraint) and a line that could hide one.
 
     Delegates to the ONE shared gate — the runner's
-    ``contains_script_block`` — so this adapter, the runner's own
+    ``rule_without_scripts`` — so this adapter, the runner's own
     refusal, and checker synthesis agree on what counts as scripting.
     A local weaker regex previously admitted spellings the real spatch
     parser accepts (comment tokens inside the header, headers spanning
     lines, the constraint form); the shared gate matches over the
     lexer's view of the rule instead of its raw bytes.
     """
-    return contains_script_block(rule)
+    refusal = rule_without_scripts(rule)[1]
+    if refusal != SCRIPT_BLOCK_REFUSAL:
+        return refusal
+    return (
+        "rule contains @script:, @finalize:, or @initialize: "
+        "blocks, a #spatch line with options or an #include of "
+        "a file in quotes; LLM-generated rules must contain only "
+        "declarative SmPL — RAPTOR injects the result-extraction "
+        "scripting itself"
+    )
 
 
 # Tokens that packages/coccinelle's runner keys its COCCIRESULT
@@ -135,16 +146,10 @@ class CoccinelleAdapter(ToolAdapter):
                 error="empty rule",
             )
 
-        if _contains_forbidden_blocks(rule):
+        refusal = _contains_forbidden_blocks(rule)
+        if refusal:
             return ToolEvidence(
-                tool=self.name, rule=rule, success=False,
-                error=(
-                    "rule contains @script:, @finalize:, or @initialize: "
-                    "blocks; LLM-generated rules must contain only "
-                    "declarative SmPL — RAPTOR injects the result-extraction "
-                    "scripting itself"
-                ),
-            )
+                tool=self.name, rule=rule, success=False, error=refusal)
 
         if _contains_harness_suppressors(rule):
             return ToolEvidence(

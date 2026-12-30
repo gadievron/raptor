@@ -188,7 +188,10 @@ Do not emit `script:`, `initialize:`, or `finalize:` rules or
 script-constraints in any spelling: they execute code inside spatch
 and every synthesised rule carrying one is rejected before it
 reaches an engine (the reporting harness is injected automatically
-at run time). Emit declarative SmPL only.
+at run time). Emit declarative SmPL only. The same holds for a
+`#spatch` line and for an `#include` of a file in quotes; write an
+included header as `#include <header.h>`. Of the other lines with `#`
+only `#define NAME` and `#undef NAME` are accepted.
 
 ### Common patterns for security checkers
 

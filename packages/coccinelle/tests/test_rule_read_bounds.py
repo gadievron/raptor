@@ -74,7 +74,7 @@ def test_growth_after_open_is_bounded_and_complete(execution, monkeypatch, withi
     cap = 128
     monkeypatch.setattr(runner, "_RULE_MAX_BYTES", cap)
     initial = bad.read_text()
-    grown = initial + "\n// " + ("appended" if within_budget else "x" * cap) + "\n"
+    grown = initial + ("\nappended();\n" if within_budget else "\n// " + "x" * cap + "\n")
     original_open = gated._open_gated
     grew = False
 
@@ -95,7 +95,7 @@ def test_growth_after_open_is_bounded_and_complete(execution, monkeypatch, withi
     assert grew
     if within_budget:
         assert all(result.ok for result in results.values())
-        assert any("// appended" in text for text in executed)
+        assert any("appended();" in text for text in executed)
     else:
         _assert_refused(results, executed, "byte cap")
 

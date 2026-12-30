@@ -1417,6 +1417,16 @@
    ],
    "verdict": "linear"
   },
+  "packages/coccinelle/runner.py\u001f_SCRIPT_HEADER_RE": {
+   "digests": [
+    "ebc279b7c3c1"
+   ],
+   "exp": 0.89,
+   "rules": [
+    "R"
+   ],
+   "verdict": "linear"
+  },
   "packages/cve_env/cve_env/utils/exploit_text_sanitizer.py\u001fVDB-\\d+(?:[^.\\n]|\\.(?=\\d))*(?:\\.(?!\\d)|\\": {
    "digests": [
     "a5a06b050210"
