@@ -45,7 +45,7 @@ from core.run.toolprobe import probe_patiently
 from core.sandbox._capture import capture_truncated
 from core.security.log_sanitisation import escape_nonprintable, sanitise_for_terminal
 from core.source import ReadBudgetExceededError, read_text_gated
-from core.source.lines import iter_splitlines
+from core.source.lines import iter_splitlines, split_lines
 
 from .models import SpatchMatch, SpatchResult
 
@@ -440,7 +440,7 @@ def rule_without_scripts(rule_text: str) -> tuple[str, str]:
             or _INCLUDED_FILE_RE.search(view)
             or _OPTIONS_LINE_RE.search(rule_text)):
         return "", SCRIPT_BLOCK_REFUSAL
-    lines, given = view.split("\n"), rule_text.split("\n")
+    lines, given = split_lines(view), split_lines(rule_text)
     for number, line in enumerate(lines):
         for sign in re.finditer("#", line):
             # A comment over several lines would end the definition early.

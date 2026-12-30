@@ -463,7 +463,7 @@ def _end_of_build_output(log: str, *, max_chars: int = 2000, max_line: int = 400
     messages remain. The build may print secrets, so they are taken out before
     anything is cut. Control characters stay: escape them to show the text.
     """
-    lines = redact_secrets(log).split("\n")  # a carriage return does not end a marked line
+    lines = redact_secrets(log).split("\n")  # line-model: display text; a carriage return does not end a marked line
     kept = ([line for line in lines if "] [build-stdout] " in line or "] [build-stderr] " in line]
             or [line for line in lines if line.startswith("[")] or lines)
     half = max_line // 2

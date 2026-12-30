@@ -94,7 +94,7 @@ def pack_for_cli(pack: str, cli_version: str | None) -> str:
     return f"{pack}@{release}" if release else pack
 
 
-_PUBLISHED_BY = re.compile(r"^  cliVersion: *([0-9]{1,6}(?:\.[0-9]{1,6}){1,2}) *$", re.MULTILINE)
+_PUBLISHED_BY = re.compile(r"^  cliVersion: *([0-9]{1,6}(?:\.[0-9]{1,6}){1,2}) *\r?$", re.MULTILINE)
 
 _RELEASE_NAME = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,2}")
 
