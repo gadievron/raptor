@@ -42,7 +42,7 @@ def read_regular(path: Path) -> bytes:
         return data
 
 
-def canonical_name(value: str) -> str:
+def _canonical_name(value: str) -> str:
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
@@ -65,7 +65,7 @@ def install(site_packages: Path, evidence: Path, *, skip_absent: bool = False) -
         if skip_absent and not package.exists():
             for candidate in site_packages.glob("*.dist-info/METADATA"):
                 installed = BytesParser().parsebytes(read_regular(regular_path(site_packages, str(candidate.relative_to(site_packages)))))
-                if any(canonical_name(name.strip()) == canonical_name(entry["name"])
+                if any(_canonical_name(name.strip()) == _canonical_name(entry["name"])
                        for name in installed.get_all("Name", [])):
                     raise ValueError("installed distribution changed; refresh notice evidence")
             continue
@@ -82,8 +82,8 @@ def install(site_packages: Path, evidence: Path, *, skip_absent: bool = False) -
             if len(fields) != 1:
                 raise ValueError("missing or ambiguous distribution identity")
             values[header] = fields[0].strip()
-        if (canonical_name(values["Name"]), values["Version"], values[license_header]) != (
-            canonical_name(entry["name"]), entry["version"], entry["license"],
+        if (_canonical_name(values["Name"]), values["Version"], values[license_header]) != (
+            _canonical_name(entry["name"]), entry["version"], entry["license"],
         ):
             raise ValueError(
                 "installed distribution changed; refresh notice evidence with "
