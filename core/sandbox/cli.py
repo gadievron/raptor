@@ -160,7 +160,8 @@ def set_cli_sandbox_floor(label: str) -> None:
     """
     _validate_floor_label(label, surface="--sandbox-floor",
                           allow_none=True)
-    logger.warning(
+    # The first command that the level matters for says so at warning level.
+    logger.info(
         "Sandbox untrusted containment floor set to %r by CLI "
         "--sandbox-floor flag", label,
     )
@@ -290,7 +291,8 @@ def add_cli_args(parser: argparse.ArgumentParser) -> None:
         "--sandbox-floor", choices=list(SANDBOX_FLOOR_CHOICES),
         default=None, dest="sandbox_floor", metavar="TIER",
         help="Per-run consent for the UNTRUSTED containment floor "
-             "(mount-ns | mountless-ns | ns-only | landlock | none). "
+             "(mount-ns: Full | mountless-ns: Shared file view | ns-only: "
+             "No file rules | landlock: File rules only | none). "
              "Untrusted-class work (attacker-derived payloads, PoC "
              "execution, target binaries) refuses to run below this "
              "tier; lanes at or above it are admitted. Lowering "

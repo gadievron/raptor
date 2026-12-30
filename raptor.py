@@ -1934,7 +1934,10 @@ not before; the top-level parser does not declare them directly):
                         floor (both directions: lower to accept a
                         degraded host, raise to pin the full contract
                         over the project setting / env waiver; 'none'
-                        is never a consentable untrusted floor)
+                        is never a consentable untrusted floor).
+                        mount-ns is Full, mountless-ns Shared file
+                        view, ns-only No file rules, landlock File
+                        rules only
   --sandbox-readable-path PATH
                         Extend the read allowlist (repeatable) — the
                         fix when a read-restricting run denies a path

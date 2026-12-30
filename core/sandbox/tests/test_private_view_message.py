@@ -293,6 +293,19 @@ except SandboxSetupError as error:
     assert "own view of the filesystem" not in done.stdout
 
 
+def test_a_run_below_the_full_level_says_so_once(python, tmp_path):
+    # Without a view of its own a command may write to the temporary folder,
+    # which must then not hold the home folder.
+    done = python("import os, sys; os.environ['TMPDIR'] = sys.argv[1]\n" + _NO_NAMESPACES + """
+from core.sandbox import run
+for _ in range(2):
+    print("RAN", run(["/bin/true"], target=sys.argv[1], output=sys.argv[1],
+                     capture_output=True).returncode)
+""", tmp_path / "work", config=False)
+    assert done.stdout.count("RAN 0") == 2, done.stderr[-2000:]
+    assert done.stderr.count("Sandbox level: ") == 1, done.stderr[-2000:]
+
+
 def test_root_is_told_to_use_an_ordinary_user(monkeypatch, capsys):
     from core.sandbox import _spawn
     monkeypatch.setattr(os, "getuid", lambda: 0)

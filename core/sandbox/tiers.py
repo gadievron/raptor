@@ -99,6 +99,30 @@ _TIER_LABELS: dict[ContainmentTier, str] = {
     ContainmentTier.SEATBELT: "seatbelt",
 }
 
+#: The names that users read, beside the value that they type.
+_TIER_NAMES: dict[ContainmentTier, str] = {
+    ContainmentTier.BARE: "No sandbox",
+    ContainmentTier.LANDLOCK_ONLY: "File rules only",
+    ContainmentTier.NS_NOMOUNT: "No file rules",
+    ContainmentTier.MOUNTLESS_NS: "Shared file view",
+    ContainmentTier.MOUNT_NS: "Full",
+    ContainmentTier.SEATBELT: "Full",
+}
+
+#: What a command can do at a level that Full prevents. Linux only.
+_TIER_GIVES_UP: dict[ContainmentTier, str] = {
+    ContainmentTier.BARE:
+        "sandboxed programs can do everything that you can, within limits on time and memory",
+    ContainmentTier.LANDLOCK_ONLY:
+        "sandboxed programs are not kept apart from your other processes and your network, "
+        "see the names of your files, and can change their dates and permissions",
+    ContainmentTier.NS_NOMOUNT:
+        "sandboxed programs can read and change your files",
+    ContainmentTier.MOUNTLESS_NS:
+        "sandboxed programs see the names of your files and can change their dates and "
+        "permissions",
+}
+
 _LABEL_TIERS: dict[str, ContainmentTier] = {
     label: tier for tier, label in _TIER_LABELS.items()
 }
@@ -145,6 +169,17 @@ CONSENTABLE_FLOOR_LABELS = (
 def tier_label(tier: ContainmentTier) -> str:
     """Human/posture label for a tier (``"mount-ns"``, ``"landlock"``...)."""
     return _TIER_LABELS[ContainmentTier(tier)]
+
+
+def tier_name(tier: ContainmentTier) -> str:
+    """Plain name with the value to type: ``"File rules only (landlock)"``."""
+    tier = ContainmentTier(tier)
+    return f"{_TIER_NAMES[tier]} ({_TIER_LABELS[tier]})"
+
+
+def tier_gives_up(tier: ContainmentTier) -> str:
+    """What a level below Full gives up, or an empty text at Full."""
+    return _TIER_GIVES_UP.get(ContainmentTier(tier), "")
 
 
 def label_tier(label: str) -> ContainmentTier:

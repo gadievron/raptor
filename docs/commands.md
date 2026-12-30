@@ -1114,7 +1114,8 @@ target); `build-command` stores per-
 language commands (`build-command.<lang>`; the bare key writes the
 `default` slot); `sandbox-floor` is the standing untrusted
 containment-floor consent, one of
-`mount-ns`/`mountless-ns`/`ns-only`/`landlock` (`none` is refused —
+`mount-ns` (Full), `mountless-ns` (Shared file view), `ns-only` (No file rules)
+or `landlock` (File rules only) (`none` is refused —
 untrusted work never runs bare by consent; a per-run
 `--sandbox-floor` always overrides, see [sandbox](sandbox.md)). `get <key>` prints the bare value and exits 1 when
 unset, for scripting.

@@ -204,6 +204,8 @@ _floor_lowered_banner_warned = False
 # --sandbox-floor flag / the project sandbox-floor setting is the
 # in-force floor source for this process's untrusted-class calls.
 _floor_flag_banner_warned = False
+# The line that names the level of this run, if it is below Full.
+_level_below_full_told = False
 _floor_project_banner_warned = False
 # Host-consent twins: the WSL host-consent marker is the in-force
 # floor source. Banner once per process, AND — unlike the other

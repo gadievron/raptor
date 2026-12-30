@@ -5062,6 +5062,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 # the typed refusal propagate unchanged.
                 _note_floor_refusal(_floor_exc)
                 raise
+            if not effectively_disabled:
+                _tell_level_below_full(delivered, failed=cause is not None)
             if _private_sysv_shm and seccomp_profile and not effectively_disabled:
                 _require_private_ipc_lane(lane, detail, cause)
             if (_landlock_tolerated
@@ -11148,6 +11150,39 @@ def _explicit_untrusted_floor() -> (
     if label is not None:
         return _tiers.label_tier(label), _tiers.FLOOR_SOURCE_PROJECT
     return None, None
+
+
+_WHO_ALLOWED = {
+    _tiers.FLOOR_SOURCE_FLAG: "you, with --sandbox-floor",
+    _tiers.FLOOR_SOURCE_PROJECT: "you, with the project's setting sandbox-floor",
+    _tiers.FLOOR_SOURCE_ENV: "the variable RAPTOR_ALLOW_DEGRADED_UNTRUSTED",
+    _tiers.FLOOR_SOURCE_HOST: "you, for this computer, with raptor wsl-consent",
+}
+
+
+def _tell_level_below_full(
+        delivered: "_tiers.ContainmentTier", *, failed: bool) -> None:
+    """Say once per process that a command runs below the level Full, and why.
+
+    A command that needs no private file view gets none on any host, which is
+    no loss. So only a host without the view counts, or a view that *failed*.
+    """
+    if (sys.platform != "linux" or delivered >= _tiers.ContainmentTier.MOUNT_NS
+            or not (failed or not (check_net_available() and check_mount_available()))
+            or not state.warn_once("_level_below_full_told")):
+        return
+    floor, source = resolve_untrusted_floor()
+    if source in _WHO_ALLOWED and floor <= delivered:
+        allowed = _WHO_ALLOWED[source]
+    else:
+        allowed = ("RAPTOR's default, for its own tools only. Code from the project "
+                   "is not run at this level")
+    logger.warning(
+        "Sandbox level: %s instead of Full, because %s. Given up: %s. Allowed by: %s.",
+        _tiers.tier_name(delivered),
+        "the full sandbox could not be set up for a command" if failed
+        else "this computer or container does not allow more",
+        _tiers.tier_gives_up(delivered), allowed)
 
 
 def _host_consented_floor() -> "_tiers.ContainmentTier | None":

@@ -524,7 +524,7 @@
     "core/sage/tests/test_understand_recall_gate.py": "ab0b39762813bac1110962f03a8385dab9ad9c46103861ea716ea701bfef02d6",
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
     "core/sandbox/tests/capability.py": "9a0459671d486de971f49a2c63b9ddb39820acb2ce9bfd7ad11432fd7edf5b9a",
-    "core/sandbox/tests/conftest.py": "4c787a0b950ec34f495799df9878bf11aa280b61421a4c44b3ccea195bfb1bf2",
+    "core/sandbox/tests/conftest.py": "fd5066ad4097dfadbb9e865a60d2ae0feb851caa8dfb71ded76edee7c1b5f39c",
     "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5",
     "core/sandbox/tests/pipe_host.py": "b11e01696e4167a02dfe78f1b036da61af62f9614f3e71f8d3f07c2c5aff74fe",
     "core/sandbox/tests/socket_server.py": "ea1f08384fd16cb00f2a05002b4e5a0899ed867359cf10470ee7df20875130d6",
@@ -607,7 +607,7 @@
     "core/sandbox/tests/test_pidns_proc_mount.py": "3d0073b0ad5b2640e4b6a80b491a0d3f9c87b26637a2b2fa45bda848ca9a8d48",
     "core/sandbox/tests/test_preexec_oom.py": "e8a59c805817ef71d25c5ece651c8d2ca8380929f99eaa41c7ae6fad00f5f80c",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
-    "core/sandbox/tests/test_private_view_message.py": "7dfa1bd0dd11aec5d6dfb32597278cbd6b688834a4fb8e4d8d473638dc90ee96",
+    "core/sandbox/tests/test_private_view_message.py": "ec05b7b1632225fe214b6227ccbf2b446bdb63a07634fe94b2c4912724613d0d",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_programs_below_home.py": "c09ad46a8c115552ca66e5456140437b05bd254538fb9e450885f66dd7c25846",
     "core/sandbox/tests/test_programs_left_out_of_path.py": "ba218f4a031d8c55f45e8d7397c64b05f33199bef39c0b2b5e26cad4934e9337",
@@ -26130,6 +26130,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start a scan with a CodeQL stage on a project that holds only a text file, on a host without a private file view. Check that it continues to Semgrep, and that it stops if a language is given."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_run_below_the_full_level_says_so_once",
+      "signature": "35df8e47a8f08041bc8c3adee8fa099908e7792bab4603ad6de80bd00a1202ed",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a harmless command twice on a host without a private file view. Check that one line names the level of the sandbox."
     },
     {
       "path": "core/sandbox/tests/test_private_view_message.py",

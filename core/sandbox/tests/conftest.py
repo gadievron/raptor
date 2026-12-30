@@ -300,6 +300,7 @@ def _sandbox_state_guard(_process_pin_state):
         "_nproc_pressure_degrade_warned",
         "_floor_lowered_banner_warned",
         "_floor_flag_banner_warned",
+        "_level_below_full_told",
         "_floor_project_banner_warned",
         "_floor_host_banner_warned",
         "_floor_host_degrade_notice_warned",

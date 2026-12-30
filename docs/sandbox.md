@@ -353,14 +353,19 @@ The sandbox enforces untrusted-execution requirements through a single
 two-sided contract instead of per-lane checks. Execution lanes form a
 total order of **containment tiers** per platform:
 
-| Tier | Lane | Delivers |
-|---|---|---|
-| `mount-ns` | fork spawn backend | pivot_root bind tree, full namespace set, fresh procfs, Landlock, seccomp |
-| `mountless-ns` | fork spawn backend, no bind tree | full namespace set, fresh procfs, Landlock, seccomp; host paths visible by name |
-| `ns-only` | fork spawn backend, Landlock-absent mode | full namespace set, fresh procfs, seccomp; no Landlock filesystem/TCP policy (kernels without Landlock, floor-consented only) |
-| `landlock` | plain subprocess | Landlock, seccomp, rlimits; host namespaces |
-| `none` | plain subprocess | rlimits only |
-| `seatbelt` | macOS `sandbox-exec` | SBPL write/read scoping, network denial, process-info denial (macOS's top tier; never compared to Linux tiers) |
+| Tier | Name | Lane | Delivers |
+|---|---|---|---|
+| `mount-ns` | Full | fork spawn backend | pivot_root bind tree, full namespace set, fresh procfs, Landlock, seccomp |
+| `mountless-ns` | Shared file view | fork spawn backend, no bind tree | full namespace set, fresh procfs, Landlock, seccomp; host paths visible by name |
+| `ns-only` | No file rules | fork spawn backend, Landlock-absent mode | full namespace set, fresh procfs, seccomp; no Landlock filesystem/TCP policy (kernels without Landlock, floor-consented only) |
+| `landlock` | File rules only | plain subprocess | Landlock, seccomp, rlimits; host namespaces |
+| `none` | No sandbox | plain subprocess | rlimits only |
+| `seatbelt` | Full | macOS `sandbox-exec` | SBPL write/read scoping, network denial, process-info denial (macOS's top tier; never compared to Linux tiers) |
+
+If a run on Linux gets less than Full, RAPTOR says so in one line that starts
+with `Sandbox level:`. It names the level, what is given up and who allowed it.
+A lower level is no way out beside a models config or one of RAPTOR's signing
+keys: every sandboxed command then needs Full.
 
 Each call resolves a **floor** once at entry: untrusted work
 (`run_untrusted*` and every caller passing the `require_fresh_procfs`

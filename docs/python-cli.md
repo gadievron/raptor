@@ -76,7 +76,9 @@ modes do not accept them and reject them with an
                                            Per-run consent for the untrusted containment
                                            floor (lower to accept a degraded host, raise to
                                            pin the full contract; 'none' is never a
-                                           consentable untrusted floor)
+                                           consentable untrusted floor). mount-ns is
+                                           Full, mountless-ns Shared file view, ns-only
+                                           No file rules, landlock File rules only
 --sandbox-readable-path PATH               Extend the sandbox read allowlist (repeatable)
 --sandbox-tool-path DIR                    Make an operator-installed tool dir visible
                                            inside the sandbox (repeatable; read-only)
