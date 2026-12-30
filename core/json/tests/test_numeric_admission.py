@@ -16,7 +16,7 @@ def backend(request):
         yield
 
 
-def read_document(mode, text, tmp_path):
+def _read_document(mode, text, tmp_path):
     path = tmp_path / 'owned.json'
     path.write_text(text, encoding='utf-8')
     if mode == 'text':
@@ -46,16 +46,16 @@ MODES = ['text', 'hook', 'bounded-text', 'bounded-file', 'jsonc', 'file', 'comme
 def test_strict_readers_reject_exponent_overflow(backend, mode, token, tmp_path):
     text = '{"nested":{"value":' + token + '}}'
     if mode == 'comments':
-        assert read_document(mode, text, tmp_path) is None
+        assert _read_document(mode, text, tmp_path) is None
     else:
         with pytest.raises(ValueError):
-            read_document(mode, text, tmp_path)
+            _read_document(mode, text, tmp_path)
 
 
 @pytest.mark.parametrize('mode', MODES)
 @pytest.mark.parametrize('token', ['1e308', '-1e308', '1.5e-3', '5e-324', '1e-999', '-0.0'])
 def test_strict_readers_preserve_finite_numbers(backend, mode, token, tmp_path):
-    result = read_document(mode, '{"value":' + token + ',"quoted":"1e999"}', tmp_path)
+    result = _read_document(mode, '{"value":' + token + ',"quoted":"1e999"}', tmp_path)
     assert result == {'value': float(token), 'quoted': '1e999'}
     assert math.copysign(1, result['value']) == math.copysign(1, float(token))
 
@@ -95,4 +95,4 @@ def test_metadata_numeric_admission_preserves_status_rendering(backend, token, e
 @pytest.mark.parametrize('mode', ['bounded-text', 'bounded-file', 'hook', 'comments'])
 def test_exact_large_integers_remain_exact(mode, tmp_path):
     integer = 2 ** 100 + 123
-    assert read_document(mode, '{"value":' + str(integer) + '}', tmp_path) == {'value': integer}
+    assert _read_document(mode, '{"value":' + str(integer) + '}', tmp_path) == {'value': integer}
