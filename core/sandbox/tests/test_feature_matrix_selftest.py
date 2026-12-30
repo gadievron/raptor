@@ -176,6 +176,8 @@ def test_the_command_check_runs_in_stock_containers_only(tmp_path, lanes):
     ("docker", 3, "RAPTOR's own signing key is in use", True),
     ("docker", 3, "A models config is present", False),
     ("docker", 0, "", False),
+    ("image", 3, "RAPTOR's own signing key is in use", True),
+    ("image", 0, "", False),
     ("podman", 3, "RAPTOR's own signing key is in use", True),
     ("podman", 0, "", False),  # it says that all is well, but there is no finding
     ("podman", 1, "", False),
@@ -192,3 +194,14 @@ def test_the_command_check_judges_what_codeql_answers(tmp_path, monkeypatch, eng
     else:
         with pytest.raises(commands.Wrong):
             checks.codeql()
+
+
+def test_the_published_image_is_checked_with_its_own_semgrep_in_a_stock_container():
+    workflow = Path(_REPO_ROOT, ".github/workflows/dockerhub-publish.yml").read_text(encoding="utf-8")
+    check = workflow.split("commands.py /workspaces/raptor /tmp image")[0].rsplit("docker run", 1)[1]
+    assert "--network none" in check
+    # The checkout is read-only there, and RAPTOR keeps CodeQL's databases in it.
+    assert "target=/workspaces/raptor,readonly" in check
+    assert "--tmpfs /workspaces/raptor/codeql_dbs:mode=1777" in check
+    assert "--security-opt" not in check and "--cap-add" not in check and "--privileged" not in check
+    assert workflow.index("commands.py /workspaces/raptor") < workflow.index("- name: Publish verified image")

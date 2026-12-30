@@ -2,10 +2,13 @@
 """Run RAPTOR's own commands in this container, as a user would.
 
 Only the ``semgrep`` and ``codeql`` programs are replaced; each reports one
-known finding in a tiny project. The result is a junit file, like that of the
-test tiers, so that report.py counts a wrong answer as a failure.
+known finding in a tiny project. ``image`` is the published container image
+under stock Docker: there ``semgrep`` is the one of the image, without a
+network. The image holds only a launcher for CodeQL, so that stays replaced.
+The result is a junit file, like that of the test tiers, so that report.py
+counts a wrong answer as a failure.
 
-Usage: commands.py REPO RESULTS docker|podman
+Usage: commands.py REPO RESULTS docker|podman|image
 """
 
 import json
@@ -70,7 +73,12 @@ class Commands:
         for path in (self.target, programs, folder / "home", folder / "tmp"):
             path.mkdir(mode=0o700)
         (self.target / "app.py").write_text("import os\nprint(os.name)\n")
-        for name, text in (("semgrep", _SEMGREP), ("codeql", _CODEQL)):
+        replaced = {"codeql": _CODEQL, "semgrep": _SEMGREP}
+        if engine == "image":
+            del replaced["semgrep"]
+            # In two parts, so that no scanner takes this file for a leak.
+            (self.target / "app.py").write_text("KEY = '" + "AK" "IA" + "Q" * 16 + "'\n")
+        for name, text in replaced.items():
             (programs / name).write_text(text)
             (programs / name).chmod(0o755)
         self.env = {
@@ -79,6 +87,12 @@ class Commands:
             # RAPTOR asks whether the first hop to the rule packs answers. This one does, and leads nowhere.
             "HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "NO_PROXY": "127.0.0.1,localhost",
         }
+        if engine == "image":
+            # As the user finds it: the paths of the image, and no way to the rule packs.
+            self.env = {name: value for name, value in self.env.items() if "PROXY" not in name}
+            self.env["PATH"] = os.pathsep.join([str(programs), os.environ["PATH"]])
+            if "PYTHONPATH" in os.environ:
+                self.env["PYTHONPATH"] = os.environ["PYTHONPATH"]
 
     def run(self, command: str, *options: str) -> tuple[int, str, Path]:
         from core.security.log_sanitisation import sanitise_for_terminal
@@ -99,7 +113,7 @@ class Commands:
         metrics = json.loads((out / "scan_metrics.json").read_text())
         expect(metrics["total_findings"] == 1, f"scan reports {metrics['total_findings']} findings, not 1")
         expect(metrics["semgrep_failed_packs"] == [], f"rule packs failed: {metrics['semgrep_failed_packs']}")
-        if self.engine == "docker":
+        if self.engine != "podman":
             expect("without namespace isolation" in text, "scan does not say that its isolation is weaker")
         return "reported the known finding"
 
@@ -108,7 +122,7 @@ class Commands:
         # Stock Docker allows no private view of the files, which RAPTOR's
         # signing key needs. Whoever makes it work there changes this line.
         # Podman's defaults differ between versions: it may work or refuse.
-        allowed = (3,) if self.engine == "docker" else (0, 3)
+        allowed = (0, 3) if self.engine == "podman" else (3,)
         expect(code in allowed, f"codeql ended with {code}, not {' or '.join(map(str, allowed))}")
         if code == 3:
             expect("RAPTOR's own signing key" in text, "codeql does not name the reason for its refusal")
@@ -124,7 +138,7 @@ class Commands:
 
 def main() -> int:
     repo, results, engine = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), sys.argv[3]
-    if engine not in ("docker", "podman"):
+    if engine not in ("docker", "podman", "image"):
         raise SystemExit(f"unknown engine: {engine}")
     sys.path.insert(0, str(repo))
     suite = ET.Element("testsuite", name="commands")
@@ -149,7 +163,8 @@ def main() -> int:
     root = ET.Element("testsuites")
     root.append(suite)
     ET.ElementTree(root).write(results / "junit-1.xml")
-    return 0  # as in the test tiers, report.py judges the junit file
+    # As in the test tiers, report.py judges the junit file. No report.py runs beside the image.
+    return 1 if failures and engine == "image" else 0
 
 
 if __name__ == "__main__":

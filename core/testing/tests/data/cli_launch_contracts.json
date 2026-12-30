@@ -567,7 +567,7 @@
     "core/sandbox/tests/test_fd12_readable_arm.py": "eff15861f156d04536ca30df30d7b1175fef675db872f6bfd7fb1744a161471f",
     "core/sandbox/tests/test_fd_exec_deny.py": "e222eebd96f0561bbb92332c1365205a3e76054416619bb47c5cb18d266fca71",
     "core/sandbox/tests/test_fd_sweep.py": "7c270ed0c63b9a63388c82afcb6d776eb3fe89be871d49fd14e496dd71406e6f",
-    "core/sandbox/tests/test_feature_matrix_selftest.py": "271906db3a939236653cc2d6977ea9575d8375aa102701b9a8b60d66ceda88a0",
+    "core/sandbox/tests/test_feature_matrix_selftest.py": "4143534c51a9d5fcd89ab1d3c90388ac55e1cf7b75eed99e02023b04702e5d82",
     "core/sandbox/tests/test_floor_contract.py": "d259a56279f915fe63c8c89d4784683998740692e51b0b6c5790acd23a697935",
     "core/sandbox/tests/test_fork_safe_warn.py": "2e042124b0e201cc50b8bd3aeed712e88eb4216e7223a5df8674b0e45724ad39",
     "core/sandbox/tests/test_fork_safe_warn_sites.py": "6a3e89f49804616f32c89fc33ef6695b78f20f1e20cd5936ea4a615babfef0bf",

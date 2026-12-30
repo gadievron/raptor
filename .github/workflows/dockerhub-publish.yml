@@ -206,7 +206,8 @@ jobs:
             python3 /usr/local/libexec/check-browser.py
           '
 
-      - name: Verify confined Debian Chromium
+      - name: Verify confined Debian Chromium, scan and codeql
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           browser_image="raptor-browser-check:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -223,6 +224,15 @@ jobs:
           docker run --rm --network none \
             --mount type=bind,source="$GITHUB_WORKSPACE",target=/workspaces/raptor,readonly \
             "$browser_image" semgrep --version
+          # RAPTOR's own commands with the Semgrep of the image, started as
+          # the README says: no option that loosens the container. The checkout
+          # belongs to another user, so CodeQL's databases get a place of their own.
+          mkdir -p codeql_dbs
+          docker run --rm --network none \
+            --mount type=bind,source="$GITHUB_WORKSPACE",target=/workspaces/raptor,readonly \
+            --tmpfs /workspaces/raptor/codeql_dbs:mode=1777 \
+            --env PYTHONDONTWRITEBYTECODE=1 "$browser_image" \
+            python3 core/sandbox/scripts/feature-matrix/bin/commands.py /workspaces/raptor /tmp image
 
       - name: Export immutable image
         id: export_image
