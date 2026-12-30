@@ -97,6 +97,16 @@ def test_a_verified_old_version_stays_as_before(semgrep):
     assert len(log.read_text().splitlines()) == 1
 
 
+def test_the_report_does_not_ask_again(semgrep, monkeypatch):
+    log = semgrep(delay=600, limit=1.0)
+    assert runner.scope_isolation_available()
+    asked = log.read_text()
+    monkeypatch.setattr(runner, "_SCOPE_UNANSWERED", (None, 0.0))
+    toolprobe._reset_probe_cache()
+    assert runner.scope_limitation() == ""
+    assert log.read_text() == asked
+
+
 @pytest.mark.parametrize("returncode,stderr,refused", [
     pytest.param(None, "", False, id="no-answer"),
     pytest.param(0, "", False, id="accepted"),

@@ -228,6 +228,7 @@ def _reset_scope_probe_cache() -> None:
     """Clear process state; also replace a possibly inherited locked mutex."""
     global _SCOPE_PROBE_LOCK, _SCOPE_PROBE_CACHE, _SCOPE_PROBE_PENDING, _SCOPE_UNANSWERED
     _SCOPE_UNANSWERED = (None, 0.0)
+    _SCOPE_OPTION_LEFT_OUT.clear()
     _SCOPE_PROBE_LOCK = threading.Lock()
     _SCOPE_PROBE_CACHE = None
     _SCOPE_PROBE_PENDING = None
@@ -356,7 +357,24 @@ def _scope_version(semgrep_bin: str | None = None) -> tuple[int, ...] | None:
         raise
 
 
+#: Launchers that the scans of this process used without the scope option (True)
+#: or with it (False). One scan without it is enough for True.
+_SCOPE_OPTION_LEFT_OUT: dict[str, bool] = {}
+
+
+def _launcher(semgrep_bin: str | None) -> str:
+    return os.path.realpath(shutil.which(semgrep_bin or _SEMGREP_BIN) or semgrep_bin or _SEMGREP_BIN)
+
+
 def scope_isolation_available(semgrep_bin: str | None = None) -> bool:
+    """:func:`_scope_isolation_available`, remembered for the report."""
+    available = _scope_isolation_available(semgrep_bin)
+    launcher = _launcher(semgrep_bin)
+    _SCOPE_OPTION_LEFT_OUT[launcher] = _SCOPE_OPTION_LEFT_OUT.get(launcher, False) or not available
+    return available
+
+
+def _scope_isolation_available(semgrep_bin: str | None = None) -> bool:
     """True when semgrep supports ``--x-ignore-semgrepignore-files``.
 
     Below-floor versions let hostile targets steer scan scope via
@@ -393,9 +411,18 @@ def _scope_option_refused(semgrep_bin: str | None = None) -> bool:
 
 
 def scope_limitation(semgrep_bin: str | None = None) -> str:
-    """What a scan with this Semgrep can miss, in words; empty when nothing is known."""
+    """What a scan with this Semgrep can miss, in words; empty when nothing is known.
+
+    Semgrep is asked only if no scan has done so: a Semgrep that hangs must not
+    hold up the report as well.
+    """
     available = is_available() if semgrep_bin is None else is_available(semgrep_bin)
-    if not available or scope_isolation_available(semgrep_bin):
+    if not available:
+        return ""
+    left_out = _SCOPE_OPTION_LEFT_OUT.get(_launcher(semgrep_bin))
+    if left_out is None:
+        left_out = not scope_isolation_available(semgrep_bin)
+    if not left_out:
         return ""
     floor = ".".join(str(part) for part in _SCOPE_ISOLATION_MIN_VERSION)
     return ("Semgrep: files on the project's .semgrepignore list or on Semgrep's own default "
