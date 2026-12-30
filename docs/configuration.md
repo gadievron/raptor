@@ -54,7 +54,7 @@ based on system hardware.
 | `max_codeql_workers` | `"auto"` | Parallel CodeQL DB builds/analyses; auto = half CPUs, capped at 8 and RAM-limited. Per-invocation `-j` is divided between concurrent builds when `codeql_threads` is auto; an explicit numeric `codeql_threads` is never second-guessed |
 | `max_fuzz_parallel` | `"auto"` | AFL++ parallel instances ceiling; auto = half CPUs |
 | `max_inventory_workers` | `"auto"` | Tree-sitter extractor pool; auto = half CPUs, cap 8 |
-| `max_json_memo_mb` | `128` | In-process JSON cache budget |
+| `max_json_memo_mb` | `128` | Budget in MiB per in-memory JSON cache. The cache drops the least recently used entries first but keeps the newest entry even if it exceeds the budget. This does not limit total process memory. |
 | `sca_cache_max_mb` | `2048` | Disposable SCA disk-cache budget in MiB, including stress checkouts; 0 disables automatic cleanup |
 | `sca_stress_cache_max_mb` | `512` | Idle stress-checkout sub-budget in MiB; 0 removes all idle checkouts during maintenance |
 
