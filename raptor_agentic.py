@@ -3948,7 +3948,10 @@ def main() -> int:
     # check needs them). Default autodetect is deferred to the
     # post-scan call site below — CodeQL may compile the target
     # (C/C++/Go/Java), leaving build artefacts that autodetect finds.
-    from core.analysis.binary_oracle_cli import apply_to_config
+    from core.analysis.binary_oracle_cli import apply_to_config, missing_edges_notice
+    no_edges = missing_edges_notice(args)
+    if no_edges:
+        print(f"⚠️  {no_edges}", file=sys.stderr)
     if getattr(args, "binary", None) or getattr(args, "no_binary_oracle", False):
         apply_to_config(args, Path(args.repo))
 
@@ -6266,6 +6269,8 @@ def main() -> int:
         print()
         for text in _outcome_lines(outcome):
             print(sanitise_for_terminal(text, max_len=1000))
+    if no_edges:
+        print(f"\n⚠️  {no_edges}")
 
     # Coverage nudge: /agentic reviews what the scanners flag; make the
     # size of what it DIDN'T review visible instead of implying

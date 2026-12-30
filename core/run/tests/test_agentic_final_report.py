@@ -533,3 +533,16 @@ def test_a_validation_without_anything_to_do_is_no_gap(tmp_path, monkeypatch, ca
     _closing, report, _out = _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--validate")
     named = "The validation (--validate) did not finish: the reason." in json.dumps(report["outcome"])
     assert named is not nothing_to_do
+
+
+@_whole_command
+def test_missing_call_edges_are_named_at_the_start_and_at_the_end(tmp_path, monkeypatch, capsys):
+    notice = "--binary-edges: the program radare2 (r2) is missing"
+    monkeypatch.setattr("core.analysis.binary_oracle_cli.missing_edges_notice", lambda _args: notice)
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    shown = {}
+
+    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--binary-edges", before=shown)
+
+    assert notice in shown["err"]
+    assert notice in shown["out"].split("RAPTOR AGENTIC WORKFLOW")[1]

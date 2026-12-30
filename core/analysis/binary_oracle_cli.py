@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 from pathlib import Path
 
 from core.security.log_sanitisation import (
@@ -875,6 +876,18 @@ def resolve_target_kind(args) -> str:
             or getattr(args, "target_kind", "auto") or "auto")
 
 
+def missing_edges_notice(args) -> str:
+    """What ``--binary-edges`` cannot do without radare2; empty when it can."""
+    if not getattr(args, "binary_edges", False) or getattr(args, "no_binary_oracle", False):
+        return ""
+    if shutil.which("r2"):
+        return ""
+    from packages.describe.package_manager import format_install_advice
+    return ("--binary-edges: the program radare2 (r2) is missing, so no calls are read "
+            "from the built program; only results saved earlier can be used. "
+            f"Install it with: {format_install_advice('radare2')}")
+
+
 def apply_to_config(args, repo: Path, parser=None) -> tuple[str, ...]:
     """Resolve binary paths AND mutate ``RaptorConfig``. Single call
     site for both CLIs so they can't diverge."""
@@ -903,6 +916,7 @@ def apply_to_config(args, repo: Path, parser=None) -> tuple[str, ...]:
 __all__ = [
     "add_binary_args",
     "apply_to_config",
+    "missing_edges_notice",
     "resolve_binary_paths",
     "resolve_target_kind",
 ]

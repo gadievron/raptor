@@ -101,7 +101,7 @@ source .venv/bin/activate                                         # use the inst
 | meteorjson | MPL-2.0 AND (Apache-2.0 OR MIT) | Optional faster JSON backend; the existing `orjson` project extra installs `meteorjson[orjson]`, with stdlib fallback when absent. |
 | cvss | LGPL-3.0-or-later | Optional CVSS v4 scoring for SCA (`[cvss]` extra) |
 | pwntools | MIT | Binary exploit analysis (ELF parsing, gadget search) — optional at runtime; pinned in the `sandbox-wrappers` dependency group |
-| r2pipe | MIT | Python bridge for radare2 (binary disassembly, call-graph extraction, `--binary-edges`) |
+| r2pipe | MIT | Python bridge for radare2 (binary disassembly, call-graph extraction) for `/binary` and the analysis before `/fuzz`; `--binary-edges` needs only the `radare2` program |
 | pyghidra | Apache 2.0 | Ghidra bridge — in-process analysis via pyghidra's sandboxed JVM worker |
 | frida | wxWindows | Dynamic instrumentation (Frida validation bridge, coverage bridge) |
 | jsonschema | MIT | SARIF full-schema validation and orchestrated-report contract checking |

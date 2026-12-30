@@ -840,3 +840,23 @@ class TestProjectBinaryWitnessGate:
                            identity=identity)
         assert paths == [b.resolve(), b.resolve()]
         assert identity == {key: None}
+
+
+class TestMissingEdgesNotice:
+    """A run that was asked for call edges says when it cannot read them."""
+
+    @pytest.mark.parametrize(("found", "flags", "told"), [
+        (None, {"binary_edges": True}, True),
+        ("/usr/bin/r2", {"binary_edges": True}, False),
+        (None, {"binary_edges": False}, False),
+        (None, {"binary_edges": True, "no_binary_oracle": True}, False),
+    ])
+    def test_only_a_request_without_radare2_is_told(self, monkeypatch, found, flags, told):
+        from core.analysis import binary_oracle_cli
+        monkeypatch.setattr(binary_oracle_cli.shutil, "which",
+                            lambda name, *_a, **_k: found if name == "r2" else None)
+        text = binary_oracle_cli.missing_edges_notice(SimpleNamespace(**flags))
+        assert bool(text) is told
+        if told:
+            assert "radare2 (r2) is missing" in text
+            assert "Install it with:" in text

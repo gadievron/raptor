@@ -707,8 +707,11 @@ Examples:
     # auto-detect walk, active-project binary layering, RaptorConfig
     # mutation, and the no-leak-across-runs guarantee. raptor_agentic.py
     # uses the same call site to keep behaviour aligned.
-    from core.analysis.binary_oracle_cli import apply_to_config
+    from core.analysis.binary_oracle_cli import apply_to_config, missing_edges_notice
     apply_to_config(args, Path(args.repo), parser=parser)
+    no_edges = missing_edges_notice(args)
+    if no_edges:
+        print(f"⚠️  {no_edges}", file=sys.stderr)
     # Project trust markers (schema v4): resolve the active project's
     # 'config' / 'build' markers into args.trust_repo / args.traced_build.
     # Per-run flags always win (negative > positive > marker > off);
@@ -745,7 +748,12 @@ Examples:
     apply_project_sandbox_floor(args)
 
     try:
-        run_autonomous_workflow(args)
+        try:
+            run_autonomous_workflow(args)
+        finally:
+            # Below the summary, whichever way the run ends.
+            if no_edges:
+                print(f"⚠️  {no_edges}")
     except KeyboardInterrupt:
         print("\n\nWorkflow interrupted by user")
         sys.exit(130)
