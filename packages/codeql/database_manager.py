@@ -3262,6 +3262,8 @@ class DatabaseManager:
                         cached=False,
                     )
 
+        # Not in finishing order: the later steps follow this order.
+        results = {lang: results[lang] for lang in language_build_map}
         if source is not None:
             self._record_source_after_all_builds(repo_path, source, results, audit_run_dir)
         return results

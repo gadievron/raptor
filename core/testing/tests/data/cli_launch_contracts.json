@@ -1346,6 +1346,7 @@
     "packages/static-analysis/tests/test_compiler_scan.py": "de26b31e9c99fef33c5a340771d30ce3bbfe91427b1b4248e3141e47d4e0941c",
     "packages/static-analysis/tests/test_compiler_stack_return.py": "6c5293f704d1194510790757eba679a9cdeb671924f495ec9bb0229707d25202",
     "packages/static-analysis/tests/test_pack_applicability.py": "f3ab9f5ac6fff7132d925ea4436e2dc584e603b59c2aab5d01cf94e41a977a28",
+    "packages/static-analysis/tests/test_pack_order.py": "3af9b01a4d903ae494d0798613ddc4649052043fe3f52be53ec7f306e62a5f53",
     "packages/static-analysis/tests/test_python_sql_stage.py": "12dc14041dff69dd6a36e225fcc2cb37bc8b12e17df845706c0fa18d145e6a7a",
     "packages/static-analysis/tests/test_resolve_baseline_packs.py": "24cc8e302504027526b1ea2347ed4c20aa940c564e7fff1428ae31d41bf05698",
     "packages/static-analysis/tests/test_resolve_rules_applied.py": "8660fc965fcc2acb8a555f14ab846c59d1d74d21862e6e95bd1bdf39c3041f3d",
@@ -51555,6 +51556,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the module used to check which rule sets apply to the sample input."
+    },
+    {
+      "path": "packages/static-analysis/tests/test_pack_order.py",
+      "scope": "",
+      "signature": "f8e0279e78a774b488b575964f31bf6d04030bf5f0d46a1ea675e965525ee300",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the Semgrep scanner to test that its results do not depend on which rule pack finishes first."
     },
     {
       "path": "packages/static-analysis/tests/test_python_sql_stage.py",

@@ -1485,6 +1485,7 @@ def semgrep_scan_parallel(
     # In the order of the rule packs, not in the order in which they finished:
     # --max-findings takes the first findings, and equal runs must get equal ones.
     sarif_paths = [landed[future] for future in future_to_config if future in landed]
+    failed_scans = [name for name, _config in configs if name in failed_scans]
 
     # Detect the missing-SARIF case (worker returned success + a
     # SARIF path, but no file actually exists on disk). Pre-fix,
@@ -1494,7 +1495,7 @@ def semgrep_scan_parallel(
     # returned-path string) so any drop between worker-return and
     # file-landing — filesystem error, sandbox teardown, race —
     # registers as a failure.
-    submitted_names = {name for name, _ in configs}
+    submitted_names = dict.fromkeys(name for name, _ in configs)
     silently_dropped = []
     for name in submitted_names:
         suffix = _sanitize_pack_name(name)
@@ -1599,7 +1600,7 @@ def semgrep_scan_sequential(
     # Detect silent drops the same way semgrep_scan_parallel does —
     # worker may report success while no SARIF actually exists on
     # disk. Cross-check submitted names against on-disk files.
-    submitted_names = {name for name, _ in configs}
+    submitted_names = dict.fromkeys(name for name, _ in configs)
     silently_dropped = []
     for name in submitted_names:
         suffix = _sanitize_pack_name(name)

@@ -1433,7 +1433,8 @@ class QueryRunner:
                         suite_name="unknown",
                     )
 
-        return results
+        # Not in finishing order: reports read the files in this order.
+        return {lang: results[lang] for lang in databases}
 
     def analyze_iris_packs(
         self,
@@ -1521,7 +1522,7 @@ class QueryRunner:
                         duration_seconds=0.0, errors=[str(e)],
                         suite_name="raptor-iris-local",
                     )
-        return results
+        return {lang: results[lang] for lang in analyzable}
 
     def analyze_curated_packs(
         self,
@@ -1610,7 +1611,7 @@ class QueryRunner:
                         duration_seconds=0.0, errors=[str(e)],
                         suite_name="raptor-curated",
                     )
-        return results
+        return {lang: results[lang] for lang in analyzable}
 
     def _run_iris_pack(
         self, lang: str, db: Path, pack_dir: Path, out_dir: Path,
