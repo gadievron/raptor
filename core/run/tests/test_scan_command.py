@@ -4,9 +4,11 @@ Only the ``semgrep`` program is replaced. Each test looks for the finding in
 the result, because a scan that lost everything can also end quietly.
 """
 
+import subprocess
+
 import pytest
 
-from core.run.tests.test_scanner_failures_end_to_end import lab  # noqa: F401 -- fixture
+from core.run.tests.test_scanner_failures_end_to_end import _REPO, lab  # noqa: F401 -- fixture
 
 pytestmark = pytest.mark.wall_budget(60)  # A whole real scan takes seconds, and more on a busy runner.
 
@@ -51,3 +53,19 @@ def test_semgrep_from_pipx_in_the_home_folder_finds_something(lab):  # noqa: F81
 
     assert files == {"app.py"}
     assert lab.json("scan_metrics.json")["semgrep_failed_packs"] == []
+
+
+@pytest.mark.parametrize("claude", [None, "not logged in"])
+def test_the_launcher_scans_without_a_claude_session(lab, claude):  # noqa: F811
+    """Without the program, and with one that RAPTOR_NO_CLAUDE leaves alone."""
+    lab.install("found", None)
+    if claude:
+        (lab.bin / "claude").write_text('#!/bin/sh\ntouch "$HOME/claude-was-started"\nexit 1\n')
+        (lab.bin / "claude").chmod(0o755)
+        lab.env["RAPTOR_NO_CLAUDE"] = "1"
+    done = subprocess.run(
+        [str(_REPO / "bin/raptor"), "scan", "--repo", "../target", "--out", str(lab.out), "--policy_groups", "secrets"],
+        env=lab.env, cwd=lab.home, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+    assert lab.json("scan_metrics.json")["total_findings"] == 1
+    assert not (lab.home / "claude-was-started").exists()

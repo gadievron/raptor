@@ -482,7 +482,8 @@
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
     "core/run/tests/test_sca_run_lifecycle.py": "92d195606887c7d5eba905b98d3a6b516afbb453125df49ef9043d42221881d4",
-    "core/run/tests/test_scanner_failures_end_to_end.py": "0bba3f254879387b29157e4da5fc53f79e23c794ec7ba9435a575fa5ea38487d",
+    "core/run/tests/test_scanner_failures_end_to_end.py": "ef4e675db2be2c5cda024aba6e536aac5428c285f5e11822ab77eb56caf3d7f1",
+    "core/run/tests/test_scan_command.py": "ef6df50d2a07cd8e982d3375b33cb73d58a040fdce86c00a6c190eb41401fe16",
     "core/run/tests/test_selftest_scratch_lifetime.py": "b974faf98e5bcf24d95b5020d4812219313b1d60c7390f528a68f160c8923604",
     "core/run/tests/test_session_scratch_sweep.py": "0e2617902d1f1e2f6569f7ff7c8554de819521cfdd4eb0eb8a78ada8342ab991",
     "core/run/tests/test_supervisor.py": "74f57d421c550c7ec11021c2d2e59783a8c3eb3f44c9fc7c40a78da42cba809a",
@@ -20987,6 +20988,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the dependency scan command in the test process with temporary home, target and output locations. Replace the summary printer so callers can inspect the run record separately."
+    },
+    {
+      "path": "core/run/tests/test_scan_command.py",
+      "scope": "test_the_launcher_scans_without_a_claude_session",
+      "signature": "2682ccc46e6f887257f8235f9b7907096b66de3661443e712e45e8c7d6b217f9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a scan with the launcher, in a temporary home and for at most 300 seconds, once without a claude program and once with one that must not be started. Require the finding of the stand-in Semgrep."
     },
     {
       "path": "core/run/tests/test_selftest_scratch_lifetime.py",

@@ -103,9 +103,12 @@ class _Lab:
         self.target, self.out = folder / "target", folder / "out"
         for path in (self.home, self.bin, self.target, folder / "tmp"):
             path.mkdir(mode=0o755)
-        self.python = stand_in_interpreter(folder / "python", self.home)
+        # Not beside the target: an environment there belongs to the scanned project.
+        environment = folder / "raptor-env" / "python"
+        environment.parent.mkdir(mode=0o755)
+        self.python = stand_in_interpreter(environment, self.home)
         # The sandbox of the dependency check shows it this environment only.
-        packages = next((folder / "python").glob("lib/python*/site-packages"))
+        packages = next(environment.glob("lib/python*/site-packages"))
         for name in ("annotated_types", "defusedxml", "packaging", "pydantic", "pydantic_core",
                      "typing_extensions", "typing_inspection", "urllib3", "yaml"):
             source = Path(importlib.import_module(name).__file__)
