@@ -355,7 +355,7 @@
     "core/forensics/tests/test_bq_query.py": "da7f6c193536dcb73d17b2c2b3c2304e594227b8c45381c40bf4f70e9e6f3057",
     "core/forensics/tests/test_bq_query_cli.py": "e5b23a933dd12d06a3ca8cc0573038262aa2507974f030a90fdd92df0bebf2d7",
     "core/git/tests/conftest.py": "92a8b8d7d4702110c1524a8548f4cbfd9441eae14c2d411143e6fcc7068bac0a",
-    "core/git/tests/test_clone.py": "ed9f2b002ced10c201db0ed9d6ce8e8e041a5e8a75b3a4669a8bb8aa11502fa7",
+    "core/git/tests/test_clone.py": "b46aa871d74bea0ba8525f43480561bdb138527ea1d3c4ef182d6716a98c08d3",
     "core/git/tests/test_clone_repo_cli.py": "02abfd4777360310f19f2d400af462f0a60652e20514d8e59b537dd7b7b9ab88",
     "core/git/tests/test_dirty.py": "e24c71d65018e5c5a6e94fdb87dc96bbdf9b4213dc0bb53ea45db637b2baab02",
     "core/git/tests/test_hooks_in_settings.py": "57a236512c992325d566a70645e18822c2782598b21876af20f6331296b453c3",

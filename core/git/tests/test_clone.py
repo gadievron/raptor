@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from core.git.clone import clone_repository, fetch_commit, ls_remote
+from core.sandbox._capture import record_truncation
 
 _VALID_SHA = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 
@@ -1443,6 +1444,25 @@ def test_fetch_preexisting_repo_hostile_config_refused(tmp_path: Path) -> None:
     with patch("core.sandbox.run_untrusted", side_effect=_side_effect), \
          patch("core.sandbox.run_untrusted_networked") as mock_net:
         with pytest.raises(RuntimeError, match="never writes"):
+            fetch_commit(repo, "https://github.com/foo/bar", _VALID_SHA)
+        mock_net.assert_not_called()
+
+
+def test_fetch_preexisting_repo_config_cut_short_refused(tmp_path: Path) -> None:
+    """The keys that were read are harmless, but the list is not whole."""
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+
+    def _side_effect(cmd, **kwargs):
+        done = _local_ok(cmd, **kwargs)
+        if "config" in cmd:
+            done.stdout = "core.bare\nfalse\0"
+            record_truncation(done, stdout=True)
+        return done
+
+    with patch("core.sandbox.run_untrusted", side_effect=_side_effect), \
+         patch("core.sandbox.run_untrusted_networked") as mock_net:
+        with pytest.raises(RuntimeError, match="too large to read in full"):
             fetch_commit(repo, "https://github.com/foo/bar", _VALID_SHA)
         mock_net.assert_not_called()
 

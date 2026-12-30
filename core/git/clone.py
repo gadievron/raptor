@@ -930,7 +930,9 @@ def fetch_commit(
         raise ValueError(msg)
 
     try:
-        from core.sandbox import run_untrusted, run_untrusted_networked
+        from core.sandbox import (
+            capture_truncated, run_untrusted, run_untrusted_networked,
+        )
     except ImportError:
         msg = (
             "core.sandbox unavailable - git fetch refuses to run "
@@ -988,6 +990,14 @@ def fetch_commit(
                 "pre-existing repo_dir local config unreadable — "
                 "refusing to fetch over an unverifiable configuration: "
                 f"{_proc_error_detail(listing)}"
+            )
+            raise RuntimeError(msg)
+        if capture_truncated(listing)[0]:
+            msg = (
+                "the local git config of the existing repository is too "
+                "large to read in full, so it cannot be checked before "
+                f"the fetch. Re-create {str(repo_dir)!r} fresh (empty "
+                "dir) to fetch."
             )
             raise RuntimeError(msg)
         foreign = _foreign_local_config_keys(listing.stdout or "")
