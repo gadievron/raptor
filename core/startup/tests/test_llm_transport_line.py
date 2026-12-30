@@ -15,6 +15,7 @@ tmp dir so no operator models.json leaks in.
 from __future__ import annotations
 
 import json
+import sys
 
 import pytest
 
@@ -452,3 +453,16 @@ def test_key_test_on_this_machine_uses_the_named_certificate_file(
     # The missing file is reported before any connection is made.
     with pytest.raises(OSError, match=f"invalid path: .*/{used}$"):
         startup_init._test_key("openai", "k", "https://127.0.0.1:9/v1")
+
+
+def test_check_llm_a_missing_package_is_no_rejected_key(isolated_home, monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setattr(
+        startup_init, "_resolve_primary_transport",
+        lambda: ("anthropic", "claude-opus-4", "via ANTHROPIC_API_KEY"))
+    monkeypatch.setitem(sys.modules, "requests", None)  # importing it now fails
+    lines, warnings = startup_init.check_llm()
+    assert lines[0].startswith("   llm: anthropic/claude-opus-4 (primary")
+    [said] = [text for text in warnings if "key" in text]
+    assert "pip install requests" in said
+    assert "failed" not in said
