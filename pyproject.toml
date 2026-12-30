@@ -174,5 +174,6 @@ select = [
     "F401", # unused imports
     "F811", # redefinition of unused names
     "F821", # undefined names
+    "F823", # local names used before they are assigned
     "F841", # unused local variables
 ]
