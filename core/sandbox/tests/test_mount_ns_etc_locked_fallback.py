@@ -99,7 +99,8 @@ def test_protected_view_carries_locked_mounts_only_after_the_check():
     with mock.patch.object(mount_ns, "_recursive_bind_system_ro") as unchecked, \
             mock.patch.object(mount_ns, "carry_sealed_tree", carry):
         copy, _ = _run("usr", rec, protected_key_view=True, key_exclusions=keys)
-    assert carried == [(True, "/sbx-root/usr", "/sbx-root", "/usr", keys)]
+    assert carried == [
+        (True, "/sbx-root/usr", "/sbx-root", "/usr", keys, mount_ns._hide_mount)]
     unchecked.assert_not_called()
     copy.assert_not_called()
 

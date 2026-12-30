@@ -854,7 +854,7 @@
     "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
     "core/testing/tests/test_high_fd_fixture_cleanup.py": "e62c1ac0e968f91e944d50894185289eb25406a3b709fecdc1fffa6411f523e1",
-    "core/testing/tests/test_host_interface_fixture_scope.py": "4b5021777bbb90efb0f86a6d7bff800075e346d8ccabb3755d30597af299b9e9",
+    "core/testing/tests/test_host_interface_fixture_scope.py": "b39280e5e699b7ddee64bdfb8e253c228219bd818986a08a31ebea7373175ae2",
     "core/testing/tests/test_infile_registry_ownership.py": "fa4bfc140032fb98596099f40b2f999bebda74a637e90d933261e544d5446aae",
     "core/testing/tests/test_interrupt_finalize_recorder_scope.py": "aa1e0723f110fbd52c365d1e817715b2e60276ee6c212faaa1d66ec7d11bc602",
     "core/testing/tests/test_isolated_state_restoration.py": "e2ec19df266fcfc09509a697bdeebaaac9fc46d2cc219b8aeab13fd09bad2b4d",
