@@ -21,7 +21,9 @@ Runs a phased pipeline against a target web application:
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
@@ -38,6 +40,8 @@ if __name__ == "__main__":
     from core.startup.config_folder import at_process_start
     at_process_start()
 
+import requests
+
 from core.artifacts.context_map_budget import save_context_map
 from core.context_guard import build_web_context_guard_report
 from core.json import append_jsonl, save_json
@@ -49,9 +53,10 @@ from core.run.wire_profile import (
     write_wire_profile,
 )
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
+from core.security.log_sanitisation import sanitise_for_terminal
 from packages.web.auth import AuthenticationError, make_auth_manager
 from packages.web.checks import registry
-from packages.web.client import InternalAddressBlockedError, ScopeRedirectBlockedError, WebClient
+from packages.web.client import InternalAddressBlockedError, ScopeRedirectBlockedError, UnknownHostError, WebClient
 from packages.web.crawler import WebCrawler
 from packages.web.discovery import Discoverer, DiscoveryResult
 from packages.web.ca_file import NO_BROWSER, Authorities, certificate_problem
@@ -131,6 +136,116 @@ WEB_INJECTION_CWE = {
     "path_traversal": "CWE-22",
     "ssrf": "CWE-918",
 }
+
+
+_CHECK_TARGET = "Check the address and port in --url and that the target is running, then start the scan again."
+_CHECK_PROXY = "Check https_proxy and http_proxy, then start the scan again."
+
+
+def _why_unreachable(error: Exception) -> tuple[str, str]:
+    """The plain cause in the long texts of the HTTP library, or the text itself, and what to do."""
+    text = str(error)
+    # The library has the same words for a proxy that is down and one that refuses.
+    if refusal := re.search(r"Tunnel connection failed: (\d{3}[^'\")]*)", text):
+        return f"the proxy refused the connection: {refusal[1].strip()}", _CHECK_PROXY
+    if "Unable to connect to proxy" in text:
+        return "the proxy could not be reached", _CHECK_PROXY
+    if isinstance(error, requests.exceptions.ProxyError):
+        return text, _CHECK_PROXY
+    if isinstance(error, UnknownHostError):
+        return "its host name could not be looked up", (
+            "Check --url. If only your proxy knows the name, set https_proxy and http_proxy.")
+    for sign, cause in (
+        ("Connection refused", "nothing accepts connections at that address and port"),
+        ("timed out", "it did not answer in time"),
+        ("No route to host", "there is no route to that address"),
+    ):
+        if sign in text:
+            return cause, _CHECK_TARGET
+    return text, _CHECK_TARGET
+
+
+_RESULT_FILES = (("Crawl results", "crawl_results.json"), ("Security report", "web_scan_report.json"))
+
+
+def _result_files(out_dir: Path) -> dict[str, tuple[int, int]]:
+    """The result files that are there, and which version of each."""
+    found = {}
+    for _label, name in _RESULT_FILES:
+        with contextlib.suppress(OSError):
+            state = (out_dir / name).stat()
+            found[name] = (state.st_ino, state.st_mtime_ns)
+    return found
+
+
+def _print_result_files(out_dir: Path, before: dict[str, tuple[int, int]], *, stream: Any = None) -> None:
+    """Name the files of this scan; the folder may hold those of an earlier one."""
+    now = _result_files(out_dir)
+    written = [(label, name) for label, name in _RESULT_FILES if name in now and now[name] != before.get(name)]
+    if written:
+        print(f"\n📁 Results saved to: {out_dir}", file=stream)
+        for label, name in written:
+            print(f"   - {label}: {out_dir}/{name}", file=stream)
+    print("=" * 70 + "\n", file=stream)
+
+
+def _coverage_gaps(results: dict[str, Any]) -> list[str]:
+    """What the scan did not cover, one line each."""
+    gaps = [f"Not covered: {gap['phase']} ({gap['tool']}): {gap['reason']}"
+            for gap in results.get("phases_incomplete") or []]
+    for phase, names in (results.get("check_failures") or {}).items():
+        gaps.append(f"Not covered: {phase}: check(s) that broke off: {', '.join(names)}")
+    for phase, counts in (results.get("checks_degraded") or {}).items():
+        gaps.append(f"Partly covered: {phase}: request(s) of these checks failed: {', '.join(counts)}")
+    return gaps
+
+
+def _print_summary(results: dict[str, Any], out_dir: Path, before: dict[str, tuple[int, int]]) -> str:
+    """Tell the user how the scan ended; returns the headline."""
+    gaps = _coverage_gaps(results)
+    headline = "Scan Failed" if results.get("error") else "Scan Incomplete" if gaps else "Scan Complete"
+    print("\n" + "=" * 70)
+    print(headline)
+    print("=" * 70)
+    if results.get("error"):
+        print(f"✗ The target was not scanned: {sanitise_for_terminal(results['error'], max_len=500)}")
+        if results.get("what_to_do"):
+            print(f"  {sanitise_for_terminal(results['what_to_do'], max_len=500)}")
+        _print_result_files(out_dir, before)
+        return headline
+    if gaps:
+        print("Part of the target was not covered, so the numbers below are not the whole picture.")
+    print(f"✓ Pages crawled: {results['discovery'].get('total_pages', 0)}")
+    print(f"✓ Parameters found: {results['discovery'].get('total_parameters', 0)}")
+    if gaps:
+        print(f"- Vulnerabilities found in the part that was covered: {results['total_vulnerabilities']}")
+    else:
+        print(f"✓ Vulnerabilities found: {results['total_vulnerabilities']}")
+    for gap in gaps:
+        print(f"✗ {sanitise_for_terminal(gap, max_len=620)}")
+    for note in results.get("scope_notes") or []:
+        print(f"- {sanitise_for_terminal(note, max_len=500)}")
+    for note in _unchecked_connection_notes(results):
+        print(f"✗ {sanitise_for_terminal(note, max_len=500)}")
+    verification = results.get('verification')
+    if verification:
+        print(
+            f"✓ Oracle verification: {verification['verified']} verified, "
+            f"{verification['refuted']} refuted, "
+            f"{verification['inconclusive']} inconclusive, "
+            f"{verification['skipped']} skipped"
+        )
+    _print_result_files(out_dir, before)
+    return headline
+
+
+def _print_early_stop(reason: str, out_dir: Path, before: dict[str, tuple[int, int]]) -> None:
+    print("\n" + "=" * 70, file=sys.stderr)
+    print("Scan Stopped Early", file=sys.stderr)
+    print("=" * 70, file=sys.stderr)
+    print(reason, file=sys.stderr)
+    print("  The rest of the target was not scanned. Start the scan again for a full result.", file=sys.stderr)
+    _print_result_files(out_dir, before, stream=sys.stderr)
 
 
 def _unchecked_connection_notes(report: dict[str, Any]) -> list[str]:
@@ -329,6 +444,8 @@ class WebScanner:
         # Actionable preflight failure text (e.g. the target lives on
         # https); scan() surfaces it as the top-level error reason.
         self._preflight_failure: str | None = None
+        self._preflight_advice: str | None = None
+        self._scope_notes: list[str] = []
         self._finding_counter = 0
         self._external_tool_results: list[dict] = []
         self._ffuf_wordlist_used: str | None = None
@@ -479,12 +596,15 @@ class WebScanner:
                     f"{self._redact(e.next_url)}; re-run the scan against "
                     "that https origin"
                 )
-                logger.error("%s", self._preflight_failure)
             else:
-                logger.error("Preflight failed: %s", self._redact(str(e)))
+                self._preflight_failure = (
+                    f"Preflight failed -- target redirects to {self._redact(e.next_url)}, which is another site")
+                self._preflight_advice = "If that is your target, start the scan again with it in --url."
+            logger.error("%s", self._preflight_failure)
             return False
         except InternalAddressBlockedError as e:
             self._preflight_failure = f"Preflight failed -- {self._redact(str(e))}"
+            self._preflight_advice = "docs/commands.md says which internal targets a web scan may reach."
             logger.error("%s", self._preflight_failure)
             return False
         except Exception as e:
@@ -494,6 +614,8 @@ class WebScanner:
                 logger.error("%s", self._preflight_failure)
                 return False
             logger.error("Preflight failed: %s", self._redact(str(e)))
+            cause, self._preflight_advice = _why_unreachable(e)
+            self._preflight_failure = f"Preflight failed -- target unreachable: {self._redact(cause)}"
             return False
 
     def _phase_auth(self) -> None:
@@ -511,6 +633,8 @@ class WebScanner:
                 self._redact(str(e)),
             )
             self.session = None
+            self._note_incomplete(
+                "authentication", "login", f"the login failed, so only pages without a login were scanned: {e}")
 
     def _phase_discovery(self) -> DiscoveryResult:
         logger.info("Phase 2: Discovery")
@@ -774,6 +898,19 @@ class WebScanner:
         )
         logger.info("Crawl stats: %s", crawl_results.get('stats', {}))
         self._phases_completed.append("crawl")
+        # Crawler doubles have no such counts.
+        pages = crawl_results.get("stats", {}).get("total_pages", 0)
+        failed, left, deep = (getattr(self.crawler, name, 0) for name in ("pages_failed", "pages_left", "links_too_deep"))
+        if isinstance(failed, int) and failed:
+            self._note_incomplete("crawl", "crawler", f"{failed} of {pages} page(s) could not be fetched")
+        if isinstance(left, int) and left:
+            self._note_incomplete(
+                "crawl", "crawler", f"{pages} of at least {pages + left} pages read, the limit of --max-pages; "
+                f"add --max-pages {pages + left} to read more")
+        if isinstance(deep, int) and deep:
+            # The depth is a scope that the user chose, so this alone is no gap.
+            self._scope_notes.append(f"{deep} link(s) lie deeper than --max-depth {self.crawler.max_depth} and were "
+                                     f"not followed; add --max-depth {self.crawler.max_depth + 1}")
         return crawl_results
 
     def _phase_param_mining(self, crawl_data: dict) -> None:
@@ -3208,6 +3345,7 @@ class WebScanner:
             },
             "phases_completed": self._phases_completed,
             "phases_incomplete": self._phases_incomplete,
+            "scope_notes": self._scope_notes,
             "phases_logged_out": self._phases_logged_out,
             "research_landscape": {
                 "source_archive": research_landscape["source_archive"],
@@ -3320,6 +3458,8 @@ class WebScanner:
             "discovery": {}, "crawl": {}, "findings_by_severity": {},
             "phases_completed": self._phases_completed, "error": reason,
         }
+        if self._preflight_advice:
+            result["what_to_do"] = self._preflight_advice
         self._capture_reporting(result)
         return result
 
@@ -3333,6 +3473,7 @@ class WebScanner:
         gaps = payload.get("phases_incomplete") or []
         diagnostics = ["Web checks failed, degraded, or did not complete; inspect recorded check outcomes."] if failed else []
         diagnostics += [f"{gap['phase']} ({gap['tool']}) does not cover the target: {gap['reason']}" for gap in gaps]
+        diagnostics += payload.get("scope_notes") or []
         diagnostics += _unchecked_connection_notes(payload)
         from core.coverage.journal import resolved_run_id
         complete_native_result(NativeResult(
@@ -3921,7 +4062,6 @@ def main():
     import time
 
     from core.config import RaptorConfig
-    from core.security.log_sanitisation import sanitise_for_terminal
 
     parser = build_arg_parser()
     args = parser.parse_args()
@@ -4174,37 +4314,17 @@ def main():
         authorities=authorities,
     )
 
+    before = _result_files(out_dir)
     try:
         results = scanner.scan()
 
-        print("\n" + "=" * 70)
-        print("Scan Complete")
-        print("=" * 70)
-        print(f"✓ Pages crawled: {results['discovery'].get('total_pages', 0)}")
-        print(f"✓ Parameters found: {results['discovery'].get('total_parameters', 0)}")
-        print(f"✓ Vulnerabilities found: {results['total_vulnerabilities']}")
-        for gap in results.get("phases_incomplete", []):
-            line = f"{gap['phase']} ({gap['tool']}): {gap['reason']}"
-            print(f"✗ Not covered: {sanitise_for_terminal(line, max_len=600)}")
-        for note in _unchecked_connection_notes(results):
-            print(f"✗ {sanitise_for_terminal(note, max_len=500)}")
-        verification = results.get('verification')
-        if verification:
-            print(
-                f"✓ Oracle verification: {verification['verified']} verified, "
-                f"{verification['refuted']} refuted, "
-                f"{verification['inconclusive']} inconclusive, "
-                f"{verification['skipped']} skipped"
-            )
-        print(f"\n📁 Results saved to: {out_dir}")
-        print(f"   - Crawl results: {out_dir}/crawl_results.json")
-        print(f"   - Security report: {out_dir}/web_scan_report.json")
-        print("=" * 70 + "\n")
+        headline = _print_summary(results, out_dir, before)
 
         logger.info("=" * 70)
-        logger.info("WEB SCAN COMPLETE")
+        logger.info("WEB %s", headline.upper())
         logger.info("=" * 70)
-        logger.info("Vulnerabilities found: %s", results['total_vulnerabilities'])
+        if not results.get("error"):
+            logger.info("Vulnerabilities found: %s", results['total_vulnerabilities'])
 
         # A completed scan is a success regardless of how many vulnerabilities
         # it found — the findings live in web_scan_report.json. The raptor.py
@@ -4215,11 +4335,11 @@ def main():
         return 1 if results.get("error") else 0
 
     except KeyboardInterrupt:
-        print("\n\n⚠️  Scan interrupted by user", file=sys.stderr)
+        _print_early_stop("⚠️  Scan interrupted by user", out_dir, before)
         logger.warning("Scan interrupted by user")
         return 130
     except Exception as e:
-        print(f"\n✗ Scan failed: {sanitise_for_terminal(str(e), max_len=500)}", file=sys.stderr)
+        _print_early_stop(f"✗ Scan failed: {sanitise_for_terminal(str(e), max_len=500)}", out_dir, before)
         logger.exception("Scan failed")
         return 1
     finally:

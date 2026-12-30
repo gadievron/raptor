@@ -910,11 +910,13 @@ class TestPreflightSchemeUpgradeGuidance(unittest.TestCase):
         self.assertIn("re-run the scan", result["error"])
         self.assertEqual(result["findings"], [])
 
-    def test_off_host_redirect_keeps_generic_unreachable(self):
+    def test_off_host_redirect_names_the_other_site(self):
         result = self._scan_with_blocked_redirect("https://other.example/")
         self.assertEqual(
-            result["error"], "Preflight failed -- target unreachable",
+            result["error"],
+            "Preflight failed -- target redirects to https://other.example/, which is another site",
         )
+        self.assertIn("--url", result["what_to_do"])
 
 
 class TestVerificationCarriesSiblingFields(unittest.TestCase):

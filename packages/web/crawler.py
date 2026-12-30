@@ -17,9 +17,11 @@ from urllib.parse import urlparse, urljoin, urldefrag, parse_qs
 # positional-walk inserts — callers already run with the repo root on
 # sys.path via the launcher's RAPTOR_DIR.
 
+import requests
+
 from core.logging import get_logger
 from core.security.redaction import is_secret_field_name, redact_url_secrets_only
-from packages.web.client import WebClient
+from packages.web.client import UnknownHostError, WebClient
 
 logger = get_logger()
 
@@ -58,6 +60,9 @@ class WebCrawler:
 
         # Discovered resources
         self.visited_urls: set[str] = set()
+        self.pages_failed = 0  # No usable answer of the target.
+        self.links_too_deep = 0  # Known, but beyond max_depth.
+        self.pages_left = 0  # Known, but beyond the limit of max_pages.
         self.discovered_urls: set[str] = set()
         self.discovered_forms: list[dict] = []
         # Shape keys of already-recorded forms. A site-wide nav/search/
@@ -286,6 +291,9 @@ class WebCrawler:
         while queue:
             if len(self.visited_urls) >= self.max_pages:
                 logger.info("Max pages limit reached (%d)", self.max_pages)
+                left = [depth for url, depth in queue if url not in self.visited_urls]
+                self.pages_left = sum(depth <= self.max_depth for depth in left)
+                self.links_too_deep += len(left) - self.pages_left
                 break
             url, depth = queue.popleft()
             self._crawl_recursive(url, depth, _queue=queue)
@@ -306,6 +314,7 @@ class WebCrawler:
         """
         if depth > self.max_depth:
             logger.debug("Max depth reached for %s", self._crawl_log_label(url))
+            self.links_too_deep += url not in self.visited_urls
             return
 
         if len(self.visited_urls) >= self.max_pages:
@@ -363,6 +372,10 @@ class WebCrawler:
                 logger.debug("Skipping non-HTML/JSON content: %s", content_type)
 
         except Exception as e:
+            # Not a refusal by RAPTOR, such as a redirect to another site: those are other ValueErrors.
+            if isinstance(e, UnknownHostError) or (
+                    isinstance(e, (requests.RequestException, OSError)) and not isinstance(e, ValueError)):
+                self.pages_failed += 1
             logger.warning(
                 "Error crawling %s: %s", self._crawl_log_label(url), type(e).__name__
             )

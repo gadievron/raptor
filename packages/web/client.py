@@ -54,6 +54,10 @@ class ScopeRedirectBlockedError(ValueError):
         self.next_url = next_url
 
 
+class UnknownHostError(ValueError):
+    """The name of the host could not be looked up."""
+
+
 class InternalAddressBlockedError(ValueError):
     """The request would go to this computer or to an internal network."""
 
@@ -461,7 +465,7 @@ class WebClient:
                 f"configure the proxy environment "
                 f"(https_proxy/http_proxy) so requests ride it."
             )
-            raise ValueError(msg) from exc
+            raise UnknownHostError(msg) from exc
         for _family, _type, _proto, _canonname, sockaddr in addrs:
             ip_str = sockaddr[0]
             try:
@@ -501,7 +505,7 @@ class WebClient:
                 answers = socket.getaddrinfo(
                     parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
             except socket.gaierror as exc:
-                raise ValueError(f"DNS resolution failed for {parsed.hostname}: {exc}") from exc
+                raise UnknownHostError(f"DNS resolution failed for {parsed.hostname}: {exc}") from exc
         return tuple(dict.fromkeys(str(answer[4][0]) for answer in answers))
 
     def _request_proxy(self, url: str) -> str | None:
