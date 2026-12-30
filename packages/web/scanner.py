@@ -190,6 +190,11 @@ def _print_result_files(out_dir: Path, before: dict[str, tuple[int, int]], *, st
     print("=" * 70 + "\n", file=stream)
 
 
+def _is_gap(missed: int, pages: int) -> bool:
+    """Whether so many of the pages were missed that the scan did not cover the target."""
+    return missed * 2 > pages or (missed >= 3 and missed * 10 >= pages)
+
+
 def _refused_pages(
     status: dict[str, int], parsed: set[str], guessed: set[str], api: bool = False,
 ) -> tuple[str | None, bool]:
@@ -213,7 +218,7 @@ def _refused_pages(
     else:
         shown = Counter(code for code in pages.values() if code in (401, 403, 429) or code >= 500)
         refused = shown.total()
-        if not (refused * 2 > len(pages) or (refused >= 3 and refused * 10 >= len(pages))):
+        if not _is_gap(refused, len(pages)):
             return None, False
         text = f"{refused} of {len(pages)} page(s) were refused"
     text += " (" + ", ".join(f"HTTP {code}: {count}" for code, count in sorted(shown.items())) + ")"
@@ -222,6 +227,30 @@ def _refused_pages(
     elif shown.keys() & {401, 403}:
         text += "; if they need a login, give one with --auth-mode"
     return text, unread
+
+
+def _login_gap(crawler: WebCrawler, start: set[str], guessed: set[str], common: set[str]) -> str | None:
+    """What to say if a login kept the scan from the pages of the target.
+
+    A start page with a password field is either a login, or a page that has a
+    login box beside its content. It is a login if at least as many pages lead
+    back to it as others were read; else those are only old links. *guessed* has
+    the addresses that no page names, *common* all that RAPTOR tries by itself.
+    """
+    others = (crawler.pages_parsed - start - guessed - crawler.led_to_login - crawler.led_to_start
+              - (crawler.asks_password & common))
+    led = crawler.led_to_login - guessed
+    back = crawler.led_to_start - guessed
+    if len(back) >= len(others):
+        led |= back
+    known = len(crawler.page_status.keys() - guessed)
+    if led and _is_gap(len(led), known):
+        text = f"{len(led)} of {known} page(s) led to a login instead"
+    elif crawler.asks_password & start and not others:
+        text = "the start page asks for a login, and no other page was read"
+    else:
+        return None
+    return text + "; give one with --auth-mode, or check the one you gave"
 
 
 def _coverage_gaps(results: dict[str, Any]) -> list[str]:
@@ -950,12 +979,15 @@ class WebScanner:
         if isinstance(status, dict):
             guessed = {*(discovery.common_paths_found or ()),
                        *(self.base_url.rstrip("/") + path for path in discovery.robots_disallow or ())}
-            guessed -= self.crawler.linked_urls
+            start = {self.base_url, self.base_url + "/"}
+            guessed -= start | self.crawler.linked_urls
             refused, self._no_page_read = _refused_pages(
-                status, self.crawler.pages_parsed, guessed - {self.base_url, self.base_url + "/"},
-                api=bool(discovery.openapi_spec or discovery.graphql_endpoint))
+                status, self.crawler.pages_parsed, guessed, api=bool(discovery.openapi_spec or discovery.graphql_endpoint))
             if refused:
                 self._note_incomplete("crawl", "crawler", refused)
+            login = _login_gap(self.crawler, start, guessed, set(discovery.common_paths_found or ()))
+            if login:
+                self._note_incomplete("crawl", "crawler", login)
         if isinstance(left, int) and left:
             self._note_incomplete(
                 "crawl", "crawler", f"{pages} of at least {pages + left} pages read, the limit of --max-pages; "

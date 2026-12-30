@@ -64,6 +64,9 @@ class WebCrawler:
         self.page_status: dict[str, int] = {}  # HTTP status of every page that answered.
         self.pages_parsed: set[str] = set()  # Read as HTML or JSON.
         self.linked_urls: set[str] = set()  # Named by a page, so not only guessed.
+        self.asks_password: set[str] = set()  # Pages with a password field, and where a redirect led to one:
+        self.led_to_login: set[str] = set()  # to another page than the start page,
+        self.led_to_start: set[str] = set()  # to the start page.
         self.links_too_deep = 0  # Known, but beyond max_depth.
         self.pages_left = 0  # Known, but beyond the limit of max_pages.
         self.discovered_urls: set[str] = set()
@@ -417,6 +420,13 @@ class WebCrawler:
                 )
                 body = body[:_BS4_MAX_BYTES]
             soup = BeautifulSoup(body, "html.parser")
+            ended_at = getattr(response, "url", None)
+            if soup.find("input", {"type": re.compile("^password$", re.IGNORECASE)}):
+                self.asks_password.add(url)
+                page = urldefrag(ended_at)[0].rstrip("/") if isinstance(ended_at, str) else url.rstrip("/")
+                if page != url.rstrip("/"):
+                    at_start = page == str(self.client.base_url).rstrip("/")
+                    (self.led_to_start if at_start else self.led_to_login).add(url)
 
             # Discover links. Per-page cap: one hostile page can carry
             # hundreds of thousands of anchors inside the 16 MiB parse

@@ -30,7 +30,15 @@ def target(request):
             if self.path in server.silent:
                 self.close_connection = True
                 return
+            if self.path in server.to_login:
+                self.send_response(302)
+                self.send_header("Location", server.login_at)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             page = server.links if self.path == "/" or self.path.startswith("/page-") else b""
+            if self.path == "/login" and server.to_login:
+                page = b'<form method="post"><input name="pw" type="PASSWORD"></form>'
             self.send_response(server.status.get(self.path) or server.status.get("*") or (200 if page else 404))
             self.send_header("Content-Type", "text/plain" if self.path.endswith(".txt") else "text/html")
             self.send_header("Content-Length", str(len(page)))
@@ -44,6 +52,8 @@ def target(request):
     server.silent = set()
     server.status = {}
     server.links = _LINKS
+    server.to_login = set()
+    server.login_at = "/login"
     server.address = f"127.0.0.1:{server.server_address[1]}"
     start_http_server(server, lambda done, *args: request.addfinalizer(partial(done, *args)))
     return server
@@ -286,6 +296,42 @@ def test_a_guessed_page_that_the_site_links_counts(scan, target):
     target.status = dict.fromkeys(("/admin", "/api", "/login"), 403)
     _code, said, _errors = scan()
     assert "\nScan Incomplete\n" in said and "3 of 4 page(s) were refused (HTTP 403: 3)" in said
+
+
+@pytest.mark.parametrize(("to_login", "pages", "is_gap"), [
+    ({"/"}, 1, True), ({"/page-0", "/page-1", "/page-2"}, 5, True), ({"/page-0"}, 5, False)])
+def test_pages_that_lead_to_a_login_were_not_read(scan, target, to_login, pages, is_gap):
+    target.to_login = to_login
+    code, said, _errors = scan()
+    assert code == 0 and ("\nScan Incomplete\n" in said) is is_gap
+    assert (f"{len(to_login)} of {pages} page(s) led to a login instead; give one with --auth-mode" in said) is is_gap
+
+
+_LOGIN_BOX = b'<form method="post"><input name="pw" type="password"></form>'
+
+
+def test_a_start_page_that_is_the_login_where_everything_leads(scan, target):
+    target.links = _LOGIN_BOX + _LINKS
+    target.to_login, target.login_at = {f"/page-{number}" for number in range(4)}, "/"
+    code, said, _errors = scan()
+    assert code == 0 and "\nScan Incomplete\n" in said
+    assert "4 of 5 page(s) led to a login instead; give one with --auth-mode" in said
+
+
+@pytest.mark.parametrize("links", [b"", b'<a href="/login">Log in</a>'])
+def test_a_start_page_that_is_only_a_login(scan, target, links):
+    target.links = _LOGIN_BOX + links
+    target.to_login, target.login_at = {"/admin", "/login"}, "/"
+    code, said, _errors = scan()
+    assert code == 0 and "\nScan Incomplete\n" in said
+    assert "the start page asks for a login, and no other page was read; give one with --auth-mode" in said
+
+
+def test_a_home_page_with_a_login_box_and_old_links_is_ordinary(scan, target):
+    target.links = _LOGIN_BOX + b"".join(b'<a href="/page-%d">x</a>' % number for number in range(8))
+    target.to_login, target.login_at = {"/page-0", "/page-1", "/page-2"}, "/"
+    _code, said, _errors = scan()
+    assert "\nScan Complete\n" in said and "Not covered" not in said
 
 
 def test_a_guessed_page_that_was_read_is_a_page():
