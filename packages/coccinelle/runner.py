@@ -554,7 +554,7 @@ def _sandboxed_run(cmd, **kwargs):
 
 def _confined_default_runner(
     subprocess_runner: Callable[..., Any] | None,
-    source_folder: Path | None,
+    source: Path | None,
     scratch: Path,
     include_dirs: list[Path] | None = None,
 ) -> Callable[..., Any]:
@@ -566,7 +566,8 @@ def _confined_default_runner(
     invocation's confinement surfaces so ``core.sandbox.run`` engages
     filesystem confinement instead of the bare-run posture (network/
     seccomp/rlimits only, plus its once-per-process warning):
-    ``target=`` the scanned tree (read-only in the mount view),
+    ``target=`` the scanned tree (read-only in the mount view), or a
+    single file on its own where :func:`shown_source` says so,
     ``output=`` the invocation's scratch dir (rule file + spatch temp
     copies, the one writable surface), and any ``-I`` include dirs as
     read-only tool paths so the mount view keeps them visible. The
@@ -576,11 +577,14 @@ def _confined_default_runner(
     """
     if subprocess_runner is not None:
         return subprocess_runner
+    # The sandbox takes a folder as its target; a file is a read-only input.
+    alone = source is not None and source.is_file()
     return functools.partial(
         _sandboxed_run,
-        target=str(source_folder) if source_folder is not None else None,
+        target=str(source) if source is not None and not alone else None,
         output=str(scratch),
-        tool_paths=[str(d) for d in include_dirs or []],
+        tool_paths=[*([str(source)] if alone else []),
+                    *(str(d) for d in include_dirs or [])],
         restrict_reads=True,
     )
 
@@ -674,10 +678,28 @@ def _in_folder(
 
 
 def _source_folder(target: Path) -> Path | None:
-    """The folder that the sandbox shows, read-only."""
+    """The folder where relative include folders start."""
     if target.is_file():
         return target.parent
     return target if target.is_dir() else None
+
+
+def shown_source(target: Path) -> Path | None:
+    """What the sandbox shows of the source, read-only.
+
+    For a single file that is its whole folder, so that spatch finds headers
+    beside it. The home folder, a folder above it, one with logins and those for
+    programs in the home such as ~/.local stay out: there the sandbox shows the
+    file alone. Any other folder is shown, also /tmp or ~/Downloads.
+    """
+    from core.sandbox.tool_folders import is_protected, is_shared_folder
+    folder = _source_folder(target)
+    if folder is None or not target.is_file():
+        return folder
+    target = target.absolute()
+    if is_protected(target.parent) or is_shared_folder(target.parent):
+        return target
+    return target.parent
 
 
 def _spatch_path() -> str | None:
@@ -1086,7 +1108,7 @@ def run_rule(
 
         start = time.monotonic()
         runner = _confined_default_runner(
-            subprocess_runner, source_folder, spatch_scratch, include_dirs)
+            subprocess_runner, shown_source(target), spatch_scratch, include_dirs)
         try:
             proc = runner(
                 cmd,
@@ -1637,7 +1659,7 @@ def run_rules_batched(
                 cmd.extend(["-D", f"{k}={v}"])
 
         runner = _confined_default_runner(
-            subprocess_runner, source_folder, spatch_scratch, include_dirs)
+            subprocess_runner, shown_source(target), spatch_scratch, include_dirs)
 
         start = time.monotonic()
         try:
