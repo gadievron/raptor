@@ -3703,7 +3703,8 @@ def test_incomplete_rule_run_cannot_claim_examined_silence(tmp_path, damage):
     assert not result.ok
     assert len(result.matches) == 1
     assert result.matches[0].line == 1 and result.matches[0].column == 0
-    assert result.files_examined == ([] if damage == 'timeout' else [str(source)])
+    assert result.files_examined == []
+    assert result.files_unfinished == [str(source)]
     if damage != 'engine-error':
         assert any('malformed structured result' in error for error in result.errors)
 

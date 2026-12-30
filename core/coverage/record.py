@@ -564,6 +564,7 @@ def build_from_cocci(spatch_results: list[Any],
     files: set = set()
     rules_applied: list[str] = []
     failures: list[dict[str, str]] = []
+    unfinished: set[str] = set()
 
     for r in spatch_results:
         # Defensive attribute access — these are SpatchResult fields
@@ -575,6 +576,7 @@ def build_from_cocci(spatch_results: list[Any],
         for f in getattr(r, "files_examined", []) or []:
             if f:
                 files.add(f)
+        unfinished.update(getattr(r, "files_unfinished", []) or [])
         # spatch errors → failures with the rule name as ``path``
         # (no per-file binding from spatch errors; the rule itself
         # is what failed).
@@ -602,6 +604,10 @@ def build_from_cocci(spatch_results: list[Any],
     failures = [f for f in failures if f["path"]]
     if failures:
         record["files_failed"] = failures
+    # A file that another rule finished counts as examined.
+    unfinished -= files
+    if unfinished:
+        record["files_unfinished"] = sorted(unfinished)
 
     return record
 

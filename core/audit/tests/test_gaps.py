@@ -105,6 +105,23 @@ class TestComputeGaps:
         assert "handle_error" in names
         assert "check_password" in names
 
+    def test_a_file_that_coccinelle_never_finishes_is_reviewed_once(self):
+        """The record of the scan stays the same; only the review settles it."""
+        scan = {"tool": "coccinelle", "files_examined": [],
+                "files_unfinished": ["src/handler.c"]}
+        review = {"tool": "llm", "functions_analysed": [
+            _reviewed_row("src/handler.c", "parse_request")]}
+
+        def chosen(*records):
+            return {gap["name"] for gap in compute_gaps(
+                _sample_checklist(), list(records), require_c_foundation=False)}
+
+        assert "parse_request" in chosen(scan)
+        assert "parse_request" not in chosen(scan, review)
+        assert "parse_request" not in chosen(scan, review, scan)
+        examined = {**scan, "files_examined": ["src/handler.c"]}
+        assert chosen(scan) == chosen(examined)
+
     def test_sorted_by_priority(self):
         gaps = compute_gaps(_sample_checklist(), _sample_coverage_records())
         priorities = [g["priority"] for g in gaps]

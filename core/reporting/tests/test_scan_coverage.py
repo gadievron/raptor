@@ -8,7 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from core.reporting.scan_coverage import render_scan_coverage, scan_gaps
+from core.reporting.scan_coverage import (
+    render_scan_coverage,
+    scan_gaps,
+    summarize_tool_coverage,
+)
 
 
 def _write(out_dir: Path, name: str, payload):
@@ -64,6 +68,20 @@ class TestSingleTool:
         assert "Coccinelle" in out
         assert "0 findings" in out
         assert "3 rule groups" in out
+
+
+    def test_unfinished_files_are_counted_with_the_reason(self, tmp_path):
+        record = {
+            "tool": "coccinelle", "rules_applied": ["r"],
+            "files_examined": [], "files_unfinished": ["a.c", "b.c"],
+        }
+        _write(tmp_path, "coverage-coccinelle.json", record)
+        line = ("2 files with a match not counted as examined, "
+                "because Coccinelle failed before the end")
+        assert line in render_scan_coverage(tmp_path)
+        saved = {"tool_coverage": {"coccinelle": summarize_tool_coverage(record)}}
+        _write(tmp_path, "scan_metrics.json", saved)
+        assert line in render_scan_coverage(tmp_path)
 
 
 class TestMultiTool:

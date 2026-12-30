@@ -265,11 +265,14 @@ write_record(run_dir, {
     "rules_applied": ["rule_or_group_name", ...],
     "packs": ["pack/name@version", ...],
     "version": "1.79.0",
-    "files_failed": [{"path": "...", "reason": "..."}, ...]
+    "files_failed": [{"path": "...", "reason": "..."}, ...],
+    "files_unfinished": ["path/to/other.c", ...]
 }
 ```
 
 Only `tool` and `files_examined` are required. All other fields are optional.
+`files_unfinished` names files in which Coccinelle found a match before it
+failed; they do not count as examined.
 
 ## What Each Tool Records
 

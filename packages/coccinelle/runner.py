@@ -1143,6 +1143,7 @@ def run_rule(
             return SpatchResult(
                 rule=rule_name, rule_path=str(rule),
                 matches=partial_matches,
+                files_unfinished=sorted({m.file for m in partial_matches}),
                 errors=errors,
                 # Wall time actually spent before the kill — leaving
                 # the default 0 misread the SLOWEST invocations as
@@ -1193,6 +1194,8 @@ def run_rule(
         if reporting_unavailable:
             errors.append("Structured Coccinelle result reporting unavailable for this rule")
 
+        matched = {m.file for m in matches}
+        files_unfinished: list[str] = []
         # Reported parse failures or output loss can leave a zero-exit
         # run incomplete. Withhold quiet coverage and keep authentic
         # partial matches, as on the timeout path.
@@ -1217,11 +1220,14 @@ def run_rule(
                 except OSError as exc:
                     errors.append(_source_inventory_error(exc))
                     files_examined = sorted({m.file for m in matches})
-        elif lost:
-            # A file with a match may hold more that was cut off.
-            files_examined = []
         else:
-            files_examined = sorted({m.file for m in matches})
+            # A file with a match may hold more that spatch did not reach.
+            files_examined = []
+            if (proc.returncode == 0 and not lost
+                    and all(error.startswith(_NOT_EXAMINED) for error in errors)):
+                files_examined = _finished_files(
+                    proc.stderr, matched, target, folder_operand)
+            files_unfinished = sorted(matched.difference(files_examined))
 
         return SpatchResult(
             rule=rule_name,
@@ -1230,6 +1236,7 @@ def run_rule(
             files_examined=files_examined,
             errors=errors,
             output_cut=bool(lost),
+            files_unfinished=files_unfinished,
             elapsed_ms=elapsed,
             returncode=proc.returncode,
             forged_markers=_warn_forged_markers(
@@ -2177,6 +2184,36 @@ _ERROR_PATTERNS = (
 #: In a folder spatch goes on after a file that it cannot open, or on which it
 #: fails, and still ends with exit code 0.
 _LEFT_OUT = ("Skipping unreadable file:", "EXN:")
+_NOT_EXAMINED = "file not examined: "
+
+
+def _finished_files(stderr: str, matched: set[str], target: Path, operand: str) -> list[str]:
+    """The files with a match that spatch finished, although it failed on others.
+
+    spatch names each file on which it failed at the end of a line. When a line
+    ends with no existing file, it may stand for any file, so none is returned.
+    A file that spatch could not open has no match and needs no care here.
+
+    Names are compared as they are, so lines end at a line feed only and keep
+    their spaces. A name with a line break of any kind is never returned: its
+    line may have been cut, and would then name another file.
+    """
+    failed: set[str] = set()
+    for line in stderr.split("\n"):
+        if not line.lstrip().startswith("EXN:"):
+            continue
+        if operand.startswith(_FOLDER_LINK):
+            line = line.replace(_FOLDER_LINK, str(target))
+        ends = (line[cut.end():] for cut in re.finditer(" in ", line))
+        named = {os.path.abspath(end) for end in ends if os.path.lexists(end)}
+        if not named:
+            return []
+        failed |= named
+    above = str(target)
+    return sorted(
+        name for name in matched
+        if os.path.abspath(name) not in failed
+        and len(f"{name.removeprefix(above)}.".splitlines()) == 1)
 
 
 def _lost_output(proc: Any, *, single_file: bool) -> list[str]:
@@ -2207,7 +2244,7 @@ def _parse_errors(stderr: str) -> list[str]:
         if any(p in low for p in _ERROR_PATTERNS):
             errors.append(line)
         elif line.startswith(_LEFT_OUT):
-            errors.append(f"file not examined: {escape_nonprintable(line)[:500]}")
+            errors.append(f"{_NOT_EXAMINED}{escape_nonprintable(line)[:500]}")
     return errors
 
 

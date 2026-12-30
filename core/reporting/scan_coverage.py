@@ -250,6 +250,10 @@ def summarize_tool_coverage(record: dict) -> dict:
         count = record.get("paths_with_issues")
         if type(count) is int and count >= 0:
             summary["paths_with_issues"] = count
+    unfinished = record.get("files_unfinished")
+    count = len(unfinished) if isinstance(unfinished, list) else unfinished
+    if type(count) is int and count > 0:
+        summary["files_unfinished"] = count
     return summary
 
 
@@ -301,6 +305,12 @@ def render_scan_coverage(out_dir: Path) -> str | None:
                 failed_packs = list(dict.fromkeys(pack for pack in value if isinstance(pack, str) and pack))
 
         detail_parts: list[str] = []
+        unfinished = summary.get("files_unfinished", 0)
+        if unfinished:
+            detail_parts.append(
+                f"{unfinished} file{'s' if unfinished != 1 else ''} with a match not "
+                f"counted as examined, because {label.strip()} failed before the end"
+            )
         affected = summary.get("paths_with_issues", 0)
         if affected:
             detail_parts.append(f"{affected} path(s) with tool warnings or errors")

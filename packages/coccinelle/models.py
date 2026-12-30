@@ -80,6 +80,9 @@ class SpatchResult:
     # spatch printed more than RAPTOR keeps. The matches here are real, but
     # others may be missing, so silence proves nothing.
     output_cut: bool = False
+    # Files with a match that do not count as examined, because spatch failed
+    # and may not have finished them.
+    files_unfinished: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         # Messages reach reports and models; ``rule_path`` stays complete.
@@ -104,6 +107,7 @@ class SpatchResult:
             "rule_path": self.rule_path,
             "matches": [m.to_dict() for m in self.matches],
             "files_examined": self.files_examined,
+            "files_unfinished": self.files_unfinished,
             "errors": self.errors,
             "elapsed_ms": self.elapsed_ms,
             "returncode": self.returncode,

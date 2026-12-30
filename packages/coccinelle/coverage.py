@@ -47,5 +47,8 @@ def to_coverage_record(results: list[SpatchResult]) -> dict | None:
         record["rules_applied"] = list(dict.fromkeys(rules))
     if failures:
         record["files_failed"] = failures
+    unfinished = {f for r in results for f in r.files_unfinished} - files
+    if unfinished:
+        record["files_unfinished"] = sorted(unfinished)
 
     return record
