@@ -41,6 +41,7 @@ from core.config import RaptorConfig
 from core.json import load_json, save_json
 from core.logging import CONSOLE_LOG_LEVELS, configure_run_logging, get_logger
 from core.reporting.outcome import (
+    EXIT_CODE_INCOMPLETE,
     NO_MODEL_NEXT,
     Gap,
     RunOutcome,
@@ -357,11 +358,6 @@ def _warn_analysis_rc_with_report(rc: int) -> None:
 
 #: Findings shown in the closing table if fewer were analysed.
 _CONSOLE_FINDINGS = 25
-
-#: Exit code of a run that finished but left something out (see RunOutcome).
-#: The run record, the report and the closing text say so in any case.
-EXIT_CODE_INCOMPLETE = 0
-
 
 _SEMGREP_LOST = "Its findings are missing from this report."
 

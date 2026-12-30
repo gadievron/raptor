@@ -20,7 +20,7 @@ from core.sandbox.tests.capability import requires_mount
 from core.testing.stand_in_model import StandInModel
 
 pytestmark = [pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection"),
-              requires_mount]
+              requires_mount, pytest.mark.wall_budget(300)]
 
 REPO = Path(__file__).resolve().parents[3]
 

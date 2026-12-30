@@ -418,7 +418,7 @@ when it has no results for one of its languages, or when an enabled IRIS or
 curated query pass failed. `missing_coverage` says what is missing;
 `lost_languages` and `failed_passes` list it. The summary says
 `Outcome: partial`, and `.raptor-run.json` records the status. As with
-`/scan`, a partial run completes and exits with status 0, so check
+`/scan`, a partial scan completes and exits with status 0, so check
 `execution_status` in automation. The other findings are kept.
 
 
@@ -446,9 +446,23 @@ exceptions do not draw additional findings into the selected set. A limit
 of `0` selects nothing and skips initialization of the autonomous analysis
 components. `autonomous_summary.json` records candidate, selected, deferred,
 attempted, and failed-call counts under `analysis_selection`, plus `duplicates`
-and `unique`. Here `candidates` counts reports from distinct readable SARIF
+and `unique`. A finding without a completed analysis counts as failed, not as
+analysed. Here `candidates` counts reports from distinct readable SARIF
 paths, `unique = candidates - duplicates`, and `deferred = unique - selected`.
 Duplicate counts are computed even when the analysis limit is zero.
+
+A finding whose analysis fails is shown as `Not analysed` with the reason. It
+has no verdict and may still be exploitable. The cause can be a missing model,
+an error from the model service or a sandbox that cannot start. The same applies
+to a result file of the scan that cannot be read.
+`autonomous_summary.json` lists these findings under `not_analysed` and sums
+them up in `missing_analysis`; `.raptor-run.json` then records the run as
+`partial`. As in `/agentic`, such a run exits with status 0. If none of the
+selected findings could be analysed, the status is 1; if the sandbox cannot
+start, it is 3.
+The results of the scan and of the other findings are kept. If the model
+answers but does not say whether a finding is exploitable, the finding is
+shown as `No verdict` and counted under `undecided`.
 
 Selection scans one SARIF document at a time and retains at most
 `--max-findings` candidate payloads, using the same ranking and duplicate

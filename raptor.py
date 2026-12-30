@@ -633,6 +633,13 @@ def _wants_help(args: list) -> bool:
     return "--help" in args or "-h" in args
 
 
+def _codeql_missing_analysis(out_dir: Path) -> str:
+    """Which findings ``/codeql --analyze`` could not analyse and why, or ``""``."""
+    from core.json import load_json
+    summary = load_json(out_dir / "autonomous_summary.json")
+    return str(summary.get("missing_analysis") or "") if isinstance(summary, dict) else ""
+
+
 def _codeql_run_status(out_dir: Path) -> dict | None:
     """Run-metadata extras for a /codeql run whose report says ``partial``.
 
@@ -642,15 +649,18 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
     """
     from core.json import load_json
     report = load_json(out_dir / "codeql_report.json")
+    not_analysed = _codeql_missing_analysis(out_dir)
     if not isinstance(report, dict):
         return {"execution_status": "partial",
-                "missing_coverage": "The record of the analysis (codeql_report.json) is missing or cannot be read, "
-                                    "so findings may be missing.",
+                "missing_coverage": ("The record of the analysis (codeql_report.json) is missing or cannot be read, "
+                                     "so findings may be missing. " + not_analysed).strip(),
                 "next_steps": ["Run the analysis again."]}
-    if report.get("execution_status") != "partial":
+    gaps = [str(report.get("missing_coverage") or "unknown")] if report.get("execution_status") == "partial" else []
+    if not_analysed:
+        gaps.append(not_analysed)
+    if not gaps:
         return None
-    return {"execution_status": "partial",
-            "missing_coverage": str(report.get("missing_coverage") or "unknown")}
+    return {"execution_status": "partial", "missing_coverage": " ".join(gaps)}
 
 
 def _scan_run_status(out_dir: Path) -> dict | None:
@@ -670,7 +680,8 @@ def _scan_run_status(out_dir: Path) -> dict | None:
 
 #: The result files by which a scan command tells what happened; an earlier
 #: run into the same folder must not answer for this one.
-_COMMAND_RESULTS = {"codeql": ("codeql_report.json",), "scan": ("scan_metrics.json", "codeql_report.json")}
+_COMMAND_RESULTS = {"codeql": ("codeql_report.json", "autonomous_summary.json"),
+                     "scan": ("scan_metrics.json", "codeql_report.json")}
 
 
 def _scanner_failure(command: str, out_dir: Path, rc: int) -> str:
@@ -958,7 +969,9 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
         logging.getLogger(__name__).debug("SARIF record write failed: %s", e)
 
 
-    if rc == 0:
+    # The scan is complete, so its findings stay, although the exit status says
+    # that none of them was analysed.
+    if rc == 0 or (command == "codeql" and rc == 1 and _codeql_missing_analysis(out_dir)):
         # Engine versions + deterministically_reproducible are filled by the
         # lifecycle itself now (core.run.complete_run), uniformly for every
         # command — no per-command manifest wiring here.

@@ -37,6 +37,7 @@ from core.sage.hooks import (
     store_codeql_build_reliability,
 )
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
+from core.reporting.outcome import EXIT_CODE_INCOMPLETE
 from core.sarif.parser import get_result_rule
 from packages.codeql.agent import CodeQLAgent
 from packages.codeql.autonomous_analyzer import AutonomousCodeQLAnalyzer
@@ -46,6 +47,11 @@ from packages.codeql.finding_selection import (
 )
 
 logger = get_logger()
+
+NO_MODEL = ("No language model is available. Add one to ~/.config/raptor/models.json, or set an API key "
+            "such as ANTHROPIC_API_KEY or OPENAI_API_KEY")
+#: So many findings without an analysis are listed on screen; the summary file has all.
+MAX_LISTED = 10
 
 
 def get_llm_client():
@@ -84,6 +90,56 @@ def get_multi_turn_analyzer(llm_client):
     except Exception as e:  # noqa: BLE001 — optional component, degrade
         logger.warning("Multi-turn analyzer not available: %s", e)
         return None
+
+
+def _rule_id(candidate) -> str:
+    rule_id = candidate.result.get("ruleId")
+    if not isinstance(rule_id, str):
+        rule_id = get_result_rule(candidate.run, candidate.result).get("id")
+    return rule_id if isinstance(rule_id, str) else "unknown"
+
+
+def _not_analysed(candidate, reason: str) -> dict:
+    """The record of a selected finding on which there is no verdict.
+
+    Names and reasons can quote the scanned project, and a reason can quote the
+    model service, so they are cleaned here.
+    """
+    from core.security.log_sanitisation import sanitise_excerpt
+    from core.security.redaction import redact_secrets
+    try:
+        place = candidate.result["locations"][0]["physicalLocation"]
+        file, line = place["artifactLocation"]["uri"], (place.get("region") or {}).get("startLine")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        file, line = "unknown file", None
+    return {
+        "rule_id": sanitise_excerpt(_rule_id(candidate), max_len=200),
+        "file": sanitise_excerpt(str(file), max_len=400),
+        "line": line if type(line) is int else 0,
+        "reason": sanitise_excerpt(redact_secrets(" ".join(reason.split())) or "unknown error", max_len=400),
+    }
+
+
+def _missing_analysis(not_analysed: list[dict], selected: int) -> str:
+    """What the analysis does not cover, as sentences for a user, or ``""``."""
+    if not not_analysed:
+        return ""
+    reasons = list(dict.fromkeys(entry["reason"].rstrip(".") for entry in not_analysed))
+    more = " Other reasons are in autonomous_summary.json." if len(reasons) > 1 else ""
+    return (f"Not analysed: {len(not_analysed)} of {selected} selected findings. They have no verdict and may "
+            f"still be exploitable. Reason: {reasons[0]}.{more}")
+
+
+def _lost_results(unreadable: list[Path], any_selected: bool) -> str:
+    """Which results of the scan could not be read for the analysis, or ``""``."""
+    if unreadable:
+        from core.security.log_sanitisation import sanitise_excerpt
+        names = ", ".join(sanitise_excerpt(path.name, max_len=100) for path in unreadable[:3])
+        more = f" and {len(unreadable) - 3} more" if len(unreadable) > 3 else ""
+        return f"Not analysed: the findings in {names}{more}, because the file cannot be read. Run the scan again."
+    if not any_selected:
+        return "Not analysed: the scan has findings, but its result files contain none that can be read."
+    return ""
 
 
 def run_autonomous_workflow(args: argparse.Namespace) -> None:
@@ -249,83 +305,108 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     logger.info("PHASE 2: AUTONOMOUS VULNERABILITY ANALYSIS")
     logger.info("=" * 70)
 
+    unreadable: list[Path] = []
     candidates, candidate_count, duplicate_count = select_findings_for_analysis(
-        scan_result.sarif_files, args.max_findings,
+        scan_result.sarif_files, args.max_findings, unreadable=unreadable,
     )
+    lost_results = _lost_results(unreadable, bool(candidates)) if args.max_findings > 0 else ""
+    if lost_results:
+        logger.error("⊘ %s", lost_results)
 
     # A zero budget still produces a selection summary without initializing
     # LLM or exploit components. Selection finishes before any analysis starts.
     llm_client = None
-    autonomous_analyzer: AutonomousCodeQLAnalyzer
+    autonomous_analyzer: AutonomousCodeQLAnalyzer | None = None
+    not_analysed: list[dict] = []
     if candidates:
         llm_client = get_llm_client()
         if not llm_client:
             logger.error("LLM client not available - cannot perform autonomous analysis")
-            logger.info("Set ANTHROPIC_API_KEY or OPENAI_API_KEY environment variable")
-            agent.print_summary(scan_result)
-            sys.exit(1)
-
-        exploit_validator = get_exploit_validator(agent.out_dir / "exploits")
-        multi_turn = get_multi_turn_analyzer(llm_client)
-        autonomous_analyzer = AutonomousCodeQLAnalyzer(
-            llm_client=llm_client,
-            exploit_validator=exploit_validator,
-            multi_turn_analyzer=multi_turn,
-            enable_visualization=not args.no_visualizations,
-            allow_unreachable=getattr(args, "allow_unreachable", False),
-        )
+            not_analysed = [_not_analysed(candidate, NO_MODEL) for candidate in candidates]
+        else:
+            exploit_validator = get_exploit_validator(agent.out_dir / "exploits")
+            multi_turn = get_multi_turn_analyzer(llm_client)
+            autonomous_analyzer = AutonomousCodeQLAnalyzer(
+                llm_client=llm_client,
+                exploit_validator=exploit_validator,
+                multi_turn_analyzer=multi_turn,
+                enable_visualization=not args.no_visualizations,
+                allow_unreachable=getattr(args, "allow_unreachable", False),
+            )
 
     autonomous_results = []
     total_analyzed = 0
     total_attempted = 0
     total_failed = 0
+    total_undecided = 0
     total_exploitable = 0
     total_exploits_generated = 0
     total_exploits_compiled = 0
+    no_sandbox: SandboxSetupError | None = None
 
     from core.reporting.formatting import display_rule_id
-    for i, candidate in enumerate(candidates, 1):
-        result = candidate.result
-        rule_id = result.get("ruleId")
-        if not isinstance(rule_id, str):
-            rule_id = get_result_rule(candidate.run, result).get("id")
-        if not isinstance(rule_id, str):
-            rule_id = "unknown"
+    for i, candidate in enumerate(candidates if autonomous_analyzer else (), 1):
         logger.info("\n[%d/%d] %s (%s)", i, len(candidates),
-                    display_rule_id(rule_id), candidate.sarif_file)
+                    display_rule_id(_rule_id(candidate)), candidate.sarif_file)
         total_attempted += 1
         try:
             analysis = autonomous_analyzer.analyze_finding_autonomous(
-                sarif_result=result,
+                sarif_result=candidate.result,
                 sarif_run=candidate.run,
                 repo_path=Path(args.repo),
                 out_dir=agent.out_dir / "autonomous",
             )
-
-            autonomous_results.append(analysis)
-            total_analyzed += 1
-            if analysis.exploitable:
-                total_exploitable += 1
-            if analysis.exploit_code:
-                total_exploits_generated += 1
-            if analysis.exploit_compiled:
-                total_exploits_compiled += 1
-
-            if analysis.exploitable:
-                logger.info("✓ Exploitable (score: %.2f)", analysis.analysis.exploitability_score)
-                if analysis.exploit_code:
-                    logger.info("  Exploit generated: %d bytes", len(analysis.exploit_code))
-                    if analysis.exploit_compiled:
-                        logger.info("  ✓ Exploit compiled successfully")
-                    else:
-                        logger.info("  ⚠ Exploit failed to compile")
-            else:
-                logger.info("✗ Not exploitable")
-        except Exception as e:
+        except SandboxSetupError as e:
+            # No tool can start any more. Keep what is known, then stop below.
+            no_sandbox = e
             total_failed += 1
+            not_analysed += [_not_analysed(rest, f"The sandbox could not start: {e}")
+                             for rest in candidates[i - 1:]]
+            break
+        except Exception as e:  # noqa: BLE001 — one finding must not end the others
             # Failed attempts consume their selected slot too: failures must
             # not expand the operator's budget by pulling in more candidates.
-            logger.error("Analysis failed: %s", e, exc_info=True)  # noqa: G201
+            total_failed += 1
+            not_analysed.append(_not_analysed(candidate, str(e) or type(e).__name__))
+            logger.error("⊘ Not analysed: %s", not_analysed[-1]["reason"])
+            logger.debug("Analysis traceback", exc_info=True)
+            continue
+
+        autonomous_results.append(analysis)
+        if analysis.failure:
+            # Its exploitable=False is a default, never a verdict.
+            total_failed += 1
+            not_analysed.append(_not_analysed(candidate, analysis.failure))
+            logger.error("⊘ Not analysed: %s", not_analysed[-1]["reason"])
+            continue
+        total_analyzed += 1
+        if analysis.undecided:
+            total_undecided += 1
+            logger.warning("⊘ No verdict: the model did not say whether this is exploitable")
+            continue
+        if analysis.exploit_code:
+            total_exploits_generated += 1
+        if analysis.exploit_compiled:
+            total_exploits_compiled += 1
+
+        if analysis.exploitable:
+            total_exploitable += 1
+            logger.info("✓ Exploitable (score: %.2f)", analysis.analysis.exploitability_score)
+            if analysis.exploit_code:
+                logger.info("  Exploit generated: %d bytes", len(analysis.exploit_code))
+                if analysis.exploit_compiled:
+                    logger.info("  ✓ Exploit compiled successfully")
+                else:
+                    logger.info("  ⚠ Exploit failed to compile")
+            if analysis.sandbox_failure is not None:
+                no_sandbox = analysis.sandbox_failure
+                not_analysed += [_not_analysed(rest, f"The sandbox could not start: {no_sandbox}")
+                                 for rest in candidates[i:]]
+                break
+        else:
+            logger.info("✗ Not exploitable")
+
+    missing_analysis = " ".join(filter(None, (_missing_analysis(not_analysed, len(candidates)), lost_results)))
 
     # Save autonomous analysis summary
     short_circuits = getattr(llm_client, "short_circuits", 0)
@@ -341,6 +422,9 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
             "attempted": total_attempted,
             "failed": total_failed,
         },
+        "not_analysed": not_analysed,
+        "missing_analysis": missing_analysis,
+        "undecided": total_undecided,
         "exploitable": total_exploitable,
         "exploits_generated": total_exploits_generated,
         "exploits_compiled": total_exploits_compiled,
@@ -382,6 +466,16 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     print(f"{'=' * 70}")
     print(f"Total findings: {scan_result.total_findings}")
     print(f"Analysed: {total_analyzed}")
+    if not_analysed:
+        from core.security.log_sanitisation import sanitise_for_terminal
+        print(f"Not analysed: {len(not_analysed)} (no verdict on these)")
+        for entry in not_analysed[:MAX_LISTED]:
+            line = f"  ⊘ {entry['rule_id']} {entry['file']}:{entry['line']}: {entry['reason']}"
+            print(sanitise_for_terminal(line, max_len=1200))
+        if len(not_analysed) > MAX_LISTED:
+            print(f"  … and {len(not_analysed) - MAX_LISTED} more in autonomous_summary.json")
+    if total_undecided:
+        print(f"Without a verdict from the model: {total_undecided}")
     print(f"Exploitable: {total_exploitable}")
     print(f"Exploits generated: {total_exploits_generated}")
     print(f"Exploits compiled: {total_exploits_compiled}")
@@ -395,7 +489,16 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
         print("  Visualizations: autonomous/visualizations/")
     if scan_result.missing_coverage:
         print(f"⚠ Partial scan. {scan_result.missing_coverage}")
+    if missing_analysis:
+        print(f"⚠ {missing_analysis}")
     print(f"{'=' * 70}\n")
+    if no_sandbox is not None:
+        raise no_sandbox
+    if missing_analysis:
+        # Without a single verdict the analysis has failed; otherwise it only has gaps.
+        status = EXIT_CODE_INCOMPLETE if total_analyzed else 1
+        if status:
+            sys.exit(status)
 
 
 def main() -> None:

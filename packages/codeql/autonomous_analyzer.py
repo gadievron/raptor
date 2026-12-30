@@ -32,6 +32,7 @@ from core.llm.scorecard import fast_tier_model_name, run_cheap_fp_check
 from core.llm.task_types import TaskType
 from core.logging import get_logger
 from core.paths import confine, path_to_module, to_repo_relative
+from core.sandbox.errors import SandboxSetupError
 from core.security.prompt_defense_profiles import CONSERVATIVE
 from core.security.prompt_envelope import (
     TaintedString,
@@ -202,6 +203,25 @@ class AutonomousAnalysisResult:
     # guard). Heuristic verdicts (``not_called`` / ``no_path_from_entry``)
     # are surface-only: recorded in ``reachability_verdict`` but NOT skipped.
     skipped_reason: str | None = None
+    # The sandbox could not start for the exploit. The verdict above holds, but
+    # no further tool can run, so the caller must end the run.
+    sandbox_failure: SandboxSetupError | None = None
+
+    @property
+    def failure(self) -> str | None:
+        """Why the analysis failed, or None if it ended.
+
+        ``exploitable`` is no verdict then, only a default.
+        """
+        if self.analysis is None or self.analysis.error is None:
+            return None
+        return self.analysis.error or "unknown error"
+
+    @property
+    def undecided(self) -> bool:
+        """The model answered, but not whether the finding is exploitable."""
+        return (self.analysis is not None and self.analysis.error is None
+                and self.analysis.is_exploitable is None)
 
 
 def _analysis_artifact_payload(
@@ -942,7 +962,7 @@ class AutonomousCodeQLAnalyzer:
                 impact="Unknown",
                 cvss_estimate=0.0,
                 mitigation="Review manually",
-                error=str(e),
+                error=str(e) or type(e).__name__,
             )
 
     def generate_exploit(
@@ -1452,17 +1472,63 @@ class AutonomousCodeQLAnalyzer:
                 reachability_verdict=reachability_verdict,
             )
 
-        # Stage 5: Check mitigations before exploit generation
-        if self.validator:
-            vuln_type = finding.rule_id  # Use CodeQL rule ID
-            viable, reason = self.validator.check_mitigations(vuln_type=vuln_type)
-            if not viable:
-                self.logger.warning("Mitigation check: %s", reason)
-                self.logger.warning("Exploit generation may fail - proceeding anyway")
+        # From here on the finding counts as exploitable. A later step that
+        # fails costs the exploit or its check, never the verdict.
+        exploit_code = None
+        exploit_compiled = False
+        validation_result = None
+        refinement_count = 0
+        sandbox_failure = None
+        try:
+            # Stage 5: Check mitigations before exploit generation
+            if self.validator:
+                vuln_type = finding.rule_id  # Use CodeQL rule ID
+                viable, reason = self.validator.check_mitigations(vuln_type=vuln_type)
+                if not viable:
+                    self.logger.warning("Mitigation check: %s", reason)
+                    self.logger.warning("Exploit generation may fail - proceeding anyway")
 
-        # Stage 6: Generate PoC exploit
-        self.logger.info("🔨 Generating PoC exploit...")
-        exploit_code = self.generate_exploit(finding, analysis, vulnerable_code)
+            # Stage 6: Generate PoC exploit
+            self.logger.info("🔨 Generating PoC exploit...")
+            exploit_code = self.generate_exploit(finding, analysis, vulnerable_code)
+
+            # Stage 7: Validate and refine exploit
+            if exploit_code and self.validator:
+                self.logger.info("🔍 Validating exploit...")
+                # _artifact_safe_id keys the compile workspace like the
+                # saved artifacts: rule+line alone collides for same-rule
+                # same-line findings in different files.
+                validation_result = self.validator.validate_exploit(
+                    exploit_code,
+                    _artifact_safe_id(finding),
+                )
+
+                exploit_compiled = validation_result.success
+
+                # Stage 7a: Refine on compile failure. Pre-fix this loop
+                # was a TODO that logged "🔄 Refining exploit..." and then
+                # immediately `break`d, leaving operators with
+                # broken-but-claimed-refined output. The TODO predated
+                # PR #572's compile-verify work and the
+                # MultiTurnAnalyser consumption substrate was already
+                # wired at ``raptor_codeql.py:151`` — only the call site
+                # was missing.
+                if not exploit_compiled:
+                    exploit_code, validation_result, refinement_count = (
+                        self._refine_exploit_loop(
+                            exploit_code=exploit_code,
+                            finding=finding,
+                            validation_result=validation_result,
+                            max_refinement=max_refinement,
+                        )
+                    )
+                    exploit_compiled = validation_result.success
+        except SandboxSetupError as e:
+            sandbox_failure = e
+            self.logger.error("The finding stays exploitable, but the sandbox could not start for its exploit: %s", e)
+        except Exception as e:  # noqa: BLE001 — the verdict must survive
+            self.logger.error("The finding stays exploitable, but its exploit could not be completed: %s",
+                              str(e) or type(e).__name__)
 
         if not exploit_code:
             self.logger.warning("Failed to generate exploit")
@@ -1477,89 +1543,58 @@ class AutonomousCodeQLAnalyzer:
                 refinement_iterations=0,
                 total_duration_seconds=time.time() - start_time,
                 reachability_verdict=reachability_verdict,
+                sandbox_failure=sandbox_failure,
             )
 
-        # Stage 7: Validate and refine exploit
-        exploit_compiled = False
-        validation_result = None
-        refinement_count = 0
+        try:
+            # Save artifacts
+            out_dir.mkdir(parents=True, exist_ok=True)
 
-        if self.validator:
-            self.logger.info("🔍 Validating exploit...")
-            # _artifact_safe_id keys the compile workspace like the
-            # saved artifacts: rule+line alone collides for same-rule
-            # same-line findings in different files.
-            validation_result = self.validator.validate_exploit(
-                exploit_code,
-                _artifact_safe_id(finding),
+            # Save analysis
+            safe_id = _artifact_safe_id(finding)
+            analysis_file = out_dir / f"{safe_id}_analysis.json"
+            analysis_data = _analysis_artifact_payload(
+                finding=finding,
+                analysis=analysis,
+                dataflow_validation=dataflow_validation,
+                refinement_count=refinement_count,
+                elapsed_seconds=time.time() - start_time,
+                visualization_paths=visualization_paths,
             )
+            save_json(analysis_file, analysis_data)
 
-            exploit_compiled = validation_result.success
-
-            # Stage 7a: Refine on compile failure. Pre-fix this loop
-            # was a TODO that logged "🔄 Refining exploit..." and then
-            # immediately `break`d, leaving operators with
-            # broken-but-claimed-refined output. The TODO predated
-            # PR #572's compile-verify work and the
-            # MultiTurnAnalyser consumption substrate was already
-            # wired at ``raptor_codeql.py:151`` — only the call site
-            # was missing.
-            if not exploit_compiled:
-                exploit_code, validation_result, refinement_count = (
-                    self._refine_exploit_loop(
-                        exploit_code=exploit_code,
-                        finding=finding,
-                        validation_result=validation_result,
-                        max_refinement=max_refinement,
-                    )
-                )
-                exploit_compiled = validation_result.success
-
-        # Save artifacts
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        # Save analysis
-        safe_id = _artifact_safe_id(finding)
-        analysis_file = out_dir / f"{safe_id}_analysis.json"
-        analysis_data = _analysis_artifact_payload(
-            finding=finding,
-            analysis=analysis,
-            dataflow_validation=dataflow_validation,
-            refinement_count=refinement_count,
-            elapsed_seconds=time.time() - start_time,
-            visualization_paths=visualization_paths,
-        )
-        save_json(analysis_file, analysis_data)
-
-        # Save exploit
-        if exploit_code:
-            # Pre-fix `"java" in finding.file_path.lower()` was a
-            # substring match — false-positively picked .java for:
-            #   * `*.js` (JavaScript — string contains "java")
-            #   * `MyJavaProject/foo.py` (path component "Java")
-            #   * `path/to/javadoc.txt`
-            # In each case the exploit was saved with `.java`
-            # extension under a Python-shaped naming scheme, then
-            # external tooling (`javac` / IDE association) failed
-            # on it. Pick by file extension via .endswith().
-            fp_lower = finding.file_path.lower()
-            if fp_lower.endswith(".java"):
-                exploit_ext = ".java"
-            elif fp_lower.endswith((".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs")):
-                exploit_ext = ".js"
-            elif fp_lower.endswith((".c", ".cc", ".cpp", ".cxx", ".h", ".hpp")):
-                exploit_ext = ".c"
-            elif fp_lower.endswith(".go"):
-                exploit_ext = ".go"
-            elif fp_lower.endswith((".rb",)):
-                exploit_ext = ".rb"
-            else:
-                exploit_ext = ".py"
-            exploit_file = out_dir / f"{safe_id}_exploit{exploit_ext}"
-            # Atomic write: predictable artifact name in the reused
-            # run dir — a bare open("w") follows a planted symlink.
-            write_text_atomically(exploit_file, exploit_code)
-            self.logger.info("✓ Exploit saved: %s", exploit_file)
+            # Save exploit
+            if exploit_code:
+                # Pre-fix `"java" in finding.file_path.lower()` was a
+                # substring match — false-positively picked .java for:
+                #   * `*.js` (JavaScript — string contains "java")
+                #   * `MyJavaProject/foo.py` (path component "Java")
+                #   * `path/to/javadoc.txt`
+                # In each case the exploit was saved with `.java`
+                # extension under a Python-shaped naming scheme, then
+                # external tooling (`javac` / IDE association) failed
+                # on it. Pick by file extension via .endswith().
+                fp_lower = finding.file_path.lower()
+                if fp_lower.endswith(".java"):
+                    exploit_ext = ".java"
+                elif fp_lower.endswith((".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs")):
+                    exploit_ext = ".js"
+                elif fp_lower.endswith((".c", ".cc", ".cpp", ".cxx", ".h", ".hpp")):
+                    exploit_ext = ".c"
+                elif fp_lower.endswith(".go"):
+                    exploit_ext = ".go"
+                elif fp_lower.endswith((".rb",)):
+                    exploit_ext = ".rb"
+                else:
+                    exploit_ext = ".py"
+                exploit_file = out_dir / f"{safe_id}_exploit{exploit_ext}"
+                # Atomic write: predictable artifact name in the reused
+                # run dir — a bare open("w") follows a planted symlink.
+                write_text_atomically(exploit_file, exploit_code)
+                self.logger.info("✓ Exploit saved: %s", exploit_file)
+        except Exception as e:  # noqa: BLE001 — the verdict must survive
+            self.logger.error("The finding stays exploitable, but its files could not be saved: %s",
+                              str(e) or type(e).__name__)
 
         return AutonomousAnalysisResult(
             finding=finding,
@@ -1572,6 +1607,7 @@ class AutonomousCodeQLAnalyzer:
             refinement_iterations=refinement_count,
             total_duration_seconds=time.time() - start_time,
             reachability_verdict=reachability_verdict,
+            sandbox_failure=sandbox_failure,
         )
 
 

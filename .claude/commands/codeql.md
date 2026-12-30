@@ -17,6 +17,11 @@ Use the printed summary if persistence failed. `--report-format` selects
 Markdown, JSON, HTML, or XML (repeatable), `--report-output` selects a destination,
 and `--no-report` keeps the summary and evidence while disabling full reports.
 
+With `--analyze`, also read `autonomous_summary.json`. Findings listed under
+`not_analysed` have no verdict: show their number and the reason, and never call
+them safe or not exploitable. The command exits with status 1 only if none of
+the selected findings was analysed; the results of the scan are valid even then.
+
 ## Usage
 
 ```

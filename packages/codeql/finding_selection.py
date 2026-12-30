@@ -155,7 +155,7 @@ class _HeapEntry:
 def _scan_file(
     path: Path, cap: int, heap: list[_HeapEntry],
     selected_groups: dict[str, _HeapEntry], seen_duplicates: set[str],
-    ordinal: int,
+    ordinal: int, unreadable: list[Path],
 ) -> tuple[int, int]:
     """Load one document; retain payloads only for its current winners."""
     # Reuse the batch sorter's existing key; keep the policy in one place.
@@ -163,6 +163,7 @@ def _scan_file(
 
     sarif = load_sarif(path)
     if not sarif or not isinstance(sarif.get("runs"), list):
+        unreadable.append(path)
         return 0, 0
     candidate_count = duplicate_count = 0
     for run in sarif["runs"]:
@@ -264,14 +265,16 @@ def _scan_file(
 
 
 def select_findings_for_analysis(
-    sarif_files: Iterable[str | Path], cap: int,
+    sarif_files: Iterable[str | Path], cap: int, *, unreadable: list[Path] | None = None,
 ) -> tuple[list[AnalysisCandidate], int, int]:
     """Select the exact global top unique reports without retaining all payloads.
 
     Keep at most cap candidate payloads across files, one document while it is
     scanned, and compact identities for exact duplicate counts. Run metadata
     is preserved; each returned run.results contains only its selected reports.
+    Files that could not be read are added to *unreadable*.
     """
+    unreadable = [] if unreadable is None else unreadable
     heap: list[_HeapEntry] = []
     selected_groups: dict[str, _HeapEntry] = {}
     seen_paths: set[Path] = set()
@@ -283,12 +286,13 @@ def select_findings_for_analysis(
             path = path.resolve()
         except (OSError, RuntimeError):
             logger.warning("Could not resolve SARIF path: %s", path)
+            unreadable.append(path)
             continue
         if path in seen_paths:
             continue
         seen_paths.add(path)
         count, duplicates = _scan_file(
-            path, cap, heap, selected_groups, seen_duplicates, candidate_count,
+            path, cap, heap, selected_groups, seen_duplicates, candidate_count, unreadable,
         )
         candidate_count += count
         duplicate_count += duplicates

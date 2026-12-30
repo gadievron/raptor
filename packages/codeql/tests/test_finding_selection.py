@@ -182,11 +182,12 @@ def workflow(tmp_path, monkeypatch):
     monkeypatch.setattr(raptor_codeql, "CodeQLAgent", Mock(return_value=agent))
     monkeypatch.setattr(raptor_codeql, "AutonomousCodeQLAnalyzer", Mock(return_value=analyzer))
     monkeypatch.setattr(raptor_codeql, "get_llm_client", get_client)
+    monkeypatch.setattr(raptor_codeql, "_will_call_a_model", lambda _args: False)  # Loads no key here.
     monkeypatch.setattr(raptor_codeql, "get_exploit_validator", Mock(return_value=None))
     monkeypatch.setattr(raptor_codeql, "get_multi_turn_analyzer", Mock(return_value=None))
     monkeypatch.setattr(raptor_codeql, "store_codeql_build_reliability", Mock())
 
-    def run(paths, cap):
+    def run(paths, cap, status=0):
         scan.sarif_files = [str(path) for path in paths]
         scan.total_findings = sum(
             len(run.get("results", []))
@@ -198,7 +199,12 @@ def workflow(tmp_path, monkeypatch):
             traced_build=False, scan_only=False, no_visualizations=True,
             max_findings=cap,
         )
-        raptor_codeql.run_autonomous_workflow(args)
+        if status:
+            with pytest.raises(SystemExit) as stopped:
+                raptor_codeql.run_autonomous_workflow(args)
+            assert stopped.value.code == status
+        else:
+            raptor_codeql.run_autonomous_workflow(args)
         return json.loads((out / "autonomous_summary.json").read_text())
 
     return run, analyzer.analyze_finding_autonomous, get_client
@@ -226,7 +232,7 @@ def test_workflow_failures_do_not_expand_global_budget(tmp_path, workflow):
     paths = [_write(tmp_path, f"{level}.sarif", _run(_result(level, level)))
              for level in ["note", "warning", "error"]]
     analyze.side_effect = RuntimeError("analysis unavailable")
-    summary = run_workflow(paths, 1)
+    summary = run_workflow(paths, 1, status=1)
     analyze.assert_called_once()
     assert analyze.call_args.kwargs["sarif_result"]["ruleId"] == "error"
     assert summary["analyzed"] == 0
@@ -295,7 +301,7 @@ def test_malformed_rule_id_does_not_abort_workflow_logging(tmp_path, workflow):
     result["ruleId"] = {"invalid": "object"}
     path = _write(tmp_path, "malformed-id.sarif", {"results": [result]})
     analyze.side_effect = ValueError("invalid descriptor")
-    summary = run_workflow([path], 1)
+    summary = run_workflow([path], 1, status=1)
     analyze.assert_called_once()
     assert summary["analysis_selection"]["failed"] == 1
 
@@ -480,7 +486,7 @@ def test_many_duplicates_and_failed_attempt_still_obey_cap(tmp_path, workflow):
                   *[_run(_located_result(level="error")) for _ in range(20)],
                   _run(_located_result("other", "warning")))
     analyze.side_effect = RuntimeError("model unavailable")
-    summary = run_workflow([path], 1)
+    summary = run_workflow([path], 1, status=1)
     analyze.assert_called_once()
     assert summary["analysis_selection"] == {
         "candidates": 21, "duplicates": 19, "unique": 2,

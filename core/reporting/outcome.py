@@ -17,6 +17,10 @@ from core.security.log_sanitisation import sanitise_for_terminal
 
 ANALYSED, SETTLED, FAILED, NOT_ANALYSED = "analysed", "settled", "failed", "not_analysed"
 
+#: Exit code of a run that finished but left something out (see RunOutcome).
+#: The run record, the report and the closing text say so in any case.
+EXIT_CODE_INCOMPLETE = 0
+
 #: How severe the scanner itself calls a finding. The words are the scanner's.
 SCANNER_LEVELS = ("error", "warning", "note")
 
@@ -248,6 +252,6 @@ def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None,
     return gaps
 
 
-__all__ = ["ANALYSED", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS",
+__all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS",
            "SETTLED", "analysis_gaps", "count_states",
            "findings_overview", "finding_state", "merge_findings"]
