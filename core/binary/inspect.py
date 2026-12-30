@@ -17,6 +17,7 @@ import logging
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,22 @@ class InspectResult:
     returncode: int | None
     stdout: str = ""
     stderr: str = ""
+    #: The tool printed more than the sandbox keeps; the end is missing.
+    output_cut: bool = False
+
+
+def output_mentions(result: Any, *texts: str, ignore_case: bool = False) -> bool | None:
+    """Whether the tool printed one of *texts*; None when that is not known.
+
+    Text that is found counts in any output. Text that is missing counts only
+    when the tool succeeded and all of its output was kept.
+    """
+    output = result.stdout.lower() if ignore_case else result.stdout
+    if any(text in output for text in texts):
+        return True
+    if result.returncode != 0 or getattr(result, "output_cut", False) is True:
+        return None
+    return False
 
 
 def inspect_binary(
@@ -87,6 +104,7 @@ def inspect_binary(
     # tests that stub the sandbox (same convention as binary_oracle).
     from core.run.scratch import scratch_dir
     from core.sandbox import run as _sandbox_run
+    from core.sandbox._capture import capture_truncated
     try:
         # The resolved path is used in argv too, not just for the
         # sandbox target: a caller-spelled relative name could be
@@ -118,6 +136,7 @@ def inspect_binary(
         returncode=proc.returncode,
         stdout=proc.stdout or "",
         stderr=proc.stderr or "",
+        output_cut=capture_truncated(proc)[0],
     )
 
 

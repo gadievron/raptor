@@ -18,6 +18,7 @@ from core.binary.inspect import (
     addr2line,
     inspect_binary,
     nm,
+    output_mentions,
     readelf,
 )
 
@@ -40,8 +41,8 @@ class TestInvocationShape:
         binary.parent.mkdir()
         binary.write_bytes(b"\x7fELF")
         with patch("core.sandbox.run") as mock_run:
-            mock_run.return_value = MagicMock(
-                returncode=0, stdout="OUT", stderr="")
+            mock_run.return_value = subprocess.CompletedProcess(
+                [], returncode=0, stdout="OUT", stderr="")
             result = readelf(binary, "-h", timeout=5)
             args, kwargs = mock_run.call_args
         assert args[0][9:] == ["readelf", "-h", str(binary.resolve())]
@@ -149,3 +150,28 @@ class TestRealBinary:
         assert result.returncode == 0
         assert "ELF" in result.stdout
         assert "Class:" in result.stdout
+
+
+@pytest.mark.parametrize("result, found", [
+    (InspectResult(0, "Name"), True),
+    (InspectResult(1, "Name", output_cut=True), True),
+    (InspectResult(0, "other"), False),
+    (InspectResult(0, "other", output_cut=True), None),
+    (InspectResult(1, "other"), None),
+    (InspectResult(None), None),
+])
+def test_missing_text_counts_only_in_complete_output(result, found):
+    assert output_mentions(result, "Name") is found
+    assert output_mentions(result, "name", ignore_case=True) is found
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_a_result_says_that_output_was_cut(tmp_path, cut):
+    from core.sandbox._capture import record_truncation
+    binary = tmp_path / "b"
+    binary.write_bytes(b"\x7fELF")
+    completed = subprocess.CompletedProcess(["readelf"], 0, "OUT", "")
+    if cut:
+        record_truncation(completed, stdout=True, stderr=False)
+    with patch("core.sandbox.run", return_value=completed):
+        assert readelf(binary, "-h").output_cut is cut
