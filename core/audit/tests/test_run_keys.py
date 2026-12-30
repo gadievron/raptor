@@ -89,7 +89,17 @@ def graphs():
     from packages.binary_analysis import graph_store
     return [integrity.key_usable(), graph_store.provenance_key_usable()]
 
-USES = {"sweep": sweep, "scorecard": scorecard, "verdict": verdict, "codeql": codeql,
+def every_key():
+    """All keys that an audit can use, those that it loads later included."""
+    names = ["core.coverage.journal_mac", "core.witness.provenance", "core.run.verdict_mac",
+             "core.inventory.checklist_mac", "core.sage.rowmac", "core.iris.integrity",
+             "core.labeled_attempts.trail_provenance", "packages.codeql.cache_integrity",
+             "core.understand_graph.integrity", "packages.binary_analysis.graph_store"]
+    modules = [importlib.import_module(name) for name in names]
+    return all((getattr(module, "_load_or_create_key", None)
+                or module._load_or_create_provenance_key)() for module in modules)
+
+USES = {"every key": every_key, "sweep": sweep, "scorecard": scorecard, "verdict": verdict, "codeql": codeql,
         "learned": learned, "outcome": outcome, "graphs": graphs}
 
 def in_a_review_thread(work):
@@ -120,7 +130,9 @@ def work(opts):
 original = run_keys.load_run_keys
 def load(*args):
     facts["before the first tool"] = not mac_key._NORMAL_DENIAL_SEALED
-    return original(*args)
+    original(*args)
+    if case["use"] == "every key":
+        assert every_key()
 run_keys.load_run_keys = load
 runner.is_available = lambda: case.get("spatch", True)
 from core.audit import joern_backend
@@ -349,3 +361,12 @@ def test_stored_graphs_are_checked_after_a_tool(tmp_path):
 def test_an_audit_without_stored_graphs_does_not_load_their_keys(tmp_path):
     facts, _stderr = _run(tmp_path, _setup(tmp_path), "scorecard")
     assert not {"graph-mac.key", "graph-store-mac.key"} & set(facts["keys"])
+
+
+def test_an_audit_with_every_key_stays_within_the_protected_files(tmp_path):
+    env = _setup(tmp_path)
+    env["SAGE_ENABLED"] = "true"
+    _store_graphs(tmp_path, env)
+    facts, _stderr = _run(tmp_path, env, "every key")
+    assert facts["use"] is True and facts["protected"] <= 16, facts
+    _still_signs(facts)
