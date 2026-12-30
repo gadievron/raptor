@@ -2920,24 +2920,24 @@ class TestLandlockOnlyModeWarning(unittest.TestCase):
 
         from core.sandbox import state
 
-        # Pretend the warning was already fired earlier in this
-        # process (e.g., the previous test set the flag).
-        state._sandbox_landlock_only_warned = True
+        def run():
+            with TemporaryDirectory() as d:
+                sandbox_run(
+                    ["true"], target=d, output=d,
+                    capture_output=True, text=True, timeout=5,
+                )
 
+        # The first run says it, together with the level below Full.
+        state._sandbox_landlock_only_warned = False
+        state._level_below_full_told = False
         with patch("core.sandbox.context.check_mount_available", return_value=False):
-            try:
-                with (
-                    self.assertNoLogs("core.sandbox.context", level="WARNING"),
-                    TemporaryDirectory() as d,
-                ):
-                    sandbox_run(
-                        ["true"], target=d, output=d,
-                        capture_output=True, text=True, timeout=5,
-                    )
-            finally:
-                # Reset the flag so other tests in the same process
-                # aren't affected by the manual override above.
-                state._sandbox_landlock_only_warned = False
+            with self.assertLogs("core.sandbox.context", level="WARNING") as first:
+                run()
+            with self.assertNoLogs("core.sandbox.context", level="WARNING"):
+                run()
+        said = " ".join(first.output)
+        self.assertEqual(said.count("Landlock-only mode"), 1)
+        self.assertEqual(said.count("Sandbox level:"), 1)
 
 
 class TestThreatModelDocCheckedIn(unittest.TestCase):

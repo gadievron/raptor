@@ -229,7 +229,7 @@ def test_a_host_without_a_mount_view(place, config):
     command = ("--output-dir", tmp / "out", "cat", data)
     result = _run(place, *command, env={"TMPDIR": str(temporary)})
     assert (result.returncode, result.stdout) == (3, ""), result.stderr
-    assert "could not give the command its own view" in result.stderr
+    assert "Every sandboxed command then needs its own view of the filesystem" in result.stderr
     config.unlink()
     result = _run(place, *command, env={"TMPDIR": str(temporary)})
     assert (result.returncode, result.stdout) == (0, "text"), result.stderr
