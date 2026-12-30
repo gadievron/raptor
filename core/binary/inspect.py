@@ -57,6 +57,14 @@ class InspectResult:
     output_cut: bool = False
 
 
+def whole_lines(output: str, cut: bool) -> str:
+    """*output* without the line that the capture limit broke off."""
+    if not cut:
+        return output
+    kept = output.rpartition("\n[sandbox: stdout capture truncated")[0] or output
+    return kept[:kept.rfind("\n") + 1]
+
+
 def output_mentions(result: Any, *texts: str, ignore_case: bool = False) -> bool | None:
     """Whether the tool printed one of *texts*; None when that is not known.
 
