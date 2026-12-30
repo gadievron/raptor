@@ -1282,14 +1282,14 @@
     "packages/sca/tests/test_error_path_e2e.py": "89470155a29f61d4f3802b2befe7113306c3a34112bb7d9b58369dcc6cb124f9",
     "packages/sca/tests/test_go_build_list_format.py": "fe20cbbaec0ae276e2d98bfdf7b6d656b8d0ff41efe7d4d7d208525e40163a57",
     "packages/sca/tests/test_harden_planner.py": "6f6cc30889229130a8b642a173c1977b57bbee6993ed132df23be84132dbe70a",
-    "packages/sca/tests/test_harden_self_test_sandbox.py": "49ad644d1c1e0468a308e424ded7dda93d3cac3ae7fedb0cf12a0301268eaf06",
+    "packages/sca/tests/test_harden_self_test_sandbox.py": "67df145ecf7f796d6d622f0cd57d4511b52caa9d373ef0e667f9bbbe2037f2f4",
     "packages/sca/tests/test_hash_pin.py": "572372e0fad5666f57dc66f02896add2885590df0b2e5ebfb73d8fba6f9f0b9c",
     "packages/sca/tests/test_mixed_ecosystem_e2e.py": "567df85bab6555ad2dd4320189629cc6b1d91b46880bc1bda919cdc421a706f1",
     "packages/sca/tests/test_node_release_evidence.py": "37e9a6f4fd0845ae879e47f327f5d90f3b786b0844e5a656940880a5d7e24737",
     "packages/sca/tests/test_offline_mode_e2e.py": "5f4dfa1ce2222d3c4468857304ef8b546dc8a7b358ae33b6c67f4bbb98bd71bc",
     "packages/sca/tests/test_osv.py": "8000ff27674eeca8dfb1a1ddb55d4682ab43d59658b9a8d073c6367ca22622f4",
     "packages/sca/tests/test_output_schemas.py": "edb5fb5e655935ef04b7240add300aea5c3ba3df6ff78517a8c3f10a8a786d45",
-    "packages/sca/tests/test_patch_apply.py": "3fca21d28d624d9878bff9a945f3daa9e76ad7521f1ec69b77260751f8b0a719",
+    "packages/sca/tests/test_patch_apply.py": "895928c5504d6841138fdd3d11509a916d84bd29b0f85b8a62126aa3793e2f72",
     "packages/sca/tests/test_perf_baseline.py": "a5e769c19a7ea480472e32d6b3f35bb66d3031a1100999f69b7e894f3799378c",
     "packages/sca/tests/test_pipeline.py": "19fcd92ab29da67611db390ea9080da981dd12b8cf95395fd2091d215c16f152",
     "packages/sca/tests/test_playwright_source_evidence.py": "5b25602f186f8e838eadde7caac0af39f6d1e67edb0194a03c1f4e745fc9e09a",
@@ -49854,6 +49854,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Prepare a checkout to compare the error for an invalid patch with the usual error format."
+    },
+    {
+      "path": "packages/sca/tests/test_patch_apply.py",
+      "scope": "test_apply_works_when_the_git_data_lies_elsewhere",
+      "signature": "191d4c468214a7f8489378344c54b812c39271d22707b1d405a185ccd7911257",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a small Git checkout whose Git data is then moved out of reach."
     },
     {
       "path": "packages/sca/tests/test_perf_baseline.py",

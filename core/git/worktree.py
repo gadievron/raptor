@@ -22,7 +22,8 @@ from core.git.clone import safe_git_readonly_command
 from core.sandbox._capture import capture_truncated
 from core.security.log_sanitisation import sanitise_for_terminal
 
-__all__ = ["GitSettingsError", "failure_text", "stash_command", "worktree_git_command"]
+__all__ = ["GitSettingsError", "failure_text", "files_only_git_command", "stash_command",
+           "worktree_git_command"]
 
 _Run = Callable[..., subprocess.CompletedProcess]
 
@@ -47,6 +48,15 @@ def worktree_git_command(run: _Run) -> Callable[..., list[str]]:
             overrides += ["-c", f"{section}.{name}.{switch}"]
     return lambda *arguments: safe_git_readonly_command(
         *overrides, *arguments, hooks_checked=True)
+
+
+def files_only_git_command(*arguments: str) -> list[str]:
+    """A git command for the files in the current folder, without a repository.
+
+    git reads no settings of the repository, so there are no programs in them
+    to switch off. For ``apply``, which needs none of the git data.
+    """
+    return safe_git_readonly_command("--git-dir=/dev/null", *arguments, hooks_checked=True)
 
 
 def _programs(run: _Run) -> list[tuple[str, str]]:

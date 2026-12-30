@@ -22,6 +22,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List
 
+import pytest
+
 from core.testing.module_bindings import patch_module_attribute
 from packages.sca import harden
 from packages.sca.harden import _run_self_test
@@ -367,3 +369,21 @@ def test_self_test_real_stash_error_still_aborts(
     assert cmds == [["git", "stash", "create"]], (
         f"should stop after the failed stash create; got {cmds}"
     )
+
+
+def test_a_linked_worktree_is_refused_with_the_way_out(tmp_path, monkeypatch, capsys):
+    target = tmp_path / "my target"
+    target.mkdir()
+    (target / ".git").write_text("gitdir: /nonexistent/main/.git/worktrees/w\n")
+    monkeypatch.setattr("core.sandbox.context.run_untrusted",
+                        lambda *_args, **_options: pytest.fail("no git call expected"))
+    patch = _make_patch(tmp_path)
+    assert _run_self_test(
+        target=target, out_dir=tmp_path / "out", patch_path=patch, registries={},
+        osv=None, kev=None, epss=None, offline=True, allow_major=False, pin_only=False,
+        ecosystem_allowlist=None, allow_major_without_review=False, allow_degraded=False,
+    ) == 4
+    message = capsys.readouterr().err
+    assert "linked worktree" in message
+    assert f"git clone '{target}' <folder>" in message
+    assert str(patch) in message

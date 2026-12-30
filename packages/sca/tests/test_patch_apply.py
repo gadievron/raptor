@@ -311,3 +311,20 @@ def test_rejected_patch_stderr_escaped_and_bounded(
         assert raw not in err
     assert "patch failed" in err
     assert err.count("\n") < 60  # line-capped
+
+
+@_needs_git
+@pytest.mark.parametrize("patch_text, applied", [(_GOOD_PATCH, True), (_BAD_PATCH, False)])
+def test_apply_works_when_the_git_data_lies_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, patch_text: str, applied: bool,
+):
+    """In a linked worktree ``.git`` is a file; the sandbox hides the folder it names."""
+    target = _make_checkout(tmp_path)
+    shutil.rmtree(target / ".git")
+    (target / ".git").write_text("gitdir: /nonexistent/main/.git/worktrees/w\n")
+    patch = tmp_path / "upgrade.patch"
+    patch.write_text(patch_text, encoding="utf-8")
+    _passthrough_run_untrusted(monkeypatch)
+
+    assert (apply_patch_to_target(target, patch) == 0) is applied
+    assert ("2.32.3" in (target / "requirements.txt").read_text()) is applied

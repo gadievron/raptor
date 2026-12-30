@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import shlex
 import subprocess
 import sys
 import threading
@@ -1429,6 +1430,16 @@ def _run_self_test(
     if not (target / ".git").exists():
         print(f"raptor-sca fix --harden --self-test: target {target} is not a git "
               f"checkout; refusing (worktree-based isolation requires git).",
+              file=sys.stderr)
+        return 4
+    if (target / ".git").is_file():
+        # The trial writes to the Git data. Here a file of the project says
+        # where that is, which is no reason to open a folder outside of it.
+        print(f"raptor-sca fix --harden --self-test: {target} is a linked worktree "
+              f"or submodule, whose Git data lies in another folder. The trial "
+              f"cannot write there. Commit your changes, make a full copy with "
+              f"`git clone {shlex.quote(str(target))} <folder>` and run the trial "
+              f"in that folder. The patch is at {patch_path}.",
               file=sys.stderr)
         return 4
 

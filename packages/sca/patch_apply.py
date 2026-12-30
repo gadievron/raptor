@@ -76,7 +76,7 @@ def apply_patch_to_target(
         )
         return 4
 
-    from core.git.worktree import failure_text, worktree_git_command
+    from core.git.worktree import failure_text, files_only_git_command, worktree_git_command
 
     try:
         from core.sandbox.context import run_untrusted
@@ -118,8 +118,15 @@ def apply_patch_to_target(
                 caller_label="sca-patch-apply/git-apply",
             )
 
-        # git starts none of the programs that the repository's settings name.
-        proc = run_git(worktree_git_command(run_git)("apply", "-"), patch_text)
+        if (target / ".git").is_file():
+            # A linked worktree or submodule: its Git data lies outside the
+            # target, where the sandbox does not let git read. Applying a
+            # patch to the files needs none of it, nor the settings there.
+            command = files_only_git_command("apply", "-")
+        else:
+            # git starts none of the programs that the repository's settings name.
+            command = worktree_git_command(run_git)("apply", "-")
+        proc = run_git(command, patch_text)
     except (subprocess.SubprocessError, OSError) as e:
         print(f"{caller_label} --apply: git apply failed: {failure_text(e)}",
               file=sys.stderr)

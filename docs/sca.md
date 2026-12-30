@@ -1038,6 +1038,10 @@ bin/raptor-sca fix /path/to/project --apply \
 | `--findings <path>` | Reuse findings from a previous scan |
 | `--exclude <glob>` | Exclude matching paths from the write set (repeatable). Also accepted by `bump`. |
 
+In a linked Git worktree or a submodule, `--apply` works as usual. The trial of
+`--harden --self-test` needs a full clone there, because the Git data lies in
+another folder that the sandbox does not open.
+
 `--exclude` filters only what gets *edited* -- scanning still reports
 findings in excluded trees. Globs match the target-relative path;
 `*` spans `/`, and a leading `**/` also matches at the target root.
