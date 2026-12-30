@@ -1434,6 +1434,7 @@ def _run_self_test(
 
     import contextlib
 
+    from core.git.worktree import failure_text, stash_command, worktree_git_command
     from core.run.scratch import scratch_dir
     from core.sandbox.context import run_untrusted
     # ``scratch_dir`` registers its prefix with the tmp reaper, so a
@@ -1466,7 +1467,39 @@ def _run_self_test(
     # keep the source tree read-only and grant only the owned scratch alongside
     # it. The sandbox's fake HOME and diagnostic files also stay inside .git.
     target_git_dir = str(target / ".git")
-    try:
+
+    def in_target(command, text=""):
+        return run_untrusted(
+            command,
+            target=str(target),
+            output=target_git_dir,
+            writable_paths=[str(tmp_root), target_git_dir],
+            cwd=str(target), input=text,
+            capture_output=True, text=True, timeout=30,
+            caller_label="sca-harden-self-test/git-settings",
+            profile="strict",
+        )
+
+    def in_worktree(command, text=""):
+        return run_untrusted(
+            command,
+            target=str(tmp_root),
+            output=str(tmp_root),
+            writable_paths=[target_git_dir],
+            cwd=str(worktree), input=text,
+            capture_output=True, text=True, timeout=120,
+            caller_label="sca-harden-self-test/git-worktree",
+            profile="strict",
+        )
+
+    git = None
+
+    def patched_worktree() -> bool:
+        """Check out the current files in the worktree and patch them there."""
+        # The sandbox confines git, and git itself starts none of the
+        # programs that the repository's settings name.
+        nonlocal git
+        git = worktree_git_command(in_target)
         # ``git stash create`` materialises the working tree (including
         # uncommitted changes) into a stash *commit object* WITHOUT
         # modifying the user's stash list or working tree. Empty stdout
@@ -1474,7 +1507,7 @@ def _run_self_test(
         # This makes the self-test see the same state harden's planner
         # saw — critical when the user is mid-edit.
         stash = run_untrusted(
-            ["git", "stash", "create"],
+            stash_command(in_target, git, target / ".git" / "index", tmp_root / "index"),
             target=str(target),
             output=target_git_dir,
             writable_paths=[str(tmp_root), target_git_dir],
@@ -1495,15 +1528,14 @@ def _run_self_test(
                   f"failed (rc={stash.returncode}): "
                   f"{sanitise_for_terminal(stash.stderr or stash.stdout)}",
                   file=sys.stderr)
-            return 6
+            return False
         worktree_ref = stash.stdout.strip() or "HEAD"
 
         # ``git worktree add`` creates a parallel working tree at that
         # ref without copying the project; fast, uses no extra disk for
         # the bulk of the tree (only the diffed files cost space).
         proc = run_untrusted(
-            ["git", "worktree", "add", "--detach", str(worktree),
-              worktree_ref],
+            git("worktree", "add", "--no-checkout", "--detach", str(worktree), worktree_ref),
             target=str(target),
             output=target_git_dir,
             writable_paths=[str(tmp_root), target_git_dir],
@@ -1516,7 +1548,16 @@ def _run_self_test(
             print(f"raptor-sca fix --harden --self-test: git worktree add failed: "
                   f"{sanitise_for_terminal(proc.stderr or proc.stdout)}",
                   file=sys.stderr)
-            return 6
+            return False
+
+        # Settings can apply to the new worktree only.
+        git_there = worktree_git_command(in_worktree)
+        proc = in_worktree(git_there("reset", "--hard", "--quiet"))
+        if proc.returncode != 0:
+            print(f"raptor-sca fix --harden --self-test: git cannot write the files: "
+                  f"{sanitise_for_terminal(proc.stderr or proc.stdout)}",
+                  file=sys.stderr)
+            return False
 
         # Apply the patch inside the worktree. The patch lives at
         # ``out_dir/upgrade.patch`` which is outside both the
@@ -1525,7 +1566,7 @@ def _run_self_test(
         # the sandbox never needs read access to ``out_dir``.
         patch_text = patch_path.read_text(encoding="utf-8")
         proc = run_untrusted(
-            ["git", "apply", "-"],
+            git_there("apply", "-"),
             target=str(tmp_root),
             output=str(tmp_root),
             writable_paths=[target_git_dir],
@@ -1539,6 +1580,17 @@ def _run_self_test(
             print(f"raptor-sca fix --harden --self-test: patch application failed: "
                   f"{sanitise_for_terminal(proc.stderr or proc.stdout)}",
                   file=sys.stderr)
+            return False
+        return True
+
+    try:
+        try:
+            patched = patched_worktree()
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"raptor-sca fix --harden --self-test: {failure_text(error)}",
+                  file=sys.stderr)
+            patched = False
+        if not patched:
             return 6
 
         # Re-plan against the post-state. Same flags as pass 1 — notably
@@ -1583,7 +1635,7 @@ def _run_self_test(
     finally:
         # Tear down the worktree; ignore failures since we may be cleaning
         # up after a partial setup.
-        if worktree.exists():
+        if git is not None and worktree.exists():
             # Cleanup is best-effort; rmtree below removes the
             # files regardless of whether git's bookkeeping
             # got tidied. Spawn/timeout failures are the legitimate
@@ -1591,8 +1643,7 @@ def _run_self_test(
             # must propagate.
             try:
                 run_untrusted(
-                    ["git", "worktree", "remove", "--force",
-                     str(worktree)],
+                    git("worktree", "remove", "--force", str(worktree)),
                     target=str(target),
                     output=target_git_dir,
                     writable_paths=[str(tmp_root), target_git_dir],

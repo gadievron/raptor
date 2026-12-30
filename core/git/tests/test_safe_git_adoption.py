@@ -34,6 +34,16 @@ _SITES = (
         ('"core.hooksPath=/dev/null"', '["git"'),
     ),
     (
+        "packages/sca/harden.py",
+        "worktree_git_command",
+        ('["git"',),
+    ),
+    (
+        "packages/sca/patch_apply.py",
+        "worktree_git_command",
+        ('["git"',),
+    ),
+    (
         # Its git launches live in core.git.snapshot, pinned above.
         "raptor_agentic.py",
         "commit_snapshot",

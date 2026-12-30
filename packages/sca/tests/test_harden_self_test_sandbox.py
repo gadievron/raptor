@@ -12,7 +12,7 @@ posture as the resolver runners that execute ``./mvnw`` /
 
 This test asserts the wiring without spinning up an actual git
 checkout: we patch ``run_untrusted`` to a stub that records every
-invocation, then check each of the four call sites (stash create,
+invocation, then check each call site (stash create,
 worktree add, git apply, worktree remove) goes through it with
 the required sandbox kwargs.
 """
@@ -38,8 +38,28 @@ class _FakeProc:
         self.stderr = stderr
 
 
+def _plain(cmd):
+    """The git command without the options in front of it."""
+    if cmd[0] == "env":
+        cmd = cmd[2:]
+    if cmd[0] != "git":
+        return cmd
+    rest = [part for part in cmd[1:] if part != "--no-pager"]
+    while rest[0] == "-c":
+        rest = rest[2:]
+    return ["git", *rest]
+
+
+def _is_lookup(cmd):
+    """Reading the settings and copying the index come before the real work."""
+    return _plain(cmd)[0] == "cp" or _plain(cmd)[1] in ("config", "ls-files")
+
+
 def _successful_git_call(cmd, *, stash_returncode=0):
     """Model git's worktree creation at the mocked process boundary."""
+    cmd = _plain(cmd)
+    if cmd[1] == "config":  # No filters and no hooks.
+        return _FakeProc(returncode=1)
     if cmd[:3] == ["git", "stash", "create"]:
         return _FakeProc(returncode=stash_returncode)
     if cmd[:3] == ["git", "worktree", "add"]:
@@ -86,9 +106,13 @@ def test_self_test_routes_git_calls_through_run_untrusted(
     out_dir = tmp_path / "out"
 
     recorded: List[dict] = []
+    lookups: List[dict] = []
 
     def fake_run_untrusted(cmd, **kwargs):
-        recorded.append({"cmd": cmd, **kwargs})
+        if _is_lookup(cmd):
+            lookups.append({"cmd": _plain(cmd), **kwargs})
+            return _successful_git_call(cmd)
+        recorded.append({"cmd": _plain(cmd), **kwargs})
         return _successful_git_call(cmd)
 
     # ``plan`` runs after the patch is applied — we don't want it
@@ -117,15 +141,16 @@ def test_self_test_routes_git_calls_through_run_untrusted(
 
     assert rc == 0, f"self-test should succeed; got rc={rc}"
 
-    # Four git calls expected: stash create, worktree add,
-    # git apply, worktree remove.
+    # Five git calls expected: stash create, worktree add,
+    # reset, git apply, worktree remove.
     cmds = [r["cmd"][:3] for r in recorded]
     assert cmds == [
         ["git", "stash", "create"],
         ["git", "worktree", "add"],
+        ["git", "reset", "--hard"],
         ["git", "apply", "-"],
         ["git", "worktree", "remove"],
-    ], f"expected the four sandboxed git calls; got {cmds}"
+    ], f"expected the five sandboxed git calls; got {cmds}"
     worktree = Path(recorded[1]["cmd"][-2])
     assert not worktree.exists()
 
@@ -134,7 +159,9 @@ def test_self_test_routes_git_calls_through_run_untrusted(
     # for telemetry. ``capture_output`` + ``timeout`` carry through
     # from the original subprocess.run signature.
     target_git = str(target / ".git")
-    for r in recorded:
+    assert [(r["cmd"][1], r["cwd"]) for r in lookups if r["cmd"][0] == "git"] == [
+        ("config", str(target)), ("ls-files", str(target)), ("config", str(worktree))]
+    for r in recorded + lookups:
         assert r.get("output"), (
             f"missing output= on {r['cmd']!r}; sandbox needs a "
             f"tempdir to land $HOME / temp files into"
@@ -152,10 +179,10 @@ def test_self_test_routes_git_calls_through_run_untrusted(
         ), f"caller_label missing on {r['cmd']!r}"
 
     # A Landlock grant cannot override the mount lane's read-only target.
-    # The three calls mutating repository metadata need .git as the RW
+    # The calls mutating repository metadata need .git as the RW
     # output bind, never the source tree. Scratch remains a separate grant.
-    for call in recorded:
-        if call["cmd"][:2] == ["git", "apply"]:
+    for call in recorded + lookups:
+        if call["cwd"] == str(worktree):
             assert call["target"] == call["output"]
         else:
             assert call["target"] == str(target)
@@ -163,7 +190,7 @@ def test_self_test_routes_git_calls_through_run_untrusted(
             assert str(target) not in call["writable_paths"]
             scratch = Path(call["writable_paths"][0])
             assert scratch != target and scratch != target / ".git"
-            assert scratch / "wt" == Path(recorded[1]["cmd"][4])
+            assert scratch / "wt" == Path(recorded[1]["cmd"][-2])
         assert call.get("fake_home", True) is True
         if call["cmd"][:3] != ["git", "worktree", "remove"]:
             assert call["profile"] == "strict"
@@ -252,7 +279,9 @@ def test_self_test_clean_tree_stash_rc1_is_not_an_error(
     recorded: List[dict] = []
 
     def fake_run_untrusted(cmd, **kwargs):
-        recorded.append({"cmd": cmd, **kwargs})
+        if _is_lookup(cmd):
+            return _successful_git_call(cmd)
+        recorded.append({"cmd": _plain(cmd), **kwargs})
         return _successful_git_call(cmd, stash_returncode=1)
 
     def fake_plan(**kwargs):
@@ -302,8 +331,10 @@ def test_self_test_real_stash_error_still_aborts(
     recorded: List[dict] = []
 
     def fake_run_untrusted(cmd, **kwargs):
-        recorded.append({"cmd": cmd, **kwargs})
-        if cmd[:3] == ["git", "stash", "create"]:
+        if _is_lookup(cmd):
+            return _successful_git_call(cmd)
+        recorded.append({"cmd": _plain(cmd), **kwargs})
+        if _plain(cmd) == ["git", "stash", "create"]:
             return _FakeProc(returncode=128, stdout="",
                              stderr="fatal: not a git repository")
         return _FakeProc(returncode=0)

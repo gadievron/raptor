@@ -76,6 +76,8 @@ def apply_patch_to_target(
         )
         return 4
 
+    from core.git.worktree import failure_text, worktree_git_command
+
     try:
         from core.sandbox.context import run_untrusted
 
@@ -104,18 +106,22 @@ def apply_patch_to_target(
         # the shape mismatch surfaced when witness-fed calls started
         # riding the mount lane. fake_home=False: a .home dir must
         # not appear inside the operator's repository.
-        proc = run_untrusted(
-            ["git", "apply", "-"],
-            target=str(target),
-            output=str(target),
-            fake_home=False,
-            cwd=str(target),
-            input=patch_text,
-            capture_output=True, text=True, timeout=timeout,
-            caller_label="sca-patch-apply/git-apply",
-        )
+        def run_git(command, text=""):
+            return run_untrusted(
+                command,
+                target=str(target),
+                output=str(target),
+                fake_home=False,
+                cwd=str(target),
+                input=text,
+                capture_output=True, text=True, timeout=timeout,
+                caller_label="sca-patch-apply/git-apply",
+            )
+
+        # git starts none of the programs that the repository's settings name.
+        proc = run_git(worktree_git_command(run_git)("apply", "-"), patch_text)
     except (subprocess.SubprocessError, OSError) as e:
-        print(f"{caller_label} --apply: git apply failed: {e}",
+        print(f"{caller_label} --apply: git apply failed: {failure_text(e)}",
               file=sys.stderr)
         return 5
 

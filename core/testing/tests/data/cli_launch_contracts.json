@@ -360,6 +360,7 @@
     "core/git/tests/test_dirty.py": "e24c71d65018e5c5a6e94fdb87dc96bbdf9b4213dc0bb53ea45db637b2baab02",
     "core/git/tests/test_hooks_in_settings.py": "57a236512c992325d566a70645e18822c2782598b21876af20f6331296b453c3",
     "core/git/tests/test_snapshot_beside_config.py": "694b45f4e346784e5875bc708c1568bc46e764dcd260f7eda6807bd26721bab2",
+    "core/git/tests/test_worktree_programs.py": "18ac8ac1bf6128b4c0c27263b9e3d868ad0cbb61054a3c5634848cf4596d49ca",
     "core/hash/tests/test_startup.py": "fb3e7239c2a5ea9417132ecfd03138aebd36b96ab97779e980c2f2fba246abf1",
     "core/hash/tests/test_text.py": "9befd353910ce07ce2d49158d60bab30f5be2d54f1cef4cae8deed9c183279aa",
     "core/http/tests/test_anonymous_https.py": "b0e3f614fad224a436e9b530c05ee7b01726f86ff41cdbd5102e55e8448eb94b",
@@ -1281,14 +1282,14 @@
     "packages/sca/tests/test_error_path_e2e.py": "89470155a29f61d4f3802b2befe7113306c3a34112bb7d9b58369dcc6cb124f9",
     "packages/sca/tests/test_go_build_list_format.py": "fe20cbbaec0ae276e2d98bfdf7b6d656b8d0ff41efe7d4d7d208525e40163a57",
     "packages/sca/tests/test_harden_planner.py": "6f6cc30889229130a8b642a173c1977b57bbee6993ed132df23be84132dbe70a",
-    "packages/sca/tests/test_harden_self_test_sandbox.py": "30a9d7152f9b90d736e0453dfbeaf6140f4ba2089d1ac9027b8c1cb2fb34ad4f",
+    "packages/sca/tests/test_harden_self_test_sandbox.py": "49ad644d1c1e0468a308e424ded7dda93d3cac3ae7fedb0cf12a0301268eaf06",
     "packages/sca/tests/test_hash_pin.py": "572372e0fad5666f57dc66f02896add2885590df0b2e5ebfb73d8fba6f9f0b9c",
     "packages/sca/tests/test_mixed_ecosystem_e2e.py": "567df85bab6555ad2dd4320189629cc6b1d91b46880bc1bda919cdc421a706f1",
     "packages/sca/tests/test_node_release_evidence.py": "37e9a6f4fd0845ae879e47f327f5d90f3b786b0844e5a656940880a5d7e24737",
     "packages/sca/tests/test_offline_mode_e2e.py": "5f4dfa1ce2222d3c4468857304ef8b546dc8a7b358ae33b6c67f4bbb98bd71bc",
     "packages/sca/tests/test_osv.py": "8000ff27674eeca8dfb1a1ddb55d4682ab43d59658b9a8d073c6367ca22622f4",
     "packages/sca/tests/test_output_schemas.py": "edb5fb5e655935ef04b7240add300aea5c3ba3df6ff78517a8c3f10a8a786d45",
-    "packages/sca/tests/test_patch_apply.py": "a92823e4c204647ef1a1f7d93829781780ef4f977ddcfd2d46d408a42d161ccc",
+    "packages/sca/tests/test_patch_apply.py": "3fca21d28d624d9878bff9a945f3daa9e76ad7521f1ec69b77260751f8b0a719",
     "packages/sca/tests/test_perf_baseline.py": "a5e769c19a7ea480472e32d6b3f35bb66d3031a1100999f69b7e894f3799378c",
     "packages/sca/tests/test_pipeline.py": "19fcd92ab29da67611db390ea9080da981dd12b8cf95395fd2091d215c16f152",
     "packages/sca/tests/test_playwright_source_evidence.py": "5b25602f186f8e838eadde7caac0af39f6d1e67edb0194a03c1f4e745fc9e09a",
@@ -54445,6 +54446,422 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Create a tag without RAPTOR's protection and check that the named hook starts, so that the other checks mean something."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_git",
+      "signature": "937c77c07889fea5c8c2837400235d87b8aaa08af6f151370ee00bc02d81f3e8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run one Git command in a temporary repository with a fixed author and the settings that RAPTOR uses, and require success."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_names_programs",
+      "signature": "0132f539853a4d143c90ad94534e17d86447276f610458fb9a179a37de24f1f7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask Git for the repository's own folder so that the test can put hooks there."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_names_programs",
+      "signature": "06fe11e55d862d927bad8df513e8345e01fbdcbadb29a40bcb0654e9fd165a3f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Mark the conversion program as required, so that Git would fail without it."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_names_programs",
+      "signature": "a7b146f7a2c2412274da9d4351897b393b1d2560d23902d15b9d9ba3b8f61cea",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Name a program in the repository that Git would ask which files have changed."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_names_programs",
+      "signature": "f86ceb8a06b0b1b7cf74a2f421293e051dea037003d086f46c4fd3b5db3e7e94",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Name the programs that would convert files when Git reads or writes them."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_plain_repository",
+      "signature": "5892928b8de348cd939b7b2844a22e1c3aa11728b5994c995e580ad9533b2e91",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the first version of the requirements."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_plain_repository",
+      "signature": "7a55ce619903da4fb57b79504aacc080e8d52e0cd5b82da6d50d067150ea5e2a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a repository with the options that the test asks for."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_plain_repository",
+      "signature": "e47e41dcdb8570d2de8b9d0bca28c28526b1b7ab48135f8b0590cec67b133517",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage the first version of the requirements."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "_state",
+      "signature": "74d9ce5693db5291821ad007adc80795d5aaa1d708e3bb3ae28d377d173d21ed",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "List the stash, the worktrees and the current commit without starting hooks."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "direct.run",
+      "signature": "d26b3cb91170024e4f786cb01d56693ed3c174f32de191932703a9919ea10e48",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the Git command that RAPTOR has built directly, with a limit of 60 seconds, so that programs started by it can be recorded."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "1a594b0627a3602b20f70534e6a240d54a05401d38b763365d5d34779bf5ed71",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the first version in both repositories."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "4550e5283f0c688971cd0693980a1c8feb714d3a70b50cce37534f7d8b337ee6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Store a change in the stash so that the test can check that it is still there afterwards."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "6f6d5022f73641998678260c6cfd39171c2f2ef061f66809186e0d6c7c67b7f1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create the main repository and the one that will be nested in it."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "8cf2e47b08a7a976d65beae48d35a64e867e6ed8abf08c3fbb4bd602e02deaac",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the new submodule entry in the main repository."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "943e5e5f008393666aeb785f498434559785c045da9ec4714405637a4b70ede9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a second worktree so that the test can check that it is still there afterwards."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "a53bf73bbbe5976955b2c5e4653294af9d004284d026f16f872c94adc03764a4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage the first version of the requirements and the attributes file."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "e277d8abfd6dcc17c52bb80dc9eadea41c9369f07fdafeabc88b2483ecfc32a3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Add the second repository as a submodule of the first one."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "repository",
+      "signature": "f7d766a5b03d46efdc4efaa864a3c4e1f49217267889680f00c916a89bced8e9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "List the stash, the worktrees and the current commit before and after a patch without starting hooks."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_change_in_the_second_of_the_index",
+      "signature": "5024e456c4da13972b3c40717f66781ce46b2dc82dddbab48abd8279cf2669fa",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tell Git to ignore the time at which a file entry was last changed, so that only the set times count."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_change_in_the_second_of_the_index",
+      "signature": "748e0d9f54d24bff11a1e7a71a86036a87e03153d7f9925b662fdf4c8fc37c65",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a repository with one committed requirements file."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_change_in_the_second_of_the_index",
+      "signature": "7d1bbd83a6597efda9d6bf3ed40aa39d018dbad6fe386146cb870562e0bcc0bf",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Record the set time of the requirements file in the index."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_change_in_the_second_of_the_index",
+      "signature": "c6d633f699b05aa3490be14a9970cecd2c812343d3cb496f5317cb2c3eb3ec54",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch when the file was changed in the same second as the index, and check that the change is included."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_missing_object_is_not_fetched",
+      "signature": "0e0e848f56ba735beabc8513edcd8a6a7b31cf2c58c2bedb25f50f59c330f9e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch when an object is missing. Check that it ends with a message and that nothing was fetched."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_missing_object_is_not_fetched",
+      "signature": "67ddea0e3299d8ef1c5642939ac42789b511534de6a71b53d8f72461894cbf0f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make the repository a partial clone whose missing objects would be fetched with a program that it names."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_missing_object_is_not_fetched",
+      "signature": "f2d3afd362e8a842bb0d75032a4b7f6584ebbf82a35e97127b977fe264aecadb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask for the name of the object that the test then removes."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_with_sha256_and_any_name",
+      "signature": "2d37804cd8c158d5a28b9f4019ff7eefbe0e52b3bfe8bf20ec9fee60f59c8614",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Name programs in the settings and hooks of the nested repository."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_with_sha256_and_any_name",
+      "signature": "8cf2e47b08a7a976d65beae48d35a64e867e6ed8abf08c3fbb4bd602e02deaac",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the nested repository so that the main repository records it as an entry."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_with_sha256_and_any_name",
+      "signature": "977b6ed01c6365487d6152b524c9554b1ce171ea00fc20a0cc5656f83738a5fa",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a main repository that uses SHA-256 object names."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_with_sha256_and_any_name",
+      "signature": "c6d633f699b05aa3490be14a9970cecd2c812343d3cb496f5317cb2c3eb3ec54",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch and check that no program of the nested repository started, whatever its folder name is."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_with_sha256_and_any_name",
+      "signature": "d17e26aa2c2cdf108ece6a2fdad6f7ca6a99cefeef074d24a45bd6e67106358a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a nested repository whose folder name may hold spaces, quotes or line breaks."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_with_sha256_and_any_name",
+      "signature": "e47e41dcdb8570d2de8b9d0bca28c28526b1b7ab48135f8b0590cec67b133517",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage the nested repository as an entry of the main one."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_without_an_entry_in_gitmodules",
+      "signature": "0e0e848f56ba735beabc8513edcd8a6a7b31cf2c58c2bedb25f50f59c330f9e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch when a nested repository has no entry in the list of submodules, and check that none of its programs started."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_without_an_entry_in_gitmodules",
+      "signature": "5ec6f07ca4a9e98876e1667f342f07b575df6505fac8f195c65c790b792f2a29",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Remove the file that lists the submodules, without starting any program, so that only the entry in the index is left."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_nested_repository_without_an_entry_in_gitmodules",
+      "signature": "89946893ace74baf35031075faf68b0a22fcd576361d5d8a680705732f541b6c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Name a conversion program in the settings of the nested repository."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_patch_is_applied",
+      "signature": "8a488d040a6a5352636b74a38ac70e387afbd6ee5d39ff8beae2da4dc26d0652",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": "Record the state of the repository before the patch is applied, and compare it afterwards."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_repository_without_an_index_file",
+      "signature": "748e0d9f54d24bff11a1e7a71a86036a87e03153d7f9925b662fdf4c8fc37c65",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a repository with one committed requirements file."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_repository_without_an_index_file",
+      "signature": "c6d633f699b05aa3490be14a9970cecd2c812343d3cb496f5317cb2c3eb3ec54",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch when the repository has no index file, and check that none is created."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "47559ec322963a04d057be281ae64e9c607874cc80e69aec1282809f97d47e03",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage the nested repository as an entry of the main one."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "5a40c19e8b8e8002c8bf8fba883396cdba065b10a32c1e5d06bfb9bb2bc46470",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a nested repository inside the main one."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "748e0d9f54d24bff11a1e7a71a86036a87e03153d7f9925b662fdf4c8fc37c65",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a repository with one committed requirements file."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "8a6c44ebef7169f3cd2f290678b95967cfb3442f6948b70fb1ec103e726e90fe",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Let shared index files expire at once, so that an unwanted clean-up would show."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "8cf2e47b08a7a976d65beae48d35a64e867e6ed8abf08c3fbb4bd602e02deaac",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the nested repository so that the main repository records it as an entry."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "c6216a56a765c64212fb49b60994385fc8a5febce7357d6b4d9922a5a8d935ea",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Turn on the index that Git splits into two files."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "c6d633f699b05aa3490be14a9970cecd2c812343d3cb496f5317cb2c3eb3ec54",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch and check that every index file of the repository is unchanged."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_split_index_stays_as_it_is",
+      "signature": "cfa093ced37e940cd5d0f4a3295c872d13b287d61b5c83d1c44b8fcee30d9280",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Split the index into its own part and a shared part."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_git_that_does_not_run_is_explained",
+      "signature": "0e0e848f56ba735beabc8513edcd8a6a7b31cf2c58c2bedb25f50f59c330f9e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch when Git does not start or does not finish, and check that the message gives the reason."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_settings_for_the_new_worktree_only",
+      "signature": "091fece7ce0989c7800d9551d32a598a0916a54b9cf28066932d6fb88a680198",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Let Git descend into submodules on a checkout."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_settings_for_the_new_worktree_only",
+      "signature": "0e0e848f56ba735beabc8513edcd8a6a7b31cf2c58c2bedb25f50f59c330f9e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch and check that programs named only for the new worktree did not start."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_settings_for_the_new_worktree_only",
+      "signature": "7de34e5cbffb8b0349f18619277fbb7acf446fb8d7bda6baecf874c216dfc377",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Add settings that count only inside a new worktree and name a conversion program there."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_the_trial_of_a_patch",
+      "signature": "0e0e848f56ba735beabc8513edcd8a6a7b31cf2c58c2bedb25f50f59c330f9e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch and check that no program of the repository started."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_the_trial_of_a_patch",
+      "signature": "8a488d040a6a5352636b74a38ac70e387afbd6ee5d39ff8beae2da4dc26d0652",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": "Record the state of the repository before the patch is tried out."
+    },
+    {
+      "path": "core/git/tests/test_worktree_programs.py",
+      "scope": "test_a_list_that_is_cut_short_stops_the_trial",
+      "signature": "0e0e848f56ba735beabc8513edcd8a6a7b31cf2c58c2bedb25f50f59c330f9e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Try out the patch while one list from Git reaches RAPTOR only in part. Check that the trial stops, says which list is too long and starts nothing."
     },
     {
       "path": "core/run/tests/test_poc_build_beside_config.py",

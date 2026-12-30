@@ -737,7 +737,10 @@
     {
       "source": "packages/sca/harden.py",
       "entrypoints": [
-        "_run_self_test"
+        "_run_self_test",
+        "_run_self_test.in_target",
+        "_run_self_test.in_worktree",
+        "_run_self_test.patched_worktree"
       ],
       "contracts": [
         "packages/sca/tests/test_harden_self_test_sandbox.py::test_self_test_routes_git_calls_through_run_untrusted"
@@ -746,9 +749,10 @@
     {
       "source": "packages/sca/patch_apply.py",
       "entrypoints": [
-        "apply_patch_to_target"
+        "apply_patch_to_target.run_git"
       ],
       "contracts": [
+        "packages/sca/tests/test_patch_apply.py::test_apply_routes_through_run_untrusted",
         "packages/sca/tests/test_patch_apply.py::test_sandboxed_apply_rejects_bad_patch_with_same_error_shape"
       ]
     },

@@ -33,6 +33,14 @@ def _make_patch(tmp_path: Path) -> Path:
     return p
 
 
+def _plain(cmd):
+    """The git command without the options in front of it."""
+    rest = [part for part in cmd[1:] if part != "--no-pager"]
+    while rest[0] == "-c":
+        rest = rest[2:]
+    return [cmd[0], *rest]
+
+
 def _stub_run_untrusted(monkeypatch: pytest.MonkeyPatch,
                         returncode: int = 0, stdout: str = "",
                         stderr: str = "") -> List[dict]:
@@ -167,9 +175,9 @@ def test_apply_routes_through_run_untrusted(
     rc = apply_patch_to_target(tmp_path, patch)
     assert rc == 0
 
-    assert len(recorded) == 1
-    call = recorded[0]
-    assert call["cmd"] == ["git", "apply", "-"], (
+    assert [_plain(call["cmd"])[1] for call in recorded] == ["config", "apply"]
+    call = recorded[-1]
+    assert _plain(call["cmd"]) == ["git", "apply", "-"], (
         "patch must be applied via stdin (`git apply -`), not a "
         "path the sandbox can't read"
     )
