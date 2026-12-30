@@ -248,3 +248,38 @@ def test_lost_pins_are_named_once(tmp_path):
     assert prefix not in note and "home.other" not in note
     assert lost_pins_note([str(rules)], path) == ""
     assert path.read_bytes() == before
+
+
+def test_messages_name_rule_files_without_their_folder(tmp_path):
+    root = RaptorConfig.REPO_ROOT
+    rule_file = tmp_path / "sub" / "r.yaml"
+    rule_file.parent.mkdir()
+    rule_file.write_text("rules: []\n", encoding="utf-8")
+    message = (f"Malformed rule in {rule_file}; see {root}/engine/semgrep/rules/x.yaml "
+               f"while scanning {tmp_path}/src/a.py")
+    expected = f"{{}}; see engine/semgrep/rules/x.yaml while scanning {tmp_path}/src/a.py"
+    for config, name in ((tmp_path, "sub/r.yaml"), (rule_file, "r.yaml")):
+        data = json.loads(shorten_rule_names(json.dumps({
+            "results": [{"check_id": "x", "extra": {"message": message}}],
+            "errors": [{"path": str(rule_file), "message": message}]}), str(config)))
+        assert data["errors"][0] == {
+            "path": str(rule_file), "message": "Malformed rule in " + expected.format(name)}
+        assert data["results"][0]["extra"]["message"] == message
+        sarif = json.loads(shorten_rule_names(json.dumps({"runs": [{"invocations": [
+            {"toolExecutionNotifications": [{"message": {"text": message}}]}]}]}), str(config)))
+        notice = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"][0]
+        assert notice["message"]["text"] == "Malformed rule in " + expected.format(name)
+
+
+def test_coccinelle_reports_name_the_rule_file_without_its_folder(tmp_path):
+    from packages.coccinelle.models import SpatchResult
+    from packages.coccinelle.sarif import results_to_sarif
+    own = RaptorConfig.REPO_ROOT / "engine" / "coccinelle" / "rules" / "lock.cocci"
+    other = tmp_path / "mine.cocci"
+    results = [SpatchResult(rule=path.stem, rule_path=str(path), returncode=1,
+                            errors=[f"Rule file not found: {path}"]) for path in (own, other)]
+    text = json.dumps(results_to_sarif(results, tmp_path / "target"))
+    assert str(RaptorConfig.REPO_ROOT) not in text and str(tmp_path) not in text
+    assert "emitted from engine/coccinelle/rules/lock.cocci" in text
+    assert "Rule file not found: mine.cocci" in text
+    assert results[1].rule_path == str(other)

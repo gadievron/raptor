@@ -22,7 +22,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, TYPE_CHECKING, TypedDict, cast
@@ -60,7 +60,7 @@ from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeath
 _PDEATHSIG_PREEXEC = set_pdeathsig()
 from core.sarif import emit as sarif_emit
 from core.sarif.parser import count_results
-from core.sarif.rule_names import rule_prefix, shorten_rule_names
+from core.sarif.rule_names import rule_prefix, shorten_rule_names, shorten_rule_paths
 from core.sarif.parser import generate_scan_metrics, merge_sarif, validate_sarif
 from packages import codeql, semgrep as semgrep_pkg
 
@@ -3543,7 +3543,7 @@ def cleanup_per_pack_artifacts(out_dir: Path, *, merged_inputs=None) -> int:
     return removed
 
 
-def _semgrep_failure_reason(failed: list[str], out_dir: Path) -> dict | None:
+def _semgrep_failure_reason(failed: list[str], out_dir: Path, rules: Sequence[str] = ()) -> dict | None:
     """Why rule packs failed, in Semgrep's words if it said something.
 
     The most frequent reason, the log file it stands in, and how many other
@@ -3569,6 +3569,7 @@ def _semgrep_failure_reason(failed: list[str], out_dir: Path) -> dict | None:
     if not logs:
         return None
     text, quoted = max(logs, key=lambda key: len(logs[key]))
+    text = shorten_rule_paths(text, *rules)
     return {"text": text, "quoted": quoted, "log": logs[text, quoted][0], "other_reasons": len(logs) - 1}
 
 
@@ -4285,7 +4286,7 @@ def main() -> None:
             raise
 
         # Read now: the cleanup below removes some of the files it needs.
-        semgrep_failure = _semgrep_failure_reason(semgrep_failed, out_dir)
+        semgrep_failure = _semgrep_failure_reason(semgrep_failed, out_dir, args.extra_config or ())
 
         # Surface failed-pack count on stderr — at scan-level so the
         # operator sees it without trawling the run's log file. The

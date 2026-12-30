@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
 from core.sarif import emit
+from core.sarif.rule_names import shorten_rule_paths
 
 
 if TYPE_CHECKING:
@@ -88,7 +89,7 @@ def results_to_sarif(
         rule_index.add(emit.minimal_rule(
             rule_id,
             full_description=(
-                f"Coccinelle rule emitted from {r.rule_path}"
+                f"Coccinelle rule emitted from {shorten_rule_paths(r.rule_path, r.rule_path)}"
                 if r.rule_path else f"Coccinelle rule {rule_id}"
             ),
             level=_DEFAULT_LEVEL,

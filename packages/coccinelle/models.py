@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 import math
 
+from core.sarif.rule_names import shorten_rule_paths
+
 
 def _coordinate(value) -> int:
     """Accept legacy integer strings, but never truncate or invent positions."""
@@ -75,6 +77,10 @@ class SpatchResult:
     # as an attack signal (hostile source planting forged evidence
     # lines that spatch's diff output re-emits).
     forged_markers: int = 0
+
+    def __post_init__(self) -> None:
+        # Messages reach reports and models; ``rule_path`` stays complete.
+        self.errors = [shorten_rule_paths(error, self.rule_path) for error in self.errors]
 
     @property
     def ok(self) -> bool:

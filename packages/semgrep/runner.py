@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 
 from core.atomic_fs import rmtree_hardened
 from core.run.scratch import keepalive_register, keepalive_unregister, write_temp_text
-from core.sarif.rule_names import shorten_rule_names
+from core.sarif.rule_names import shorten_rule_names, shorten_rule_paths
 from core.run.toolprobe import (
     NO_ANSWER_KEPT_S, PATIENT_ATTEMPTS, PATIENT_TIMEOUT_S, announced_wait, ask_patiently, probe,
 )
@@ -1152,7 +1152,7 @@ def run_rule(
     # as a refutation.
     errors: list[str] = budget_errors + list(parsed_json["errors"])
     if proc.returncode not in (0, 1) and not errors:
-        stderr_tail = (proc.stderr or "").strip()[-500:]
+        stderr_tail = shorten_rule_paths((proc.stderr or "").strip()[-4096:], config)[-500:]
         errors.append(
             f"semgrep exited with code {proc.returncode}"
             + (f": {stderr_tail}" if stderr_tail else "")
