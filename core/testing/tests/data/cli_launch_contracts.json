@@ -268,7 +268,7 @@
     "core/binary/tests/test_elf_hostile_dynstr.py": "75b6d0d17dc96143f123fad0b9f84bdc5dbb92698a2bcbe7f289cbf7e4a59cfe",
     "core/binary/tests/test_elf_worker_native.py": "1e61900dc2e00933e30f46d8b694dd4cfb79d435299e3e056fb708464a65c076",
     "core/binary/tests/test_fingerprint.py": "54ec48e07681ba3acb0a94b6d8e7d033a30b38e6fd7a5ca2c84b63f8475922d6",
-    "core/binary/tests/test_ghidra_cli_decompile_containment.py": "b0f791c7f57670ec4419dffdaf0ae2b3ff01c10d76705ad253d6628d28ffc9be",
+    "core/binary/tests/test_ghidra_cli_decompile_containment.py": "5622a6941e012f2c4603957d1e648cad82c06d43b0bd0bd5a0e4a5234d8ec2a0",
     "core/binary/tests/test_identity_equivalence.py": "b3de260776757146b86d3f404de9b20790e4d6ac91c955f339d060512740a42a",
     "core/binary/tests/test_inspect_adoption_driftguard.py": "c933b2c433161ba87d825b7cba65de36b80bf71828454c6b27127307b645ae26",
     "core/binary/tests/test_inspection_boundaries_native.py": "5e42a1e4f19fa0ad7521215327d798c0981e83d46899e7a3f5c8ebdaf11253c4",

@@ -66,6 +66,7 @@ def _stub_ghidra_packages(monkeypatch, binary_path: str):
     )
     inject_mod = types.ModuleType("packages.ghidra.context_inject")
     inject_mod._load_cached_redb = lambda gpr: db
+    inject_mod.load_redb_file = lambda path: pytest.fail("unexpected explicit import directory")
 
     detect_mod = types.ModuleType("packages.ghidra.detect")
     detect_mod.pyghidra_available = lambda: False
@@ -84,7 +85,7 @@ def _stub_ghidra_packages(monkeypatch, binary_path: str):
 
 
 def _decompile(mod, gpr: Path) -> int:
-    args = SimpleNamespace(gpr=gpr, function="fn", program=None, timeout=1)
+    args = SimpleNamespace(gpr=gpr, import_dir=None, function="fn", program=None, timeout=1)
     return mod._cmd_decompile(args)
 
 
