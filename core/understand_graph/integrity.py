@@ -61,6 +61,7 @@ from typing import Any
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
+from core.security._late_key import reader_for
 
 logger = get_logger(__name__)
 
@@ -100,15 +101,19 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
+
 def _load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key`. Returns None
     when a key file exists but is unusable — the suspect key is never
     used, never replaced."""
+    path = _key_path()
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key,
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        read_existing=reader_for(path, _read_existing_key, _DEFAULT_READ_EXISTING_KEY),
         recreate_hint="a fresh key is created on the next ingest")
 
 

@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 from core.hash import sha256_file
 from core.security import mac_key
+from core.security._late_key import reader_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -100,11 +101,15 @@ def _read_existing_provenance_key(
         path, key_len=_PROVENANCE_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+_DEFAULT_READ_EXISTING_PROVENANCE_KEY = _read_existing_provenance_key
+
+
 def _load_or_create_provenance_key() -> bytes | None:
+    path = _provenance_key_path()
     return mac_key.load_or_create_key(
-        _provenance_key_path(), key_len=_PROVENANCE_KEY_LEN,
+        path, key_len=_PROVENANCE_KEY_LEN,
         warn=_warn_once_suspect_key,
-        read_existing=_read_existing_provenance_key,
+        read_existing=reader_for(path, _read_existing_provenance_key, _DEFAULT_READ_EXISTING_PROVENANCE_KEY),
         recreate_hint="a fresh key is created on the next store stamp")
 
 

@@ -31,6 +31,11 @@ EARLY_ONLY = {
     "checklist": ("core.inventory.checklist_mac", "_key_path", "_load_or_create_key"),
     "learned-specs": ("core.iris.integrity", "_key_path", "_load_or_create_key"),
     "response-cache": ("core.llm.cache_integrity", "_key_path", "_load_or_create_key"),
+    "code-graph": ("core.understand_graph.integrity", "_key_path", "_load_or_create_key"),
+    "outcome-trail": ("core.labeled_attempts.trail_provenance", "_key_path", "_load_or_create_key"),
+    "trust-consent": ("packages.exploitability_validation.trust_consent", "_key_path", "_load_or_create_key"),
+    "binary-graph": ("packages.binary_analysis.graph_store", "_provenance_key_path",
+                     "_load_or_create_provenance_key"),
 }
 
 _COMMON = '''
@@ -623,7 +628,8 @@ def test_only_the_key_in_use_is_served(fresh, change):
         if CHANGE == "another-file":
             other.replace(KEY)
         else:
-            module._read_existing_key = lambda path: entered.append(1) or b"N" * 32
+            reader = next(n for n in ("_read_existing_key", "_read_existing_provenance_key") if hasattr(module, n))
+            setattr(module, reader, lambda path: entered.append(1) or b"N" * 32)
         report(outcome=attempt(load), entered=len(entered))
     '''))
     assert "Refused: " in str(seen["outcome"]) and seen["entered"] == 0, seen
