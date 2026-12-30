@@ -89,6 +89,27 @@ if case == "covered":
     bind("spare", "source/other")
     m._mount("tmpfs", at("source/other"), "tmpfs")
     bind("elsewhere", "source/other")
+# As a protected session does: folders are mounted once more over themselves.
+if case in ("repeated", "repeated-and-renamed"):
+    bind("spare", "elsewhere/keys")
+    bind("elsewhere", "elsewhere", m.MS_REC)
+if case == "repeated-in-place":
+    bind("conf/keys", "conf/keys")
+    bind("conf", "conf", m.MS_REC)
+if case == "repeated-from-elsewhere":
+    bind("elsewhere/keys", "conf/keys")
+    bind("conf", "conf", m.MS_REC)
+if case in ("covered-without-a-copy", "covered-with-its-root-elsewhere"):
+    bind("spare", "elsewhere/keys")
+    bind("source/other", "elsewhere/keys")
+if case == "covered-with-its-root-elsewhere":
+    os.mkdir("aside")
+    bind("spare", "aside")
+if case == "covered-and-deleted":
+    os.mkdir("spare/gone")
+    bind("spare/gone", "elsewhere/keys")
+    os.rmdir("spare/gone")
+    bind("elsewhere", "elsewhere", m.MS_REC)
 if case in ("shared", "shared-unsealed"):
     m._mount(None, at(INNER), None, 1 << 20)
 known = identities(protected)
@@ -121,6 +142,16 @@ if case == "changed":
             m._mount("tmpfs", at("spare"), "tmpfs")
         return table()
     carried._mount_table = changing
+if case == "repeated-and-renamed":  # One of the two was another folder of that name.
+    read, tables = carried._mount_table, []
+    def renamed():
+        tables.append(read())
+        if len(tables) == 2:
+            number = min(n for n, mount in tables[1].items()
+                         if mount.point.endswith(b"/elsewhere/keys"))
+            tables[1][number] = tables[1][number]._replace(origin=b"/other")
+        return tables[-1]
+    carried._mount_table = renamed
 def carry(place, source="source"):
     descriptor = os.open(at(source), os.O_PATH)
     try:
@@ -166,7 +197,7 @@ elif case == "later":
     m._mount("tmpfs", at("source/other"), "tmpfs")
     open("source/other/late", "w").close()
     verdict.append(os.listdir("view/tree/other"))
-elif case in ("sealed", "in-place", "shared"):
+elif case in ("sealed", "in-place", "shared", "repeated", "repeated-in-place"):
     verdict = [carry("view/tree"), refuses_writes("view/tree")]
 else:
     verdict = carry("view/tree")
@@ -203,6 +234,8 @@ def _namespaces():
     ("sealed", ["carried", True]),
     ("shared", ["carried", True]),
     ("in-place", ["carried", True]),
+    ("repeated", ["carried", True]),
+    ("repeated-in-place", ["carried", True]),
     ("again", ["carried", "carried", True]),
     ("later", ["carried", True, []]),
 ])
@@ -231,6 +264,11 @@ def test_verified_mounts_are_carried_read_only(tmp_path, case, expected):
     ("renamed-file", "it is a private file and may be an older version of a protected "
      "one; remove the mount"),
     ("covered", _COVERED),
+    ("repeated-from-elsewhere", _CROSSED),
+    ("covered-without-a-copy", _COVERED),
+    ("covered-with-its-root-elsewhere", _COVERED),
+    ("covered-and-deleted", _COVERED),
+    ("repeated-and-renamed", "the mount table changed while it was being verified"),
     ("covered-and-gone", "a mount point could not be examined: No such file or directory"),
     ("procfs", "only mounts on ext4, XFS, F2FS or tmpfs can be shown beside a "
      "models config or signing key; remove the mount"),

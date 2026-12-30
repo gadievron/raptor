@@ -95,7 +95,9 @@ them. RAPTOR does so only when it can prove, for every one of those mounts,
 that it is read-only, receives no mounts from elsewhere, and cannot show a
 protected file. Otherwise the launch stops with `key protection refuses a
 nested mount:` and the reason. (`/etc` needs no such proof: if it has mounts
-inside it, the program gets a copy of its public files.) The launch stops when:
+inside it, the program gets a copy of its public files.) A mount inside a folder
+that you allow a program to read stays visible to it, with and without
+`--protect-install`. The launch stops when:
 
 - the config, a signing key, or a folder above them is not on ext2/3/4, XFS,
   F2FS or tmpfs, for example with a home directory on Btrfs, ZFS, OverlayFS or
@@ -104,7 +106,9 @@ inside it, the program gets a copy of its public files.) The launch stops when:
   without a disk beneath it that Linux reports;
 - the path to the config crosses a bind mount whose source is another folder;
 - a folder needed by the program holds a mount of any other filesystem type,
-  such as `/proc`, autofs or FUSE, or a mount hidden beneath another one.
+  such as `/proc`, autofs or FUSE, or a mount hidden beneath another one;
+- a mount elsewhere on the filesystem of the config or a key is hidden beneath
+  a different one.
 
 The first three are resolved by keeping the config and RAPTOR's data folder,
 usually `~/.config/raptor` and `~/.local/share/raptor`, on a plain local

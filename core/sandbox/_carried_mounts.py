@@ -125,15 +125,20 @@ def _open_to_verify(path: bytes, flags: int, name: str) -> int:
         _refuse(f"a mount point could not be examined: {error.strerror}", name)
 
 
-def _root_info(mount: _Mount, name: str) -> os.stat_result:
-    """Metadata of exactly this mount's root, not of what its path names now."""
+def _uncovered_root_info(mount: _Mount, name: str) -> os.stat_result | None:
+    """Metadata of exactly this mount's root, or None if another mount covers it."""
     descriptor = _open_to_verify(mount.point, os.O_PATH | os.O_NOFOLLOW, name)
     try:
-        if _mount_id(descriptor) != mount.number:
-            _refuse(_COVERED, name)
-        return os.fstat(descriptor)
+        return os.fstat(descriptor) if _mount_id(descriptor) == mount.number else None
     finally:
         os.close(descriptor)
+
+
+def _root_info(mount: _Mount, name: str) -> os.stat_result:
+    info = _uncovered_root_info(mount, name)
+    if info is None:
+        _refuse(_COVERED, name)
+    return info
 
 
 def _is_below(table, mount: _Mount, ancestor: int) -> bool:
@@ -195,11 +200,25 @@ def _sits_in_place(mount: _Mount, identity, identities, shown: str) -> bool:
         os.close(descriptor)
 
 
-def _require_complete(existing, identities) -> None:
+def _same_root(one: _Mount, other: _Mount) -> bool:
+    # The names of deleted folders are not unique.
+    return (one.device, one.origin) == (other.device, other.origin) and not (
+        one.origin.endswith(b"//deleted"))
+
+
+def _require_complete(existing, identities) -> dict[int, int]:
     """Refuse unless *identities* holds every real folder above a protected file.
 
     *existing* are the mounts from before this view was built. This also makes
     the parent's check of plain binds against *identities* complete.
+
+    A protected session mounts the home and other folders once more over
+    themselves. That covers each mount that was already inside with a copy of
+    itself. No path leads through a covered mount, so the way to a protected
+    file does not cross it. In case a folder was renamed after the table was
+    read, it is still accepted only if the mount now seen at the same place
+    shows the same root and was examined here. The result names these pairs, so
+    that the caller can compare them once more at the end.
     """
     kinds = {mount.device: mount.kind for mount in existing}
     devices = set()
@@ -210,12 +229,19 @@ def _require_complete(existing, identities) -> None:
                     "files may also be visible elsewhere; use ext4, XFS, F2FS or tmpfs")
         _require_direct_storage(device)
         devices.add(device)
-    crossed, in_place = {}, set()
+    crossed: dict[tuple, str] = {}
+    in_place = set()
+    covered, seen = [], {}
     for mount in existing:
         if mount.device not in devices or mount.origin == b"/":
             continue  # Nothing lies above the root of a whole filesystem.
         shown = os.fsdecode(mount.point)
-        identity = _identity_of(_root_info(mount, shown))
+        info = _uncovered_root_info(mount, shown)
+        if info is None:
+            covered.append(mount)
+            continue
+        seen[mount.point] = mount
+        identity = _identity_of(info)
         if identity in identities:
             crossed.setdefault(identity, shown)
             if _sits_in_place(mount, identity, identities, shown):
@@ -224,6 +250,13 @@ def _require_complete(existing, identities) -> None:
         if identity not in in_place:
             _refuse("the path of a protected file crosses a bind mount from another place; "
                     "unmount it, or keep the models config and signing keys elsewhere", shown)
+    copies = {}
+    for mount in covered:
+        copy = seen.get(mount.point)
+        if copy is None or not _same_root(mount, copy):
+            _refuse(_COVERED, os.fsdecode(mount.point))
+        copies[mount.number] = copy.number
+    return copies
 
 
 def _require_verified(tree: int, root: str, name: str, identities) -> None:
@@ -258,13 +291,15 @@ def _require_verified(tree: int, root: str, name: str, identities) -> None:
         if stat.S_ISREG(info.st_mode) and not info.st_mode & stat.S_IROTH:
             _refuse("it is a private file and may be an older version of a protected "
                     "one; remove the mount", shown)
-    _require_complete([mount for mount in table.values() if not _is_below(table, mount, view)],
-                      identities)
+    copies = _require_complete(
+        [mount for mount in table.values() if not _is_below(table, mount, view)], identities)
 
     def state(mounts):  # Locations are left out: a rename elsewhere may change them.
         return {(mount.number, mount.parent, mount.device, mount.options, mount.propagation)
                 for mount in mounts.values()}
-    if state(_mount_table()) != state(table):
+    after = _mount_table()
+    if state(after) != state(table) or not all(
+            _same_root(after[number], after[copy]) for number, copy in copies.items()):
         _refuse("the mount table changed while it was being verified")
 
 
