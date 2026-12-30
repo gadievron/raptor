@@ -128,9 +128,10 @@ def test_the_browser_knows_only_the_target(driver, url, addresses, rule):
     assert runtime.chromium.launch.call_args.kwargs["args"][-1] == f"--host-resolver-rules={rule}, MAP * ~NOTFOUND"
 
 
-def test_a_host_name_cannot_add_a_rule(driver):
+@pytest.mark.parametrize("host", ["target.example,map * 203.0.113.9", "[v1.:,map * 203.0.113.9]", "[fe80::1%,map * 203.0.113.9]"])
+def test_a_host_name_cannot_add_a_rule(driver, host):
     runtime, _ = driver
     with pytest.raises(ValueError, match="cannot use the host name"):
-        with BrowserEngine("https://target.example,map * 203.0.113.9", addresses=("203.0.113.9",)):
+        with BrowserEngine(f"https://{host}", addresses=("203.0.113.9",)):
             pass
     runtime.chromium.launch.assert_not_called()

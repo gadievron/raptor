@@ -36,6 +36,7 @@ follow ungated); it degrades crawl coverage, never scope.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import socket
@@ -71,11 +72,19 @@ def _launch_options(*, allow_unsandboxed_chromium=False) -> dict[str, Any]:
     return options
 
 
+def _is_address(host: str) -> bool:
+    """Whether *host* is an address without a zone, which may contain any text."""
+    try:
+        return "%" not in host and bool(ipaddress.ip_address(host))
+    except ValueError:
+        return False
+
+
 def _resolver_rules(names: dict[str, tuple[str, ...]]) -> str:
     """The Chromium option under which it knows *names* and nothing else."""
     rules = []
     for host, addresses in names.items():
-        if ":" in host or host.replace(".", "").isdigit():
+        if _is_address(host):
             rules.append(f"EXCLUDE {host}")
         elif not _HOST.fullmatch(host):
             raise ValueError(f"The browser cannot use the host name {host!r}")
