@@ -87,3 +87,19 @@ def test_output_adapter_retains_its_splitlines_override():
     assert list(runner._forged_marker_lines(output, 'fresh')) == [record('COCCIRESULT-other:')[:200]]
     assert runner._parse_errors(output) == ['fatal error: owned']
     assert len(calls) == 3 and all(value is output for value in calls)
+
+
+@pytest.mark.parametrize("output, errors", [
+    ("parse error \n = error in src/a.c; set verbose_parsing for more info\nbadcount: 6\n",
+     ["parse error in src/a.c"]),
+    ("parse error \n = error in a.c\nparse error \n = error in b.c\n",
+     ["parse error in a.c", "parse error in b.c"]),
+    ("parse error \nHANDLING: a.c\n = error in a.c\n", ["parse error"]),
+    ("minus: parse error: \n = error in a.c\n", ["minus: parse error:"]),
+    ("parse error \n = error in a\x1b[2J.c\n", ["parse error in a\\x1b[2J.c"]),
+    ("parse error \n = error in parse error\x1b[2J.c\nfatal error: no\n",
+     ["parse error in parse error\\x1b[2J.c", "fatal error: no"]),
+    (" = error in a.c\n", []),
+])
+def test_a_parse_error_names_its_file(output, errors):
+    assert runner._parse_errors(output) == errors

@@ -2186,6 +2186,10 @@ _ERROR_PATTERNS = (
 _LEFT_OUT = ("Skipping unreadable file:", "EXN:")
 _NOT_EXAMINED = "file not examined: "
 
+#: spatch names the file of a parse error on the next line.
+_IN_FILE = "= error in "
+_MORE_INFO = "; set verbose_parsing for more info"
+
 
 def _finished_files(stderr: str, matched: set[str], target: Path, operand: str) -> list[str]:
     """The files with a match that spatch finished, although it failed on others.
@@ -2227,9 +2231,16 @@ def _lost_output(proc: Any, *, single_file: bool) -> list[str]:
 
 def _parse_errors(stderr: str) -> list[str]:
     """Extract error messages from spatch stderr, ignoring info lines."""
-    errors = []
+    errors: list[str] = []
+    unnamed = False  # The last line was a parse error that names no file.
     for line in _output_lines(stderr):
         line = line.strip()
+        if unnamed and line.startswith(_IN_FILE):
+            name = line.removeprefix(_IN_FILE).removesuffix(_MORE_INFO)
+            errors[-1] += f" in {escape_nonprintable(name)[:500]}"
+            unnamed = False
+            continue
+        unnamed = line == "parse error"
         if not line:
             continue
         if line.startswith("COCCIRESULT"):
