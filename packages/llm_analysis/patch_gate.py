@@ -60,7 +60,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -476,7 +476,9 @@ class GateResult:
       anchor — detector checks then consider the whole file)
     * ``apply``: ``ok`` | ``failed``
     * ``detector``: ``silenced`` | ``still-firing`` |
-      ``recheck-unsupported (<source>)`` | ``error`` | ``skipped (...)``
+      ``recheck-unsupported (<source>)`` | ``error`` | ``skipped (...)`` |
+      ``patched file not fully readable`` | ``cannot be judged by Semgrep``
+      (it could not read the file fully before the patch either)
     * ``control``: ``ok`` | ``FAILED`` | ``skipped``
     * ``compile``: ``ok`` | ``failed`` | ``skipped``
     * ``reliable``: False when a failed negative control or a detector
@@ -856,6 +858,17 @@ def _resolve_detector(
     return None, t or "unknown source"
 
 
+class _Unreadable(str):
+    """Semgrep's reason why it could not read a part of the file."""
+
+
+def _unread_note(reasons: Sequence[str], copy: Path, rel: str) -> str:
+    """File, line if Semgrep gives one, and Semgrep's first reason without the source text it quotes."""
+    reason = " ".join(reasons[0].replace(str(copy), rel).split("`")[0].split()).rstrip(" :")
+    line = re.search(re.escape(rel) + r":(\d+)", reason) or re.search(r"\bline (\d+)", reason)
+    return f"{rel}{f', line {line[1]}' if line else ''} ({reason[:160]})"
+
+
 def _run_detector(
     spec: DetectorSpec,
     target_file: Path,
@@ -895,7 +908,10 @@ def _run_detector(
                 or _rule_ids_match(f.rule_id, rule_id)
             ]
             # A rule that ran out of time can have missed the finding.
-            return lines, [f"not checked to the end: {row['reason'].strip()}" for row in getattr(res, "cut_short", ())]
+            cut_short = list(getattr(res, "cut_short", ()))
+            return lines, [
+                f"not checked to the end: {row['reason'].strip()}" if row in cut_short else _Unreadable(row["reason"])
+                for row in getattr(res, "files_failed", ())]
         if spec.engine == "coccinelle":
             from packages.coccinelle.runner import run_rule as cocci_run
             # Its default runner is already network-less and restricted to
@@ -1222,7 +1238,28 @@ def run_patch_gate(
             pat_hi = base_hi + max(0, _net_added_lines(diff, file_path))
             base_hits = _in_region(base_lines, lo, base_hi)
             pat_hits = _in_region(pat_lines, lo, pat_hi)
-            if (base_errs and not base_hits) or (pat_errs and not pat_hits):
+            base_unread = [err for err in base_errs if isinstance(err, _Unreadable)]
+            pat_unread = [err for err in pat_errs if isinstance(err, _Unreadable)]
+            base_failed = [err for err in base_errs if not isinstance(err, _Unreadable)]
+            if base_unread and not pat_hits and (pat_unread or not base_hits):
+                result.detector = "cannot be judged by Semgrep"
+                result.control = "skipped"
+                result.reliable = False
+                result.notes.append(
+                    "Semgrep could not read the whole file before the patch: "
+                    + _unread_note(base_unread, baseline_file, rel))
+            elif pat_unread and not pat_hits and not (base_failed and not base_hits):
+                result.detector = "patched file not fully readable"
+                result.control = "ok" if base_hits else "FAILED"
+                result.reliable = False
+                # Semgrep can pass over a file without a word if it lacks what the rule looks
+                # for, so only a match proves that the file before the patch was read.
+                blame = base_hits and "syntax error" in pat_unread[0].lower()
+                result.notes.append(
+                    "Semgrep could not read the whole patched file"
+                    + (", but it found the flaw before the patch. The patch may break the syntax: " if blame else ": ")
+                    + _unread_note(pat_unread, patched_file, rel))
+            elif (base_failed and not base_hits) or (pat_errs and not pat_hits):
                 result.detector = "error"
                 result.control = "skipped"
                 result.reliable = False
