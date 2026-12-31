@@ -231,9 +231,13 @@ def _parse_file(
             line = _strip_comment(raw_line).strip()
             if not line:
                 continue
-        if commented and line.startswith(("-r ", "--requirement ", "--requirement=", "-c ", "--constraint ", "--constraint=")):
-            continue
-        if line.startswith(("-r ", "--requirement ", "--requirement=", "-c ", "--constraint ", "--constraint=")):
+        if line.startswith((
+            "-r ", "-r\t", "-c ", "-c\t",
+            "--requirement ", "--requirement\t", "--requirement=",
+            "--constraint ", "--constraint\t", "--constraint=",
+        )):
+            if commented:
+                continue
             include_path = _include_path(
                 line, resolved.parent, include_bound=include_bound,
                 declared_in=resolved,
