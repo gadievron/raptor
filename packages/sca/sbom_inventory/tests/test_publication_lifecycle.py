@@ -43,7 +43,7 @@ def publication(tmp_path, monkeypatch):
             assert rmtree_hardened(root)
 
 
-def invocation(case, owner, bundle):
+def _invocation(case, owner, bundle):
     if owner == 'plan':
         report = plan(case.base)
         return output, lambda: output.write_upgrade_plan(case.target, report)
@@ -62,7 +62,7 @@ def invocation(case, owner, bundle):
     return output, export
 
 
-def dirty(case, source):
+def _dirty(case, source):
     root = case.roots[-1]
     assert root != source and source.is_relative_to(root), 'publication must not move its scratch root'
     assert str(root) in case.pins
@@ -72,7 +72,7 @@ def dirty(case, source):
     child.chmod(0)
 
 
-def contender(target, shape):
+def _contender(target, shape):
     outside = target.parent / 'operator'
     outside.mkdir()
     (outside / 'keep').write_text('operator')
@@ -91,12 +91,12 @@ def contender(target, shape):
 @pytest.mark.parametrize('owner', OWNERS)
 @pytest.mark.parametrize('shape', ['empty-directory', 'nonempty-directory', 'file', 'symlink', 'dangling'])
 def test_racing_destination_is_never_replaced(publication, bundle, monkeypatch, owner, shape):
-    module, call = invocation(publication, owner, bundle)
+    module, call = _invocation(publication, owner, bundle)
     observed = []
 
     def publish(source, target):
-        dirty(publication, source)
-        outside, identity = contender(target, shape)
+        _dirty(publication, source)
+        outside, identity = _contender(target, shape)
         observed.append((outside, identity))
         publish_new_directory(source, target)
 
@@ -115,11 +115,11 @@ def test_racing_destination_is_never_replaced(publication, bundle, monkeypatch, 
 
 @pytest.mark.parametrize('owner', OWNERS)
 def test_success_keeps_output_and_removes_outer_scratch(publication, bundle, monkeypatch, owner):
-    module, call = invocation(publication, owner, bundle)
+    module, call = _invocation(publication, owner, bundle)
     sources = []
 
     def publish(source, target):
-        dirty(publication, source)
+        _dirty(publication, source)
         sources.append(source)
         publish_new_directory(source, target)
         # The outer root remains private and pinned until teardown, even
@@ -141,10 +141,10 @@ def test_success_keeps_output_and_removes_outer_scratch(publication, bundle, mon
 @pytest.mark.parametrize('owner', OWNERS)
 @pytest.mark.parametrize('error', [OSError, KeyboardInterrupt, SystemExit])
 def test_publication_failure_reclaims_private_scratch(publication, bundle, monkeypatch, owner, error):
-    module, call = invocation(publication, owner, bundle)
+    module, call = _invocation(publication, owner, bundle)
 
     def fail(source, target):
-        dirty(publication, source)
+        _dirty(publication, source)
         raise error('primary publication failure')
 
     monkeypatch.setattr(module, 'publish_new_directory', fail)
@@ -156,10 +156,10 @@ def test_publication_failure_reclaims_private_scratch(publication, bundle, monke
 @pytest.mark.parametrize('owner', OWNERS)
 @pytest.mark.parametrize('error', [OSError, KeyboardInterrupt, SystemExit])
 def test_cleanup_failure_preserves_publication_error(publication, bundle, monkeypatch, owner, error):
-    module, call = invocation(publication, owner, bundle)
+    module, call = _invocation(publication, owner, bundle)
 
     def fail(source, target):
-        dirty(publication, source)
+        _dirty(publication, source)
         raise RuntimeError('primary publication failure')
 
     def remove(*args, **kwargs):
