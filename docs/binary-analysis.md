@@ -632,6 +632,28 @@ ctx = load_exploit_context(context_file)
 - The `check_exploit_viability()` API provides a single-call verdict
   for pipeline consumers.
 
+### Verdict Semantics
+
+The dependency graph models three code-execution paths:
+
+- **ROP / ret2libc** — the default path; requires sufficient gadgets in
+  the binary or libc.  When the binary's native gadgets are insufficient
+  but libc provides one\_gadget targets or `system()`+`/bin/sh` offsets,
+  the chain break is suppressed and the report marks
+  `libc_compensates: True`.
+- **Shellcode injection (ret2shellcode)** — available only when NX is
+  explicitly off (`nx: False`).  When NX status is unknown or absent,
+  this path is filtered out to prevent false confidence.
+- **Heap exploitation** — models use-after-free, tcache/fastbin
+  corruption, and arbitrary-write primitives leading to code execution
+  via GOT overwrite, hook overwrite, or exit-funcs overwrite.
+
+A binary compiled with `-z execstack` and a stack overflow now reaches
+`exploitable` via the shellcode path where it previously returned
+`unlikely_exploitable`.  The NX probe uses a readelf supplement when
+pwntools returns NX=None (ambiguous), resolving the status from the
+ELF GNU\_STACK segment flags.
+
 ### What Feasibility Does Not Do
 
 - Generate exploits (use `/exploit` for that).
