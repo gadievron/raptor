@@ -77,11 +77,11 @@ def record(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def read_record(state):
+def _read_record(state):
     return pruning._read_record(state['directory'], state['path'].name)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['close_calls'].count(state['fd']) == 1
     with pytest.raises(OSError) as raised:
         os.fstat(state['fd'])
@@ -96,12 +96,12 @@ def test_setup_failure_never_retries_consumed_native_descriptor(record, error_ty
     if raw_fails:
         record['raw_close_error'] = OSError('raw close consumed')
     with pytest.raises(error_type) as raised:
-        read_record(record)
+        _read_record(record)
     assert raised.value is primary
     if record['replacement'] is not None:
         assert os.pread(record['replacement'], 64, 0) == b'owned guard bytes'
     assert os.pread(record['guard'], 64, 0) == b'owned guard bytes'
-    assert_retired(record)
+    _assert_retired(record)
 
 
 @pytest.mark.parametrize('error_type', [RuntimeError, KeyboardInterrupt, SystemExit])
@@ -111,9 +111,9 @@ def test_read_primary_survives_stream_and_raw_cleanup_errors(record, error_type)
     record['stream_close_error'] = OSError('stream close failed')
     record['raw_close_error'] = KeyboardInterrupt('raw close consumed')
     with pytest.raises(error_type) as raised:
-        read_record(record)
+        _read_record(record)
     assert raised.value is primary
-    assert_retired(record)
+    _assert_retired(record)
 
 
 @pytest.mark.parametrize('kind', ['fifo', 'oversized'])
@@ -125,31 +125,31 @@ def test_pre_adoption_refusal_keeps_best_effort_close_policy(record, kind):
         with record['path'].open('wb') as stream:
             stream.truncate(pruning._MAX_RECORD_BYTES + 1)
     record['raw_close_error'] = OSError('raw close consumed')
-    assert read_record(record) is None
+    assert _read_record(record) is None
     assert record['wrappers'] == 0
-    assert_retired(record)
+    _assert_retired(record)
 
 
 def test_native_success_returns_exact_bytes_and_version(record):
     expected = record['path'].read_bytes()
     version = pruning._file_version(record['path'].stat())
-    assert read_record(record) == (expected, version)
-    assert_retired(record)
+    assert _read_record(record) == (expected, version)
+    _assert_retired(record)
 
 
 def test_fresh_stream_close_failure_refuses_success(record):
     failure = OSError('stream close failed')
     record['stream_close_error'] = failure
     with pytest.raises(OSError) as raised:
-        read_record(record)
+        _read_record(record)
     assert raised.value is failure
-    assert_retired(record)
+    _assert_retired(record)
 
 
 def test_post_adoption_raw_close_failure_refuses_success(record):
     failure = OSError('raw close consumed')
     record['raw_close_error'] = failure
     with pytest.raises(OSError) as raised:
-        read_record(record)
+        _read_record(record)
     assert raised.value is failure
-    assert_retired(record)
+    _assert_retired(record)
