@@ -88,14 +88,16 @@ def serve(request):
 def names(monkeypatch):
     """The addresses of site.example, one after the other; the last one stays."""
     answers = ["127.0.0.1"]
-    real = socket.getaddrinfo
+    real = client_module._original_getaddrinfo or socket.getaddrinfo
 
     def resolve(host, port, *args, **kwargs):
         if host == "site.example":
             address = answers.pop(0) if len(answers) > 1 else answers[0]
             return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, port))]
         return real(host, port, *args, **kwargs)
-    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    # The client keeps its own lookup in place once a request has installed it.
+    monkeypatch.setattr(client_module, "_original_getaddrinfo", resolve)
+    monkeypatch.setattr(socket, "getaddrinfo", client_module._pinning_getaddrinfo)
     return answers
 
 
