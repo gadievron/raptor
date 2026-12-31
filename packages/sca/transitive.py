@@ -1069,19 +1069,20 @@ def _extract_pip_compile_via(blob: bytes) -> dict[str, list[str]]:
             stripped = sub.lstrip()
             if not stripped.startswith("#"):
                 break
-            content = stripped.lstrip("#").strip()
-            if content.startswith("via"):
-                rest = content[3:].strip()
-                if rest:
-                    # Single-line form: ``# via <parent>``
-                    for p in rest.split(","):
-                        p = _strip_pep508_extras(p)
-                        if p and not p.startswith("-"):
-                            parents.append(_parent_map_key("PyPI", p))
+            comment = stripped.lstrip("#")
+            content = comment.strip()
+            # A deeper indent can introduce a package literally named via.
+            continuation = in_via and comment.startswith("  ")
+            if not continuation and _re.match(r"via(?:\s|$)", content):
                 in_via = True
+                # Remove extras before splitting the inline parent list.
+                items = _re.sub(r"\[[^\[\]]*\]", "", content[3:]).split(",")
             elif in_via:
-                # Continuation: ``#   <parent>``
-                parent = _strip_pep508_extras(content)
+                items = [content]
+            else:
+                items = []
+            for item in items:
+                parent = _strip_pep508_extras(item)
                 if parent and not parent.startswith("-"):
                     parents.append(_parent_map_key("PyPI", parent))
             j += 1
