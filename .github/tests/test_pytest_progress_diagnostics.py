@@ -182,7 +182,7 @@ def test_importing_dependencies_does_not_inherit_their_autouse_fixtures(tmp_path
     config = tmp_path / 'pytest.ini'
     config.write_text('[pytest]\n')
     env = dict(os.environ)
-    for key in ('PYTEST_ADDOPTS', 'PYTHONPATH', 'RAPTOR_TEST_LIVE_LLM'):
+    for key in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS', 'PYTHONPATH', 'RAPTOR_TEST_LIVE_LLM'):
         env.pop(key, None)
     for name in ('home', 'registry', 'out', 'scratch'):
         (tmp_path / name).mkdir()

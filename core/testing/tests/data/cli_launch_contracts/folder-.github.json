@@ -73,7 +73,7 @@
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
     ".github/tests/test_original_route_process_isolation.py": "cc7f48b02280abdee26f7327467bcbc84921ea661aaac3338103a52bef5bd1cb",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
-    ".github/tests/test_pytest_progress_diagnostics.py": "8f9204191ddc7aaeec31174ce8a3d90ff82a209740372aee23ff3cee623d6ce9",
+    ".github/tests/test_pytest_progress_diagnostics.py": "c4c33970a5f0412ca385ebc94327c8ba13364a49bdf83394fa1f81d864581bd3",
     ".github/tests/test_pytest_session_watchdog.py": "f42913a31db0bd65f36ded025f4e8e4d2aa6f60e19c1045e6360b8ee601c24a5",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "41a0814aa01ccc84ab4c6c95a4dc0f4d53a216c124c9f6d9261207650a9d4eb4",
