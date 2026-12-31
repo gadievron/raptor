@@ -82,21 +82,13 @@ def test_healthy():
 
 WORKFLOW = ROOT / ".github/workflows/tests.yml"
 PHASES = [
-    ("python-unit-tests-sca", "Run SCA tests (group ${{ matrix.group }} of ${{ matrix.groups }})", "sca",
-     '-n auto --splits ${{ matrix.groups }} --group ${{ matrix.group }} '
-     '--durations-path packages/sca/test-durations.json $SCA_FILES || rc=$?'),
-    ("python-unit-tests-sandbox", "Run sandbox tests", "sandbox",
-     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node ${fd_deselect[@]+"${fd_deselect[@]}"} ${stdin_deselect[@]+"${stdin_deselect[@]}"} || bulk_rc=$?'),
-    ("python-unit-tests-sandbox", "Run sandbox tests (emulated darwin platform)", "sandbox-emulated",
-     '-n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?'),
-    ("python-unit-tests-sandbox", "Run sandbox slow/integration tier", "sandbox-native",
-     '-n 2 --dist loadfile -m "slow or integration" core/sandbox packages/exploit_feasibility'),
-    ("python-unit-tests-exploit-feasibility", "Run exploit_feasibility integration tests", "exploit",
-     '-n "$workers" --dist loadfile $EXPLOIT_FILES'),
-    ("python-unit-tests-exploit-feasibility", "Run exploit_feasibility slow/integration tier", "exploit-native",
-     '-n 2 --dist loadfile -m "slow or integration" packages/exploit_feasibility'),
-    ("python-prompt-audit", "Run prompt-envelope audit", "prompt-audit",
-     'core/security/tests/test_prompt_envelope_audit.py -q'),
+    ("python-unit-tests-sca", "Run SCA tests (group ${{ matrix.group }} of ${{ matrix.groups }})", "sca"),
+    ("python-unit-tests-sandbox", "Run sandbox tests", "sandbox"),
+    ("python-unit-tests-sandbox", "Run sandbox tests (emulated darwin platform)", "sandbox-emulated"),
+    ("python-unit-tests-sandbox", "Run sandbox slow/integration tier", "sandbox-native"),
+    ("python-unit-tests-exploit-feasibility", "Run exploit_feasibility integration tests", "exploit"),
+    ("python-unit-tests-exploit-feasibility", "Run exploit_feasibility slow/integration tier", "exploit-native"),
+    ("python-prompt-audit", "Run prompt-envelope audit", "prompt-audit"),
 ]
 
 
@@ -113,9 +105,9 @@ def step_body(job, name):
 
 
 
-@pytest.mark.parametrize("job,name,phase,original", PHASES, ids=[p[2] for p in PHASES])
+@pytest.mark.parametrize("job,name,phase", PHASES, ids=[p[2] for p in PHASES])
 @pytest.mark.parametrize("pytest_exit", [0, 1, 5])
-def test_shell_preserves_pytest_status(tmp_path, job, name, phase, original, pytest_exit):
+def test_shell_preserves_pytest_status(tmp_path, job, name, phase, pytest_exit):
     step = step_body(job, name)
     run = re.search(r"^        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", step, re.M)
     assert run
