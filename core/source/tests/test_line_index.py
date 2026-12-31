@@ -7,7 +7,7 @@ import pytest
 from core.source.line_index import LineSpanIndex
 
 
-def expanded(spans):
+def _expanded(spans):
     result = {}
     for start, end, value in spans:
         for line in range(start, end + 1):
@@ -24,7 +24,7 @@ def expanded(spans):
 ], ids=["empty", "inverted", "negative", "nested", "outer-overwrite", "partial-overlap", "gaps"])
 def test_lookup_matches_overwriting_dictionary(spans):
     index = LineSpanIndex(spans)
-    expected = expanded(spans)
+    expected = _expanded(spans)
     assert bool(index) == bool(expected)
     for line in range(-8, 25):
         assert index.get(line) == expected.get(line)
@@ -39,7 +39,7 @@ def test_generated_overlaps_match_dictionary_and_sequential_scan():
     for _ in range(500):
         spans = [(rng.randrange(-5, 40), rng.randrange(-5, 60), str(i)) for i in range(rng.randrange(20))]
         index = LineSpanIndex(spans)
-        expected = expanded(spans)
+        expected = _expanded(spans)
         previous = "module"
         for line in range(1, 65):
             assert index.get(line, "missing") == expected.get(line, "missing")

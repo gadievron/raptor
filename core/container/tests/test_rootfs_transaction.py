@@ -22,7 +22,7 @@ def archive(root):
     return path
 
 
-def scratch(root):
+def _scratch(root):
     return list(root.glob("raptor-rootfs-*"))
 
 
@@ -39,7 +39,7 @@ def test_quota_failure_does_not_publish_partial_rootfs(tmp_path, quota, existing
     assert dest.exists() is existing
     if existing:
         assert list(dest.iterdir()) == []
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 @pytest.mark.parametrize(
@@ -63,7 +63,7 @@ def test_storage_failure_aborts_and_reclaims_partial_rootfs(
         ex.extract_rootfs_tar(tar, dest)
     assert failure.value.errno == error
     assert not dest.exists()
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt, tarfile.ReadError])
@@ -83,7 +83,7 @@ def test_interruption_or_corruption_removes_owned_extraction(
     with pytest.raises(error):
         ex.extract_rootfs_tar(tar, dest)
     assert not dest.exists()
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 @pytest.mark.parametrize("kind", ["populated", "symlink", "file"])
@@ -103,7 +103,7 @@ def test_existing_destination_is_never_merged_or_overwritten(tmp_path, kind):
     with pytest.raises(OSError):
         ex.extract_rootfs_tar(tar, dest)
     assert (real / "first").read_text() == "keep"
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 @pytest.mark.parametrize("name", ["max_total_bytes", "max_entry_count"])
@@ -114,7 +114,7 @@ def test_invalid_extraction_limits_create_no_destination(tmp_path, name, limit):
     with pytest.raises(ValueError):
         ex.extract_rootfs_tar(tar, dest, **{name: limit})
     assert not dest.exists()
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 def test_success_publishes_once_on_destination_filesystem(tmp_path, monkeypatch):
@@ -132,7 +132,7 @@ def test_success_publishes_once_on_destination_filesystem(tmp_path, monkeypatch)
     assert ex.extract_rootfs_tar(tar, dest) == (2, 0)
     assert (dest / "first").read_bytes() == b"x" * 16
     assert all(path.parent.parent == dest.parent for path in locations)
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 def test_destination_populated_during_extract_survives_failed_publication(
@@ -153,7 +153,7 @@ def test_destination_populated_during_extract_survives_failed_publication(
         ex.extract_rootfs_tar(tar, dest)
     assert (dest / "operator-data").read_text() == "keep"
     assert not (dest / "first").exists()
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 @pytest.mark.parametrize("limit", [float("nan"), float("inf"), -1, True])
@@ -220,7 +220,7 @@ def test_export_failure_reclaims_tar_and_partial_tree_and_removes_container(
     )
     assert ["docker", "rm", "-f", "-v", "container-id"] in calls
     assert not dest.exists()
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 def test_failed_extract_reclaims_restricted_subtrees(tmp_path, monkeypatch):
@@ -242,7 +242,7 @@ def test_failed_extract_reclaims_restricted_subtrees(tmp_path, monkeypatch):
     with pytest.raises(tarfile.ReadError):
         ex.extract_rootfs_tar(tar, dest)
     assert not dest.exists()
-    assert scratch(tmp_path) == []
+    assert _scratch(tmp_path) == []
 
 
 @pytest.mark.parametrize("size", [True, False, -1, "1024", None])

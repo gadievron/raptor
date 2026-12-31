@@ -61,7 +61,7 @@ def body(tmp_path, monkeypatch):
         assert path.read_bytes() == payload
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.reads == [(4, b"0123")]
     assert state.closes == 1 and state.reader.closed and state.native.closed
     assert state.response.closed and state.response.connection is None
@@ -78,7 +78,7 @@ def test_active_error_survives_consumed_response_close(body, primary, cleanup):
     with pytest.raises(BaseException) as caught:
         body.run()
     assert caught.value is body.primary
-    assert_retired(body)
+    _assert_retired(body)
 
 
 @pytest.mark.parametrize("cleanup", [OSError, KeyboardInterrupt, SystemExit])
@@ -91,9 +91,9 @@ def test_fresh_response_close_failure_keeps_existing_policy(body, cleanup):
         assert "cleanup failed" in str(caught.value)
     else:
         assert caught.value is body.cleanup
-    assert_retired(body)
+    _assert_retired(body)
 
 
 def test_healthy_response_keeps_bytes_and_closes_once(body):
     assert body.run() == b"0123"
-    assert_retired(body)
+    _assert_retired(body)

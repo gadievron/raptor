@@ -40,7 +40,7 @@ def test_sca_html_alias_preflights_destination_before_work(tmp_path):
 def test_project_merge_preserves_regenerable_histories(tmp_path):
     from core.project.merge import merge_runs
     source = tmp_path / "source"
-    c = sample()
+    c = _sample()
     publish_report(c, build_document(c), source)
     destination = tmp_path / "merged"
     merge_runs([source], destination)
@@ -97,7 +97,7 @@ def test_format_aliases_produce_one_destination(tmp_path):
 
 
 def test_markdown_truncation_is_declared_and_full_data_is_preserved():
-    c = sample()
+    c = _sample()
     text = "x" * 20_100 + "END_OF_EVIDENCE"
     d = build_document(c, blocks=[Block("paragraph", text=text)])
     result = render_document(d)
@@ -108,7 +108,7 @@ def test_markdown_truncation_is_declared_and_full_data_is_preserved():
 def test_regeneration_preserves_original_source_artifacts(tmp_path):
     source = tmp_path / "evidence.json"
     source.write_text('{"source":true}')
-    c = sample()
+    c = _sample()
     c.artifacts = [{"uri": str(source)}]
     publish_report(c, build_document(c), tmp_path / "report")
     with pytest.raises(ValueError, match="source artifact"):
@@ -193,14 +193,14 @@ def test_agentic_audit_enrichment_freezes_sibling_evidence(tmp_path):
     source.write_text(json.dumps(evidence))
     section = _build_audit_report_section({"completed": True, "audit_dir": str(tmp_path), "findings_count": 1})
     assert section.source_data["findings"] == evidence["findings"]
-    c = sample()
+    c = _sample()
     c.extensions["raptor.phase_enrichment"] = section.source_data
     d = document_from_spec(ReportSpec(sections=[section]), c)
     source.unlink()
     assert b"full sibling evidence" in render_document(d, "html").content
 
 
-def sample():
+def _sample():
     c = ReportContext("project", "P", target="src", state="completed")
     c.findings = native_findings([{"id": "F", "file": "a.c", "line": 2}], run_id="R", producer="scan", triage=True)
     c.extensions["raptor.project"] = {"annotation_digest": "one", "annotations": []}
@@ -208,7 +208,7 @@ def sample():
 
 
 def test_project_annotation_delta_is_not_a_new_discovery():
-    before = sample()
+    before = _sample()
     after = deepcopy(before)
     after.extensions["raptor.project"] = {"annotation_digest": "two", "annotations": [{"note": "review later"}]}
     c, d = build_delta(before, after)
@@ -219,7 +219,7 @@ def test_project_annotation_delta_is_not_a_new_discovery():
 
 
 def test_evidence_only_delta_is_visible_without_inventing_a_verdict():
-    before = sample()
+    before = _sample()
     after = deepcopy(before)
     after.findings[0]["native"]["analysis"] = {"reason": "additional evidence"}
     c, _ = build_delta(before, after)
@@ -228,7 +228,7 @@ def test_evidence_only_delta_is_visible_without_inventing_a_verdict():
 
 
 def test_ambiguous_split_is_not_also_reported_absent():
-    before = sample()
+    before = _sample()
     after = deepcopy(before)
     old_ref = before.findings[0]["occurrence_ref"]
     after.findings = [{**after.findings[0], "occurrence_ref": "new-a"}, {**after.findings[0], "occurrence_ref": "new-b"}]
@@ -237,11 +237,11 @@ def test_ambiguous_split_is_not_also_reported_absent():
 
 
 def test_concurrent_publishers_only_commit_one_selected_view(tmp_path):
-    initial = sample()
+    initial = _sample()
     current = complete_reporting(initial, tmp_path).publication.generation
     gate = Barrier(2)
     def publish(label):
-        c = sample()
+        c = _sample()
         c.target = label
         gate.wait(timeout=10)
         return complete_reporting(c, tmp_path, expected_generation=current)
@@ -254,7 +254,7 @@ def test_concurrent_publishers_only_commit_one_selected_view(tmp_path):
 
 
 def test_regeneration_uses_committed_snapshot_and_cannot_mutate_it(tmp_path):
-    c = sample()
+    c = _sample()
     result = publish_report(c, build_document(c), tmp_path)
     (tmp_path / "report-document.json").write_text("stale compatibility mirror")
     regenerate(tmp_path, tmp_path / "copy.html", format="html")
@@ -288,7 +288,7 @@ def test_inventory_result_does_not_claim_zero_findings():
 
 
 def test_inline_links_are_inert_for_disallowed_schemes():
-    c = sample()
+    c = _sample()
     d = build_document(c, blocks=[Block("paragraph", inline=[Inline("link", "unsafe", "javascript:alert(1)")])])
     assert b"href=" not in render_document(d, "html").content
     assert b"javascript:" not in render_document(d).content

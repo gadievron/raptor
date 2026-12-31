@@ -63,7 +63,7 @@ def owned(tmp_path, monkeypatch):
         assert rmtree_hardened(runtime)
 
 
-def dirty(owned):
+def _dirty(owned):
     root = owned.roots[-1]
     assert root.is_dir() and str(root) in owned.pins
     child = root / "restricted" / "cache"
@@ -75,7 +75,7 @@ def dirty(owned):
     return root
 
 
-def outcome(kind, stdout=""):
+def _outcome(kind, stdout=""):
     if kind == "timeout":
         raise subprocess.TimeoutExpired("fixture-tool", 1)
     if kind in ("error", "interrupt", "exit"):
@@ -83,9 +83,9 @@ def outcome(kind, stdout=""):
     return subprocess.CompletedProcess([], int(kind == "nonzero"), stdout, "")
 
 
-def invocation(owned, monkeypatch, owner, kind):
+def _invocation(owned, monkeypatch, owner, kind):
     def run(*args, **kwargs):
-        root = dirty(owned)
+        root = _dirty(owned)
         if owner == "gcov":
             Path(kwargs["env"]["RAPTOR_GCOV_OUT"]).write_text("        -:    0:Source:app.c\n        1:    1:int main(){}\n")
         elif owner in ("git-refs", "binutils", "elf-worker"):
@@ -93,12 +93,12 @@ def invocation(owned, monkeypatch, owner, kind):
         if owner == "elf-worker":
             value = dict(arch="amd64", bits=64, endian="little", os_abi="SYSV", relro="Full",
                          pie=True, nx=True, canary=True, fortify=True, has_gnu_stack=True, checksec="NX enabled")
-            result = outcome(kind, json.dumps(value).encode())
+            result = _outcome(kind, json.dumps(value).encode())
             result.stderr = b""
             return result
         if owner == "advisory-parent":
-            return outcome(kind, "a" * 40 + " " + "b" * 40 + "\n")
-        return outcome(kind, "a" * 40 + "\trefs/heads/main\n")
+            return _outcome(kind, "a" * 40 + " " + "b" * 40 + "\n")
+        return _outcome(kind, "a" * 40 + "\trefs/heads/main\n")
 
     if owner == "git-refs":
         monkeypatch.setattr(sandbox, "run_untrusted_networked", run)
@@ -113,8 +113,8 @@ def invocation(owned, monkeypatch, owner, kind):
         monkeypatch.setattr(runner, "_SARIF_CHUNK_THRESHOLD", 1)
         original = runner.parse_sarif_findings
         def parse(path, **kwargs):
-            dirty(owned)
-            outcome(kind)
+            _dirty(owned)
+            _outcome(kind)
             return original(path, **kwargs)
         monkeypatch.setattr(runner, "parse_sarif_findings", parse)
         return lambda: runner.collect_findings(owned.inputs)
@@ -127,7 +127,7 @@ def invocation(owned, monkeypatch, owner, kind):
 @pytest.mark.parametrize("owner", OWNERS)
 @pytest.mark.parametrize("kind", ["success", "nonzero", "timeout", "error", "interrupt", "exit"])
 def test_adapter_scratch_covers_work(owned, monkeypatch, owner, kind):
-    call = invocation(owned, monkeypatch, owner, kind)
+    call = _invocation(owned, monkeypatch, owner, kind)
     expected = None
     if kind in ("error", "interrupt", "exit"):
         expected = {"error": RuntimeError, "interrupt": KeyboardInterrupt, "exit": SystemExit}[kind]
@@ -146,7 +146,7 @@ def test_adapter_scratch_covers_work(owned, monkeypatch, owner, kind):
 @pytest.mark.parametrize("owner", OWNERS)
 @pytest.mark.parametrize("error", [OSError, KeyboardInterrupt, SystemExit])
 def test_secondary_cleanup_failure_preserves_primary(owned, monkeypatch, owner, error):
-    call = invocation(owned, monkeypatch, owner, "interrupt")
+    call = _invocation(owned, monkeypatch, owner, "interrupt")
     def remove(*args, **kwargs):
         raise error("secondary removal failure")
     with pytest.MonkeyPatch.context() as fault:
@@ -162,7 +162,7 @@ def test_secondary_cleanup_failure_preserves_primary(owned, monkeypatch, owner, 
 @pytest.mark.parametrize("owner", OWNERS)
 @pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt, SystemExit])
 def test_registration_failure_cleans_reservation(owned, monkeypatch, owner, error):
-    call = invocation(owned, monkeypatch, owner, "success")
+    call = _invocation(owned, monkeypatch, owner, "success")
     register = scratch.keepalive_register
     def fail(path):
         register(path)

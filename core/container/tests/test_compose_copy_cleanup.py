@@ -86,7 +86,7 @@ def copy(tmp_path, monkeypatch):
         assert (source / "input").read_bytes() == payload
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.reads and state.reads[0] == state.payload
     assert state.closes == ["output", "input"]
     assert len(state.streams) == 4 and all(stream.closed for stream in state.streams)
@@ -101,7 +101,7 @@ def test_copy_cancellation_survives_consumed_close(copy, phase, cleanup_at):
     with pytest.raises(KeyboardInterrupt) as caught:
         copy.run()
     assert caught.value is copy.primary
-    assert_retired(copy)
+    _assert_retired(copy)
 
 
 @pytest.mark.parametrize("cleanup_at", ["input", "output"])
@@ -111,7 +111,7 @@ def test_copy_io_error_keeps_copytree_aggregation(copy, cleanup_at):
     copy.cleanup = KeyboardInterrupt("secondary staging close interruption")
     with pytest.raises(shutil.Error, match="primary staging read failure"):
         copy.run()
-    assert_retired(copy)
+    _assert_retired(copy)
 
 
 @pytest.mark.parametrize("cleanup_at", ["input", "output"])
@@ -122,11 +122,11 @@ def test_fresh_close_failure_keeps_existing_policy(copy, cleanup_at, cleanup):
     expected = shutil.Error if cleanup is OSError else cleanup
     with pytest.raises(expected, match="fresh staging stream close failure"):
         copy.run()
-    assert_retired(copy)
+    _assert_retired(copy)
 
 
 def test_healthy_copy_keeps_bytes_and_retires_both_streams(copy):
     copy.run()
     assert (copy.destination / "input").read_bytes() == copy.payload
     assert copy.writes == [copy.payload]
-    assert_retired(copy)
+    _assert_retired(copy)

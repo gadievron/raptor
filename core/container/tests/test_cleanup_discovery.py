@@ -6,11 +6,11 @@ from core.container import lifecycle
 from core.container.proc import RunOutcome
 
 
-def outcome(stdout="", *, code=0, truncated=False):
+def _outcome(stdout="", *, code=0, truncated=False):
     return RunOutcome(code, stdout, "", False, truncated=truncated)
 
 
-def invoke(kind):
+def _invoke(kind):
     if kind == "containers":
         return lifecycle.remove_labeled_containers("owned", "value", timeout=7)
     if kind == "networks":
@@ -29,11 +29,11 @@ def test_incomplete_discovery_cannot_drive_removal(monkeypatch, caplog, kind, fa
     def run(argv, **kwargs):
         calls.append(argv)
         assert kwargs["timeout"] == 7
-        return outcome("repo:value\nrepo:value-two\n", code=1 if failure == "nonzero" else 0,
+        return _outcome("repo:value\nrepo:value-two\n", code=1 if failure == "nonzero" else 0,
                        truncated=failure == "truncated")
 
     monkeypatch.setattr(lifecycle, "run_cli", run)
-    assert invoke(kind) == 0
+    assert _invoke(kind) == 0
     assert len(calls) == (2 if kind == "fallback" else 1)
     assert all("--filter" in call or call[:3] == ["docker", "images", "repo"] for call in calls)
     if failure == "truncated":
@@ -49,18 +49,18 @@ def test_independent_complete_image_query_still_drives_cleanup(
 
     def run(argv, **kwargs):
         if "--filter" in argv:
-            return outcome("repo:label-owned\n", truncated=label_truncated)
+            return _outcome("repo:label-owned\n", truncated=label_truncated)
         if argv[:2] == ["docker", "images"]:
-            return outcome("repo:value\nrepo:value-two\nrepo:value-neighbourly\nrepo:other\n",
+            return _outcome("repo:value\nrepo:value-two\nrepo:value-neighbourly\nrepo:other\n",
                            truncated=tag_truncated)
         removals.append(argv)
-        return outcome()
+        return _outcome()
 
     monkeypatch.setattr(lifecycle, "run_cli", run)
     expected = ([] if label_truncated else ["repo:label-owned"]) + (
         [] if tag_truncated else ["repo:value", "repo:value-two", "repo:value-neighbourly"]
     )
-    assert invoke("fallback") == len(expected)
+    assert _invoke("fallback") == len(expected)
     assert removals == ([["docker", "rmi", *expected]] if expected else [])
 
 
@@ -72,11 +72,11 @@ def test_duplicate_discovery_counts_each_removed_object_once(monkeypatch, kind, 
     def run(argv, **kwargs):
         calls.append(argv)
         if len(calls) == 1:
-            return outcome("first\nfirst\nsecond\n")
-        return outcome("first\n", code=removal_code)
+            return _outcome("first\nfirst\nsecond\n")
+        return _outcome("first\n", code=removal_code)
 
     monkeypatch.setattr(lifecycle, "run_cli", run)
-    assert invoke(kind) == (2 if removal_code == 0 else 1)
+    assert _invoke(kind) == (2 if removal_code == 0 else 1)
     assert calls[-1][-2:] == ["first", "second"]
     assert calls[-1].count("first") == 1
 
@@ -88,9 +88,9 @@ def test_successful_removal_keeps_count_when_only_its_output_is_truncated(monkey
     def run(argv, **kwargs):
         calls.append(argv)
         if len(calls) == 1:
-            return outcome("repo:first\nrepo:second\n")
-        return outcome("partial output", truncated=True)
+            return _outcome("repo:first\nrepo:second\n")
+        return _outcome("partial output", truncated=True)
 
     monkeypatch.setattr(lifecycle, "run_cli", run)
-    assert invoke(kind) == 2
+    assert _invoke(kind) == 2
     assert len(calls) == 2

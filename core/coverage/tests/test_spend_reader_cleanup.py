@@ -67,7 +67,7 @@ def journal(tmp_path, monkeypatch):
                 io.BufferedReader.close(stream)
 
 
-def retired(journal):
+def _retired(journal):
     assert b''.join(data for _, data in journal.reads) == journal.row
     assert all(size == _MAX_JOURNAL_LINE_BYTES + 1 for size, _ in journal.reads)
     assert journal.closes == 1 and all(stream.closed for stream in journal.streams)
@@ -78,7 +78,7 @@ def retired(journal):
     assert not list(journal.root.glob(compact._COMPACT_TMP_PREFIX + '*'))
 
 
-def untouched(journal):
+def _untouched(journal):
     assert journal.path.read_bytes() == journal.original
     info = journal.path.stat()
     assert (info.st_dev, info.st_ino) == journal.identity
@@ -93,8 +93,8 @@ def test_public_compact_spend_read_error_survives_consumed_close(journal, primar
     with pytest.raises(primary) as caught:
         journal.run()
     assert caught.value is journal.primary
-    retired(journal)
-    untouched(journal)
+    _retired(journal)
+    _untouched(journal)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt, MemoryError])
@@ -103,13 +103,13 @@ def test_public_compact_fresh_spend_close_failure_stays_visible(journal, cleanup
     with pytest.raises(cleanup) as caught:
         journal.run()
     assert caught.value is journal.cleanup
-    retired(journal)
-    untouched(journal)
+    _retired(journal)
+    _untouched(journal)
 
 
 def test_public_compact_healthy_reparse_preserves_spend_and_raw_row(journal):
     stats = journal.run()
-    retired(journal)
+    _retired(journal)
     assert stats.spend_usd_before == stats.spend_usd_after == 0.5
     assert stats.rows_before == stats.rows_after == 1
     assert journal.path.read_bytes() == journal.row

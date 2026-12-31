@@ -13,7 +13,7 @@ from core.container import proc
 from core.testing.module_bindings import patch_module_attribute
 
 
-def still_owned(fd, identity):
+def _still_owned(fd, identity):
     try:
         info = os.fstat(fd)
     except OSError as error:
@@ -100,13 +100,13 @@ def capture_fault(monkeypatch):
     # Release only our writer endpoints first, allowing an old leaking
     # implementation's started drainers to reach EOF before joining them.
     for fd, identity, writer in pipes:
-        if writer and still_owned(fd, identity):
+        if writer and _still_owned(fd, identity):
             os.close(fd)
     for thread in threads:
         if thread.ident is not None:
             thread.join(timeout=2)
     for fd, identity, _ in pipes:
-        if still_owned(fd, identity):
+        if _still_owned(fd, identity):
             os.close(fd)
 
 
@@ -128,7 +128,7 @@ def test_setup_failure_reports_and_retires_partial_capture(capture_fault, stage,
             owned.invoke()
         assert caught.value is error
     assert owned.spawns == []
-    assert not any(still_owned(fd, identity) for fd, identity, _ in owned.pipes)
+    assert not any(_still_owned(fd, identity) for fd, identity, _ in owned.pipes)
     assert not any(thread.is_alive() for thread in owned.threads)
 
 
@@ -139,7 +139,7 @@ def test_completed_setup_transfers_reads_and_captures_both_streams(capture_fault
     assert outcome.stdout == "captured output"
     assert outcome.stderr == "captured diagnostic"
     assert len(owned.spawns) == 1
-    assert not any(still_owned(fd, identity) for fd, identity, _ in owned.pipes)
+    assert not any(_still_owned(fd, identity) for fd, identity, _ in owned.pipes)
     assert not any(thread.is_alive() for thread in owned.threads)
 
 
@@ -155,7 +155,7 @@ def test_setup_error_survives_secondary_close_failure(capture_fault, error_type)
             owned.invoke()
         assert caught.value is error
     assert owned.close_faults and owned.spawns == []
-    assert not any(still_owned(fd, identity) for fd, identity, _ in owned.pipes)
+    assert not any(_still_owned(fd, identity) for fd, identity, _ in owned.pipes)
     assert not any(thread.is_alive() for thread in owned.threads)
 
 
@@ -171,7 +171,7 @@ def test_new_cleanup_error_is_reported_after_retiring_other_handles(capture_faul
             owned.invoke()
         assert caught.value is error
     assert owned.close_faults and len(owned.spawns) == 1
-    assert not any(still_owned(fd, identity) for fd, identity, _ in owned.pipes)
+    assert not any(_still_owned(fd, identity) for fd, identity, _ in owned.pipes)
     assert not any(thread.is_alive() for thread in owned.threads)
 
 
@@ -187,5 +187,5 @@ def test_dispatch_failure_also_retires_started_capture(capture_fault, error_type
             owned.invoke()
         assert caught.value is error
     assert len(owned.spawns) == 1
-    assert not any(still_owned(fd, identity) for fd, identity, _ in owned.pipes)
+    assert not any(_still_owned(fd, identity) for fd, identity, _ in owned.pipes)
     assert not any(thread.is_alive() for thread in owned.threads)

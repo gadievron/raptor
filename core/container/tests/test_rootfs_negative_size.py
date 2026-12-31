@@ -18,7 +18,7 @@ def local_scratch_without_heartbeat(monkeypatch):
     monkeypatch.setattr(export, "scratch_dir", local_scratch)
 
 
-def write_tar(path, *, negative_directory=False, archive_format=tarfile.GNU_FORMAT):
+def _write_tar(path, *, negative_directory=False, archive_format=tarfile.GNU_FORMAT):
     payload = b"x" * 32
     with tarfile.open(path, "w", format=archive_format) as archive:
         first = tarfile.TarInfo("first")
@@ -36,7 +36,7 @@ def write_tar(path, *, negative_directory=False, archive_format=tarfile.GNU_FORM
 
 @pytest.mark.parametrize("archive_format", [tarfile.GNU_FORMAT, tarfile.PAX_FORMAT], ids=["gnu", "pax"])
 def test_negative_directory_size_cannot_credit_later_payload(tmp_path, archive_format):
-    archive = write_tar(tmp_path / "negative.tar", negative_directory=True,
+    archive = _write_tar(tmp_path / "negative.tar", negative_directory=True,
                         archive_format=archive_format)
     with tarfile.open(archive) as reader:
         members = reader.getmembers()
@@ -55,7 +55,7 @@ def test_negative_directory_size_cannot_credit_later_payload(tmp_path, archive_f
 
 
 def test_negative_size_preserves_borrowed_empty_destination(tmp_path):
-    archive = write_tar(tmp_path / "negative.tar", negative_directory=True)
+    archive = _write_tar(tmp_path / "negative.tar", negative_directory=True)
     destination = tmp_path / "borrowed"
     destination.mkdir()
     before = destination.stat()
@@ -68,7 +68,7 @@ def test_negative_size_preserves_borrowed_empty_destination(tmp_path):
 
 
 def test_positive_payload_still_hits_quota_before_publication(tmp_path):
-    archive = write_tar(tmp_path / "positive.tar")
+    archive = _write_tar(tmp_path / "positive.tar")
     destination = tmp_path / "rootfs"
     with pytest.raises(export.RootfsQuotaExceeded):
         export.extract_rootfs_tar(archive, destination, max_total_bytes=8)
@@ -77,7 +77,7 @@ def test_positive_payload_still_hits_quota_before_publication(tmp_path):
 
 
 def test_exact_quota_keeps_zero_size_directory_and_payload(tmp_path):
-    archive = write_tar(tmp_path / "exact.tar")
+    archive = _write_tar(tmp_path / "exact.tar")
     destination = tmp_path / "rootfs"
     assert export.extract_rootfs_tar(archive, destination, max_total_bytes=36) == (3, 0)
     assert (destination / "first").read_bytes() == b"safe"

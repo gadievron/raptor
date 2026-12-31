@@ -17,7 +17,7 @@ from core.testing.module_bindings import patch_module_attribute
 FORMATS = ['gz', 'bz2', 'xz', 'zst']
 
 
-def compressed(root, fmt, payload):
+def _compressed(root, fmt, payload):
     if fmt == 'zst':
         try:
             from compression import zstd
@@ -36,7 +36,7 @@ def compressed(root, fmt, payload):
 @pytest.mark.parametrize('existing', [False, True], ids=['new', 'existing'])
 def test_single_member_limit_edges_preserve_output_and_skip_accounting(tmp_path, fmt, size, existing):
     payload = b'p' * size
-    source = compressed(tmp_path, fmt, payload)
+    source = _compressed(tmp_path, fmt, payload)
     before = source.read_bytes()
     dest = tmp_path / 'output'
     dest.mkdir()
@@ -63,7 +63,7 @@ def test_single_member_limit_edges_preserve_output_and_skip_accounting(tmp_path,
 @pytest.mark.parametrize('fmt', FORMATS)
 @pytest.mark.parametrize('payload', [b'', b'payload'], ids=['empty', 'nonempty'])
 def test_zero_file_limit_refuses_even_an_empty_single_member(tmp_path, monkeypatch, fmt, payload):
-    source = compressed(tmp_path, fmt, payload)
+    source = _compressed(tmp_path, fmt, payload)
     calls = []
     def forbidden(*args, **kwargs):
         calls.append(True)
@@ -79,7 +79,7 @@ def test_zero_file_limit_refuses_even_an_empty_single_member(tmp_path, monkeypat
 @pytest.mark.parametrize('fmt', FORMATS)
 @pytest.mark.parametrize('size', [0, 1])
 def test_zero_member_budget_admits_only_empty_files(tmp_path, fmt, size):
-    source = compressed(tmp_path, fmt, b'p' * size)
+    source = _compressed(tmp_path, fmt, b'p' * size)
     dest = tmp_path / 'output'
     stats = extraction.extract_to_dir(source, dest, max_member_bytes=0)
     assert stats['files'] == (0 if size else 1)
@@ -91,7 +91,7 @@ def test_zero_member_budget_admits_only_empty_files(tmp_path, fmt, size):
 @pytest.mark.parametrize('fmt', FORMATS)
 @pytest.mark.parametrize('existing', [False, True])
 def test_streamed_oversize_bounds_disk_writes_and_closes_decoder(tmp_path, monkeypatch, fmt, existing):
-    source = compressed(tmp_path, fmt, b'p' * 2048)
+    source = _compressed(tmp_path, fmt, b'p' * 2048)
     dest = tmp_path / 'output'
     dest.mkdir()
     target = dest / 'source.bin'
@@ -123,7 +123,7 @@ def test_streamed_oversize_bounds_disk_writes_and_closes_decoder(tmp_path, monke
 
 @pytest.mark.parametrize('fmt', FORMATS)
 def test_total_budget_still_refuses_before_oversize_skip(tmp_path, fmt):
-    source = compressed(tmp_path, fmt, b'p' * 1024)
+    source = _compressed(tmp_path, fmt, b'p' * 1024)
     dest = tmp_path / 'output'
     with pytest.raises(DecompressionLimitExceeded) as caught:
         extraction.extract_to_dir(source, dest, max_total_bytes=128, max_member_bytes=64)

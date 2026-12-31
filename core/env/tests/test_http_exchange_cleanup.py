@@ -97,7 +97,7 @@ def exchange(tmp_path, monkeypatch):
                 io.BufferedReader.close(reader)
 
 
-def assert_retired(state, *, body_read=True):
+def _assert_retired(state, *, body_read=True):
     assert state.native_closes == len(state.opened) == len(state.responses) == 1
     assert all(f.closed for f in state.opened + state.readers)
     assert state.responses[0].fp is None
@@ -119,7 +119,7 @@ def test_primary_native_body_read_failure_survives_close(exchange, primary_type,
     with pytest.raises(primary_type) as caught:
         exchange.run()
     assert caught.value is exchange.primary
-    assert_retired(exchange)
+    _assert_retired(exchange)
 
 
 @pytest.mark.parametrize('cleanup_type', [OSError, KeyboardInterrupt])
@@ -128,12 +128,12 @@ def test_fresh_close_error_after_capped_success_remains_visible(exchange, cleanu
     with pytest.raises(cleanup_type) as caught:
         exchange.run()
     assert caught.value is exchange.cleanup
-    assert_retired(exchange)
+    _assert_retired(exchange)
 
 
 def test_real_http_parser_keeps_capped_success(exchange):
     assert exchange.run() == (200, b'0123')
-    assert_retired(exchange)
+    _assert_retired(exchange)
 
 
 @pytest.mark.parametrize('cleanup_type', [None, OSError, KeyboardInterrupt])
@@ -145,4 +145,4 @@ def test_watchdog_transformed_error_keeps_original_cause(exchange, cleanup_type)
         exchange.run()
     assert caught.value.__cause__ is exchange.response_error
     assert exchange.shutdowns == [socket.SHUT_RDWR]
-    assert_retired(exchange, body_read=False)
+    _assert_retired(exchange, body_read=False)

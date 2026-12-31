@@ -62,20 +62,20 @@ def resources(tmp_path, monkeypatch):
             tarfile.TarFile.close(tf)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.closes == len(state.readers) == 1
     assert all(reader.closed for reader in state.readers)
     assert all(wrapper.closed for wrapper in state.wrappers)
     assert list(state.dest.parent.glob('raptor-rootfs-*')) == []
 
 
-def assert_unpublished(state, before):
+def _assert_unpublished(state, before):
     if before is None:
         assert not state.dest.exists()
     else:
         assert state.dest.stat().st_ino == before.st_ino
         assert list(state.dest.iterdir()) == []
-    assert_retired(state)
+    _assert_retired(state)
 
 
 @pytest.mark.parametrize('quota', ['entries', 'bytes'])
@@ -90,7 +90,7 @@ def test_native_quota_refusal_survives_underlying_close(resources, quota, existi
     with pytest.raises(module.RootfsQuotaExceeded):
         module.extract_rootfs_tar(resources.path, resources.dest, **limits)
     assert resources.extracted == ['first']
-    assert_unpublished(resources, before)
+    _assert_unpublished(resources, before)
 
 
 @pytest.mark.parametrize('primary', [RuntimeError, KeyboardInterrupt, SystemExit])
@@ -102,7 +102,7 @@ def test_extraction_failure_keeps_identity(resources, primary, cleanup):
         module.extract_rootfs_tar(resources.path, resources.dest)
     assert caught.value is resources.primary
     assert resources.extracted == ['first']
-    assert_unpublished(resources, None)
+    _assert_unpublished(resources, None)
 
 
 def test_storage_error_keeps_original_errno(resources):
@@ -111,7 +111,7 @@ def test_storage_error_keeps_original_errno(resources):
     with pytest.raises(OSError) as caught:
         module.extract_rootfs_tar(resources.path, resources.dest)
     assert caught.value is resources.primary and caught.value.errno == errno.EIO
-    assert_unpublished(resources, None)
+    _assert_unpublished(resources, None)
 
 
 @pytest.mark.parametrize('existing', [False, True])
@@ -125,7 +125,7 @@ def test_fresh_close_failure_prevents_publication(resources, existing, cleanup):
         module.extract_rootfs_tar(resources.path, resources.dest)
     assert caught.value is resources.cleanup
     assert resources.extracted == ['first', 'second']
-    assert_unpublished(resources, before)
+    _assert_unpublished(resources, before)
 
 
 @pytest.mark.parametrize('existing', [False, True])
@@ -134,7 +134,7 @@ def test_healthy_archive_publishes_only_complete_tree(resources, existing):
         resources.dest.mkdir()
     assert module.extract_rootfs_tar(resources.path, resources.dest) == (2, 0)
     assert {p.name: p.read_bytes() for p in resources.dest.iterdir()} == {'first': b'x' * 16, 'second': b'x' * 16}
-    assert_retired(resources)
+    _assert_retired(resources)
 
 
 @pytest.mark.parametrize('cleanup', [None, OSError])
@@ -145,8 +145,8 @@ def test_handled_member_skip_keeps_fresh_close_policy(resources, cleanup):
         with pytest.raises(cleanup) as caught:
             module.extract_rootfs_tar(resources.path, resources.dest)
         assert caught.value is resources.cleanup
-        assert_unpublished(resources, None)
+        _assert_unpublished(resources, None)
     else:
         assert module.extract_rootfs_tar(resources.path, resources.dest) == (1, 1)
         assert [p.name for p in resources.dest.iterdir()] == ['second']
-        assert_retired(resources)
+        _assert_retired(resources)

@@ -57,7 +57,7 @@ def report(request, tmp_path, monkeypatch):
             assert path.read_bytes() == payload
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.closes == len(state.readers) == len(state.native) == 1
     assert all(reader.closed for reader in state.readers + state.native)
 
@@ -70,14 +70,14 @@ def test_report_cancellation_survives_consumed_close(report, primary, cleanup):
     with pytest.raises(primary) as caught:
         report.run()
     assert caught.value is report.primary
-    assert_retired(report)
+    _assert_retired(report)
 
 
 def test_unreadable_report_keeps_empty_result_policy(report):
     report.primary = OSError("after native coverage read")
     report.cleanup = KeyboardInterrupt("secondary coverage close interruption")
     assert report.run() == {}
-    assert_retired(report)
+    _assert_retired(report)
 
 
 @pytest.mark.parametrize("cleanup", [OSError, KeyboardInterrupt])
@@ -89,20 +89,20 @@ def test_fresh_close_failure_keeps_existing_policy(report, cleanup):
         with pytest.raises(cleanup) as caught:
             report.run()
         assert caught.value is report.cleanup
-    assert_retired(report)
+    _assert_retired(report)
 
 
 def test_healthy_report_keeps_lines_and_bounded_read(report):
     assert report.run() == {"owned.c": {7}}
     assert report.reads == [gcov._MAX_REPORT_BYTES + 1]
-    assert_retired(report)
+    _assert_retired(report)
 
 
 def test_oversize_report_keeps_cap_refusal(report, monkeypatch):
     monkeypatch.setattr(gcov, "_MAX_REPORT_BYTES", len(report.payload) - 1)
     assert report.run() == {}
     assert report.reads == [len(report.payload)]
-    assert_retired(report)
+    _assert_retired(report)
 
 
 def test_missing_report_keeps_empty_result_policy(report):

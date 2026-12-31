@@ -13,7 +13,7 @@ from core.testing.state_isolation import pin_user_state_dirs
 ROW = {"id": "row", "file": "a.c", "function": "main", "line": 1}
 
 
-def write(path, data):
+def _write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
 
@@ -51,7 +51,7 @@ BAD = [
 @pytest.mark.parametrize("data,expected", VALID)
 @pytest.mark.parametrize("source", ["findings.json", "openant_findings.json", "sca/findings.json"])
 def test_valid_collection_shapes(tmp_path, source, data, expected):
-    write(tmp_path / source, data)
+    _write(tmp_path / source, data)
     if source.startswith("sca/"):
         assert utils.load_sca_findings_from_dir(tmp_path) == expected
     else:
@@ -62,7 +62,7 @@ def test_valid_collection_shapes(tmp_path, source, data, expected):
 @pytest.mark.parametrize("data", BAD)
 @pytest.mark.parametrize("source", ["findings.json", "openant_findings.json", "sca/findings.json"])
 def test_readonly_views_keep_only_object_rows(tmp_path, source, data):
-    write(tmp_path / source, data)
+    _write(tmp_path / source, data)
     collection = data.get("findings") if isinstance(data, dict) else data
     expected = [row for row in collection if isinstance(row, dict)] if isinstance(collection, list) else []
     loader = utils.load_sca_findings_from_dir if source.startswith("sca/") else utils.load_findings_from_dir
@@ -74,7 +74,7 @@ def test_readonly_views_keep_only_object_rows(tmp_path, source, data):
 def test_malformed_sources_cannot_publish_a_lossy_merge(tmp_path, source, data):
     run = tmp_path / "scan-old"
     path = run / source
-    write(path, data)
+    _write(path, data)
     before = path.read_bytes()
     output = tmp_path / "merged"
     with pytest.raises(ValueError):
@@ -93,19 +93,19 @@ def test_strict_reads_refuse_unrepresented_primary(tmp_path, monkeypatch, kind, 
     elif kind in {"symlink", "dangling"}:
         target = tmp_path / "target.json"
         if kind == "symlink":
-            write(target, [ROW])
+            _write(target, [ROW])
         path.symlink_to(target)
     elif kind == "encoding":
         path.write_bytes(b"\xff")
     elif kind == "oversized":
-        write(path, [ROW])
+        _write(path, [ROW])
         monkeypatch.setattr(utils, "MAX_FINDINGS_JSON_BYTES", 8)
     elif kind == "deep":
         path.write_text("[" * 3000 + "]" * 3000)
     else:
         path.write_text("{unfinished")
     if fallback:
-        write(tmp_path / "openant_findings.json", [ROW])
+        _write(tmp_path / "openant_findings.json", [ROW])
     with pytest.raises((ValueError, OSError)):
         utils.load_findings_from_dir(tmp_path, strict=True)
 
@@ -124,7 +124,7 @@ def test_missing_artifacts_are_valid_empty_runs(tmp_path, strict):
 @pytest.mark.parametrize("kind", ["unreadable", "vanished", "grew"])
 def test_strict_read_refuses_changes_after_advisory_stat(tmp_path, monkeypatch, kind):
     path = tmp_path / "findings.json"
-    write(path, [ROW])
+    _write(path, [ROW])
     original = utils.load_json
 
     def changing_read(p, **kwargs):
@@ -144,7 +144,7 @@ def test_strict_read_refuses_changes_after_advisory_stat(tmp_path, monkeypatch, 
 
 @pytest.mark.parametrize("strict", [False, True])
 def test_existing_bad_artifact_cannot_be_hidden_by_supplied_snapshot(tmp_path, strict):
-    write(tmp_path / "findings.json", None)
+    _write(tmp_path / "findings.json", None)
     context = SimpleNamespace(findings=[{"native": ROW}], kind="scan")
     if strict:
         with pytest.raises(ValueError):
@@ -161,7 +161,7 @@ def test_explicit_snapshot_remains_available_without_live_artifacts(tmp_path, st
 
 def test_unreadable_committed_snapshot_refuses_destructive_merge(tmp_path):
     run = tmp_path / "run"
-    write(run / "reporting-manifest.json", {"broken": True})
+    _write(run / "reporting-manifest.json", {"broken": True})
     with pytest.raises((ValueError, OSError, TypeError)):
         merge.merge_runs([run], tmp_path / "merged")
     assert not (tmp_path / "merged").exists()
@@ -174,10 +174,10 @@ def test_cli_preserves_both_sources_when_one_input_is_invalid(tmp_path, monkeypa
     root = tmp_path / "output"
     runs = [root / "scan-new", root / "scan-old"]
     for run in runs:
-        write(run / ".raptor-run.json", {"version": 2, "command": "scan", "status": "completed",
+        _write(run / ".raptor-run.json", {"version": 2, "command": "scan", "status": "completed",
                                         "project": None, "project_source": "none"})
-        write(run / "findings.json", [ROW])
-    write(runs[1] / "findings.json", data)
+        _write(run / "findings.json", [ROW])
+    _write(runs[1] / "findings.json", data)
     before = [(run / "findings.json").read_bytes() for run in runs]
     project = SimpleNamespace(name="demo", target=str(tmp_path / "source"), output_path=root,
                               get_run_dirs_by_type=lambda: {"scan": runs})
@@ -190,9 +190,9 @@ def test_cli_preserves_both_sources_when_one_input_is_invalid(tmp_path, monkeypa
 
 def test_all_merge_consumers_share_one_capture(tmp_path, monkeypatch):
     run = tmp_path / "run"
-    write(run / "findings.json", [ROW])
-    write(run / ".raptor-imported.json", {"imported": True})
-    write(run / ".raptor-run.json", {"status": "completed"})
+    _write(run / "findings.json", [ROW])
+    _write(run / ".raptor-imported.json", {"imported": True})
+    _write(run / ".raptor-run.json", {"status": "completed"})
     (run / ".reporting").mkdir()
     (run / ".reporting" / "history.txt").write_text("historical input")
     reads = []
@@ -214,8 +214,8 @@ def test_all_merge_consumers_share_one_capture(tmp_path, monkeypatch):
         return value
 
     def fold(paths, **kwargs):
-        write(run / "findings.json", [{**ROW, "id": "changed-after-capture"}])
-        write(run / ".raptor-run.json", {"status": "running"})
+        _write(run / "findings.json", [{**ROW, "id": "changed-after-capture"}])
+        _write(run / ".raptor-run.json", {"status": "running"})
         assert kwargs["records_by_run"][str(run)] == [ROW]
         assert kwargs["origins_by_run"][str(run)] is True
         return original_fold(paths, **kwargs)
@@ -254,7 +254,7 @@ def test_nonregular_reporting_manifest_is_not_an_empty_run(tmp_path, kind):
     else:
         target = tmp_path / "target.json"
         if kind == "symlink":
-            write(target, {"broken": True})
+            _write(target, {"broken": True})
         manifest.symlink_to(target)
     with pytest.raises(ValueError):
         merge.merge_runs([run], tmp_path / "merged")
@@ -267,8 +267,8 @@ def test_diff_reads_valid_rows_from_malformed_collections(tmp_path, source):
     from core.project.diff import diff_runs
 
     old, new = tmp_path / "old", tmp_path / "new"
-    write(old / source, [None, ROW, "not-a-row"])
-    write(new / source, [ROW, False])
+    _write(old / source, [None, ROW, "not-a-row"])
+    _write(new / source, [ROW, False])
     diff = diff_runs(old, new)
     assert diff["unchanged"] == 1
     assert diff["new"] == diff["removed"] == diff["changed"] == []
@@ -283,8 +283,8 @@ def test_report_publication_and_reader_keep_valid_rows(tmp_path, monkeypatch):
     pin_user_state_dirs(monkeypatch, tmp_path / "user")
     root = tmp_path / "output"
     run = root / "scan-old"
-    write(run / ".raptor-run.json", {"command": "scan", "status": "completed"})
-    write(run / "findings.json", {"findings": [None, ROW, "broken"]})
+    _write(run / ".raptor-run.json", {"command": "scan", "status": "completed"})
+    _write(run / "findings.json", {"findings": [None, ROW, "broken"]})
     project = Project(name="demo", target=str(tmp_path / "source"), output_dir=str(root))
     result = generate_project_report(project)
     assert result["findings"] == 1

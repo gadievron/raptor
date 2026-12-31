@@ -88,21 +88,21 @@ def sarif(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def load(state):
+def _load(state):
     return parser.load_sarif(state['path'], metadata=state['metadata'])
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['close_calls'].count(state['fd']) == 1
     assert state['retired'].count(state['fd']) == 1
 
 
-def expect_primary(state, primary):
+def _expect_primary(state, primary):
     if isinstance(primary, OSError):
-        assert load(state) is None
+        assert _load(state) is None
     else:
         with pytest.raises(type(primary)) as raised:
-            load(state)
+            _load(state)
         assert raised.value is primary
     assert state['metadata'] == {'retained': True}
 
@@ -114,10 +114,10 @@ def test_setup_failure_does_not_retry_consumed_native_descriptor(sarif, error_ty
     sarif['setup_error'] = primary
     if raw_fails:
         sarif['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(sarif, primary)
+    _expect_primary(sarif, primary)
     assert not sarif['replacement_closed']
     assert os.pread(sarif['guard'], 64, 0) == b'owned SARIF guard'
-    assert_retired(sarif)
+    _assert_retired(sarif)
 
 
 @pytest.mark.parametrize('error_type', [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -126,10 +126,10 @@ def test_read_primary_survives_stream_and_raw_cleanup_failures(sarif, error_type
     sarif['read_error'] = primary
     sarif['stream_close_error'] = OSError('stream close failed')
     sarif['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(sarif, primary)
+    _expect_primary(sarif, primary)
     if error_type is OSError:
         assert any("SARIF read failed" in item.getMessage() for item in caplog.records)
-    assert_retired(sarif)
+    _assert_retired(sarif)
 
 
 @pytest.mark.parametrize('kind', ['fifo', 'oversized'])
@@ -141,38 +141,38 @@ def test_pre_adoption_refusal_retains_best_effort_cleanup(sarif, kind):
         with sarif['path'].open('wb') as stream:
             stream.truncate(parser.SARIF_MAX_BYTES + 1)
     sarif['raw_close_error'] = OSError('raw close consumed')
-    assert load(sarif) is None
+    assert _load(sarif) is None
     assert sarif['wrappers'] == 0
     assert sarif['metadata'] == {'retained': True}
-    assert_retired(sarif)
+    _assert_retired(sarif)
 
 
 def test_native_success_retains_exact_document_and_metadata(sarif):
     raw = sarif['path'].read_bytes()
-    assert load(sarif) == {'version': '2.1.0', 'runs': []}
+    assert _load(sarif) == {'version': '2.1.0', 'runs': []}
     assert sarif['metadata'] == {'retained': True, 'sha256': hashlib.sha256(raw).hexdigest(), 'size_bytes': len(raw)}
-    assert_retired(sarif)
+    _assert_retired(sarif)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_fresh_close_error_refuses_document_and_metadata(sarif, stage):
     sarif[stage + '_close_error'] = OSError('close consumed')
-    assert load(sarif) is None
+    assert _load(sarif) is None
     assert sarif['metadata'] == {'retained': True}
-    assert_retired(sarif)
+    _assert_retired(sarif)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_fresh_close_cancellation_still_propagates(sarif, stage):
     failure = KeyboardInterrupt('close consumed')
     sarif[stage + '_close_error'] = failure
-    expect_primary(sarif, failure)
-    assert_retired(sarif)
+    _expect_primary(sarif, failure)
+    _assert_retired(sarif)
 
 
 @pytest.mark.parametrize('body', [b'broken-json', b'[]'], ids=['malformed', 'non-object'])
 def test_invalid_document_stays_refused(sarif, body):
     sarif['path'].write_bytes(body)
-    assert load(sarif) is None
+    assert _load(sarif) is None
     assert sarif['metadata'] == {'retained': True}
-    assert_retired(sarif)
+    _assert_retired(sarif)

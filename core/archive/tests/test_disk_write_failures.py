@@ -16,7 +16,7 @@ from core.archive import extract_to_dir
 from core.archive import extract as archive_extract
 
 
-def make_archive(path, fmt):
+def _make_archive(path, fmt):
     if fmt == "zip":
         with zipfile.ZipFile(path, "w") as z:
             z.writestr("source.c", b"data")
@@ -34,7 +34,7 @@ def make_archive(path, fmt):
 @pytest.mark.parametrize("stage", ["open", "write", "close"])
 @pytest.mark.parametrize("error", [errno.ENOSPC, errno.EDQUOT, errno.EIO])
 def test_filesystem_failure_aborts_extraction(tmp_path, monkeypatch, fmt, stage, error):
-    source = make_archive(tmp_path / ("source." + fmt), fmt)
+    source = _make_archive(tmp_path / ("source." + fmt), fmt)
     dest = tmp_path / "out"
     failure = OSError(error, "output failed")
     real_open, real_write, real_close = os.open, os.write, os.close

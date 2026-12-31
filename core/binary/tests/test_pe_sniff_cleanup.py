@@ -54,7 +54,7 @@ def sniff(tmp_path, monkeypatch):
             assert path.read_bytes() == payload
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.reads == [(2, state.payload[:2])]
     assert state.closes == len(state.readers) == len(state.native) == 1
     assert all(reader.closed for reader in state.readers + state.native)
@@ -71,7 +71,7 @@ def test_sniff_failure_survives_consumed_close(sniff, primary, cleanup):
     with pytest.raises(primary) as caught:
         sniff.run()
     assert caught.value is sniff.primary
-    assert_retired(sniff)
+    _assert_retired(sniff)
 
 
 @pytest.mark.parametrize("failure", [OSError, ValueError, OverflowError])
@@ -79,7 +79,7 @@ def test_read_failure_keeps_optional_policy(sniff, failure):
     sniff.primary = failure("after native format sniff")
     sniff.cleanup = KeyboardInterrupt("after native sniff close")
     assert sniff.run() is False
-    assert_retired(sniff)
+    _assert_retired(sniff)
 
 
 @pytest.mark.parametrize("cleanup", [OSError, KeyboardInterrupt])
@@ -91,12 +91,12 @@ def test_fresh_close_failure_keeps_optional_policy(sniff, cleanup):
         with pytest.raises(cleanup) as caught:
             sniff.run()
         assert caught.value is sniff.cleanup
-    assert_retired(sniff)
+    _assert_retired(sniff)
 
 
 def test_unknown_format_keeps_optional_facts(sniff):
     assert sniff.run() is False
-    assert_retired(sniff)
+    _assert_retired(sniff)
 
 
 def test_missing_file_keeps_optional_open_policy(sniff):

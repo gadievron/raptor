@@ -33,7 +33,7 @@ def transport(monkeypatch):
     return pool, created
 
 
-def response(pool, body=b"asset", *, status=200, headers=None):
+def _response(pool, body=b"asset", *, status=200, headers=None):
     actual = urllib3.response.HTTPResponse(
         body=io.BytesIO(body), status=status, headers=headers or {},
         preload_content=False,
@@ -42,15 +42,15 @@ def response(pool, body=b"asset", *, status=200, headers=None):
     return actual
 
 
-def client(**kwargs):
+def _client(**kwargs):
     return AnonymousOriginClient(["https://assets.example:8443"], max_bytes=32, **kwargs)
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
 def test_permitted_reads_use_real_bounded_reader(transport, method):
     pool, created = transport
-    response(pool)
-    with client() as reader:
+    _response(pool)
+    with _client() as reader:
         actual = reader.request(method, "https://ASSETS.example:8443/a")
     assert created == [("assets.example",)]
     assert actual.body == (b"asset" if method == "GET" else b"")
@@ -78,7 +78,7 @@ def test_permitted_reads_use_real_bounded_reader(transport, method):
 ])
 def test_refusal_happens_before_transport(transport, url):
     pool, _ = transport
-    with client() as reader, pytest.raises(HttpError):
+    with _client() as reader, pytest.raises(HttpError):
         reader.request("GET", url)
     pool.request.assert_not_called()
 
@@ -86,7 +86,7 @@ def test_refusal_happens_before_transport(transport, url):
 @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "OPTIONS", "get", "GET\r\n"])
 def test_other_methods_refused_before_transport(transport, method):
     pool, _ = transport
-    with client() as reader, pytest.raises(HttpError):
+    with _client() as reader, pytest.raises(HttpError):
         reader.request(method, "https://assets.example:8443/a")
     pool.request.assert_not_called()
 
@@ -97,7 +97,7 @@ def test_other_methods_refused_before_transport(transport, method):
 ])
 def test_only_explicit_anonymous_headers_allowed(transport, header):
     pool, _ = transport
-    with client() as reader, pytest.raises(HttpError):
+    with _client() as reader, pytest.raises(HttpError):
         reader.request("GET", "https://assets.example:8443/a", headers={header: "fixture"})
     pool.request.assert_not_called()
 
@@ -105,9 +105,9 @@ def test_only_explicit_anonymous_headers_allowed(transport, header):
 @pytest.mark.parametrize("name", ["Accept", "Accept-Language", "If-None-Match", "If-Modified-Since", "Range"])
 def test_safe_headers_preserved_without_mutating_input(transport, name):
     pool, _ = transport
-    response(pool)
+    _response(pool)
     supplied = {name: "fixture"}
-    with client() as reader:
+    with _client() as reader:
         reader.request("GET", "https://assets.example:8443/a", headers=supplied)
     assert supplied == {name: "fixture"}
     assert pool.request.call_args.kwargs["headers"][name.lower()] == "fixture"
@@ -120,7 +120,7 @@ def test_safe_headers_preserved_without_mutating_input(transport, name):
 ])
 def test_bad_header_shapes_refused(transport, headers):
     pool, _ = transport
-    with client() as reader, pytest.raises(HttpError):
+    with _client() as reader, pytest.raises(HttpError):
         reader.request("GET", "https://assets.example:8443/a", headers=headers)
     pool.request.assert_not_called()
 
@@ -164,7 +164,7 @@ def test_origins_are_snapshotted_normalised_and_immutable(transport):
 
 def test_idn_uses_the_transport_normalisation(transport):
     pool, created = transport
-    response(pool)
+    _response(pool)
     with AnonymousOriginClient(["https://b\u00fccher.example"], max_bytes=32) as reader:
         reader.request("GET", "https://xn--bcher-kva.example/a")
     assert created == [("xn--bcher-kva.example",)]
@@ -180,8 +180,8 @@ def test_ipv6_origin_keeps_port_and_registers_unbracketed_host(transport):
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 def test_redirect_is_returned_without_following(transport, status):
     pool, _ = transport
-    response(pool, status=status, headers={"Location": "https://other.example/a"})
-    with client() as reader:
+    _response(pool, status=status, headers={"Location": "https://other.example/a"})
+    with _client() as reader:
         actual = reader.request("GET", "https://assets.example:8443/a")
     assert actual.status == status
     assert actual.headers["location"] == "https://other.example/a"
@@ -190,10 +190,10 @@ def test_redirect_is_returned_without_following(transport, status):
 
 def test_set_cookie_does_not_create_a_cookie_jar(transport):
     pool, _ = transport
-    response(pool, headers={"Set-Cookie": "fixture=value; Path=/"})
-    with client() as reader:
+    _response(pool, headers={"Set-Cookie": "fixture=value; Path=/"})
+    with _client() as reader:
         reader.request("GET", "https://assets.example:8443/first")
-        response(pool)
+        _response(pool)
         reader.request("GET", "https://assets.example:8443/second")
     for call in pool.request.call_args_list:
         assert not {"cookie", "authorization"} & {name.lower() for name in call.kwargs["headers"]}
@@ -202,8 +202,8 @@ def test_set_cookie_does_not_create_a_cookie_jar(transport):
 @pytest.mark.parametrize("size, accepted", [(31, True), (32, True), (33, False)])
 def test_size_cap_is_enforced_by_the_real_reader(transport, size, accepted):
     pool, _ = transport
-    actual = response(pool, b"a" * size)
-    with client() as reader:
+    actual = _response(pool, b"a" * size)
+    with _client() as reader:
         if accepted:
             assert len(reader.request("GET", "https://assets.example:8443/a").body) == size
         else:
@@ -214,29 +214,29 @@ def test_size_cap_is_enforced_by_the_real_reader(transport, size, accepted):
 
 def test_error_status_has_no_retry(transport):
     pool, _ = transport
-    response(pool, status=503)
-    with client() as reader:
+    _response(pool, status=503)
+    with _client() as reader:
         assert reader.request("GET", "https://assets.example:8443/a").status == 503
     pool.request.assert_called_once()
 
 
 def test_existing_not_modified_signal_is_preserved(transport):
     pool, _ = transport
-    response(pool, b"", status=304)
-    with client() as reader, pytest.raises(NotModified):
+    _response(pool, b"", status=304)
+    with _client() as reader, pytest.raises(NotModified):
         reader.request("GET", "https://assets.example:8443/a")
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
 def test_not_modified_releases_bytes_but_consumes_request_slot(transport, method):
     pool, _ = transport
-    with client(max_total_bytes=32, max_requests=3) as reader:
+    with _client(max_total_bytes=32, max_requests=3) as reader:
         for count in (1, 2):
-            response(pool, b"", status=304)
+            _response(pool, b"", status=304)
             with pytest.raises(NotModified):
                 reader.request(method, "https://assets.example:8443/a", headers={"If-None-Match": '"fixture"'})
             assert reader.usage == {"requests": count, "accounted_bytes": 0, "reserved_bytes": 0}
-        response(pool, b"body")
+        _response(pool, b"body")
         assert reader.request("GET", "https://assets.example:8443/a").body == b"body"
         assert reader.usage == {"requests": 3, "accounted_bytes": 4, "reserved_bytes": 0}
         with pytest.raises(HttpError, match="request-count"):
@@ -246,15 +246,15 @@ def test_not_modified_releases_bytes_but_consumes_request_slot(transport, method
 
 def test_timeouts_are_passed_to_transport(transport):
     pool, _ = transport
-    response(pool)
-    with client(timeout=7, total_timeout=9) as reader:
+    _response(pool)
+    with _client(timeout=7, total_timeout=9) as reader:
         reader.request("GET", "https://assets.example:8443/a")
     assert pool.request.call_args.kwargs["timeout"].total == 7
 
 
 def test_close_blocks_reuse_and_releases_only_owned_pool(transport):
     pool, _ = transport
-    reader = client()
+    reader = _client()
     reader.close()
     reader.close()
     assert pool.clear.call_count == 2
@@ -269,7 +269,7 @@ def test_context_exit_closes_pool_when_request_fails(transport):
     pool, _ = transport
     pool.request.side_effect = RuntimeError("owned fixture failure")
     with pytest.raises(RuntimeError, match="owned fixture failure"):
-        with client() as reader:
+        with _client() as reader:
             reader.request("GET", "https://assets.example:8443/a")
     pool.clear.assert_called_once_with()
 
@@ -279,16 +279,16 @@ def test_context_exit_closes_pool_when_request_fails(transport):
 def test_invalid_aggregate_limits_do_not_register_hosts(transport, key, value):
     _, created = transport
     with pytest.raises(ValueError):
-        client(**{key: value})
+        _client(**{key: value})
     assert not created
 
 
 def test_request_budget_includes_http_errors_and_redirects(transport):
     pool, _ = transport
-    with client(max_requests=2) as reader:
-        response(pool, status=302, headers={"Location": "/next"})
+    with _client(max_requests=2) as reader:
+        _response(pool, status=302, headers={"Location": "/next"})
         reader.request("GET", "https://assets.example:8443/a")
-        response(pool, status=404)
+        _response(pool, status=404)
         reader.request("GET", "https://assets.example:8443/b")
         with pytest.raises(HttpError, match="request-count"):
             reader.request("GET", "https://assets.example:8443/c")
@@ -298,15 +298,15 @@ def test_request_budget_includes_http_errors_and_redirects(transport):
 
 def test_total_body_budget_releases_unused_reservations(transport):
     pool, _ = transport
-    with client(max_total_bytes=10) as reader:
-        response(pool, b"1234")
+    with _client(max_total_bytes=10) as reader:
+        _response(pool, b"1234")
         reader.request("GET", "https://assets.example:8443/a")
         assert reader.usage == {"requests": 1, "accounted_bytes": 4, "reserved_bytes": 0}
-        response(pool, b"123456")
+        _response(pool, b"123456")
         reader.request("GET", "https://assets.example:8443/b")
         with pytest.raises(HttpError, match="response-byte"):
             reader.request("GET", "https://assets.example:8443/c")
-        response(pool, b"")
+        _response(pool, b"")
         reader.request("HEAD", "https://assets.example:8443/c")
         assert reader.usage == {"requests": 3, "accounted_bytes": 10, "reserved_bytes": 0}
 
@@ -314,7 +314,7 @@ def test_total_body_budget_releases_unused_reservations(transport):
 def test_failed_request_conservatively_consumes_byte_reservation(transport):
     pool, _ = transport
     pool.request.side_effect = HttpError("fixture transport failure")
-    with client(max_total_bytes=16) as reader:
+    with _client(max_total_bytes=16) as reader:
         with pytest.raises(HttpError, match="fixture transport"):
             reader.request("GET", "https://assets.example:8443/a")
         assert reader.usage == {"requests": 1, "accounted_bytes": 16, "reserved_bytes": 0}
@@ -331,7 +331,7 @@ def test_concurrent_requests_cannot_spend_the_same_byte_budget(transport):
         assert release.wait(3)
         return urllib3.response.HTTPResponse(body=io.BytesIO(b"12"), status=200, preload_content=False)
     pool.request.side_effect = hold
-    with client(max_total_bytes=5) as reader, ThreadPoolExecutor(max_workers=1) as workers:
+    with _client(max_total_bytes=5) as reader, ThreadPoolExecutor(max_workers=1) as workers:
         future = workers.submit(reader.request, "GET", "https://assets.example:8443/a")
         try:
             assert entered.wait(3)
@@ -347,7 +347,7 @@ def test_concurrent_requests_cannot_spend_the_same_byte_budget(transport):
 def test_anonymous_body_preserves_declared_encoding_for_forwarding(transport):
     pool, _ = transport
     body = gzip.compress(b"fixture resource")
-    response(pool, body, headers={"Content-Encoding": "gzip"})
+    _response(pool, body, headers={"Content-Encoding": "gzip"})
     with AnonymousOriginClient(["https://assets.example"], max_bytes=128) as reader:
         actual = reader.request("GET", "https://assets.example/a")
     assert actual.body == body
@@ -366,7 +366,7 @@ def test_invalid_origin_traceback_does_not_echo_embedded_credentials(transport):
 
 def test_http_default_port_is_canonical_and_scheme_remains_distinct(transport):
     pool, created = transport
-    response(pool)
+    _response(pool)
     with AnonymousOriginClient([
         "http://ASSETS.example", "http://assets.example:80",
         "https://assets.example:80",

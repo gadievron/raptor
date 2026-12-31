@@ -82,7 +82,7 @@ def pin(tmp_path):
             assert path.read_bytes() == payload
 
 
-def retired(pin):
+def _retired(pin):
     assert b"".join(pin.reads) == pin.payload
     assert pin.closes == 1 and all(stream.closed for stream in pin.streams)
     with pytest.raises(OSError) as caught:
@@ -102,7 +102,7 @@ def test_public_binary_add_preserves_read_cancellation(pin, primary, cleanup):
         assert caught.value.__context__ is pin.primary
     else:
         assert caught.value is pin.primary
-    retired(pin)
+    _retired(pin)
     assert pin.record.read_bytes() == pin.original_record
 
 
@@ -117,13 +117,13 @@ def test_public_binary_add_fresh_close_policy(pin, cleanup, capsys):
             pin.run()
         assert caught.value.code == 130
         assert caught.value.__context__ is pin.cleanup
-    retired(pin)
+    _retired(pin)
     assert pin.record.read_bytes() == pin.original_record
 
 
 def test_public_binary_add_healthy_same_file_witness(pin):
     pin.run()
-    retired(pin)
+    _retired(pin)
     project = pin.manager.load("pin-owned")
     assert project.binaries == [str(pin.path)]
     assert project.binary_witnesses == {str(pin.path): hashlib.sha256(pin.payload).hexdigest()}
@@ -133,6 +133,6 @@ def test_public_binary_add_read_oserror_refuses(pin, capsys):
     pin.primary = OSError("after owned read")
     pin.cleanup = KeyboardInterrupt("after consumed close")
     pin.run()
-    retired(pin)
+    _retired(pin)
     assert "not added" in capsys.readouterr().out
     assert pin.record.read_bytes() == pin.original_record

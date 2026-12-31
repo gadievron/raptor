@@ -80,7 +80,7 @@ def test_failed_diagnostic_attachment_cannot_mask_primary(tmp_path):
     assert stream.closed
 
 
-def install_reader(monkeypatch, root, kind, primary, cleanup):
+def _install_reader(monkeypatch, root, kind, primary, cleanup):
     path = root / 'data'
     path.write_bytes(b'payload')
     observed = []
@@ -124,7 +124,7 @@ def install_reader(monkeypatch, root, kind, primary, cleanup):
 @pytest.mark.parametrize('cleanup_type', [OSError, RuntimeError, KeyboardInterrupt])
 def test_public_readers_do_not_lose_refusals_or_cancellation(tmp_path, monkeypatch, kind, primary_type, cleanup_type):
     primary = primary_type('primary read failure')
-    read, observed = install_reader(monkeypatch, tmp_path, kind, primary, cleanup_type('close failed'))
+    read, observed = _install_reader(monkeypatch, tmp_path, kind, primary, cleanup_type('close failed'))
     with pytest.raises(primary_type) as caught:
         read()
     assert caught.value is primary
@@ -137,7 +137,7 @@ def test_public_readers_do_not_lose_refusals_or_cancellation(tmp_path, monkeypat
 @pytest.mark.parametrize('cleanup_type', CLEANUP)
 def test_reader_close_only_errors_keep_each_readers_contract(tmp_path, monkeypatch, kind, cleanup_type):
     error = cleanup_type('close failed')
-    read, observed = install_reader(monkeypatch, tmp_path, kind, None, error)
+    read, observed = _install_reader(monkeypatch, tmp_path, kind, None, error)
     if not kind.startswith('strict') and cleanup_type is OSError:
         assert read() is None
     else:
@@ -151,7 +151,7 @@ def test_reader_close_only_errors_keep_each_readers_contract(tmp_path, monkeypat
 @pytest.mark.parametrize('kind', READERS)
 def test_read_io_error_keeps_tolerant_contract_even_if_close_is_cancelled(tmp_path, monkeypatch, kind):
     primary = OSError('read failed')
-    read, observed = install_reader(monkeypatch, tmp_path, kind, primary, KeyboardInterrupt('close interrupted'))
+    read, observed = _install_reader(monkeypatch, tmp_path, kind, primary, KeyboardInterrupt('close interrupted'))
     if kind.startswith('strict'):
         with pytest.raises(OSError) as caught:
             read()
@@ -164,7 +164,7 @@ def test_read_io_error_keeps_tolerant_contract_even_if_close_is_cancelled(tmp_pa
 @pytest.mark.parametrize('kind', ['strict-bytes', 'strict-text'])
 @pytest.mark.parametrize('cleanup_type', CLEANUP)
 def test_budget_refusal_is_not_replaced_by_close_error(tmp_path, monkeypatch, kind, cleanup_type):
-    read, observed = install_reader(monkeypatch, tmp_path, kind, None, cleanup_type('close failed'))
+    read, observed = _install_reader(monkeypatch, tmp_path, kind, None, cleanup_type('close failed'))
     with pytest.raises(gated.ReadBudgetExceededError):
         read(cap=1)
     assert observed[0].closed

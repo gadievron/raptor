@@ -13,7 +13,7 @@ from core.testing.module_bindings import patch_module_attribute
 from core.testing.module_views import module_function_view
 
 
-def assert_closed(fd):
+def _assert_closed(fd):
     with pytest.raises(OSError) as caught:
         os.fstat(fd)
     assert caught.value.errno == errno.EBADF
@@ -99,7 +99,7 @@ def test_raw_owner_consumes_once_and_preserves_primary(owned_fd, primary_type, c
             consume()
         assert caught.value is expected
     assert closed == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 def test_default_raw_closer_uses_current_consumer_binding(owned_fd, monkeypatch):
@@ -114,7 +114,7 @@ def test_default_raw_closer_uses_current_consumer_binding(owned_fd, monkeypatch)
     with streams.owned_fd(fd):
         patch_module_attribute(monkeypatch, streams, "os", "close", close)
     assert closed == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("error_type", [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -133,7 +133,7 @@ def test_failed_adoption_consumes_descriptor(owned_fd, monkeypatch, error_type):
         with streams.open_owned_fd(fd, "rb"):
             pytest.fail("failed adoption must not yield")
     assert caught.value is error and reached == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("mode,kwargs,error_type", [
@@ -146,7 +146,7 @@ def test_invalid_stream_options_still_consume_descriptor(owned_fd, mode, kwargs,
     with pytest.raises(error_type):
         with streams.open_owned_fd(fd, mode, **kwargs):
             pytest.fail("invalid options must not yield")
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("mode", ["r", "rb", "w", "wb"])
@@ -163,7 +163,7 @@ def test_success_reads_or_writes_and_closes_both_owners(owned_fd, mode):
         else:
             assert stream.read() == expected
     assert stream.closed
-    assert_closed(fd)
+    _assert_closed(fd)
     assert path.read_bytes() == b"owned bytes"
 
 
@@ -199,7 +199,7 @@ def test_stream_close_failure_cannot_strand_raw_descriptor(
             if body is not None:
                 raise body
     assert caught.value is expected and closed == [True]
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("body_type", [None, RuntimeError])
@@ -225,4 +225,4 @@ def test_raw_close_is_attempted_once_with_primary_error_precedence(
             if body is not None:
                 raise body
     assert caught.value is expected and closed == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)

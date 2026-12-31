@@ -19,7 +19,7 @@ FORMATS = ['zip', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'gz', 'bz2', 'xz']
 PAYLOAD = b'complete member contents\n' * 100
 
 
-def archive(root, fmt, name='member.bin'):
+def _archive(root, fmt, name='member.bin'):
     source = root / ('member.bin.' + fmt)
     if fmt == 'zip':
         with zipfile.ZipFile(source, 'w') as writer:
@@ -39,7 +39,7 @@ def archive(root, fmt, name='member.bin'):
 @pytest.mark.parametrize('stage', ['open', 'write', 'fsync', 'close', 'publish'])
 @pytest.mark.parametrize('failure_type', [OSError, KeyboardInterrupt, SystemExit])
 def test_failed_member_never_publishes_partial_output(tmp_path, monkeypatch, fmt, existing, stage, failure_type):
-    source = archive(tmp_path, fmt)
+    source = _archive(tmp_path, fmt)
     original_source = source.read_bytes()
     dest = tmp_path / 'output'
     dest.mkdir()
@@ -109,7 +109,7 @@ def test_failed_member_never_publishes_partial_output(tmp_path, monkeypatch, fmt
 @pytest.mark.parametrize('fmt', FORMATS)
 @pytest.mark.parametrize('existing', [False, True])
 def test_short_writes_publish_every_byte_and_preserve_modes(tmp_path, monkeypatch, fmt, existing):
-    source = archive(tmp_path, fmt)
+    source = _archive(tmp_path, fmt)
     dest = tmp_path / 'output'
     dest.mkdir()
     target = dest / 'member.bin'
@@ -134,7 +134,7 @@ def test_short_writes_publish_every_byte_and_preserve_modes(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('fmt', FORMATS)
 def test_zero_progress_write_aborts_without_output(tmp_path, monkeypatch, fmt):
-    source = archive(tmp_path, fmt)
+    source = _archive(tmp_path, fmt)
     calls = []
     def stalled(fd, data):
         calls.append(len(data))
@@ -149,7 +149,7 @@ def test_zero_progress_write_aborts_without_output(tmp_path, monkeypatch, fmt):
 @pytest.mark.parametrize('fmt', ['zip', 'tar', 'tar.gz'])
 @pytest.mark.parametrize('error', [errno.EINVAL, errno.EILSEQ])
 def test_mid_write_path_like_errno_is_not_reported_as_dropped(tmp_path, monkeypatch, fmt, error):
-    source = archive(tmp_path, fmt)
+    source = _archive(tmp_path, fmt)
     failure = OSError(error, 'write failure after admission')
     calls = []
     def fail(fd, data):
@@ -174,7 +174,7 @@ def test_valid_maximum_length_member_names_are_not_lost(tmp_path, fmt, kind):
     if count < 80:
         pytest.skip('filesystem component limit is too small for this case')
     name = ('x' * count if kind == 'ascii' else 'é' * (count // 2) + 'x' * (count % 2))
-    source = archive(tmp_path, fmt, name)
+    source = _archive(tmp_path, fmt, name)
     dest = tmp_path / 'output'
     stats = extract_to_dir(source, dest)
     assert stats['files'] == 1 and stats['dropped'] == 0
