@@ -9,7 +9,7 @@ import core.concepts.tests.test_subject_study as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     threads, events = [], []
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
@@ -70,7 +70,7 @@ def test_actual_subject_caller_retires_worker_after_partial_start(phase):
     worker_code = next(code for code in function.__code__.co_consts
                        if isinstance(code, CodeType) and code.co_name == 'work')
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
-    with exercise(phase) as (invoke, threads, events):
+    with _exercise(phase) as (invoke, threads, events):
         if phase == 'normal':
             invoke()
         else:
