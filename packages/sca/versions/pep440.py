@@ -60,7 +60,7 @@ def compare(a: str, b: str) -> int:
 
 # ---------------------------------------------------------------------------
 # Fallback comparator — covers X.Y.Z[aN|bN|rcN][.postN][.devN] adequately.
-# Operators with weird versions (epochs, local versions, post-pre) should
+# Operators with weird versions (epochs, local versions) should
 # install `packaging` for correct results.
 # ---------------------------------------------------------------------------
 
@@ -95,56 +95,21 @@ def _fallback_compare(a: str, b: str) -> int:
     rb = rb + (0,) * (longest - len(rb))
     if ra != rb:
         return -1 if ra < rb else 1
-    # Dev release < pre-release < release < post-release.
-    # Ordering tuple: (has_dev_n_or_max, pre_or_none, post_or_none).
-    # Build a comparable key.
-    def keyof(p):
-        _release, pre, post, dev = p
-        # dev makes a version "lower" than the same release with no pre.
-        # pre similar.
-        # Convention: assign small integers to release/pre/post categories.
-        # cat: 0 = .devN, 1 = preN.devN, 2 = preN, 3 = release, 4 = postN
-        if post is not None and dev is not None and pre is None:
-            cat = 4  # post+dev: between post(N-1) and postN
-        elif dev is not None and pre is None:
-            cat = 0
-        elif pre is not None and dev is not None:
-            cat = 1
-        elif pre is not None:
-            cat = 2
-        elif post is not None:
-            cat = 4
+
+    def suffix_key(parsed):
+        _, pre, post, dev = parsed
+        # Only a bare .devN precedes every pre-release.
+        if pre is not None:
+            label, number = pre
+            phase = {"a": 1, "b": 2, "rc": 3}[label]
         else:
-            cat = 3
-        # within-category subkey
-        pre_label_order = {"a": 0, "b": 1, "rc": 2}
-        # PEP 440: 1.0.post1.dev1 sorts between post0 and post1.
-        # Encode as (post - 1, dev) so the dev release sits below
-        # its full post release in a numeric compare.
-        if post is not None and dev is not None:
-            post_key = post - 1
-            dev_key = dev
-        else:
-            post_key = post or 0
-            dev_key = -1 if dev is None and post is not None else (dev or 0)
-        sub = (
-            pre_label_order.get(pre[0]) if pre else None,
-            pre[1] if pre else None,
-            post_key,
-            dev_key,
-        )
-        return (cat, sub)
-    ka = keyof(pa)
-    kb = keyof(pb)
-    if ka == kb:
-        return 0
-    # Tuple compare: handles None safely if all positions match shape.
-    # We need a total order; simple approach: stringify None as -1.
-    def tup_safe(t):
-        return tuple(-1 if v is None else v for v in t[1])
-    if ka[0] != kb[0]:
-        return -1 if ka[0] < kb[0] else 1
-    return -1 if tup_safe(ka) < tup_safe(kb) else 1
+            phase = 0 if post is None and dev is not None else 4
+            number = 0
+        # No post suffix precedes .post0. Each .devN precedes its target.
+        return phase, number, -1 if post is None else post, dev is None, dev or 0
+
+    ka, kb = suffix_key(pa), suffix_key(pb)
+    return (ka > kb) - (ka < kb)
 
 
 def _fallback_parse(v: str) -> tuple[tuple[int, ...],
