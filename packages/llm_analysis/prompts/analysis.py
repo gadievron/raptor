@@ -194,6 +194,12 @@ in your reasoning.
 - "Caller graph: N direct, M transitive" with N > 0 — \
 reachability is established; focus on exploit feasibility.
 
+- "Binary call edges: func1, func2 (calls found in the \
+compiled program)" — these are function calls to this \
+function observed in the binary via disassembly. They \
+confirm that the function is called and name the callers. \
+Treat as positive reachability evidence.
+
 The absence of a "Reachability:" section means the substrate \
 couldn't compute reachability for this function \
 (non-Python/JS/TS/Go/Java file, inventory build failed, or \
@@ -427,6 +433,25 @@ def _format_reachability_block(metadata: dict[str, Any]) -> str:
             else ""
         )
         lines.append(f"Direct callers: {', '.join(shown)}{suffix}")
+
+    edges = metadata.get("binary_oracle_edges")
+    if isinstance(edges, list) and edges:
+        callers = []
+        for edge in edges[:_BINARY_EDGES_CAP]:
+            if isinstance(edge, dict):
+                caller = edge.get("caller")
+                if isinstance(caller, str) and caller:
+                    callers.append(caller[:200])
+        if callers:
+            suffix = (
+                f" (+{len(edges) - _BINARY_EDGES_CAP} more)"
+                if len(edges) > _BINARY_EDGES_CAP
+                else ""
+            )
+            lines.append(
+                f"Binary call edges: {', '.join(callers)}{suffix} "
+                f"(calls found in the compiled program)"
+            )
 
     if not lines:
         return ""
@@ -1088,6 +1113,8 @@ def build_analysis_prompt_bundle_from_finding(
 # AST-view rendering
 # ---------------------------------------------------------------------------
 
+
+_BINARY_EDGES_CAP = 10
 
 # Limits keep the rendered block bounded in pathological cases (a
 # function with hundreds of calls or returns). The LLM doesn't need
