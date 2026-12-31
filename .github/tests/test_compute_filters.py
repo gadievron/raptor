@@ -61,54 +61,32 @@ class ReadChangedFilesTests(unittest.TestCase):
             ):
                 self.assertIsNone(compute_filters._read_changed_files())
 
+    def _read_list(self, contents: str) -> list[str] | None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "changed.txt"
+            path.write_text(contents, encoding="utf-8")
+            with mock.patch.dict(
+                "os.environ", {"CHANGED_FILES_LIST": str(path)}
+            ):
+                return compute_filters._read_changed_files()
+
     def test_empty_file_returns_none(self):
         """Fork-PR partial-auth case: gh api returned zero entries."""
-        with tempfile.NamedTemporaryFile(
-            mode="w", delete=False, suffix=".txt"
-        ) as f:
-            f.write("")
-            empty_path = f.name
-        try:
-            with mock.patch.dict(
-                "os.environ", {"CHANGED_FILES_LIST": empty_path}
-            ):
-                self.assertIsNone(compute_filters._read_changed_files())
-        finally:
-            Path(empty_path).unlink(missing_ok=True)
+        self.assertIsNone(self._read_list(""))
 
     def test_whitespace_only_file_returns_none(self):
         """Blank-lines-only file — same defensive intent as empty."""
-        with tempfile.NamedTemporaryFile(
-            mode="w", delete=False, suffix=".txt"
-        ) as f:
-            f.write("\n  \n\t\n")
-            ws_path = f.name
-        try:
-            with mock.patch.dict(
-                "os.environ", {"CHANGED_FILES_LIST": ws_path}
-            ):
-                self.assertIsNone(compute_filters._read_changed_files())
-        finally:
-            Path(ws_path).unlink(missing_ok=True)
+        self.assertIsNone(self._read_list("\n  \n\t\n"))
 
     def test_populated_file_returns_list(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", delete=False, suffix=".txt"
-        ) as f:
-            f.write("core/sandbox/context.py\n")
-            f.write("packages/codeql/agent.py\n")
-            pop_path = f.name
-        try:
-            with mock.patch.dict(
-                "os.environ", {"CHANGED_FILES_LIST": pop_path}
-            ):
-                got = compute_filters._read_changed_files()
-                self.assertEqual(
-                    got,
-                    ["core/sandbox/context.py", "packages/codeql/agent.py"],
-                )
-        finally:
-            Path(pop_path).unlink(missing_ok=True)
+        got = self._read_list(
+            "core/sandbox/context.py\n"
+            "packages/codeql/agent.py\n"
+        )
+        self.assertEqual(
+            got,
+            ["core/sandbox/context.py", "packages/codeql/agent.py"],
+        )
 
 
 class FilterUniverseTests(unittest.TestCase):
