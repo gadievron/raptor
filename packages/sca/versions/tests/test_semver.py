@@ -27,7 +27,7 @@ from __future__ import annotations
 import pytest
 
 from packages.sca.versions import compare as dispatch_compare
-from packages.sca.versions import in_range
+from packages.sca.versions import VersionError, in_range
 from packages.sca.versions.semver import compare as cmp
 from packages.sca.versions.semver import parse
 
@@ -50,9 +50,23 @@ def test_basic_ordering(a, b, expected) -> None:
 
 
 def test_identical_short_circuit() -> None:
-    """Identical strings short-circuit to 0 without parsing."""
+    """Identical valid versions compare equal after parsing one operand."""
     assert cmp("1.0.0", "1.0.0") == 0
     assert cmp("1.0.0-alpha", "1.0.0-alpha") == 0
+    assert dispatch_compare("npm", "1.0.0", "1.0.0") == 0
+    assert dispatch_compare("npm", "1.0.0-alpha", "1.0.0-alpha") == 0
+
+
+@pytest.mark.parametrize("version", ["", "no-version", "1.2.3.4"])
+def test_compare_identical_invalid_versions(version: str) -> None:
+    with pytest.raises(ValueError):
+        cmp(version, version)
+
+
+@pytest.mark.parametrize("version", ["", "no-version", "1.2.3.4"])
+def test_npm_compare_identical_invalid_versions(version: str) -> None:
+    with pytest.raises(VersionError):
+        dispatch_compare("npm", version, version)
 
 
 # ---------------------------------------------------------------------------

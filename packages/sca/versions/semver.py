@@ -67,9 +67,9 @@ def parse(version: str) -> tuple[int, int, int, list[str] | None]:
 
 def compare(a: str, b: str) -> int:
     """Return -1, 0, 1 per semver ordering."""
+    pa = parse(a)
     if a == b:
         return 0
-    pa = parse(a)
     pb = parse(b)
     # Compare major.minor.patch numerically.
     for x, y in zip(pa[:3], pb[:3], strict=True):
