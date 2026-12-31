@@ -110,6 +110,8 @@ def build_bom(
     license only ever comes from data that describes that dep.
     """
     generated_at = generated_at or datetime.now(timezone.utc)
+    if generated_at.utcoffset() is not None:
+        generated_at = generated_at.astimezone(timezone.utc)
     if source_bom is not None:
         if source_bom.format != "CycloneDX":
             raise ValueError("CycloneDX preservation requires a CycloneDX source document")
