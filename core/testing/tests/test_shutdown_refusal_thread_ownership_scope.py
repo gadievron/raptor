@@ -9,7 +9,7 @@ import pytest
 import builtins
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -67,7 +67,7 @@ def test_actual_refusal_caller_retires_worker(phase):
     borrowed = {name: getattr(native.orch, name) for name in names}
     old_state = dict(native.orch._sigterm_state)
     disposition = signal.getsignal(signal.SIGTERM)
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:
