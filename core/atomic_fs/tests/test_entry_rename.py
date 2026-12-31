@@ -10,7 +10,7 @@ from core.atomic_fs import rename_without_replace
 from core.atomic_fs.tests.test_directory_publication import native_only
 
 
-def entry(path, kind, target):
+def _entry(path, kind, target):
     if kind == "directory":
         path.mkdir()
         (path / "data").write_bytes(b"entry")
@@ -28,7 +28,7 @@ def source(request, tmp_path):
     victim = tmp_path / "victim"
     victim.write_bytes(b"preserve")
     path = tmp_path / "source"
-    entry(path, request.param, victim)
+    _entry(path, request.param, victim)
     return path, victim
 
 
@@ -47,7 +47,7 @@ def test_native_moves_entry_without_copy(source, tmp_path):
 def test_native_refuses_every_occupied_entry(source, tmp_path, occupied):
     path, victim = source
     destination = tmp_path / "destination"
-    entry(destination, occupied, victim)
+    _entry(destination, occupied, victim)
     original, contender = path.lstat(), destination.lstat()
     with pytest.raises(OSError):
         rename_without_replace(path, destination)
