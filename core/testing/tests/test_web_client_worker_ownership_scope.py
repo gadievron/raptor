@@ -11,7 +11,7 @@ CASES = {
 }
 
 @contextmanager
-def exercise(case, phase):
+def _exercise(case, phase):
     real = threading.Thread
     release = threading.Event()
     threads, clients, stops = [], [], []
@@ -79,7 +79,7 @@ def exercise(case, phase):
 def test_workers_retire_before_real_client_close(case, phase):
     original_thread = threading.Thread
     original_client = native.WebClient
-    with exercise(case, phase) as (invoke, threads, clients):
+    with _exercise(case, phase) as (invoke, threads, clients):
         if phase == "normal":
             invoke()
         else:
