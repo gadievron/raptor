@@ -58,12 +58,12 @@ def resources(tmp_path, monkeypatch):
                 stream.close()
 
 
-def fail_closes(state, role, kind=OSError):
+def _fail_closes(state, role, kind=OSError):
     for name in (['archive', 'stream'] if role == 'both' else [role]):
         state.errors[name] = kind('after native close: ' + name)
 
 
-def assert_retired(state, archive=True):
+def _assert_retired(state, archive=True):
     assert len(state.streams) == 1 and state.streams[0].closed
     assert all(item.fp is None for item in state.archives)
     assert state.closed == (['archive', 'stream'] if archive else ['stream'])
@@ -76,35 +76,35 @@ def test_duplicate_entry_refusal_survives_consumed_cleanup(resources, role):
         archive.writestr('same.json', b'{}')
         with pytest.warns(UserWarning, match='Duplicate name'):
             archive.writestr('same.json', b'{}')
-    fail_closes(resources, role)
+    _fail_closes(resources, role)
     with pytest.raises(ValueError, match='duplicate or excessive ZIP entries'):
         with module.Source(resources.path):
             pytest.fail('duplicate ZIP was admitted')
-    assert_retired(resources)
+    _assert_retired(resources)
 
 
 @pytest.mark.parametrize('role', ['archive', 'stream', 'both'])
 @pytest.mark.parametrize('primary', [RuntimeError, KeyboardInterrupt, SystemExit])
 def test_body_error_keeps_identity_after_native_retirement(resources, role, primary):
     error = primary('owned source operation failed')
-    fail_closes(resources, role, MemoryError)
+    _fail_closes(resources, role, MemoryError)
     with pytest.raises(primary) as caught:
         with module.Source(resources.path) as source:
             assert source.contains('owned.json')
             raise error
     assert caught.value is error
-    assert_retired(resources)
+    _assert_retired(resources)
 
 
 @pytest.mark.parametrize('role', ['archive', 'stream'])
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt])
 def test_fresh_close_failure_remains_visible(resources, role, cleanup):
-    fail_closes(resources, role, cleanup)
+    _fail_closes(resources, role, cleanup)
     with pytest.raises(cleanup) as caught:
         with module.Source(resources.path) as source:
             assert source.contains('owned.json')
     assert caught.value is resources.errors[role]
-    assert_retired(resources)
+    _assert_retired(resources)
 
 
 def test_two_fresh_close_errors_keep_stream_error_precedence(resources):
@@ -113,7 +113,7 @@ def test_two_fresh_close_errors_keep_stream_error_precedence(resources):
         with module.Source(resources.path):
             pass
     assert caught.value is resources.errors['stream']
-    assert_retired(resources)
+    _assert_retired(resources)
 
 
 def test_healthy_zip_keeps_borrowed_stream_until_context_exit(resources):
@@ -121,13 +121,13 @@ def test_healthy_zip_keeps_borrowed_stream_until_context_exit(resources):
         assert source.contains('owned.json') and not source.contains('absent.json')
         assert source.archive.fp is resources.streams[0]
         assert not resources.streams[0].closed
-    assert_retired(resources)
+    _assert_retired(resources)
 
 
 def test_native_preflight_refusal_retires_only_entered_stream(resources):
     resources.path.write_bytes(b'not a ZIP')
-    fail_closes(resources, 'stream')
+    _fail_closes(resources, 'stream')
     with pytest.raises(ValueError, match='invalid or oversized evidence ZIP directory'):
         with module.Source(resources.path):
             pytest.fail('invalid ZIP was admitted')
-    assert_retired(resources, archive=False)
+    _assert_retired(resources, archive=False)

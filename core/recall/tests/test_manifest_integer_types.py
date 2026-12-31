@@ -6,7 +6,7 @@ import pytest
 from core.recall import manifest as mod
 
 
-def owned_manifest():
+def _owned_manifest():
     entry = {"id": "owned-label", "file": "owned.c", "cwe": "CWE-79",
              "line_start": 1, "line_end": 2,
              "provenance": {"kind": "synthetic", "generator": "owned-fixture",
@@ -37,7 +37,7 @@ def no_manifest_file_load(monkeypatch):
     (("tolerance", "line_drift"), "tolerance.line_drift"),
 ], ids=["expected-start", "expected-end", "expected-seed", "clean-start", "clean-end", "clean-seed", "drift"])
 def test_boolean_measurement_integer_is_refused(path, diagnostic, value):
-    data = owned_manifest()
+    data = _owned_manifest()
     holder = data
     for key in path[:-1]:
         holder = holder[key]
@@ -52,7 +52,7 @@ def test_boolean_measurement_integer_is_refused(path, diagnostic, value):
 @pytest.mark.parametrize("seed,drift,start,end", [(-1, 0, 1, 2), (0, 5, None, None), (7, 2, 4, 8)],
                          ids=["negative-seed-zero-drift", "nullable-lines", "positive-values"])
 def test_actual_integer_and_null_contract_is_preserved(seed, drift, start, end):
-    data = owned_manifest()
+    data = _owned_manifest()
     data["tolerance"]["line_drift"] = drift
     for row in [*data["expected"], *data["clean_regions"]]:
         row["line_start"], row["line_end"] = start, end

@@ -88,11 +88,11 @@ def pipeline(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def invoke(state):
+def _invoke(state):
     return runner.run_pipeline(_manifest(), state['root'] / 'unused-target', state['root'], state['log'])
 
 
-def assert_all_closed(state):
+def _assert_all_closed(state):
     for role, fd in state['opened']:
         with pytest.raises(OSError) as raised:
             os.fstat(fd)
@@ -111,14 +111,14 @@ def test_setup_failure_retires_unreturned_native_log_descriptor(pipeline, role, 
     pipeline['close_error'] = OSError('raw close consumed')
     expected = runner.RunnerError if error_type is OSError and role >= 3 else error_type
     with pytest.raises(expected) as raised:
-        invoke(pipeline)
+        _invoke(pipeline)
     if expected is runner.RunnerError:
         assert raised.value.__cause__ is primary
         assert 'hardened reopen' in str(raised.value)
     else:
         assert raised.value is primary
     assert pipeline['process_calls'] == (0 if role <= 2 else 1)
-    assert_all_closed(pipeline)
+    _assert_all_closed(pipeline)
 
 
 @pytest.mark.parametrize('role', [1, 2, 3, 4, 5], ids=['stdout', 'stderr', 'sentinel', 'append', 'stderr-read'])
@@ -127,9 +127,9 @@ def test_fresh_native_close_failure_stays_visible(pipeline, role):
     pipeline['close_error_role'], pipeline['close_error'] = role, failure
     expected = runner.RunnerError if role >= 3 else OSError
     with pytest.raises(expected) as raised:
-        invoke(pipeline)
+        _invoke(pipeline)
     assert (raised.value.__cause__ if role >= 3 else raised.value) is failure
-    assert_all_closed(pipeline)
+    _assert_all_closed(pipeline)
 
 
 def test_timeout_error_survives_raw_cleanup_failure(pipeline):
@@ -138,17 +138,17 @@ def test_timeout_error_survives_raw_cleanup_failure(pipeline):
     pipeline['close_error_role'] = 2
     pipeline['close_error'] = OSError('raw close consumed')
     with pytest.raises(runner.RunnerError, match='pipeline timed out') as raised:
-        invoke(pipeline)
+        _invoke(pipeline)
     assert raised.value.__cause__ is failure
-    assert_all_closed(pipeline)
+    _assert_all_closed(pipeline)
 
 
 def test_native_stream_success_preserves_log_contract(pipeline):
-    assert invoke(pipeline) == pipeline['output']
+    assert _invoke(pipeline) == pipeline['output']
     assert pipeline['calls'] == 5
     assert pipeline['process_calls'] == 1
     assert pipeline['seen']['timeout'] == runner.DEFAULT_TIMEOUT_S
     assert pipeline['seen']['cwd'] == str(pipeline['root'])
     body = pipeline['log'].read_text()
     assert body == f"noise\nOUTPUT_DIR={pipeline['output']}\n\n--- stderr ---\nowned stderr\n"
-    assert_all_closed(pipeline)
+    _assert_all_closed(pipeline)
