@@ -6,7 +6,7 @@ import pytest
 from core.atomic_fs.cache_eviction import evict_oldest_files
 
 
-def entries(root, count=4):
+def _entries(root, count=4):
     paths = []
     for index in range(count):
         path = root / f'{index}.json'
@@ -18,7 +18,7 @@ def entries(root, count=4):
 
 @pytest.mark.parametrize('cap', [0, 1, 2, 4, 5])
 def test_count_limits_keep_newest_entries(tmp_path, cap):
-    paths = entries(tmp_path)
+    paths = _entries(tmp_path)
     evict_oldest_files(paths, cap)
     assert [p.exists() for p in paths] == [i >= max(4 - cap, 0) for i in range(4)]
 
@@ -35,7 +35,7 @@ def test_invalid_limit_refuses_before_listing(cap):
 
 @pytest.mark.parametrize('kind', ['directory', 'fifo'])
 def test_other_nodes_never_consume_file_quota(tmp_path, kind):
-    paths = entries(tmp_path, 2)
+    paths = _entries(tmp_path, 2)
     other = tmp_path / 'other.json'
     if kind == 'directory':
         other.mkdir()
@@ -48,7 +48,7 @@ def test_other_nodes_never_consume_file_quota(tmp_path, kind):
 @pytest.mark.parametrize('change', ['refresh', 'rewrite', 'replace', 'symlink', 'directory', 'fifo'])
 @pytest.mark.parametrize('cap', [1, 2])
 def test_changes_between_listing_and_removal_are_retained(tmp_path, change, cap):
-    paths = entries(tmp_path)
+    paths = _entries(tmp_path)
     target = paths[0]
     before = target.stat()
     preserved = tmp_path / 'preserved'
@@ -87,7 +87,7 @@ def test_changes_between_listing_and_removal_are_retained(tmp_path, change, cap)
 
 @pytest.mark.parametrize('replacement', ['file', 'dangling-link', 'directory'])
 def test_post_unlink_replacements_are_counted_by_their_actual_type(tmp_path, replacement):
-    paths = entries(tmp_path)
+    paths = _entries(tmp_path)
     target = paths[0]
     class ReplacingPath(type(target)):
         def unlink(self):
@@ -105,7 +105,7 @@ def test_post_unlink_replacements_are_counted_by_their_actual_type(tmp_path, rep
 
 @pytest.mark.parametrize('stage', ['revalidate', 'unlink', 'confirm'])
 def test_per_entry_io_error_does_not_stop_later_candidates(tmp_path, stage):
-    paths = entries(tmp_path)
+    paths = _entries(tmp_path)
     target = paths[0]
     class FailingPath(type(target)):
         calls = 0
@@ -125,13 +125,13 @@ def test_per_entry_io_error_does_not_stop_later_candidates(tmp_path, stage):
 
 
 def test_duplicate_paths_are_not_double_counted(tmp_path):
-    paths = entries(tmp_path, 2)
+    paths = _entries(tmp_path, 2)
     evict_oldest_files([paths[0], paths[0], paths[1]], 2)
     assert all(p.exists() for p in paths)
 
 
 def test_incomplete_listing_permits_no_deletion(tmp_path):
-    paths = entries(tmp_path)
+    paths = _entries(tmp_path)
     def listing():
         yield paths[0]
         raise PermissionError('listing interrupted')
@@ -141,7 +141,7 @@ def test_incomplete_listing_permits_no_deletion(tmp_path):
 
 @pytest.mark.parametrize('failure', [KeyboardInterrupt, SystemExit])
 def test_cancellation_is_not_swallowed(tmp_path, failure):
-    path = entries(tmp_path, 1)[0]
+    path = _entries(tmp_path, 1)[0]
     class InterruptedPath(type(path)):
         def unlink(self):
             raise failure('stop cleanup')
