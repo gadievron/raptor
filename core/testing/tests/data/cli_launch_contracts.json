@@ -614,7 +614,7 @@
     "core/sandbox/tests/test_pidns_proc_mount.py": "3d0073b0ad5b2640e4b6a80b491a0d3f9c87b26637a2b2fa45bda848ca9a8d48",
     "core/sandbox/tests/test_preexec_oom.py": "e8a59c805817ef71d25c5ece651c8d2ca8380929f99eaa41c7ae6fad00f5f80c",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
-    "core/sandbox/tests/test_private_view_message.py": "9e82140ec94e92104d63e39431105bdce2575fdc83d35c305b3b504335403035",
+    "core/sandbox/tests/test_private_view_message.py": "333edfc681c9fe227552ab03a76cdfe4d13473265a8206d5b757552da1bd3b77",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_programs_below_home.py": "c09ad46a8c115552ca66e5456140437b05bd254538fb9e450885f66dd7c25846",
     "core/sandbox/tests/test_programs_left_out_of_path.py": "ba218f4a031d8c55f45e8d7397c64b05f33199bef39c0b2b5e26cad4934e9337",
@@ -61591,6 +61591,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that a host with a private file view starts the real command without any message."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_a_host_that_refuses_a_private_sys_is_named",
+      "signature": "974ee5db2fc20d0c669321047c05cb1cd0dd79630ecd39ac53af5a110c52d24a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Refuse a private /sys, as Podman does. Check that the early check lets the run continue, and that the real command is then refused with the reason."
+    },
+    {
+      "path": "core/sandbox/tests/test_private_view_message.py",
+      "scope": "test_codeql_says_why_when_the_host_refuses_a_private_sys",
+      "signature": "936bd9d5b731b7c38c4cbd5dfeffc71ad0e8856f06b6c87573015093d29a24eb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start the CodeQL command while a private /sys is refused, as Podman does. Check that it stops with exit code 3 and names the signing key as the reason."
     },
     {
       "path": "core/sandbox/tests/test_private_view_message.py",

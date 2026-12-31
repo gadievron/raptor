@@ -19,6 +19,7 @@ import threading
 from core.sandbox.errors import (
     SANDBOX_ENGAGE_EXIT_CODE, PrivateViewRefused, SandboxSetupError, StreamRefused,
 )
+from core.sandbox.mount_ns import NO_FRESH_SYSFS
 
 logger = logging.getLogger(__name__)
 
@@ -260,6 +261,8 @@ def _answer(key: str) -> int:
     try:
         _try()
     except (PrivateViewRefused, StreamRefused) as error:
+        if NO_FRESH_SYSFS in str(error.__cause__):
+            return 0  # Parts of the run can work without. The real command says it.
         json.dump([type(error).__name__, error.reason, error.instructions], sys.stdout)
         return SANDBOX_ENGAGE_EXIT_CODE
     except (SandboxSetupError, OSError, ValueError, subprocess.SubprocessError):

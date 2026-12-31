@@ -20,8 +20,18 @@ _THIS_PROCESS = """
 from core.sandbox import context
 context.check_net_available = context.check_mount_available = lambda: False
 """
+#: As in Podman, whose own read-only /sys keeps the kernel from mounting a new one.
+_NO_SYSFS = """
+from core.sandbox import mount_ns
+_mount = mount_ns._mount
+def _mount_without(source, *a, **k):
+    if source == "sysfs":
+        raise PermissionError(1, "Operation not permitted")
+    return _mount(source, *a, **k)
+mount_ns._mount = _mount_without
+"""
 #: Also for the process that tries a command before the run does.
-_NO_NAMESPACES = _THIS_PROCESS + """
+_TRIAL_TOO = """
 import subprocess as _subprocess
 _run = _subprocess.run
 def _run_without(command, *a, **k):
@@ -30,7 +40,15 @@ def _run_without(command, *a, **k):
                    "sys.exit(_private_view._answer(sys.argv[1]))", *command[3:]]
     return _run(command, *a, **k)
 _subprocess.run = _run_without
-""".replace("BEFORE", repr(_THIS_PROCESS))
+"""
+
+
+def _host(limits):
+    """Code that gives a process and the trial that it starts the same *limits*."""
+    return limits + _TRIAL_TOO.replace("BEFORE", repr(limits))
+
+
+_NO_NAMESPACES = _host(_THIS_PROCESS)
 _WORKER = """
 import json, subprocess, sys
 from core.sandbox import context
@@ -70,7 +88,8 @@ def python(tmp_path):
     home.chmod(0o700)
     (tmp_path / "work").mkdir()
     interpreter = stand_in_interpreter(tmp_path / "env", home)
-    codeql = tmp_path / "codeql"
+    codeql = tmp_path / "codeql-cli" / "codeql"
+    codeql.parent.mkdir()
     codeql.write_text("#!/bin/sh\nexit 1\n")
     codeql.chmod(0o755)
 
@@ -105,6 +124,26 @@ def test_the_early_answer_is_the_later_one_and_names_the_reason(
     assert early == later
     assert reason in early
     assert _private_view.DOCKER_OPTIONS in early or "podman" in early.lower()
+
+
+@pytest.mark.parametrize("config, key, reason", [
+    (True, False, "A models config is present. "),
+    (False, True, "RAPTOR's own signing key is in use, which protects its saved results. "),
+])
+def test_a_host_that_refuses_a_private_sys_is_named(python, tmp_path, mount_view, config, key, reason):
+    done = python(_host(_NO_SYSFS) + _WORKER, tmp_path / "work", *(["key"] if key else []),
+                  config=config)
+    early, later, _trials = _answers(done)
+    assert early == ""  # A run whose first parts need no private view still does them.
+    assert reason in later
+    assert "own view of the filesystem" in later
+
+
+def test_codeql_says_why_when_the_host_refuses_a_private_sys(python, tmp_path, mount_view):
+    done, text, _project = _command(python, tmp_path, _host(_NO_SYSFS), "codeql", config=False)
+    assert done.returncode == 3, text[-2000:]
+    assert "RAPTOR's own signing key is in use" in text
+    assert "A models config is present" not in text
 
 
 def test_a_refused_input_is_named_together_with_the_host(python, tmp_path):

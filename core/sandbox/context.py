@@ -55,6 +55,7 @@ from ._env_quarantine import ENV_RESTORE_KEY as _ENV_RESTORE_KEY
 from ._fake_home import open_home as _open_fake_home
 from ._fake_home import prepare_home as _prepare_fake_home
 from ._pathpin import canonical_bind_path, PythonRuntimeAlias
+from .mount_ns import NO_FRESH_SYSFS
 from . import seccomp as _seccomp
 from . import state
 from ._capture import (
@@ -7851,6 +7852,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                         "the replacement path to the retry.",
                                         setup_category="P",
                                     )
+                                if (_key_launch_exclusions and _setup_status[0] == "M"
+                                        and NO_FRESH_SYSFS in _setup_status[1]):
+                                    # The retry cannot protect the keys either, and
+                                    # would not say that the host is the reason.
+                                    from ._private_view import refusal
+                                    raise refusal(
+                                        "live keys require a private filesystem view",
+                                        host_failed=True) from _mx_cause
                                 if _nproc_pressure_cause is not None:
                                     # Do NOT memoise a pressure-shaped
                                     # failure: the cache asserts "this
@@ -8175,10 +8184,12 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     reason = "live key custody cannot use an unaudited fallback backend"
                     if target or output:
                         from ._private_view import refusal
-                        # Only a refused namespace is the host's doing. Any other
-                        # failure, such as too many open files, is not.
-                        raise refusal(reason, host_failed=getattr(
-                            _spawn_ladder_err, "setup_category", None) == "U")
+                        # Only a refused namespace or /sys is the host's doing. Any
+                        # other failure, such as too many open files, is not.
+                        raise refusal(reason, host_failed=(
+                            getattr(_spawn_ladder_err, "setup_category", None) == "U"
+                            or NO_FRESH_SYSFS in str(_spawn_ladder_err)
+                        )) from _spawn_ladder_err
                     raise _errors.SandboxSetupError(reason)
                 # Grant-identity re-check for the demotion ladder: the
                 # fallback lanes below re-consume the caller's grants

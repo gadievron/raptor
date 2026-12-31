@@ -225,6 +225,9 @@ MS_SHARED      = 0x100000 # 1<<20
 # umount2(2) flags.
 MNT_DETACH = 0x2
 
+#: Why a protected launch stops on a host that refuses a private /sys.
+NO_FRESH_SYSFS = "key protection requires fresh sysfs"
+
 # pivot_root(2) syscall numbers per architecture. glibc provides no
 # libc wrapper for pivot_root, so we have to call syscall() directly
 # with the right number. Values from <asm-generic/unistd.h> and the
@@ -1762,7 +1765,7 @@ def setup_mount_ns(target: str | None, output: str | None,
     if not _fresh_sys:
         if protected_key_view:
             if fresh_netns:
-                raise OSError(_EACCES, "key protection requires fresh sysfs")
+                raise OSError(_EACCES, NO_FRESH_SYSFS)
             # Shared-network calls cannot mount sysfs in this userns. Give
             # them no sysfs data at all instead of importing the host view
             # or changing their declared network policy. A failed private
