@@ -15,6 +15,8 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from core.config import RaptorConfig
 from core.inventory.builder import build_inventory
 from core.testing.key_metadata import _owned_test_key_metadata
@@ -25,6 +27,8 @@ _ORACLE_FIELDS = (
     "BINARY_ORACLE_DECLARED",
     "BINARY_ORACLE_IDENTITY_PINS",
 )
+
+pytestmark = pytest.mark.fresh_process  # Creates the key of a new data folder.
 
 
 class TestBinaryOracleWiring:
