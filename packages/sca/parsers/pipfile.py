@@ -36,6 +36,7 @@ from typing import Any, TYPE_CHECKING
 from ..models import Confidence, Dependency, PinStyle
 from ..naming import pep503_name
 from ._base import PARSE_ESCAPE_ERRORS, build_purl, manifest_confidence
+from ._pipenv import git_selector
 from . import _safe_read, register
 
 if TYPE_CHECKING:
@@ -120,12 +121,8 @@ def _build_dep(
         pin_style, version, floor, ceiling = _classify_spec_string(spec)
     elif isinstance(spec, dict):
         if "git" in spec:
-            ver = (
-                spec.get("ref") or spec.get("rev")
-                or spec.get("tag") or spec.get("branch")
-            )
             pin_style = PinStyle.GIT
-            version = ver if isinstance(ver, str) else None
+            version = git_selector(spec)
         elif "path" in spec or "file" in spec:
             pin_style, version = PinStyle.PATH, None
         elif isinstance(spec.get("version"), str):

@@ -35,6 +35,7 @@ from typing import Any, TYPE_CHECKING
 from ..models import Confidence, Dependency, PinStyle
 from ..naming import pep503_name
 from ._base import PARSE_ESCAPE_ERRORS, build_purl, lockfile_confidence
+from ._pipenv import git_selector
 from . import _safe_read, register
 
 if TYPE_CHECKING:
@@ -94,16 +95,8 @@ def _build_dep(
     version: str | None
 
     if "git" in entry:
-        # Resolved git source: use ref/branch/tag as the version handle.
         pin_style = PinStyle.GIT
-        version = (
-            entry.get("ref")
-            or entry.get("rev")
-            or entry.get("tag")
-            or entry.get("branch")
-        )
-        if not isinstance(version, str):
-            version = None
+        version = git_selector(entry)
     elif "path" in entry or "file" in entry:
         pin_style = PinStyle.PATH
         version = None
