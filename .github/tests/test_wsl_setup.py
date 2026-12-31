@@ -196,3 +196,33 @@ def test_broken_history_lookup_fails_closed(tmp_path):
     assert result.returncode == 2
     assert "could not inspect run history" in result.stdout
 
+
+
+def test_wsl1_excludes_broken_uv_before_locked_sync():
+    """uv 0.14.0 cannot rename cached wheels on WSL1."""
+    import shlex
+
+    import yaml
+    from packaging.requirements import Requirement
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/wsl.yml").read_text())
+    steps = workflow["jobs"]["wsl1-capture"]["steps"]
+    commands = [
+        shlex.split(line, comments=True)
+        for step in steps
+        for line in step.get("run", "").replace("\\\n", "").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    install, = [
+        cmd for cmd in commands
+        if cmd[:4] == ["$HOME/uv/bin/python", "-m", "pip", "install"]
+    ]
+    requirement, = [Requirement(arg) for arg in install[4:] if not arg.startswith("-")]
+    assert requirement.name.lower() == "uv"
+    assert requirement.marker is None and requirement.url is None
+    assert "0.14.0" not in requirement.specifier
+
+    sync = commands.index(["$HOME/uv/bin/uv", "sync", "--locked", "--project", "$HOME/raptor"])
+    verify = next(i for i, cmd in enumerate(commands)
+                  if cmd[:2] == ["python", ".github/scripts/wsl_verify_live.py"])
+    assert commands.index(install) < sync < verify
