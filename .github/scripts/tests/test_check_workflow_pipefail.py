@@ -410,7 +410,7 @@ class TestBaselineSemantics:
         assert "wf.yml::build::Run gate" in capsys.readouterr().out
 
     def test_baselined_finding_passes(
-        self, lint, tmp_path, monkeypatch, capsys,
+        self, lint, tmp_path, monkeypatch,
     ):
         root = _tree(tmp_path, UNPROTECTED_TEE)
         baseline = tmp_path / "b.json"
@@ -492,7 +492,7 @@ class TestBaselineSemantics:
         assert "stale" in capsys.readouterr().out
 
     def test_write_baseline_preserves_notes(
-        self, lint, tmp_path, monkeypatch, capsys,
+        self, lint, tmp_path, monkeypatch,
     ):
         root = _tree(tmp_path, UNPROTECTED_TEE)
         baseline = tmp_path / "b.json"

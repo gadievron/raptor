@@ -561,7 +561,7 @@ class TestWriteBaseline:
         assert data["lane-y"] == {"skips": 2, "note": "other lane"}
 
     def test_unreadable_baseline_refuses_the_rewrite(
-        self, gate, tmp_path, monkeypatch, capsys,
+        self, gate, tmp_path, monkeypatch,
     ):
         xml = _junit(tmp_path, "a.xml", skipped=8)
         base = tmp_path / "baseline.json"
