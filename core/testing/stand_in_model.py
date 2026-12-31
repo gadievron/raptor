@@ -61,6 +61,12 @@ def answer(schema, name="", root=None, *, clean=False, callee=""):
         "a NULL pointer dereference (CWE-476) at line 4.")
 
 
+def _group_entries(text: str) -> list[tuple[str, str, str]]:
+    # Only the last digit of the item number matters. Matching a single
+    # digit avoids scanning the rest of a long number at every position.
+    return re.findall(r"\d\. (\S+?):(\w+):(\d+)-", text)
+
+
 class StandInModel:
     """Serve on a loopback port for as long as the context is open."""
 
@@ -110,7 +116,7 @@ class StandInModel:
                 if group:
                     value = [{"file": file, "function": name, "line_start": int(line), "body": "Checked.",
                               "status": "clean" if name in owner.clean else "suspicious"}
-                             for file, name, line in re.findall(r"\d+\. (\S+?):(\w+):(\d+)-", text)]
+                             for file, name, line in _group_entries(text)]
                     owner.groups.append([item["function"] for item in value])
                     return self.send({
                         "id": "x", "object": "chat.completion", "created": 1, "model": request["model"],

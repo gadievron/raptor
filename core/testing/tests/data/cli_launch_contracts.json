@@ -800,7 +800,7 @@
     "core/testing/sockets.py": "3c2866121070de8d5a7d469401ca8b4961faf1da7164613bbae3e47d56164c77",
     "core/testing/spawn_kwargs.py": "016f9282bb9a81cde38e7b5eb1d57bf832ad2ec6f00627d746d36a1b330fe451",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
-    "core/testing/stand_in_model.py": "a6fd40c83db52ba39aeed1ac56164d4fe79433a1f501bc46ea7b2985f0b41f97",
+    "core/testing/stand_in_model.py": "39b867ef2211158337f4156e0ee66d4373bfa5105022e851525ed1b641b88a68",
     "core/testing/standalone_cli.py": "a00ff0c938adac88d0d0f2402abc7a121963ab69006b0a032efdcc503448c6c3",
     "core/testing/state_isolation.py": "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493",
     "core/testing/streams.py": "19b6db0179c7f81141e53626e5f0a825277f032aad8827498bcf9615281de03e",
