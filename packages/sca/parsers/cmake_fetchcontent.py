@@ -68,10 +68,11 @@ logger = logging.getLogger(__name__)
 # — quadratic on hostile CMake text. 4000 is far above any real
 # declare block (a URL + a hash + a handful of options); a longer
 # block stops matching and the declaration is simply skipped.
+_MAX_ARGS = 4000
 _FETCHCONTENT_RE = re.compile(
     r"FetchContent_Declare\s*\(\s*"
     r"(?P<name>[A-Za-z_][A-Za-z0-9_-]*)\s+(?=\S)"
-    r"(?P<args>[^)]{0,4000})"
+    rf"(?P<args>[^)]{{0,{_MAX_ARGS}}})"
     r"\)",
     re.IGNORECASE | re.DOTALL,
 )
@@ -111,9 +112,39 @@ def parse_cmake_lists(path: Path) -> list[Dependency]:
     return out
 
 
+_COMMENT_OR_LITERAL = re.compile(
+    r'\\[\s\S]|"[^"\\]*(?:\\[\s\S][^"\\]*)*"|#?\[(=*)\[|#[^\r\n]*'
+)
+
+
+def _mask_comments(text: str) -> str:
+    """Hide comments without moving offsets or changing quoted arguments."""
+    parts: list[str] = []
+    start = pos = 0
+    while match := _COMMENT_OR_LITERAL.search(text, pos):
+        pos = match.end()
+        if match[1] is not None:
+            # Bracket comments and bracket arguments may span lines.
+            close = "]" + match[1] + "]"
+            end = text.find(close, pos)
+            pos = len(text) if end < 0 else end + len(close)
+        if text[match.start()] == "#":
+            parts.append(text[start:match.start()])
+            parts.append(" " * (pos - match.start()))
+            start = pos
+    parts.append(text[start:])
+    return "".join(parts)
+
+
 def _iter_declarations(text: str) -> Iterator[tuple[str, str]]:
     """Yield ``(name, args_block)`` per matching declaration."""
-    for m in _FETCHCONTENT_RE.finditer(text):
+    masked = _mask_comments(text)
+    for m in _FETCHCONTENT_RE.finditer(masked):
+        # The separator after the name can absorb a masked leading comment.
+        # Only original whitespace may fall outside the argument limit.
+        cutoff = m.end("args") - _MAX_ARGS
+        if cutoff > m.end("name") and not text[m.end("name"):cutoff].isspace():
+            continue
         yield m.group("name"), m.group("args")
 
 
@@ -214,15 +245,8 @@ def _parse_kv(args_text: str) -> dict:
 
     CMake arg keys are upper-snake-case identifiers. Values are
     everything until the next key. Quoting (``"..."``) is
-    respected for values; comments (``# ...``) are stripped.
+    respected for values. Declaration matching already masked comments.
     """
-    # Strip ``# ...`` end-of-line comments before tokenising,
-    # preserving any ``#`` inside double-quoted strings.
-    text = re.sub(
-        r'"[^"]*"|#[^\n]*',
-        lambda m: m.group(0) if m.group(0).startswith('"') else " ",
-        args_text,
-    )
     # CMake keys we recognise — keeps the parser narrow + safe.
     KEYS = {
         "GIT_REPOSITORY", "GIT_TAG", "GIT_SHALLOW", "GIT_PROGRESS",
@@ -232,7 +256,7 @@ def _parse_kv(args_text: str) -> dict:
         "OVERRIDE_FIND_PACKAGE", "FIND_PACKAGE_ARGS", "EXCLUDE_FROM_ALL",
         "SYSTEM",
     }
-    tokens = _tokenise(text)
+    tokens = _tokenise(args_text)
     out = {}
     i = 0
     while i < len(tokens):
