@@ -8,7 +8,7 @@ from core.testing.module_views import module_function_view
 CASES = {"rate": native.test_rate_limiter_reservation_is_thread_safe}
 
 @contextmanager
-def exercise(case, phase):
+def _exercise(case, phase):
     real = threading.Thread
     release = threading.Event()
     threads, clients, stops = [], [], []
@@ -73,7 +73,7 @@ def exercise(case, phase):
 def test_real_rate_workers_retire_before_client_close(phase):
     original_thread = threading.Thread
     original_wait = native.WebClient._rate_limit_wait
-    with exercise("rate", phase) as (invoke, threads, clients):
+    with _exercise("rate", phase) as (invoke, threads, clients):
         if phase == "normal":
             invoke()
         else:
