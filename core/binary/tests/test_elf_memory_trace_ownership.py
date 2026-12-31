@@ -73,7 +73,7 @@ def test_managed_runner_fault_preserves_primary_and_trace(after, error, tmp_path
     assert native._run_memory_process is original
 
 
-def case_view(trace=tracemalloc, **bindings):
+def _case_view(trace=tracemalloc, **bindings):
     def importer(name, globals=None, locals=None, fromlist=(), level=0):
         if name == "tracemalloc":
             return trace
@@ -99,7 +99,7 @@ def test_owned_measurement_start_fault_retires_trace(after, error, tmp_path):
         raise failure
 
     trace.start = start
-    view = case_view(trace)
+    view = _case_view(trace)
     try:
         with pytest.raises(error) as caught:
             view._owned_case(native.TestSectionNameWalkBounded(), tmp_path)
@@ -121,7 +121,7 @@ def test_parser_boundary_fault_retires_owned_trace(error, tmp_path):
         entered.append(path)
         raise failure
 
-    view = case_view(parse_elf=fail)
+    view = _case_view(parse_elf=fail)
     try:
         with pytest.raises(error) as caught:
             view._owned_case(native.TestSectionNameWalkBounded(), tmp_path)

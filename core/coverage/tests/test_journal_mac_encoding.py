@@ -22,7 +22,7 @@ def view():
     return private
 
 
-def reference(view, row):
+def _reference(view, row):
     canonical = view.dumps_canonical({key: value for key, value in row.items()
                                       if key != view.TOKEN_KEY})
     return view.hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -35,7 +35,7 @@ def reference(view, row):
 ])
 def test_large_rows_keep_complete_canonical_digest_and_token_exclusion(view, extra):
     row = {"padding": "x" * view._hash._MIN_CHARS, **extra, view.TOKEN_KEY: "excluded"}
-    assert view.row_sha256(row) == reference(view, row)
+    assert view.row_sha256(row) == _reference(view, row)
     assert view.row_sha256(row) == view.row_sha256({k: v for k, v in row.items()
                                                  if k != view.TOKEN_KEY})
 
@@ -63,7 +63,7 @@ def test_absent_native_backend_keeps_original_one_shot(view):
     view._hash._NATIVE_SHA256 = None
     view.dumps_canonical = lambda row: "x" * view._hash._MIN_CHARS
     view._hash._RANGE_IMPL = lambda *args: pytest.fail("unknown backend entered chunk path")
-    assert view.row_sha256({}) == reference(view, {})
+    assert view.row_sha256({}) == _reference(view, {})
 
 
 def test_default_conversion_occurs_once_and_keeps_row_snapshot(view):
@@ -114,7 +114,7 @@ def test_string_subclass_retains_encode_override(view):
 def test_non_ascii_and_encoding_failures_keep_whole_string_semantics(view, text):
     view.dumps_canonical = lambda row: text
     try:
-        expected = reference(view, {})
+        expected = _reference(view, {})
     except UnicodeEncodeError as expected_error:
         with pytest.raises(UnicodeEncodeError) as caught:
             view.row_sha256({})
@@ -132,7 +132,7 @@ def test_foreign_constructor_keeps_one_full_argument(view):
         calls.append(data)
         return hashlib.sha256(data)
 
-    assert view.row_sha256({"padding": text}) == reference(view, {"padding": text})
+    assert view.row_sha256({"padding": text}) == _reference(view, {"padding": text})
     view.hashlib = module_function_view(hashlib, bindings={"sha256": constructor})
     view.dumps_canonical = lambda row: text
     assert view.row_sha256({}) == hashlib.sha256(text.encode()).hexdigest()
@@ -164,7 +164,7 @@ def test_temporary_constructor_keeps_lookup_and_release_order(view):
 
     view.hashlib = Provider("owned_hashlib")
     view.dumps_canonical = lambda row: "x" * view._hash._MIN_CHARS
-    assert reference(view, {}) == "owned digest"
+    assert _reference(view, {}) == "owned digest"
     expected = list(events)
     events.clear()
     assert view.row_sha256({}) == "owned digest"
@@ -204,7 +204,7 @@ def test_large_audit_token_keeps_domain_and_tamper_checks(view):
     row = {"padding": "x" * view._hash._MIN_CHARS, "action": "record"}
     binding = "owned-run"
     expected = view._format_token(view.GENERATION_CURRENT, hmac.new(
-        key, view._mac_message(reference(view, row), view._audit_domain(binding),
+        key, view._mac_message(_reference(view, row), view._audit_domain(binding),
                                view.GENERATION_CURRENT), hashlib.sha256).hexdigest())
     token = view.mint_audit_log_row(row, binding)
     assert token == expected
@@ -241,7 +241,7 @@ def test_serialisation_failure_does_not_construct_a_hash(view):
     view.hashlib = module_function_view(hashlib, bindings={"sha256": unexpected})
     row = {"padding": "x" * view._hash._MIN_CHARS, 1: "mixed key"}
     with pytest.raises(TypeError) as expected:
-        reference(view, row)
+        _reference(view, row)
     with pytest.raises(TypeError) as actual:
         view.row_sha256(row)
     assert actual.value.args == expected.value.args

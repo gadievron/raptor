@@ -42,11 +42,11 @@ def run(tmp_path):
         yield tmp_path, path
 
 
-def rows(path):
+def _rows(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def call(client, structured, **kwargs):
+def _call(client, structured, **kwargs):
     if structured:
         return client.generate_structured('owned prompt', kwargs.pop('schema', {'type': 'object'}),
                                           call_class='identity-probe', **kwargs)
@@ -69,9 +69,9 @@ def test_fresh_and_cache_hit_reuse_existing_key_once_per_call(run, monkeypatch, 
         return value
 
     monkeypatch.setattr(client, name, key)
-    first = call(client, structured, temperature=0.2)
-    second = call(client, structured, temperature=0.2)
-    records = rows(path)
+    first = _call(client, structured, temperature=0.2)
+    second = _call(client, structured, temperature=0.2)
+    records = _rows(path)
     assert len(keys) == 2
     assert provider.calls == 1
     assert len(records) == 2
@@ -92,8 +92,8 @@ def test_failed_attempt_and_success_keep_key_and_original_retry_count(run, struc
     client = make_test_client(tmp_path, enable_caching=False, max_retries=2)
     provider = Provider(failures=1)
     install_provider(client, provider)
-    call(client, structured)
-    records = rows(path)
+    _call(client, structured)
+    records = _rows(path)
     assert provider.calls == 2
     assert len(records) == 2
     assert records[0]['request_cache_key'] == records[1]['request_cache_key']
@@ -108,11 +108,11 @@ def test_schema_and_temperature_keep_distinct_existing_identities(run):
     client = make_test_client(tmp_path)
     provider = Provider()
     install_provider(client, provider)
-    call(client, True, temperature=0.1)
-    call(client, True, temperature=0.2)
-    call(client, True, temperature=0.1, schema={'type': 'object', 'description': 'owned variant'})
+    _call(client, True, temperature=0.1)
+    _call(client, True, temperature=0.2)
+    _call(client, True, temperature=0.1, schema={'type': 'object', 'description': 'owned variant'})
     assert provider.calls == 3
-    records = rows(path)
+    records = _rows(path)
     assert len({r['request_cache_key'] for r in records}) == 3
     assert all(r['structured'] and r['disposition'] == 'ok' for r in records)
 

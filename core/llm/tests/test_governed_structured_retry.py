@@ -14,7 +14,7 @@ SCHEMA = {"type": "object", "properties": {
     "required": ["answer", "counter_direction"], "additionalProperties": False}
 
 
-def script(bundle, kind, *, always_invalid=False, after_first=None):
+def _script(bundle, kind, *, always_invalid=False, after_first=None):
     def transform(response):
         first = len(bundle.state["requests"]) == 1
         payload = {"answer": "captured"}
@@ -43,7 +43,7 @@ def test_invalid_then_valid_uses_new_original_quote_and_durable_attempt(
         sdk_clients, tmp_path, monkeypatch, kind):
     b = sdk_clients(kind, run_dir=tmp_path / "run", retries=2)
     b.client.config.retry_delay = 0
-    script(b, kind)
+    _script(b, kind)
     quotes, admissions, preparations, events = [], [], [], []
     original_quote = prepared_budget.quote_prepared_request
 
@@ -101,7 +101,7 @@ def test_retry_rechecks_original_governor_and_source_validity_before_second_wire
                     max_calls=1 if boundary == "call-limit" else 20)
     b.client.config.retry_delay = 0
     current = [True]
-    script(b, kind, after_first=(lambda: current.__setitem__(0, False))
+    _script(b, kind, after_first=(lambda: current.__setitem__(0, False))
            if boundary == "owner-retired" else None)
     wanted = LLMGovernorExceededError if boundary == "call-limit" else LLMCallAdmissionRefused
     with pytest.raises(wanted):
@@ -115,7 +115,7 @@ def test_retry_rechecks_original_governor_and_source_validity_before_second_wire
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])
 def test_configured_one_attempt_does_not_purchase_schema_retry(sdk_clients, tmp_path, kind):
     b = sdk_clients(kind, run_dir=tmp_path / "run", retries=1)
-    script(b, kind, always_invalid=True)
+    _script(b, kind, always_invalid=True)
     with pytest.raises(Exception) as caught:
         b.client.generate_structured("One configured attempt only", SCHEMA)
     assert any(isinstance(error, InstructorRetryException) for error in _exception_chain(caught.value))
@@ -127,7 +127,7 @@ def test_configured_one_attempt_does_not_purchase_schema_retry(sdk_clients, tmp_
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])
 def test_unknown_failed_sample_retains_hold_without_invented_zero(sdk_clients, tmp_path, kind):
     b = sdk_clients(kind, run_dir=tmp_path / "run", retries=1, usage="missing")
-    script(b, kind, always_invalid=True)
+    _script(b, kind, always_invalid=True)
     with pytest.raises(Exception) as caught:
         b.client.generate_structured("Unknown usage is not free", SCHEMA)
     assert any(isinstance(error, InstructorRetryException) for error in _exception_chain(caught.value))
