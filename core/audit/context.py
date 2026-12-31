@@ -3174,19 +3174,19 @@ def format_context_for_prompt(
     edges = (ctx.get("metadata") or {}).get("binary_oracle_edges")
     if isinstance(edges, list) and edges:
         from core.security.log_sanitisation import escape_nonprintable
-        callers = []
+        program_callers = []
         for edge in edges[:10]:
             if isinstance(edge, dict):
                 caller = edge.get("caller")
                 if isinstance(caller, str) and caller:
-                    callers.append(escape_nonprintable(caller[:200]))
-        if callers:
+                    program_callers.append(escape_nonprintable(caller[:200]))
+        if program_callers:
             suffix = ""
             if len(edges) > 10:
                 suffix = f" (+{len(edges) - 10} more)"
             edge_text = (
                 "## Binary call edges\n\n"
-                f"Callers found in the compiled program: {', '.join(callers)}{suffix}\n\n"
+                f"Callers found in the compiled program: {', '.join(program_callers)}{suffix}\n\n"
                 "These are link-time facts from the binary — they confirm "
                 "that the named callers dispatch to this function at the "
                 "machine level."
