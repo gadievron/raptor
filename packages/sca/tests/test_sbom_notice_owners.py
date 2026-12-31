@@ -10,7 +10,7 @@ PATH = '/node_modules/child/package.json'
 ORIGIN = 'sha256:' + 'a' * 64
 
 
-def inputs():
+def _inputs():
     raw = b'{"name":"child","license":"MIT"}'
     sha = hashlib.sha256(raw).hexdigest()
     digest = hashlib.md5(raw, usedforsecurity=False).hexdigest()
@@ -29,14 +29,14 @@ def inputs():
     return {'artifacts': [child, owner]}, rows, {sha: raw}, records
 
 
-def apply(data, **kwargs):
+def _apply(data, **kwargs):
     return add_owner_context(*data, limit=100, **kwargs)
 
 
 def test_exact_captured_checksum_links_context_without_closing_gap():
-    data = inputs()
+    data = _inputs()
     original = deepcopy(data)
-    stats = apply(data)
+    stats = _apply(data)
     child = data[3][0]
     context = child['distro_owner_context']['checksum_matched_notices'][0]
     assert stats['packages_with_checksum_matched_notice_context'] == 1
@@ -57,7 +57,7 @@ def test_exact_captured_checksum_links_context_without_closing_gap():
     ('invalid', 'invalid_inventory_checksum'), ('no_digest', 'inventory_checksum_unavailable'),
     ('malformed', 'invalid_inventory_checksum'), ('conflicting', 'conflicting_inventory_claims')])
 def test_unverified_inventory_claims_do_not_link_notices(change, status):
-    data = inputs()
+    data = _inputs()
     claim = data[0]['artifacts'][1]['metadata']['files'][0]
     if change == 'missing_bytes':
         data[1][0].pop('notice_file')
@@ -77,7 +77,7 @@ def test_unverified_inventory_claims_do_not_link_notices(change, status):
         other = deepcopy(claim)
         other['digest']['value'] = '0' * 32
         data[0]['artifacts'][1]['metadata']['files'].append(other)
-    stats = apply(data)
+    stats = _apply(data)
     context = data[3][0]['distro_owner_context']
     assert not context['checksum_matched_notices']
     assert context['unresolved_locations'][0]['candidates'][0]['verification'] == status
@@ -85,12 +85,12 @@ def test_unverified_inventory_claims_do_not_link_notices(change, status):
 
 
 def test_two_matching_owner_versions_are_ambiguous():
-    data = inputs()
+    data = _inputs()
     owner = deepcopy(data[0]['artifacts'][1])
     owner.update(id='other-owner', version='25')
     data[0]['artifacts'].append(owner)
     data[3].append({**deepcopy(data[3][1]), 'id': 'other-owner'})
-    stats = apply(data)
+    stats = _apply(data)
     context = data[3][0]['distro_owner_context']
     assert not context['checksum_matched_notices']
     assert context['unresolved_locations'][0]['reason'] == 'ambiguous_owner_inventory'
@@ -98,79 +98,79 @@ def test_two_matching_owner_versions_are_ambiguous():
 
 
 def test_supporting_location_cannot_substitute_for_unowned_primary():
-    data = inputs()
+    data = _inputs()
     child = data[0]['artifacts'][0]
     child['locations'][0]['annotations']['evidence'] = 'supporting'
     child['locations'].append({'path': '/unowned/package.json', 'layerID': ORIGIN, 'annotations': {'evidence': 'primary'}})
-    stats = apply(data)
+    stats = _apply(data)
     assert stats['packages_with_checksum_matched_notice_context'] == 0
     assert 'distro_owner_context' not in data[3][0]
 
 
 def test_owner_without_captured_notice_stays_unresolved():
-    data = inputs()
+    data = _inputs()
     data[3][1]['files'] = []
-    apply(data)
+    _apply(data)
     context = data[3][0]['distro_owner_context']
     assert not context['checksum_matched_notices']
     assert context['unresolved_locations'][0]['reason'] == 'matched_owner_has_no_notice_candidate'
 
 
 def test_duplicate_same_claim_is_not_ambiguous():
-    data = inputs()
+    data = _inputs()
     files = data[0]['artifacts'][1]['metadata']['files']
     files.append(deepcopy(files[0]))
-    assert apply(data)['packages_with_checksum_matched_notice_context'] == 1
+    assert _apply(data)['packages_with_checksum_matched_notice_context'] == 1
 
 
 def test_context_growth_is_bounded():
     with pytest.raises(ValueError, match='association budget'):
-        add_owner_context(*inputs(), limit=1)
+        add_owner_context(*_inputs(), limit=1)
     with pytest.raises(ValueError, match='text budget'):
-        apply(inputs(), max_chars=1)
+        _apply(_inputs(), max_chars=1)
 
 
 def test_sha256_inventory_claim_is_checked_without_changing_scope():
-    data = inputs()
+    data = _inputs()
     raw = next(iter(data[2].values()))
     claim = data[0]['artifacts'][1]['metadata']['files'][0]
     claim['digest'] = {'algorithm': 'sha256', 'value': hashlib.sha256(raw).hexdigest()}
-    assert apply(data)['packages_with_checksum_matched_notice_context'] == 1
+    assert _apply(data)['packages_with_checksum_matched_notice_context'] == 1
     assert data[3][0]['status'] == 'metadata_only'
 
 
 def test_matching_owner_does_not_hide_another_unverifiable_owner():
-    data = inputs()
+    data = _inputs()
     other = deepcopy(data[0]['artifacts'][1])
     other['id'] = 'other-owner'
     other['metadata']['files'][0].pop('digest')
     data[0]['artifacts'].append(other)
     data[3].append({**deepcopy(data[3][1]), 'id': 'other-owner'})
-    assert apply(data)['ambiguous_locations'] == 1
+    assert _apply(data)['ambiguous_locations'] == 1
     assert not data[3][0]['distro_owner_context']['checksum_matched_notices']
 
 
 def test_mismatching_owner_can_be_ruled_out_without_losing_its_claim():
-    data = inputs()
+    data = _inputs()
     other = deepcopy(data[0]['artifacts'][1])
     other['id'] = 'other-owner'
     other['metadata']['files'][0]['digest']['value'] = '0' * 32
     data[0]['artifacts'].append(other)
     data[3].append({**deepcopy(data[3][1]), 'id': 'other-owner'})
-    assert apply(data)['packages_with_checksum_matched_notice_context'] == 1
+    assert _apply(data)['packages_with_checksum_matched_notice_context'] == 1
     candidates = data[3][0]['distro_owner_context']['checksum_matched_notices'][0]['matched_locations'][0]['inventory_candidates']
     assert {c['verification'] for c in candidates} == {'captured_bytes_match_inventory_checksum', 'inventory_checksum_mismatch'}
 
 
 def test_supporting_only_locations_do_not_become_primary_by_fallback():
-    data = inputs()
+    data = _inputs()
     data[0]['artifacts'][0]['locations'][0]['annotations']['evidence'] = 'supporting'
-    assert apply(data)['packages_with_checksum_matched_notice_context'] == 0
+    assert _apply(data)['packages_with_checksum_matched_notice_context'] == 0
     assert 'distro_owner_context' not in data[3][0]
 
 
 def test_transient_verified_bytes_link_context_without_becoming_notice_files():
-    data = inputs()
+    data = _inputs()
     row = data[1][0]
     raw = data[2][row['sha256']]
     row.pop('notice_file')
@@ -182,9 +182,9 @@ def test_transient_verified_bytes_link_context_without_becoming_notice_files():
     assert data[3][0]['files'] == [] and data[3][0]['status'] == 'metadata_only'
 
 
-def python_inputs():
+def _python_inputs():
     import base64
-    data = inputs()
+    data = _inputs()
     child, owner = data[0]['artifacts']
     child['type'] = 'binary'
     owner['type'] = 'python'
@@ -201,10 +201,10 @@ def python_inputs():
 
 
 def test_python_record_catalogue_match_is_explicit_and_never_closes_own_gap():
-    data = python_inputs()
+    data = _python_inputs()
     data[1].clear()
     original = deepcopy(data)
-    stats = apply(data, owner_kind='python')
+    stats = _apply(data, owner_kind='python')
     assert stats['packages_with_checksum_matched_notice_context'] == 1
     child = data[3][0]
     context = child['python_record_owner_context']['checksum_matched_notices'][0]
@@ -221,13 +221,13 @@ def test_python_record_catalogue_match_is_explicit_and_never_closes_own_gap():
 
 def test_python_record_captured_and_verified_bytes_take_precedence_over_catalogue_claim():
     for transient in (False, True):
-        data = python_inputs()
+        data = _python_inputs()
         data[0]['files'][0]['digests'][0]['value'] = '0' * 64
         kwargs = {}
         if transient:
             row = data[1].pop()
             kwargs['verified_files'] = {(PATH, ORIGIN): (row, data[2][row['sha256']])}
-        assert apply(data, owner_kind='python', **kwargs)['packages_with_checksum_matched_notice_context'] == 1
+        assert _apply(data, owner_kind='python', **kwargs)['packages_with_checksum_matched_notice_context'] == 1
         loc = data[3][0]['python_record_owner_context']['checksum_matched_notices'][0]['matched_locations'][0]
         assert loc['verification'] == ('verified_image_bytes_match_inventory_checksum' if transient
                                        else 'captured_bytes_match_inventory_checksum')
@@ -242,7 +242,7 @@ def test_python_record_captured_and_verified_bytes_take_precedence_over_catalogu
     ('native_digest', 'invalid_catalogue_checksum'), ('duplicate', 'conflicting_inventory_claims'),
 ])
 def test_python_record_invalid_or_unverified_claims_remain_leads(change, expected):
-    data = python_inputs()
+    data = _python_inputs()
     data[1].clear()
     entry = data[0]['artifacts'][1]['metadata']['files'][0]
     native_file = data[0]['files'][0]
@@ -260,7 +260,7 @@ def test_python_record_invalid_or_unverified_claims_remain_leads(change, expecte
     elif change == 'duplicate':
         other = deepcopy(entry); other['size'] = '0'
         data[0]['artifacts'][1]['metadata']['files'].append(other)
-    stats = apply(data, owner_kind='python')
+    stats = _apply(data, owner_kind='python')
     assert stats['packages_with_checksum_matched_notice_context'] == 0
     ctx = data[3][0]['python_record_owner_context']
     assert ctx['unresolved_locations'][0]['candidates'][0]['verification'] == expected
@@ -270,38 +270,38 @@ def test_python_record_invalid_or_unverified_claims_remain_leads(change, expecte
                                  'child/../child/package.json', 'child//package.json',
                                  'child/./package.json', 'child\\package.json'])
 def test_python_record_never_normalizes_unsafe_or_external_paths(path):
-    data = python_inputs()
+    data = _python_inputs()
     data[0]['artifacts'][1]['metadata']['files'][0]['path'] = path
-    assert apply(data, owner_kind='python')['packages_with_checksum_matched_notice_context'] == 0
+    assert _apply(data, owner_kind='python')['packages_with_checksum_matched_notice_context'] == 0
     assert 'python_record_owner_context' not in data[3][0]
 
 
 def test_python_record_does_not_link_other_layer_or_nonbinary_occurrences():
     for change in ('owner_layer', 'file_layer', 'nonbinary', 'supporting'):
-        data = python_inputs()
+        data = _python_inputs()
         if change == 'owner_layer': data[0]['artifacts'][1]['locations'][0]['layerID'] = 'sha256:' + 'f' * 64
         elif change == 'file_layer':
             data[1].clear(); data[0]['files'][0]['location']['layerID'] = 'sha256:' + 'f' * 64
         elif change == 'nonbinary': data[0]['artifacts'][0]['type'] = 'npm'
         else: data[0]['artifacts'][0]['locations'][0]['annotations']['evidence'] = 'supporting'
-        assert apply(data, owner_kind='python')['packages_with_checksum_matched_notice_context'] == 0
+        assert _apply(data, owner_kind='python')['packages_with_checksum_matched_notice_context'] == 0
 
 
 def test_python_record_matching_multiple_enclosing_distributions_is_ambiguous():
-    data = python_inputs()
+    data = _python_inputs()
     data[1].clear()
     other = deepcopy(data[0]['artifacts'][1]); other['id'] = 'other-owner'
     data[0]['artifacts'].append(other)
     data[3].append({**deepcopy(data[3][1]), 'id': 'other-owner'})
-    assert apply(data, owner_kind='python')['ambiguous_locations'] == 1
+    assert _apply(data, owner_kind='python')['ambiguous_locations'] == 1
     assert not data[3][0]['python_record_owner_context']['checksum_matched_notices']
 
 
 def test_python_record_limits_and_missing_parent_notices():
     with pytest.raises(ValueError, match='association budget'):
-        add_owner_context(*python_inputs(), owner_kind='python', limit=1)
+        add_owner_context(*_python_inputs(), owner_kind='python', limit=1)
     with pytest.raises(ValueError, match='text budget'):
-        apply(python_inputs(), owner_kind='python', max_chars=1)
-    data = python_inputs(); data[3][1]['files'] = []
-    apply(data, owner_kind='python')
+        _apply(_python_inputs(), owner_kind='python', max_chars=1)
+    data = _python_inputs(); data[3][1]['files'] = []
+    _apply(data, owner_kind='python')
     assert data[3][0]['python_record_owner_context']['unresolved_locations'][0]['reason'] == 'matched_owner_has_no_notice_candidate'
