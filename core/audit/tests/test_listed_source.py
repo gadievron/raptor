@@ -544,6 +544,7 @@ def _calls(tree, wanted):
     return found
 
 
+@pytest.mark.wall_budget(30)  # Parses the largest source files.
 def test_every_review_request_is_built_by_the_shared_function():
     """A new place that builds a request has to use ``_build_context``, which checks the source."""
     builders, senders = set(), set()

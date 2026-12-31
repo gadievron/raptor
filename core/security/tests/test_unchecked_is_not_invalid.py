@@ -20,7 +20,9 @@ import pytest
 
 from core.sandbox.tests.capability import requires_mount
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+# Every case starts several real programs in a row.
+pytestmark = [pytest.mark.wall_budget(30),
+              pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")]
 
 REPO = Path(__file__).resolve().parents[3]
 

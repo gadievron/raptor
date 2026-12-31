@@ -4,12 +4,16 @@ Each case runs in a fresh interpreter with real children. Nothing resets the
 launch protection. All secrets are planted.
 """
 
+import sys
 import textwrap
 
 import pytest
 
-from core.security.tests.test_launches_from_threads import pytestmark  # noqa: F401
 from core.security.tests.test_overlapping_launches import _case
+
+# Every case starts several real programs in a row.
+pytestmark = [pytest.mark.wall_budget(30),
+              pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")]
 
 
 @pytest.fixture(params=["config", "key", "config-and-key"])

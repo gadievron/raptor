@@ -1639,6 +1639,7 @@ class TestReviewKeyScannerWrites:
         ("core/audit/orchestrator.py", "_merge_unverified_study_candidates", "value-expression", "prior_review",
          "deepcopy(prior.review_result or {})", "deepcopy(prior.review_result)"),
     ], ids=["panel-copy", "late-synthesis-copy", "study-candidate-copy"])
+    @pytest.mark.wall_budget(30)  # Parses the largest source files.
     def test_edited_pinned_expression_fails_its_pin(self, tmp_path, rel, qualname, shape, binding, old, new):
         """A pin binds the written expression's content. Editing a pinned write
         turns it into an unpinned site and makes its old pin stale."""
@@ -1675,6 +1676,7 @@ class TestReviewKeyScannerWrites:
             == [(rel, qualname, shape, _digest(new))]
         assert stale == [(rel, qualname, shape, _digest(old))]
 
+    @pytest.mark.wall_budget(30)  # Parses the largest source files.
     def test_precondition_copy_expression_change_fails_its_pin(self, tmp_path):
         """The legacy precondition copy remains content-bound, not allowlisted."""
         import ast

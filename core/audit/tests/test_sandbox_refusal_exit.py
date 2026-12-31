@@ -47,7 +47,9 @@ sys.exit(script.main())
 '''
 
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+# Every case starts several real programs in a row.
+pytestmark = [pytest.mark.wall_budget(30),
+              pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")]
 
 
 def _audit(tmp_path):

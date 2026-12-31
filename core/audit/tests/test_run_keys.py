@@ -17,7 +17,9 @@ import pytest
 
 from core.audit.tests.test_journal_key_before_codeql_build import REPO, _setup
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+# Every case starts several real programs in a row.
+pytestmark = [pytest.mark.wall_budget(30),
+              pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")]
 
 CASE = '''
 import importlib, importlib.machinery, importlib.util, json, os, sys, tempfile, threading, types
