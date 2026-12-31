@@ -6,6 +6,7 @@ BSD variants or choice operators. No enclosing-package licence is inherited.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from email.message import Message
 from email.parser import BytesParser
 from functools import lru_cache
@@ -87,7 +88,7 @@ def declaration_from_metadata(artifact: dict, files: list[dict], blobs: dict[str
     return {"expression": expression, "basis": "installed_distribution_metadata", "metadata_field": field, "publisher_values": publisher_values,
             "metadata_path": row["path"], "metadata_sha256": row["sha256"],
             "catalogue_layer_diff_id": row["catalogue_layer_diff_id"], "layer_blob_digest": row["layer_blob_digest"],
-            "original_catalogue_licenses": artifact.get("licenses", []),
+            "original_catalogue_licenses": deepcopy(artifact.get("licenses", [])),
             "scope": "Explicit installed-distribution declaration recovered from verified metadata; no licence conclusion or build-source certification."}
 
 
@@ -146,7 +147,7 @@ def _reviewed_notice_declaration(artifact: dict, files: list[dict], blobs: dict[
         return None
     return {'expression': rule['expression'], 'basis': 'reviewed_distribution_notices',
             'metadata_path': row['path'], 'metadata_sha256': row['sha256'],
-            'notice_files': evidence, 'original_catalogue_licenses': artifact.get('licenses', []),
+            'notice_files': evidence, 'original_catalogue_licenses': deepcopy(artifact.get('licenses', [])),
             'scope': 'Exact complete texts of this distribution match reviewed licence evidence; no enclosing licence or build-source conclusion is inferred.'}
 
 
@@ -222,5 +223,5 @@ def recover_cpython_license(artifact: dict, files: list[dict], blobs: dict[str, 
             "notice_path": row["path"], "notice_sha256": row["sha256"],
             "catalogue_layer_diff_id": row["catalogue_layer_diff_id"],
             "layer_blob_digest": row["layer_blob_digest"],
-            "original_catalogue_licenses": artifact.get("licenses", []),
+            "original_catalogue_licenses": deepcopy(artifact.get("licenses", [])),
             "scope": "Explicit CPython project declaration; incorporated third-party code retains its own terms. No binary-source certification or licence conclusion."}

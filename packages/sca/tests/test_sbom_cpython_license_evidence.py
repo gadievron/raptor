@@ -82,3 +82,14 @@ def test_existing_conflicting_or_non_grant_claims_are_preserved(claims):
     artifact, files, blobs = evidence()
     artifact['licenses'] = claims
     assert recover_cpython_license(artifact, files, blobs) is None
+
+
+def test_cpython_declaration_snapshots_catalogue_claims():
+    artifact, files, blobs = evidence()
+    artifact['licenses'] = [{'value': 'UNKNOWN', 'locations': [{'path': 'original'}]}]
+    result = recover_cpython_license(artifact, files, blobs)
+    claims = result['original_catalogue_licenses']
+    artifact['licenses'][0]['locations'][0]['path'] = 'edited input'
+    assert claims == [{'value': 'UNKNOWN', 'locations': [{'path': 'original'}]}]
+    claims[0]['locations'].clear()
+    assert artifact['licenses'][0]['locations'] == [{'path': 'edited input'}]

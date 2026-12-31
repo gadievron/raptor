@@ -149,3 +149,18 @@ def test_reviewed_text_does_not_override_conflicting_metadata(reviewed, headers)
     rows[0]['sha256'] = hashlib.sha256(data).hexdigest()
     blobs[rows[0]['sha256']] = data
     assert module.recover_distribution_license(artifact, rows, blobs) is None
+
+
+@pytest.mark.parametrize('basis', ['installed_distribution_metadata', 'reviewed_distribution_notices'])
+def test_distribution_declaration_snapshots_catalogue_claims(reviewed, basis):
+    module, artifact, rows, blobs = reviewed
+    if basis == 'installed_distribution_metadata':
+        artifact, rows, blobs = evidence('License-Expression: MIT\n')
+    artifact['licenses'] = [{'value': 'UNKNOWN', 'locations': [{'path': 'original'}]}]
+    result = module.recover_distribution_license(artifact, rows, blobs)
+    assert result['basis'] == basis
+    claims = result['original_catalogue_licenses']
+    artifact['licenses'][0]['locations'][0]['path'] = 'edited input'
+    assert claims == [{'value': 'UNKNOWN', 'locations': [{'path': 'original'}]}]
+    claims[0]['locations'].clear()
+    assert artifact['licenses'][0]['locations'] == [{'path': 'edited input'}]
