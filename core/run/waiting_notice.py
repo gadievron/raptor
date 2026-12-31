@@ -48,8 +48,6 @@ _OTHER_NOTICES = re.compile(
 _BUILD_NOTICE = re.compile(
     rf"(The (?:{_LANGUAGE}) build (?:{_BUILD_REASONS}), so RAPTOR {re.escape(_WITHOUT_BUILD)}"
     rf"|{re.escape(NOT_WRITABLE_NOTICE)})(\. Details: .+)?$")
-#: A path that is shown as it is. Others are left out of the notice.
-_SHOWN_DETAILS = re.compile(r"[ -~\w]{1,300}")
 #: How long to wait for the last output of a child that has ended.
 _READER_JOIN_S = 10.0
 
@@ -108,7 +106,10 @@ def relay_waiting_notice(line: str) -> None:
         logger.warning("%s", match.group(0).rstrip())
     elif match := _BUILD_NOTICE.search(line[:6000].rstrip()):
         details = (match.group(2) or "").rstrip()
-        logger.warning("%s", match.group(1) + (details if _SHOWN_DETAILS.fullmatch(details) else ""))
+        # Allow printable ASCII and letters and numbers from other scripts.
+        if len(details) > 300 or not all(" " <= c <= "~" or c.isalnum() for c in details):
+            details = ""
+        logger.warning("%s", match.group(1) + details)
 
 
 class StderrRelay:

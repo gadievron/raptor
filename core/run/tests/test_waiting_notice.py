@@ -79,6 +79,8 @@ def test_the_reasons_for_a_new_database_are_passed_on(monkeypatch):
 
 @pytest.mark.parametrize(("log_file", "passed_on"), [
     ("", True), ("/home/a b/raptor+1/out/logs/raptor_1.jsonl", True), ("/home/j\u00f6rg/one.jsonl", True),
+    ("a" * (300 - len(". Details: ")), True), ("a" * (301 - len(". Details: ")), False),
+    ("dir/\x1b[31mlog", False), ("dir/\x7flog", False), ("dir/日志~.txt", True),
     ("/home/" + "a" * 400 + "/one.jsonl", False), ("/home/\U0001f600/one.jsonl", False)])
 @pytest.mark.parametrize("reason", [
     "failed (exit code 2)", "failed (exit code -9)", "was stopped after 1800 s", "gave no usable database",
