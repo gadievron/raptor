@@ -75,37 +75,31 @@ def parse_manifest(path: Path) -> list[Dependency]:
         return []
 
     out: list[Dependency] = []
-    seen_keys: set = set()
+    seen_keys: set[str] = set()
 
-    # Top-level dep tables.
-    for scope_key, scope in _SCOPE_MAP.items():
-        block = data.get(scope_key) or {}
-        if not isinstance(block, dict):
-            continue
-        for name, spec in block.items():
-            dep = _build_dep(name, spec, scope=scope, declared_in=path)
-            if dep is None or dep.key() in seen_keys:
+    def add_tables(tables: dict) -> None:
+        for scope_key, scope in _SCOPE_MAP.items():
+            block = tables.get(scope_key)
+            if not isinstance(block, dict):
                 continue
-            seen_keys.add(dep.key())
-            out.append(dep)
-
-    # ``[target.'cfg(...)'.dependencies]`` etc.
-    targets = data.get("target") or {}
-    if isinstance(targets, dict):
-        for target_block in targets.values():
-            if not isinstance(target_block, dict):
-                continue
-            for scope_key, scope in _SCOPE_MAP.items():
-                inner = target_block.get(scope_key) or {}
-                if not isinstance(inner, dict):
+            for name, spec in block.items():
+                dep = _build_dep(name, spec, scope=scope, declared_in=path)
+                if dep is None:
                     continue
-                for name, spec in inner.items():
-                    dep = _build_dep(
-                        name, spec, scope=scope, declared_in=path)
-                    if dep is None or dep.key() in seen_keys:
+                # A package key omits the local name, scope and target.
+                # Keep every rename separate from ordinary declarations.
+                if dep.name == name:
+                    if dep.key() in seen_keys:
                         continue
                     seen_keys.add(dep.key())
-                    out.append(dep)
+                out.append(dep)
+
+    add_tables(data)
+    targets = data.get("target")
+    if isinstance(targets, dict):
+        for target_block in targets.values():
+            if isinstance(target_block, dict):
+                add_tables(target_block)
 
     return out
 
@@ -244,23 +238,20 @@ def _build_dep(
     else:
         return None
 
-    # Carry git / path source coordinates into ``source_extra`` so
-    # downstream consumers (SBOM, finding context, reachability)
-    # know the dep's origin. Parallels the
-    # ``cargo_optional`` / ``cargo_features`` pattern already here;
-    # previously these locals were captured and dropped on the floor.
-    source_extra = None
-    if (is_optional or declared_features is not None
-            or git_url or path_ref):
-        source_extra = {}
-        if is_optional:
-            source_extra["cargo_optional"] = True
-        if declared_features is not None:
-            source_extra["cargo_features"] = declared_features  # type: ignore[assignment]
-        if git_url:
-            source_extra["cargo_git"] = git_url  # type: ignore[assignment]
-        if path_ref:
-            source_extra["cargo_path"] = path_ref  # type: ignore[assignment]
+    source_extra: dict[str, Any] = {}
+    if isinstance(spec, dict) and not is_workspace_inherit:
+        package = spec.get("package")
+        if isinstance(package, str) and package.strip() and package != name:
+            source_extra["cargo_rename"] = name
+            name = package
+    if is_optional:
+        source_extra["cargo_optional"] = True
+    if declared_features is not None:
+        source_extra["cargo_features"] = declared_features
+    if git_url:
+        source_extra["cargo_git"] = git_url
+    if path_ref:
+        source_extra["cargo_path"] = path_ref
 
     purl = build_purl(_PURL_TYPE, name, version)
     return Dependency(
@@ -281,7 +272,7 @@ def _build_dep(
                     else "Cargo.toml TOML — deterministic"),
         ),
         source_kind="manifest",
-        source_extra=source_extra,
+        source_extra=source_extra or None,
     )
 
 
