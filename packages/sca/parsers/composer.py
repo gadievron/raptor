@@ -189,7 +189,7 @@ def _is_platform_req(name: str) -> bool:
     """``php``, ``ext-*``, ``lib-*``, ``hhvm`` — environment requirements."""
     if name in {"php", "hhvm"}:
         return True
-    return name.startswith(("ext-", "lib-"))
+    return "/" not in name and name.startswith(("ext-", "lib-"))
 
 
 def _classify_version_spec(spec: str) -> tuple[PinStyle, str | None]:

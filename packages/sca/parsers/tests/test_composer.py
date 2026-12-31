@@ -58,6 +58,20 @@ def test_platform_requirements_skipped(tmp_path: Path) -> None:
     assert {d.name for d in deps} == {"symfony/console"}
 
 
+def test_platform_prefixes_in_vendor_names(tmp_path: Path) -> None:
+    manifest = _write_json(tmp_path, {
+        "require": {"ext-json/reader": "1.0.0", "ext-json": "*"},
+        "require-dev": {"lib-pcre/tools": "2.0.0", "lib-pcre": "*"},
+    }, "composer.json")
+    lockfile = _write_json(tmp_path, {
+        "packages": [{"name": "ext-json/reader", "version": "1.0.0"}],
+        "packages-dev": [{"name": "lib-pcre/tools", "version": "2.0.0"}],
+    }, "composer.lock")
+    expected = {("ext-json/reader", "main"), ("lib-pcre/tools", "dev")}
+    assert {(d.name, d.scope) for d in parse_lockfile(lockfile)} == expected
+    assert {(d.name, d.scope) for d in parse_manifest(manifest)} == expected
+
+
 def test_tilde_pin(tmp_path: Path) -> None:
     p = _write_json(tmp_path, {
         "require": {"foo/bar": "~1.2.3"}
