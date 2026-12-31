@@ -15,7 +15,7 @@ FACTORY_SHA = "31adc4c72b21bafb1a76523faed690974f9c49b9eed8db6d77e2cae5b21430bf"
 PROXY_SHA = "7c67eed58f8539b27572e8fea1d2c824c5d1a6989fd5fe3ab7687a7150a122a8"
 
 
-def exercise(tmp_path, deny, expected_closed):
+def _exercise(tmp_path, deny, expected_closed):
     source = ROOT / "core/understand_graph/tests/test_backfill_connection_ownership.py"
     text = source.read_text()
     function = next(
@@ -154,4 +154,4 @@ def exercise(tmp_path, deny, expected_closed):
 
 @pytest.mark.parametrize("deny", [False, True], ids=["handoff", "read-refusal"])
 def test_factory_transfers_or_closes_connection(tmp_path, deny):
-    exercise(tmp_path, deny, True)
+    _exercise(tmp_path, deny, True)
