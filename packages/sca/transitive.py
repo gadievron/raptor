@@ -876,7 +876,10 @@ def _extract_cargo_lock_parents(blob: bytes) -> dict[str, list[str]]:
         parent_name = pkg.get("name")
         if not isinstance(parent_name, str):
             continue
-        for dep_str in pkg.get("dependencies") or []:
+        dependencies = pkg.get("dependencies")
+        if not isinstance(dependencies, list):
+            continue
+        for dep_str in dependencies:
             if not isinstance(dep_str, str):
                 continue
             # ``"<name> <version> (<source>)"`` or ``"<name>"``.
@@ -901,13 +904,19 @@ def _extract_composer_lock_parents(blob: bytes) -> dict[str, list[str]]:
         return {}
     out: dict[str, list[str]] = {}
     for group in ("packages", "packages-dev"):
-        for pkg in data.get(group) or []:
+        packages = data.get(group)
+        if not isinstance(packages, list):
+            continue
+        for pkg in packages:
             if not isinstance(pkg, dict):
                 continue
             parent_name = pkg.get("name")
             if not isinstance(parent_name, str):
                 continue
-            for child_name in (pkg.get("require") or {}):
+            requires = pkg.get("require")
+            if not isinstance(requires, dict):
+                continue
+            for child_name in requires:
                 out.setdefault(
                     _parent_map_key("Packagist", child_name), [],
                 ).append(_parent_map_key("Packagist", parent_name))
@@ -996,7 +1005,10 @@ def _extract_npm_lock_parents(blob: bytes) -> dict[str, list[str]]:
         # Strip nested-namespace: ``node_modules/x/node_modules/y``
         # means y is a child of x. The path's last segment is the
         # package name; everything before identifies the parent.
-        for dep_name in (meta.get("dependencies") or {}):
+        dependencies = meta.get("dependencies")
+        if not isinstance(dependencies, dict):
+            continue
+        for dep_name in dependencies:
             child_canon = _parent_map_key("npm", dep_name)
             out.setdefault(child_canon, []).append(
                 _parent_map_key("npm", parent_name),
