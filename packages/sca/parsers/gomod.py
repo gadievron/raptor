@@ -174,15 +174,7 @@ def _parse_require_block(text: str) -> list[tuple[str, str, bool]]:
     while i < len(lines):
         line = lines[i].rstrip()
         stripped = line.lstrip()
-        # Single-line require.
-        m = re.match(r"^require\s+(\S+)\s+(\S+)\s*(//.*)?$", stripped)
-        if m:
-            name, version, comment = m.group(1), m.group(2), m.group(3) or ""
-            out.append((name, version, _is_indirect(comment)))
-            i += 1
-            continue
-        # Block-form require.
-        if re.match(r"^require\s*\(\s*$", stripped):
+        if re.match(r"^require\s*\(\s*(?://.*)?$", stripped):
             i += 1
             while i < len(lines):
                 inner = lines[i].rstrip()
@@ -202,6 +194,11 @@ def _parse_require_block(text: str) -> list[tuple[str, str, bool]]:
                     out.append((name, version, _is_indirect(comment)))
                 i += 1
             continue
+        # Single-line require.
+        m = re.match(r"^require\s+(\S+)\s+(\S+)\s*(//.*)?$", stripped)
+        if m:
+            name, version, comment = m.group(1), m.group(2), m.group(3) or ""
+            out.append((name, version, _is_indirect(comment)))
         i += 1
     return out
 
@@ -238,14 +235,7 @@ def _parse_replace_block(
     while i < len(lines):
         line = lines[i].rstrip()
         stripped = line.lstrip()
-        m = re.match(r"^replace\s+(.*)$", stripped)
-        if m and not re.match(r"^replace\s*\(\s*$", stripped):
-            dm = directive_re.match(m.group(1))
-            if dm:
-                _record(dm)
-            i += 1
-            continue
-        if re.match(r"^replace\s*\(\s*$", stripped):
+        if re.match(r"^replace\s*\(\s*(?://.*)?$", stripped):
             i += 1
             while i < len(lines):
                 inner = lines[i].rstrip()
@@ -261,6 +251,11 @@ def _parse_replace_block(
                     _record(im)
                 i += 1
             continue
+        m = re.match(r"^replace\s+(.*)$", stripped)
+        if m:
+            dm = directive_re.match(m.group(1))
+            if dm:
+                _record(dm)
         i += 1
     return out
 
