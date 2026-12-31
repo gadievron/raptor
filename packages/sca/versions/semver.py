@@ -212,8 +212,22 @@ def _loose_components(operand: str) -> tuple[int, int, int, int] | None:
             len(nums))
 
 
-def _join(c: tuple[int, int, int, int]) -> str:
-    return f"{c[0]}.{c[1]}.{c[2]}"
+def _endpoint(operand: str, c: tuple[int, int, int, int], *, successor: bool = False) -> str:
+    """Normalize a range endpoint, ignoring build metadata."""
+    major, minor, patch, ncomp = c
+    core = f"{major}.{minor}.{patch}"
+    match = _SEMVER_RE.fullmatch(operand.strip()) if ncomp == 3 else None
+    if match and (pre := match.group("pre")):
+        # Appending the lowest identifier gives the immediate successor
+        # of a prerelease, even for an alphanumeric final identifier.
+        return f"{core}-{pre}" + (".0" if successor else "")
+    if not successor:
+        return core
+    if ncomp == 1:
+        return f"{major + 1}.0.0"
+    if ncomp == 2:
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
 
 
 def _caret_ceiling(c: tuple[int, int, int, int]) -> str:
@@ -267,15 +281,8 @@ def bounds(spec: str) -> tuple[str | None, str | None]:
         left, right = spec.split(" - ", 1)
         c_lo = _loose_components(left)
         c_hi = _loose_components(right)
-        floor = _join(c_lo) if c_lo else None
-        if c_hi is None:
-            ceiling = None
-        elif c_hi[3] >= 3:
-            ceiling = f"{c_hi[0]}.{c_hi[1]}.{c_hi[2] + 1}"
-        elif c_hi[3] == 2:
-            ceiling = f"{c_hi[0]}.{c_hi[1] + 1}.0"
-        else:
-            ceiling = f"{c_hi[0] + 1}.0.0"
+        floor = _endpoint(left, c_lo) if c_lo else None
+        ceiling = _endpoint(right, c_hi, successor=True) if c_hi else None
         return floor, ceiling
 
     lowers: list[str] = []
@@ -298,46 +305,18 @@ def bounds(spec: str) -> tuple[str | None, str | None]:
         op, operand = (m.group(1) or ""), m.group(2).strip()
         if not operand or operand in ("*", "x", "X"):
             continue
-        if op == "^":
-            c = _loose_components(operand)
-            if c:
-                lowers.append(_join(c))
+        c = _loose_components(operand)
+        if c is None:
+            continue
+        if op in ("^", "~", ">=", ">"):
+            lowers.append(_endpoint(operand, c, successor=op == ">"))
+            if op == "^":
                 uppers.append(_caret_ceiling(c))
-        elif op == "~":
-            c = _loose_components(operand)
-            if c:
-                lowers.append(_join(c))
+            elif op == "~":
                 uppers.append(_tilde_ceiling(c))
-        elif op == ">=":
-            c = _loose_components(operand)
-            if c:
-                lowers.append(_join(c))
-        elif op == ">":
-            c = _loose_components(operand)
-            if c:
-                if c[3] == 1:
-                    lowers.append(f"{c[0] + 1}.0.0")
-                elif c[3] == 2:
-                    lowers.append(f"{c[0]}.{c[1] + 1}.0")
-                else:
-                    lowers.append(f"{c[0]}.{c[1]}.{c[2] + 1}")
-        elif op == "<":
-            c = _loose_components(operand)
-            if c:
-                uppers.append(_join(c))
-        elif op == "<=":
-            c = _loose_components(operand)
-            if c:
-                if c[3] >= 3:
-                    uppers.append(f"{c[0]}.{c[1]}.{c[2] + 1}")
-                elif c[3] == 2:
-                    uppers.append(f"{c[0]}.{c[1] + 1}.0")
-                else:
-                    uppers.append(f"{c[0] + 1}.0.0")
-        else:                          # ``=`` or bare: exact OR x-range
-            c = _loose_components(operand)
-            if c is None:
-                continue
+        elif op in ("<", "<="):
+            uppers.append(_endpoint(operand, c, successor=op == "<="))
+        else:
             # Wildcard detection must look only at the NUMERIC CORE —
             # the same text _loose_components parsed. Prerelease/build
             # tails legitimately contain x/X/* ("2.3.4-xyz",
@@ -346,7 +325,7 @@ def bounds(spec: str) -> tuple[str | None, str | None]:
             core = re.split(r"[-+]", operand.strip().lstrip("v"), maxsplit=1)[0]
             if c[3] >= 3 and not any(ch in core for ch in "xX*"):
                 continue               # fully-specified exact: no bound
-            lowers.append(_join(c))
+            lowers.append(_endpoint(operand, c))
             uppers.append(f"{c[0] + 1}.0.0" if c[3] == 1
                           else f"{c[0]}.{c[1] + 1}.0")
 
