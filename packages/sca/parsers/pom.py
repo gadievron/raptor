@@ -99,6 +99,10 @@ def parse(path: Path) -> list[Dependency]:
         if d is not None:
             deps.append(d)
 
+    # Only <dependency> elements inherit managed versions. Managed rows
+    # share build scope with the plugins and parent appended below.
+    dependency_count = len(deps)
+
     # 3) Plugin coordinates from <build>/<plugins> and pluginManagement.
     plugin_paths = (
         "./build/plugins/plugin",
@@ -149,7 +153,7 @@ def parse(path: Path) -> list[Dependency]:
             )
             view = None
         if view is not None:
-            _apply_inherited_view(deps, properties, view)
+            _apply_inherited_view(deps[:dependency_count], properties, view)
 
     return deps
 
