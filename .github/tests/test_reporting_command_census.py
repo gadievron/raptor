@@ -176,3 +176,37 @@ def test_checkout_ancestor_names_do_not_change_reporting_inventory(tmp_path, anc
     assert rows["contest"]["status"] == "domain interface retained"
     assert rows["root"]["source"] == "raptor_owned.py"
     assert rows["root"]["status"] == "domain interface retained"
+
+
+def test_project_parser_is_still_counted_as_a_container(tmp_path):
+    source = "core/project/cli.py"
+    path = tmp_path / source
+    path.parent.mkdir(parents=True)
+    path.write_bytes((Path(__file__).resolve().parents[2] / source).read_bytes())
+    roots = [
+        row for row in CENSUS(tmp_path)
+        if row["source"] == source and row["scope"] == "main"
+        and row["leaf_declaration"] == "raptor project"
+    ]
+    assert len(roots) == 1
+    assert roots[0]["declaration_kind"] == "container"
+    assert roots[0]["status"] == "domain interface retained"
+
+
+def test_local_parser_container_requires_unshadowed_constructor(tmp_path):
+    rows = _scan(tmp_path, '''
+from argparse import ArgumentParser as Parser
+class Custom(Parser):
+    pass
+def build():
+    root = Custom(prog="owned")
+    alias = root
+    commands = alias.add_subparsers()
+    child = commands.add_parser("child")
+def unrelated(Custom):
+    root = Custom(prog="shadowed")
+    root.add_subparsers()
+''')
+    assert set(rows) == {"owned", "child"}
+    assert rows["owned"]["declaration_kind"] == "container"
+    assert rows["child"]["declaration_kind"] == "subcommand"

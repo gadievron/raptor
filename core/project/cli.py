@@ -8,7 +8,7 @@ import argparse
 import contextlib
 import os
 import sys
-from typing import Any
+from typing import Any, NoReturn
 from types import TracebackType
 from datetime import datetime, timezone
 from pathlib import Path
@@ -311,8 +311,35 @@ class _Fmt(argparse.HelpFormatter):
         super().__init__(prog, max_help_position=34)
 
 
+def _problem(message: str, command: str = "list") -> str:
+    """Keep operator input on one line and recovery commands on their own."""
+    return f"{sanitise_for_terminal(message, max_len=512)}\nTry: raptor project {command}"
+
+
+def _missing_project(name: str | None = None) -> str:
+    if name is None:
+        return _problem("No project specified and no active project. Choose a project from the list.")
+    try:
+        ProjectManager._validate_name(name)
+    except ValueError as exc:
+        return _problem(str(exc))
+    return _problem(f"Project '{name}' not found.")
+
+
+class _ProjectParser(argparse.ArgumentParser):
+    topic = ""
+
+    def error(self, message: str) -> NoReturn:
+        if message.startswith("argument : invalid choice:"):
+            message = f"Unknown subcommand: {sys.argv[1]}"
+        hint = f"help {self.topic}" if self.topic else "help"
+        if self.topic == "create" and "required" in message:
+            hint = "create my-project --target ."
+        self.exit(2, _problem(f"Error: {message}", hint) + "\n")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(
+    parser = _ProjectParser(
         prog="raptor project",
         usage="raptor project <command> [args]",
         description="Manage RAPTOR projects. Run 'raptor project help <command>' for details.",
@@ -800,6 +827,10 @@ def main() -> None:
                             usage="raptor project help [<subcommand>]", **_F)
     p_help.add_argument("topic", nargs="?", help="Subcommand name")
 
+    # Extra arguments are reported by the parent parser, missing ones by the child.
+    if len(sys.argv) > 1 and sys.argv[1] in sub.choices:
+        parser.topic = sys.argv[1]
+        sub.choices[parser.topic].topic = parser.topic
     args = parser.parse_args()
     if args.subcommand == "report":
         from core.reporting.options import options_from_args
@@ -828,8 +859,8 @@ def main() -> None:
         # The constructor mkdirs the registry dir; a read-only or
         # broken $HOME must yield one clear line, not a traceback —
         # for EVERY subcommand including help/list.
-        print(f"Error: cannot access the project registry "
-              f"(~/.raptor/projects): {e}", file=sys.stderr)
+        print(_problem(f"Error: cannot access the project registry (~/.raptor/projects): {e}. "
+                       "Check folder permissions, then retry."), file=sys.stderr)
         sys.exit(1)
 
     _op_guard = None
@@ -851,7 +882,7 @@ def main() -> None:
                 if args.topic in sub.choices:
                     sub.choices[args.topic].print_help()
                 else:
-                    print(f"Unknown subcommand: {args.topic}")
+                    print(_problem(f"Unknown subcommand: {args.topic}", "help"))
             else:
                 parser.print_help()
 
@@ -906,6 +937,11 @@ def main() -> None:
             # fields render from imported archives elsewhere, and the
             # print surface should not depend on create's validation.
             _pname = sanitise_for_terminal(p.name, max_len=120)
+            if not _URL_SCHEME_RE.match(args.target):
+                access = os.R_OK | (os.X_OK if Path(args.target).is_dir() else 0)
+                if not os.access(args.target, access):
+                    print(_problem(f"Warning: project created but target is missing or unreadable: {args.target}. "
+                                   "Check the saved path.", f"status {_pname}"), file=sys.stderr)
             print(f"Created project '{_pname}' → "
                   f"{sanitise_for_terminal(str(p.output_dir), max_len=256)}")
             # Creation activates for the creating session and bumps the
@@ -958,13 +994,11 @@ def main() -> None:
                 args.name, args.path = args.path, None
             name = args.name or _get_active_project()
             if not name:
-                print(_red("No project specified. "
-                          "Use: raptor project binary <action> [args] "
-                          "<name>, or set an active project first."))
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(_red(f"Project '{name}' not found."))
+                print(_missing_project(name))
                 return
             project_file = mgr.projects_dir / f"{name}.json"
             if args.action == "list":
@@ -988,7 +1022,7 @@ def main() -> None:
                               f"  [{tag}]")
             elif args.action == "add":
                 if not args.path:
-                    print(_red("add requires a <path> argument"))
+                    print(_problem("add requires a <path> argument", f"help {args.subcommand}"))
                     return
                 resolved_path = Path(
                     _caller_relative(args.path)
@@ -1048,7 +1082,7 @@ def main() -> None:
                 with project_file_lock(project_file):
                     p = mgr.load(name)  # type: ignore[assignment]
                     if not p:
-                        print(_red(f"Project '{name}' not found."))
+                        print(_missing_project(name))
                         return
                     if resolved in p.binaries:
                         if p.binary_witnesses.get(resolved) == digest:
@@ -1070,14 +1104,14 @@ def main() -> None:
                                      f"(pinned sha256 {digest[:12]}…)"))
             elif args.action == "remove":
                 if not args.path:
-                    print(_red("remove requires a <path> argument"))
+                    print(_problem("remove requires a <path> argument", f"help {args.subcommand}"))
                     return
                 resolved = str(Path(args.path).resolve())
                 from .project import project_file_lock
                 with project_file_lock(project_file):
                     p = mgr.load(name)  # type: ignore[assignment]
                     if not p:
-                        print(_red(f"Project '{name}' not found."))
+                        print(_missing_project(name))
                         return
                     if resolved not in p.binaries:
                         print(f"Not present: {resolved}")
@@ -1091,7 +1125,7 @@ def main() -> None:
                 with project_file_lock(project_file):
                     p = mgr.load(name)  # type: ignore[assignment]
                     if not p:
-                        print(_red(f"Project '{name}' not found."))
+                        print(_missing_project(name))
                         return
                     p.binaries = []
                     p.binary_witnesses = {}
@@ -1117,13 +1151,11 @@ def main() -> None:
                 args.name, args.path = args.path, None
             name = args.name or _get_active_project()
             if not name:
-                print(_red("No project specified. "
-                          "Use: raptor project ghidra <action> [args] "
-                          "<name>, or set an active project first."))
+                print(_missing_project())
                 return
             gproj = mgr.load(name)
             if not gproj:
-                print(_red(f"Project '{name}' not found."))
+                print(_missing_project(name))
                 return
             project_file = mgr.projects_dir / f"{name}.json"
             if args.action == "list":
@@ -1143,7 +1175,7 @@ def main() -> None:
                         print(f"  {shown}{marker}")
             elif args.action == "add":
                 if not args.path:
-                    print(_red("add requires a <path.gpr> argument"))
+                    print(_problem("add requires a <path.gpr> argument", f"help {args.subcommand}"))
                     return
                 if any(ord(c) < 0x20 or c == "\x7f" or c == "\x9b"
                        or "\u202a" <= c <= "\u202e"
@@ -1178,7 +1210,7 @@ def main() -> None:
                 with project_file_lock(project_file):
                     gproj = mgr.load(name)
                     if not gproj:
-                        print(_red(f"Project '{name}' not found."))
+                        print(_missing_project(name))
                         return
                     if resolved in gproj.ghidra_projects:
                         print(f"Already attached: {_strip_ctrl(resolved)}")
@@ -1192,7 +1224,7 @@ def main() -> None:
                               "the bundle).")
             elif args.action == "remove":
                 if not args.path:
-                    print(_red("remove requires a <path.gpr> argument"))
+                    print(_problem("remove requires a <path.gpr> argument", f"help {args.subcommand}"))
                     return
                 resolved = str(Path(
                     _caller_relative(args.path)
@@ -1201,7 +1233,7 @@ def main() -> None:
                 with project_file_lock(project_file):
                     gproj = mgr.load(name)
                     if not gproj:
-                        print(_red(f"Project '{name}' not found."))
+                        print(_missing_project(name))
                         return
                     # Match the raw form too (parity with library
                     # detach()): legacy or hand-edited registrations
@@ -1219,7 +1251,7 @@ def main() -> None:
                 with project_file_lock(project_file):
                     gproj = mgr.load(name)
                     if not gproj:
-                        print(_red(f"Project '{name}' not found."))
+                        print(_missing_project(name))
                         return
                     gproj.ghidra_projects = []
                     save_json(project_file, gproj.to_dict())
@@ -1282,11 +1314,11 @@ def main() -> None:
                 note = _legacy_binding_note()
                 if note:
                     print(note)
-                print("No project specified. Use: raptor project status <name>")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _print_layer_header(mgr, name)
             _print_status(p)
@@ -1294,11 +1326,11 @@ def main() -> None:
         elif args.subcommand == "coverage":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             result = _print_coverage(p, detailed=args.detailed, fail_under=args.fail_under)
             if result is False:
@@ -1307,44 +1339,44 @@ def main() -> None:
         elif args.subcommand == "provenance":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _print_provenance(p)
 
         elif args.subcommand == "show":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _print_run_provenance(p, args.run)
 
         elif args.subcommand == "findings":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _print_findings(p, detailed=args.detailed)
 
         elif args.subcommand == "annotations":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _print_annotations(
                 p,
@@ -1424,7 +1456,7 @@ def main() -> None:
                 return
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{args.name}' not found.")
+                print(_missing_project(args.name))
                 return
             if p.expires_at:
                 # Operator override for machine-project auto-expiry:
@@ -1495,7 +1527,7 @@ def main() -> None:
         elif args.subcommand == "delete":
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{args.name}' not found.")
+                print(_missing_project(args.name))
                 return
             if args.purge and not args.yes and p.output_path.exists():
                 # See `core/project/clean.py` for the os.walk +
@@ -1537,16 +1569,17 @@ def main() -> None:
         elif args.subcommand == "notes":
             sources = bool(args.text) + bool(args.file) + bool(getattr(args, "edit", False))
             if sources > 1:
-                print("Specify only one of: text, --file, --edit")
+                print(_problem("Specify only one of: text, --file, --edit", "help notes"))
                 return
             if args.file:
                 p = mgr.load(args.name)  # type: ignore[assignment]
                 if not p:
-                    print(f"Project '{args.name}' not found.")
+                    print(_missing_project(args.name))
                     return
-                path = Path(args.file)
+                # Preserve the final component for the symlink check.
+                path = Path(os.environ.get("RAPTOR_CALLER_DIR", ".")) / args.file
                 if not path.exists():
-                    print(f"File not found: {args.file}")
+                    print(_problem(f"File not found: {args.file}", "help notes"))
                     return
                 # Symlink + size guard. Pre-fix path.read_text() would
                 # follow a symlink (operator points args.file at
@@ -1555,21 +1588,28 @@ def main() -> None:
                 # is generous. Refuse symlinks outright — the legit
                 # use case is "pass a regular text file".
                 if path.is_symlink():
-                    print(f"Refusing symlinked notes file: {args.file}")
+                    print(_problem(f"Refusing symlinked notes file: {args.file}", "help notes"))
                     return
                 try:
+                    if not path.is_file():
+                        print(_problem(f"Expected a regular notes file: {args.file}", "help notes"))
+                        return
                     size = path.stat().st_size
                 except OSError as e:
-                    print(f"Cannot stat {args.file}: {e}")
+                    print(_problem(f"Cannot stat {args.file}: {e}", "help notes"))
                     return
                 _NOTES_MAX_BYTES = 1 * 1024 * 1024
                 if size > _NOTES_MAX_BYTES:
-                    print(
+                    print(_problem(
                         f"Notes file exceeds {_NOTES_MAX_BYTES}-byte cap "
-                        f"(got {size}). Trim before passing."
-                    )
+                        f"(got {size}). Trim before passing.", "help notes"
+                    ))
                     return
-                mgr.update_notes(args.name, path.read_text(encoding="utf-8").strip())
+                try:
+                    notes = path.read_text(encoding="utf-8")
+                except UnicodeDecodeError as exc:
+                    raise ValueError("Notes must be a UTF-8 text file.") from exc
+                mgr.update_notes(args.name, notes.strip())
                 print("Notes updated.")
             elif getattr(args, "edit", False):
                 if not os.isatty(0):
@@ -1579,7 +1619,7 @@ def main() -> None:
                 import subprocess
                 p = mgr.load(args.name)  # type: ignore[assignment]
                 if not p:
-                    print(f"Project '{args.name}' not found.")
+                    print(_missing_project(args.name))
                     return
                 editor = os.environ.get("EDITOR", os.environ.get("VISUAL", "vi"))
                 # Validate $EDITOR / $VISUAL: must resolve to an
@@ -1649,7 +1689,7 @@ def main() -> None:
                     # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
                     result = subprocess.run(editor_argv + [tf_path], check=False)
                     if result.returncode != 0:
-                        print("Editor exited with error. Notes unchanged.")
+                        print(_problem("Editor exited with error. Notes unchanged.", "help notes"))
                         return
                     new_notes = Path(tf_path).read_text(encoding="utf-8").strip()
                     mgr.update_notes(args.name, new_notes)
@@ -1668,7 +1708,7 @@ def main() -> None:
                     print(escape_nonprintable(p.notes, preserve_newlines=True)
                           if p.notes else "(no notes)")
                 else:
-                    print(f"Project '{args.name}' not found.")
+                    print(_missing_project(args.name))
 
         elif args.subcommand == "add":
             added = mgr.add_directory(args.name,
@@ -1693,8 +1733,8 @@ def main() -> None:
                               f"{sanitise_for_terminal(str(target), max_len=256)}")
                         break
                 if not target:
-                    print("No project by that name, no --target, and no run "
-                          "records a target — pass --target explicitly.")
+                    print(_problem("No project by that name, no --target, and no run "
+                                   "records a target — pass --target explicitly.", "help adopt"))
                     return
             existed_before = mgr.load(args.name) is not None
             total = 0
@@ -1736,11 +1776,11 @@ def main() -> None:
         elif args.subcommand == "correlate":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _do_correlate(p, json_out=args.json_out)
 
@@ -1748,15 +1788,15 @@ def main() -> None:
             from .diff import diff_runs
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{args.name}' not found.")
+                print(_missing_project(args.name))
                 return
             dir1 = p.output_path / args.run1
             dir2 = p.output_path / args.run2
             if not dir1.exists():
-                print(f"Run not found: {args.run1}")
+                print(_problem(f"Run not found: {args.run1}", "help show"))
                 return
             if not dir2.exists():
-                print(f"Run not found: {args.run2}")
+                print(_problem(f"Run not found: {args.run2}", "help show"))
                 return
             result = diff_runs(dir1, dir2)
             print(f"Diff: {args.run1} (baseline) → {args.run2}")
@@ -1766,19 +1806,19 @@ def main() -> None:
             from .annotations_diff import diff_annotations, format_diff
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             dir1 = p.output_path / args.run_a
             dir2 = p.output_path / args.run_b
             if not dir1.exists():
-                print(f"Run not found: {args.run_a}")
+                print(_problem(f"Run not found: {args.run_a}", "help annotations-diff"))
                 return
             if not dir2.exists():
-                print(f"Run not found: {args.run_b}")
+                print(_problem(f"Run not found: {args.run_b}", "help annotations-diff"))
                 return
             result = diff_annotations(dir1, dir2)
             print(format_diff(result), end="")
@@ -1786,11 +1826,11 @@ def main() -> None:
         elif args.subcommand == "report":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             from .report import generate_project_report
             from core.reporting.options import options_from_args
@@ -1810,7 +1850,7 @@ def main() -> None:
             from .export import export_project
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{args.name}' not found.")
+                print(_missing_project(args.name))
                 return
             p.sweep_stale_runs(keep_latest=True)
             project_json = mgr.projects_dir / f"{args.name}.json"
@@ -1828,8 +1868,8 @@ def main() -> None:
             if args.sha256:
                 actual = sha256_file(zip_path)
                 if actual != args.sha256.lower():
-                    print(f"Hash mismatch: expected {args.sha256.lower()}, got {actual}",
-                          file=sys.stderr)
+                    print(_problem(f"Hash mismatch: expected {args.sha256.lower()}, got {actual}. "
+                                   "Verify the archive with its sender.", "help import"), file=sys.stderr)
                     sys.exit(1)
             result = import_project(zip_path, mgr.projects_dir,
                                     force=args.force)
@@ -1848,28 +1888,32 @@ def main() -> None:
         elif args.subcommand == "clean":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _do_clean(p, args.keep, args.dry_run, args.yes, dedup=args.dedup)
 
         elif args.subcommand == "merge":
             name = args.name or _get_active_project()
             if not name:
-                print("No project specified.")
+                print(_missing_project())
                 return
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
-                print(f"Project '{name}' not found.")
+                print(_missing_project(name))
                 return
             _do_merge(p, args.type, args.yes)
 
-    except (ValueError, FileExistsError, OpLockContention) as e:
+    except (ValueError, FileExistsError, FileNotFoundError, PermissionError,
+            NotADirectoryError, IsADirectoryError, OpLockContention) as e:
         try:
-            print(f"Error: {e}", file=sys.stderr)
+            hint = f"help {args.subcommand}"
+            if str(e).startswith("Project '") and ("not found" in str(e) or "already exists" in str(e)):
+                hint = "list"
+            print(_problem(f"Error: {e}", hint), file=sys.stderr)
             sys.exit(1)
         except BaseException:
             _op_exception = sys.exc_info()
@@ -2174,13 +2218,11 @@ def _resolve_project_or_exit(mgr, name):
     message when neither resolves or the project doesn't exist."""
     name = name or _get_active_project()
     if not name:
-        print(_red("No project specified and no active project. "
-                   "Pass a project name or run 'raptor project use "
-                   "<name>' first."), file=sys.stderr)
+        print(_missing_project(), file=sys.stderr)
         sys.exit(1)
     p = mgr.load(name)
     if not p:
-        print(_red(f"Project '{name}' not found."), file=sys.stderr)
+        print(_missing_project(name), file=sys.stderr)
         sys.exit(1)
     return name, p
 
@@ -2189,13 +2231,11 @@ def _handle_graph(mgr, args: argparse.Namespace) -> None:
     """Manage the persistent /understand graph store for a project."""
     name = args.name or _get_active_project()
     if not name:
-        print(_red("No project specified. "
-                    "Use: raptor project graph <action> <name>, "
-                    "or set an active project first."))
+        print(_missing_project())
         return
     p = mgr.load(name)
     if not p:
-        print(_red(f"Project '{name}' not found."))
+        print(_missing_project(name))
         return
 
     from core.understand_graph import graph_path_for_run
@@ -2299,13 +2339,11 @@ def _handle_ledger(mgr, args: argparse.Namespace) -> None:
         args.name, args.artifact = args.artifact, None
     name = args.name or _get_active_project()
     if not name:
-        print(_red("No project specified. "
-                   "Use: raptor project ledger <action> [...] <name>, "
-                   "or set an active project first."))
+        print(_missing_project())
         return
     p = mgr.load(name)
     if not p:
-        print(_red(f"Project '{name}' not found."))
+        print(_missing_project(name))
         return
 
     from core.engagement.ledger import (
@@ -2496,8 +2534,7 @@ def _handle_settings(mgr, args: argparse.Namespace) -> None:
             print(f"  {k:<{width}}  {v or '(unset)'}")
         return
     if value is None:
-        print(_red(f"set requires a value: raptor project set {key} "
-                   f"<value> [<name>]"), file=sys.stderr)
+        print(_problem(f"set requires a value for {key}", "help set"), file=sys.stderr)
         sys.exit(1)
     mgr.update_setting(name, key, value)
     print(_green(f"Set {key} on '{name}'"))
@@ -2524,16 +2561,16 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             args.name = args.action
             args.action = "show"
         else:
-            print(_red(f"Unknown threat-model action: {args.action}"))
+            print(_problem(f"Unknown threat-model action: {args.action}", "help threat-model"))
             return
 
     name = args.name or _get_active_project()
     if not name:
-        print(_red("No project specified. Use: raptor project threat-model init <name>"))
+        print(_missing_project())
         return
     project = mgr.load(name)
     if not project:
-        print(_red(f"Project '{name}' not found."))
+        print(_missing_project(name))
         return
 
     # Path-containment defence: ``project.threat_model_path`` is
@@ -2965,7 +3002,7 @@ def _print_run_provenance(project, run_query) -> None:
     exact = [d for d in runs if d.name == run_query]
     matches = exact or [d for d in runs if run_query in d.name]
     if not matches:
-        print(f"No run matching '{run_query}' in project '{project.name}'.")
+        print(_problem(f"No run matching '{run_query}' in project '{project.name}'.", "help show"))
         return
     if len(matches) > 1:
         print(f"Ambiguous '{run_query}' — matches {len(matches)} runs:")

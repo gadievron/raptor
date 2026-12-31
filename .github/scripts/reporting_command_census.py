@@ -56,7 +56,7 @@ def _callee(node, imports, module):
     return ""
 
 
-def _flow(nodes, parameters, imports, module, registrars):
+def _flow(nodes, parameters, imports, module, registrars, parser_classes):
     bindings = {name: {"argument:" + name} for name in parameters}
     enabled, literal_flags, declarations, containers = set(), {}, [], set()
     loops = []
@@ -93,6 +93,14 @@ def _flow(nodes, parameters, imports, module, registrars):
                             name = keyword.value.value
                         if keyword.arg == "add_help" and isinstance(keyword.value, ast.Constant) and keyword.value.value is False:
                             kind = "fragment"
+                elif (isinstance(value.func, ast.Name) and value.func.id in parser_classes
+                      and value.func.id not in bindings and value.func.id not in imports):
+                    # Confirm a local subclass is a command container only
+                    # when the same instance creates subparsers below.
+                    kind = "possible container"
+                    for keyword in value.keywords:
+                        if keyword.arg == "prog" and isinstance(keyword.value, ast.Constant):
+                            name = keyword.value.value
                 if kind:
                     parents = set()
                     for keyword in value.keywords:
@@ -133,6 +141,7 @@ def _flow(nodes, parameters, imports, module, registrars):
                             argument = node.args[index]
                     enabled.update(_references(argument, bindings))
     enabled.update(reference for reference, flags in literal_flags.items() if REPORT_FLAGS <= flags)
+    declarations = [d for d in declarations if d[3] != "possible container" or d[1] in containers]
     for _ in declarations:
         inherited = {identity for _, identity, _, _, parents in declarations if parents & enabled}
         if inherited <= enabled:
@@ -147,6 +156,7 @@ def census(root: Path) -> list[dict]:
         sources.update(p for p in (root / folder).rglob("*.py")
                        if "tests" not in p.relative_to(root).parts and not p.name.startswith("test_"))
     scopes = []
+    parser_classes = {}
     for path in sorted(sources):
         try:
             source = path.read_text()
@@ -164,6 +174,10 @@ def census(root: Path) -> list[dict]:
             package = ".".join(parts[:-1])
         module = ".".join(parts)
         global_imports = _imports(tree.body, package)
+        parser_classes[str(relative)] = {
+            cls.name for cls in tree.body if isinstance(cls, ast.ClassDef)
+            and any(_callee(base, global_imports, module) == "argparse.ArgumentParser" for base in cls.bases)
+        }
         declarations = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
         for scope_node in [tree, *declarations]:
             nodes = list(_nodes(scope_node))
@@ -183,10 +197,10 @@ def census(root: Path) -> list[dict]:
     # is reached. Cycles without flag evidence stop without granting coverage.
     for _ in range(16):
         changed = False
-        for _, module, scope, nodes, names, imports, key, positional_count in scopes:
+        for source, module, scope, nodes, names, imports, key, positional_count in scopes:
             if key is None:
                 continue
-            enabled, _, _ = _flow(nodes, names, imports, module, registrars)
+            enabled, _, _ = _flow(nodes, names, imports, module, registrars, parser_classes[source])
             registered = {name for name in names if "argument:" + name in enabled}
             if registered and registrars.get(key) != (names, registered, positional_count):
                 registrars[key] = names, registered, positional_count
@@ -195,7 +209,7 @@ def census(root: Path) -> list[dict]:
             break
     records = []
     for source, module, scope, nodes, names, imports, _, _ in scopes:
-        enabled, declarations, containers = _flow(nodes, names, imports, module, registrars)
+        enabled, declarations, containers = _flow(nodes, names, imports, module, registrars, parser_classes[source])
         for line, identity, name, kind, _ in declarations:
             supported = identity in enabled
             records.append({"source": source, "line": line, "scope": scope, "leaf_declaration": name,
