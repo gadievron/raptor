@@ -544,6 +544,30 @@ def test_lockfile_dedup_across_targets(tmp_path: Path) -> None:
     assert len(deps) == 1
 
 
+@pytest.mark.parametrize("first, second", [
+    ("Transitive", "Direct"),
+    ("Direct", "Transitive"),
+])
+def test_lockfile_direct_in_any_target(tmp_path: Path, first: str, second: str) -> None:
+    import json
+
+    body = json.dumps({"dependencies": {
+        "net6.0": {
+            "Foo": {"type": first, "resolved": "1.0.0"},
+            "Bar": {"type": "Transitive", "resolved": "1.0.0"},
+        },
+        "net8.0": {"Foo": {"type": second, "resolved": "1.0.0"}},
+        "net9.0": {"Foo": {"type": "Transitive", "resolved": "2.0.0"}},
+    }})
+    deps = parse_lockfile(_write(tmp_path, body, "packages.lock.json"))
+    assert [(d.name, d.version, d.direct) for d in deps] == [
+        ("Foo", "1.0.0", True),
+        ("Bar", "1.0.0", False),
+        ("Foo", "2.0.0", False),
+    ]
+    assert "type='direct'" in deps[0].parser_confidence.reason
+
+
 # ---------------------------------------------------------------------------
 # Discovery → parser dispatch
 # ---------------------------------------------------------------------------

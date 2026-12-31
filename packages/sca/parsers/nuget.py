@@ -583,8 +583,9 @@ def parse_packages_config(path: Path) -> list[Dependency]:
 
 @register(filenames=["packages.lock.json"])
 def parse_lockfile(path: Path) -> list[Dependency]:
-    """Parse a NuGet ``packages.lock.json`` and emit one Dependency per
-    resolved entry.
+    """Parse a NuGet ``packages.lock.json`` and emit each resolved package version once.
+
+    A package version is direct if any target framework lists it as direct.
 
     Shape:
         {
@@ -614,8 +615,7 @@ def parse_lockfile(path: Path) -> list[Dependency]:
 
     if not isinstance(data, dict):
         return []
-    out: list[Dependency] = []
-    seen_keys: set = set()
+    by_key: dict[str, Dependency] = {}
     deps_block = data.get("dependencies") or {}
     if not isinstance(deps_block, dict):
         return []
@@ -648,11 +648,11 @@ def parse_lockfile(path: Path) -> list[Dependency]:
                 ),
                 source_kind="lockfile",
             )
-            if dep.key() in seen_keys:
-                continue
-            seen_keys.add(dep.key())
-            out.append(dep)
-    return out
+            key = dep.key()
+            previous = by_key.get(key)
+            if previous is None or (direct and not previous.direct):
+                by_key[key] = dep
+    return list(by_key.values())
 
 
 # ---------------------------------------------------------------------------
