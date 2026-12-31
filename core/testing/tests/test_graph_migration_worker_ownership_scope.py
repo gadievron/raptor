@@ -7,7 +7,7 @@ import packages.binary_analysis.tests.test_graph_store as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -68,7 +68,7 @@ def test_graph_openers_retire_before_database_scope_exit(phase, tmp_path):
     original_thread = threading.Thread
     original_import = builtins.__import__
     original_open = native.open_graph
-    with exercise(phase, tmp_path) as (invoke, threads):
+    with _exercise(phase, tmp_path) as (invoke, threads):
         if phase == "normal":
             invoke()
         else:
