@@ -1,5 +1,6 @@
 import argparse, ast, hashlib, json, os, shutil, sys, tempfile
 from pathlib import Path
+import runpy
 from types import SimpleNamespace
 parser=argparse.ArgumentParser()
 parser.add_argument('root',type=Path)
@@ -14,20 +15,10 @@ def audit(event, values):
 sys.addaudithook(audit)
 
 # Only the fixed catalogue beside this child can approve the input file.
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Duplicate launch catalogue field")
-    return fields
-
-
 source_name = "packages/joern/tests/test_netns_forwarder.py"
 p = a.root / source_name
 b = p.read_bytes()
-catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
-reviewed = json.loads(
-    catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
-)["sources"][source_name]
+reviewed = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch_catalogue.py"))["load"]()["sources"][source_name]
 assert hashlib.sha256(b).hexdigest() == reviewed
 
 # Keep the fixture itself under separate review before dropping its decorator.

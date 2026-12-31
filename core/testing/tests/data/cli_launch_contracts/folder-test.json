@@ -1,0 +1,17 @@
+{
+  "sources": {
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+  },
+  "shell_routers": {},
+  "sites": [
+    {
+      "index": 6336,
+      "path": "test/data/python_sql_injection.py",
+      "scope": "convert_file",
+      "signature": "e6be84da47d5c25edc471f94288c2f690234feb09c8fc28f25952b2044c50b8e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "This file conversion call is part of the Python example read by the tests. The example uses a shell command to request an image conversion."
+    }
+  ]
+}

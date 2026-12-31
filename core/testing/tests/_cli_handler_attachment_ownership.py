@@ -1,4 +1,5 @@
 from pathlib import Path
+import runpy
 import ast, errno, hashlib, json, logging, os, sys
 from collections.abc import Callable
 from contextlib import ExitStack, contextmanager
@@ -25,10 +26,7 @@ fixtures = json.loads(
     (data / "logging_fixture_sources.json").read_text(encoding="utf-8"),
     object_pairs_hook=_unique_fields,
 )
-launch = json.loads(
-    (data / "cli_launch_contracts.json").read_text(encoding="utf-8"),
-    object_pairs_hook=_unique_fields,
-)["sources"]
+launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch_catalogue.py"))["load"]()["sources"]
 fixture_name = "core/testing/tests/test_logging_state.py"
 helper_name = "core/testing/logging_state.py"
 producer_name = "core/logging/__init__.py"

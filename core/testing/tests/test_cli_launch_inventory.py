@@ -1,6 +1,7 @@
 """Check the repository launch catalogue and the commands used to build it."""
 
 from pathlib import Path
+from core.testing.launch_catalogue import load as load_catalogue
 
 import pytest
 
@@ -50,7 +51,6 @@ def test_census_paths_skip_without_usable_git(failure, monkeypatch, tmp_path):
 @pytest.mark.slow
 def test_repository_launch_contracts_are_closed():
     import hashlib
-    import json
     import re
     from collections import Counter
 
@@ -58,7 +58,7 @@ def test_repository_launch_contracts_are_closed():
 
     root = Path(__file__).resolve().parents[3]
     paths = _census_paths(root)
-    catalogue = json.loads((Path(__file__).parent / "data/cli_launch_contracts.json").read_text())
+    catalogue = load_catalogue()
     rows = inventory(root, paths)
     actual = Counter((row["path"], row["scope"], row["signature"]) for row in rows)
     expected = Counter()
@@ -113,10 +113,8 @@ def test_cli_help_launch_helpers_carry_launch_owning_contracts():
     ``standalone`` would falsely claim the reviewed shared launchers
     (``run_standalone_cli``/``standalone_cli_env``) own these commands.
     """
-    import json
 
-    catalogue = json.loads(
-        (Path(__file__).parent / "data/cli_launch_contracts.json").read_text())
+    catalogue = load_catalogue()
     helpers = {
         (".github/tests/test_libexec_help_contract.py", "_run_help"),
         (".github/tests/test_libexec_help_contract.py", "_help_output"),

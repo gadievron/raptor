@@ -1,0 +1,125 @@
+{
+  "sources": {
+    ".devcontainer/test_devcontainer.py": "00c05a56b81f19a6fe0bd9890c0bee220f3c2954d70dd69e48770c6cc0f2ab62"
+  },
+  "shell_routers": {},
+  "sites": [
+    {
+      "index": 43,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Start the development container checks using the options supplied on the command line."
+    },
+    {
+      "index": 44,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_binary",
+      "signature": "93cfac11b8600d5c693d976db5195dc67258dcd7aa842334567030eb94b4d09d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask the selected program for its version and give it ten seconds to respond."
+    },
+    {
+      "index": 45,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_binary",
+      "signature": "d07618cb4f4265e20daed63f09360a06ef8a9baa4bc31806dde8e229dcb0f9f1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the CodeQL installation wrapper ten seconds to report its installation status."
+    },
+    {
+      "index": 46,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_compiler_feature",
+      "signature": "a02fd2ce4bd2682d8614c9b4111b3f8869f7ab7416614d26b6df5998320731e4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the C compiler ten seconds to check whether it supports AddressSanitizer for the sample file."
+    },
+    {
+      "index": 47,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_compiler_feature",
+      "signature": "cf29a6a3ca512c33ccbc2386fc0b9f8337213788a651d832556fc2aa7ff82dbb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the C++ compiler ten seconds to build the sample using C++17."
+    },
+    {
+      "index": 48,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_compiler_feature",
+      "signature": "ddc0aa0495ddf1af0acfe7fed6359803d48116985249e432ce3576530c00a938",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the C compiler ten seconds to check whether it supports function instrumentation."
+    },
+    {
+      "index": 49,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_compiler_feature",
+      "signature": "ee571281d069bb755e92c2e456fcfa0cbda39dad40c398c9dc8f9db89326b9b5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the C compiler ten seconds to compile the sample with coverage enabled."
+    },
+    {
+      "index": 50,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_library",
+      "signature": "296e6c7db0904377c2d840039f3914d92817db85dfc195be6c8246a4d53280d8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask the package configuration tool whether the selected library is available. Allow five seconds."
+    },
+    {
+      "index": 51,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "check_library",
+      "signature": "e09fae2345445bf8c4d58664a51b1099196842d6a1a950347a0514a093e8d2d2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the system linker cache five seconds to list the libraries it knows about."
+    },
+    {
+      "index": 52,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "main",
+      "signature": "8564cb13d06ed01516df3a682ae8776ac2f340e6bff3cdc61888ae2f693ec3fa",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the requested container checks with the selected reporting and skip options."
+    },
+    {
+      "index": 53,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "run_all_tests",
+      "signature": "12e3641a515f0d322f486b8735f2d903d552d6a438fac4c0a85047886810e7e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check support for each requested compiler feature by building a small sample."
+    },
+    {
+      "index": 54,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "run_all_tests",
+      "signature": "dff8d7f4286831296b41657588bdda46fb2e799a774b1a73865bcf378e2c1808",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Look for each required library using the container's package information or linker cache."
+    },
+    {
+      "index": 55,
+      "path": ".devcontainer/test_devcontainer.py",
+      "scope": "run_all_tests",
+      "signature": "e4aae33553f429c78098fad8d43755e4f92c55d1e653856453ccb18a36f5457e",
+      "count": 6,
+      "contract": "non-cli-probe",
+      "purpose": "Check whether each requested program is available and can report its version or installation status."
+    }
+  ]
+}

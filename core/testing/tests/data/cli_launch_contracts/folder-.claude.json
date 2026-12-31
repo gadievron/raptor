@@ -1,0 +1,403 @@
+{
+  "sources": {
+    ".claude/skills/crash-analysis/rr-debugger/scripts/test_crash_trace.py": "41a9515d5424658e938b13feb0db84aacf3a916ff9f74c5add6f9d69e586e315",
+    ".claude/skills/crash-analysis/tests/test_line_checker.py": "1e6e31c3d2cde0a34b66cc55bdda870221cffe81e0b83d9cc23976dec89282a6",
+    ".claude/skills/crash-analysis/tests/test_trace_instrument.py": "408872e0d85719261aff2bd0fabef116a8d37c922117bcb8ebe51ee845774f90",
+    ".claude/skills/oss-forensics/github-evidence-kit/conftest.py": "0e7065122bd2e7a0f9fc8f4d7d35405b263daf0945cf6c1cff0ab1d619bbfba9",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/conftest.py": "109dfe145f4226ed538b816bf2af0bcedb95427e39e57ee3b0fc1f5b59606dcc",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py": "9b1e2beb99e6e392e28974d3f7e28c77154ee55fc8b7b79c22602d62611c9c3a",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py": "114c57b48c96e67c12df5db9f2151ef56d28e9a902274fb41e247d7599ecde3d",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/test_integration.py": "e3e98a4128fb296ade327e627d5eb0e913521cdbd2db1f0ab43261d70ed958d9",
+    ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py": "a8a0a240e86b0dbce91bbe5bbff1189a0d27200ed37b062459af7a25c5a8df41"
+  },
+  "shell_routers": {},
+  "sites": [
+    {
+      "index": 0,
+      "path": ".claude/skills/crash-analysis/rr-debugger/scripts/test_crash_trace.py",
+      "scope": "",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the crash trace script as a Python module so the tests can call its parsing functions directly."
+    },
+    {
+      "index": 1,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestNoShellInjection.test_option_shaped_source_not_passed_to_gcov",
+      "signature": "b38b6418902873b3b7e36c4646f896cb7eee3fa6e5623017cbf2a1a561dcc8d5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the line checker a file name that looks like an option. Check that the coverage tool never receives it as an option."
+    },
+    {
+      "index": 2,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestNoShellInjection.test_shell_metacharacters_never_execute",
+      "signature": "36913760f0b32409c19b52be1cc3226fa54a4c25af38ddc3018c6f4a75637639",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Pass a file name containing shell punctuation to the line checker and verify that the punctuation is treated as text."
+    },
+    {
+      "index": 3,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestVerdictAgainstRealGcov.test_executed_line_reports_executed",
+      "signature": "3853f072bd850d5a18cd62dacc1aab43907dd853d703660cc7af240a487cd164",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask the line checker about a line that the sample program ran and verify that it reports execution."
+    },
+    {
+      "index": 4,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestVerdictAgainstRealGcov.test_gcov_regenerated_without_shell",
+      "signature": "aa893ef4007f154fe44a73d9b58d80f21cd66459765c7b7837ef810a3de5fb51",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the line checker without an existing coverage report. Check that it creates the report without starting a shell."
+    },
+    {
+      "index": 5,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestVerdictAgainstRealGcov.test_gcov_regenerated_without_shell",
+      "signature": "d28daa4263e27192d31d007ff36d236dfe8911609d50712d88b122ea64aad256",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile and run the sample program to produce the raw coverage files. Leave report creation to the line checker."
+    },
+    {
+      "index": 6,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestVerdictAgainstRealGcov.test_mixed_queries_exit_nonzero",
+      "signature": "f6e4da5de19f70493c4f3c5f36318d0e4f8425c43da7061bf510c43b7846fc73",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Request both a covered and an uncovered line and verify that the line checker returns a nonzero status."
+    },
+    {
+      "index": 7,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "TestVerdictAgainstRealGcov.test_unexecuted_line_reports_not_executed",
+      "signature": "3c42e28ab437e2204e613d29b4395952d15676adf46aa1fa94b5d1b65fce0fdc",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Ask about a line the sample program skipped and check that the report marks it as unexecuted."
+    },
+    {
+      "index": 8,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "_run",
+      "signature": "17e404382892073dd9fc124c9bd43f3873c89b62e65a4d6df096d7a3d835db57",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run a line coverage test command in the selected directory with a 120-second timeout. Capture its output and exit status."
+    },
+    {
+      "index": 9,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "checker",
+      "signature": "f731d3df80e0104b05219f1756edb6478dc8af8e9485a19e1d7a2c7f2f8d13e4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile the line checker as a C++17 program for the coverage tests."
+    },
+    {
+      "index": 10,
+      "path": ".claude/skills/crash-analysis/tests/test_line_checker.py",
+      "scope": "coverage_dir",
+      "signature": "40f3b1c72e5911f9d0bd0d6715ddbd6182add48d3cbe1d8499fbc3bfd8a91e98",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile the C example with coverage enabled, run it and generate a coverage report for the line checker."
+    },
+    {
+      "index": 11,
+      "path": ".claude/skills/crash-analysis/tests/test_trace_instrument.py",
+      "scope": "_run",
+      "signature": "17e404382892073dd9fc124c9bd43f3873c89b62e65a4d6df096d7a3d835db57",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the requested build step for the tracing library in the test directory and capture its output. Allow 120 seconds."
+    },
+    {
+      "index": 12,
+      "path": ".claude/skills/crash-analysis/tests/test_trace_instrument.py",
+      "scope": "test_documented_build_commands_succeed",
+      "signature": "629d269817a6d5406daab2e05eb95f52a4c904e47cfd89a718df9a85b6e7291f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile the tracing library's sample source into a position-independent object file."
+    },
+    {
+      "index": 13,
+      "path": ".claude/skills/crash-analysis/tests/test_trace_instrument.py",
+      "scope": "test_documented_build_commands_succeed",
+      "signature": "efc29459acb98ac85585a8710c5cdf1e1e1dd91932d83f2ddaa40af7acc9104e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Link the compiled object into a shared library and check that the build succeeds."
+    },
+    {
+      "index": 14,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/conftest.py",
+      "scope": "pytest_configure",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the project's pytest configuration when the test bridge finds it in the expected repository."
+    },
+    {
+      "index": 15,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.repo",
+      "signature": "06dc2d5c8d46245ddb848efd8a47a474e59b255c3c77310037bfbb6f8a041b81",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Commit the sample file with a subject and body so the Git reader can check both parts of the message."
+    },
+    {
+      "index": 16,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.repo",
+      "signature": "2c7264bbdc218ad52f22666a4cc04f3978bbce8dd540325f2446dfaacd2a5392",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Initialize a Git repository in the temporary directory used by the client tests."
+    },
+    {
+      "index": 17,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.repo",
+      "signature": "ad8e3f9c8ba9dc461cf9fd5423b025ec0271c9c45742392463135e898279c2d0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create an empty initial commit to give the sample repository a starting point."
+    },
+    {
+      "index": 18,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.repo",
+      "signature": "c0eccdd751039d64e974488e812486ce84e0de894b6fa912a0be9a2ca69ab9f2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage the sample text file for the next commit in the temporary repository."
+    },
+    {
+      "index": 19,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.repo._git",
+      "signature": "da4dcc224439ef2c86b4167b1fcd3f31ea097e8858098d7499f2ace70f31bc17",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run a Git command in the test repository with a 30-second timeout and collect its output."
+    },
+    {
+      "index": 20,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence",
+      "signature": "354bba9b866093da571a6879da9955b22a5ca8f5a32602c5d938cad55901fb59",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make a second branch in the temporary repository, start a commit on it or go back to the first branch."
+    },
+    {
+      "index": 21,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence",
+      "signature": "5f2e489cf726d2cb8de81fdf23b626491496693bfa8a1ad3193099d6e18a3198",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make a second branch in the temporary repository, start a commit on it or go back to the first branch."
+    },
+    {
+      "index": 22,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence",
+      "signature": "be974ef7c98d0f8b7143adbfc608a190d5d42fe4eba77f94cf227803467ff512",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make a second branch in the temporary repository, start a commit on it or go back to the first branch."
+    },
+    {
+      "index": 23,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_git_client.py",
+      "scope": "TestAgainstRealRepo.test_the_history_of_all_branches_is_kept_as_evidence._git",
+      "signature": "6211b577111ecbd19103c96222d8c23860f2cafc6b6190a2137dbd9696a2c99e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run Git in the temporary repository, for at most 30 seconds a command, to add a second branch."
+    },
+    {
+      "index": 24,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_appends_to_existing_store",
+      "signature": "c27f040ad6ad55382e6a2ee215ec7b2e0d41a8cda1f0c086801498e51eb7fc4b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Import the second day's sample events into an existing store and check that both days' records remain."
+    },
+    {
+      "index": 25,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_appends_to_existing_store",
+      "signature": "dd23f6ee25d78993c63232471d21ff8bb8c5e2feb50d937380ef4fd91840c6d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Import the first day's sample events to create the store used by the append check."
+    },
+    {
+      "index": 26,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_bare_list_accepted",
+      "signature": "dd23f6ee25d78993c63232471d21ff8bb8c5e2feb50d937380ef4fd91840c6d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Pass the event importer a plain list of rows and check that it accepts them."
+    },
+    {
+      "index": 27,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_envelope_rows_ingested",
+      "signature": "dd23f6ee25d78993c63232471d21ff8bb8c5e2feb50d937380ef4fd91840c6d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the importer a document with a rows field and check that the expected records are stored."
+    },
+    {
+      "index": 28,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_non_object_row_skipped",
+      "signature": "dd23f6ee25d78993c63232471d21ff8bb8c5e2feb50d937380ef4fd91840c6d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Include a row that is not an object and check that the importer skips that row."
+    },
+    {
+      "index": 29,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_stdin_rows",
+      "signature": "cfcd329a9c4fed9f27846d3d7cb05ff9212f719e9248a6a0c2b05ae50014d757",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Send the sample events to the importer through standard input and check the stored records."
+    },
+    {
+      "index": 30,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestIngest.test_unsupported_event_type_skipped_not_fatal",
+      "signature": "dd23f6ee25d78993c63232471d21ff8bb8c5e2feb50d937380ef4fd91840c6d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Include an unsupported event type and check that the importer skips it without failing the import."
+    },
+    {
+      "index": 31,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestInputErrors.test_malformed_rows_json",
+      "signature": "cb14536fa6c74262ffe9b2e1fa53a9c4f4f2eca5bc30dfef2aada106ccbce81f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the importer malformed JSON and check that it reports the input error."
+    },
+    {
+      "index": 32,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestInputErrors.test_missing_rows_file",
+      "signature": "1ee809cb694c2b4dcd1b2d49f5bca520b14ef3a5a1f1448a80f07ba0535988da",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Request an import from a missing file and check that the command reports the missing input."
+    },
+    {
+      "index": 33,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestInputErrors.test_object_without_rows_key",
+      "signature": "cb14536fa6c74262ffe9b2e1fa53a9c4f4f2eca5bc30dfef2aada106ccbce81f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Supply a JSON object with no rows field and verify that the importer rejects it."
+    },
+    {
+      "index": 34,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "TestInputErrors.test_table_is_required",
+      "signature": "8d7bab474fd82bc17c2edfa21d2dc63e0bc596dcd703bd92a54362ec8e35e22f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Omit the table name and check that the command reports the missing argument."
+    },
+    {
+      "index": 35,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_ingest_bq_events.py",
+      "scope": "_run",
+      "signature": "c5a3800520bf335bc0a21e4d26efb541123dbbe853d4299d8ec821eef53aac49",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the event importer up to 30 seconds to read the supplied sample rows from a file or standard input. Return the command's output and status."
+    },
+    {
+      "index": 36,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_integration.py",
+      "scope": "TestLocalGitIntegration.temp_repo",
+      "signature": "4b2c672796c46d671d6f4f12348799344e3158235748580f61b3c7bcc813c275",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give Git 30 seconds to make a shallow copy of the public project repository. The read-only client checks share this copy."
+    },
+    {
+      "index": 37,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py",
+      "scope": "_load_bridge_module",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the kit's pytest configuration in this process to check how it finds the project configuration."
+    },
+    {
+      "index": 38,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py",
+      "scope": "_run_pytest",
+      "signature": "a28a84647bda7041d7a2f0e12379887e727c3c9a78199a90f24d7eb3adb31ca2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run pytest on the temporary copy of the kit with a 120-second timeout and capture its output."
+    },
+    {
+      "index": 39,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py",
+      "scope": "test_foreign_conftest_never_executed",
+      "signature": "5318930ee3da9a6afe3ac0576087e737d0359441c2978a0c7d974b283a1c5146",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the copied kit's tests beside an unrelated pytest configuration. Verify that the unrelated file is never executed."
+    },
+    {
+      "index": 40,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py",
+      "scope": "test_standalone_copy_runs_self_contained",
+      "signature": "5318930ee3da9a6afe3ac0576087e737d0359441c2978a0c7d974b283a1c5146",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the kit's tests outside the project checkout and check that the standalone copy works by itself."
+    },
+    {
+      "index": 41,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py",
+      "scope": "test_walk_is_shallow_safe",
+      "signature": "e35bffcfdbcf6c11f1733e746df103f9af38bb2d70c93c8581e9b229d976e0ab",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the pytest configuration bridge and search for the repository from the filesystem root and a nonexistent directory one level below it. Verify that both searches return None."
+    },
+    {
+      "index": 42,
+      "path": ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py",
+      "scope": "test_walk_refuses_foreign_conftest",
+      "signature": "e35bffcfdbcf6c11f1733e746df103f9af38bb2d70c93c8581e9b229d976e0ab",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the configuration bridge and verify that it refuses an unrelated parent configuration."
+    }
+  ]
+}

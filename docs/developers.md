@@ -869,7 +869,19 @@ passing unit test does not establish, such as registered call sites, artifact
 consumers, and reviewed exceptions. Documentation references can affect some
 findings, so include relevant gates after documentation changes or a rebase.
 
-[CI controls](ci-controls.md#gate-details-and-local-reproduction) owns the
-control inventory, triggers, and local commands.
+[CI controls](ci-controls.md#gate-details-and-local-reproduction) lists
+the controls and their triggers. To run a repository check locally,
+run `python3 .github/scripts/check_miswiring.py` from the checkout or
+substitute the relevant script in the same directory.
+
+- For documentation and vocabulary, use `check_env_docs.py` and
+  `check_vocab_lists.py`.
+- For data and output, use `check_canonical_json.py`,
+  `check_report_writer_closure.py` and `check_console_chokepoint.py`.
+- For imports and workflows, use `check_optional_dep_imports.py` and
+  `check_workflow_pipefail.py`.
+- For files and run directories, use `check_tracked_file_census.py`
+  and `check_run_dir_reads.py`.
+
 [Reviewing invariant findings](ci-controls.md#reviewing-invariant-findings)
 explains baseline review, fixed schemas, and deferred cleanup notes.

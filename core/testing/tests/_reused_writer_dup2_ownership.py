@@ -1,4 +1,5 @@
 from pathlib import Path
+import runpy
 import ast, errno, hashlib, json, os, sys
 from types import ModuleType
 from typing import TypedDict
@@ -17,19 +18,9 @@ output = Path(sys.argv[3]).resolve()
 assert output.parent.is_dir() and not output.exists()
 
 
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Duplicate launch catalogue field")
-    return fields
-
-
 # Read the approval from this helper's checkout, independent of the input root.
 source_name = "core/testing/tests/test_pipe_setup_cleanup.py"
-catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
-reviewed = json.loads(
-    catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
-)["sources"][source_name]
+reviewed = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch_catalogue.py"))["load"]()["sources"][source_name]
 source = root / source_name
 data = source.read_bytes()
 assert hashlib.sha256(data).hexdigest() == reviewed

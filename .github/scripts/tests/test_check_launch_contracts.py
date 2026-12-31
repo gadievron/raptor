@@ -10,11 +10,11 @@ make the gate vacuous.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from core.testing.launch_catalogue import DIRECTORY, render, split
 from core.testing.module_registry import module_registry_scope
 
 _REPO = Path(__file__).resolve().parents[3]
@@ -79,9 +79,12 @@ def _catalogue_for(gate, root: Path, paths: list[str]) -> dict:
 
 
 def _write_catalogue(root: Path, catalogue: dict) -> None:
-    data = root / "core/testing/tests/data/cli_launch_contracts.json"
-    data.parent.mkdir(parents=True, exist_ok=True)
-    data.write_text(json.dumps(catalogue), encoding="utf-8")
+    data = root / DIRECTORY
+    data.mkdir(parents=True)
+    full = {"version": 1, "note": "sample", "sites": [], "sources": {},
+            "shell_routers": {}, **catalogue}
+    for name, value in split(full).items():
+        (data / name).write_text(render(value), encoding="utf-8")
 
 
 def test_matching_tree_is_closed(gate, tmp_path) -> None:
@@ -256,7 +259,7 @@ def test_non_utf8_listing_is_a_usage_error(gate, tmp_path, monkeypatch, capsys):
     assert "git file listing failed" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("missing_digest", ["old-missing", "MISSING"])
+@pytest.mark.parametrize("missing_digest", ["c" * 64, "MISSING"])
 def test_pin_diagnostics_retain_sorted_reviewed_current_and_missing(
         gate, tmp_path, monkeypatch, missing_digest):
     import hashlib
@@ -264,9 +267,13 @@ def test_pin_diagnostics_retain_sorted_reviewed_current_and_missing(
 
     (tmp_path / "z.py").write_bytes(b"current-z")
     (tmp_path / "a.py").write_bytes(b"current-a")
-    reviewed = {"z.py": "old-z", "missing.py": missing_digest, "a.py": "old-a"}
-    _write_catalogue(tmp_path, {
-        "sites": [], "sources": reviewed, "shell_routers": {}})
+    reviewed = {"z.py": "b" * 64, "missing.py": missing_digest, "a.py": "a" * 64}
+    sample = {"sites": [], "sources": reviewed, "shell_routers": {}}
+    if missing_digest == "MISSING":
+        # Exercise the sentinel collision even though the reader rejects it.
+        monkeypatch.setattr(gate, "_load_catalogue", lambda directory: sample)
+    else:
+        _write_catalogue(tmp_path, sample)
     monkeypatch.setattr(gate, "_load_inventory_module", lambda root: SimpleNamespace(
         inventory=lambda root, paths: [],
         source_witnesses=lambda root, paths, rows: reviewed))
@@ -282,9 +289,9 @@ def test_pin_diagnostics_retain_sorted_reviewed_current_and_missing(
     failures = gate.closure_failures(tmp_path, [])
     assert len(failures) == 1
     report = failures[0]
-    assert repr(("a.py", "old-a", hashlib.sha256(b"current-a").hexdigest())) in report
+    assert repr(("a.py", "a" * 64, hashlib.sha256(b"current-a").hexdigest())) in report
     assert repr(("missing.py", missing_digest, "MISSING")) in report
-    assert repr(("z.py", "old-z", hashlib.sha256(b"current-z").hexdigest())) in report
+    assert repr(("z.py", "b" * 64, hashlib.sha256(b"current-z").hexdigest())) in report
     assert report.index("'a.py'") < report.index("'missing.py'") < report.index("'z.py'")
     assert sorted(reads) == ["a.py", "z.py"]
 
@@ -299,15 +306,15 @@ def test_router_diagnostics_show_reviewed_current_and_missing(gate, tmp_path, mo
     router.write_bytes(body)
     _write_catalogue(tmp_path, {
         "sites": [], "sources": {},
-        "shell_routers": {"bin/route": "old", "bin/retired": "old-retired"}})
+        "shell_routers": {"bin/route": "e" * 64, "bin/retired": "f" * 64}})
     monkeypatch.setattr(gate, "_load_inventory_module", lambda root: SimpleNamespace(
         inventory=lambda root, paths: [], source_witnesses=lambda *args: {},
         shell_routes=lambda *args: {"delegates": True, "modules": []}))
     failures = gate.closure_failures(tmp_path, ["bin/route"])
     assert len(failures) == 1
     report = failures[0]
-    assert repr(("bin/retired", "old-retired", "MISSING")) in report
-    assert repr(("bin/route", "old", hashlib.sha256(body).hexdigest())) in report
+    assert repr(("bin/retired", "f" * 64, "MISSING")) in report
+    assert repr(("bin/route", "e" * 64, hashlib.sha256(body).hexdigest())) in report
     assert report.index("'bin/retired'") < report.index("'bin/route'")
 
 

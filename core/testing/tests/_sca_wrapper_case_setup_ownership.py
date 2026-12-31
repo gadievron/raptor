@@ -1,6 +1,7 @@
 # SOURCE-ONLY draft. No normal product imports or original test bodies.
 import argparse, ast, hashlib, json, sys, tempfile, unittest
 from pathlib import Path
+import runpy
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
 parser=argparse.ArgumentParser()
 parser.add_argument('root',type=Path)
@@ -15,20 +16,10 @@ def audit(event,args):
 sys.addaudithook(audit)
 # Read the reviewed digest beside this helper, independently of the
 # supplied source root. The two method checks below are separate.
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Duplicate launch catalogue field")
-    return fields
-
-
 source_name = 'packages/sca/tests/test_raptor_sca_run.py'
 source = a.root / source_name
 raw = source.read_bytes()
-catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
-reviewed = json.loads(
-    catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
-)["sources"][source_name]
+reviewed = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch_catalogue.py"))["load"]()["sources"][source_name]
 assert hashlib.sha256(raw).hexdigest() == reviewed
 # Keep both method comparisons independent of the supplied file and its catalogue entry.
 _EXPECTED_METHODS = {

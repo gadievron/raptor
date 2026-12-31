@@ -1,0 +1,15 @@
+{
+  "sources": {},
+  "shell_routers": {
+    "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
+    "libexec/raptor-cc-trust-check": "61e4620b92ff05d116ea4443fbbeb76bf5ec0b5710bfeed7eccfd46914e0e1cd",
+    "libexec/raptor-frida": "2e7fc0ef3f1da060c893464792b15d6111585648bbf27ac0b65c6db93d7dfa3d",
+    "libexec/raptor-frida-patch-verify": "5cd603414b7abe670d8fb05f14d909a861cdfdd3bc60dd545ee777f8c9a66e70",
+    "libexec/raptor-llm-scorecard": "31fa177428a230218aac659d42287f99b013892d452adda65fed7914099b7c2c",
+    "libexec/raptor-openant": "1525462ff2fde4ec188decf449b3ec3aac0f58175a52099fae285390f88cff32",
+    "libexec/raptor-sage-mcp": "284f2fdcd1f4749a3d78faae7c2ea7b1878489fa6eccd7987c2d0e07d3f5141e",
+    "libexec/raptor-sage-setup": "9f51b0155bf33dd74022f7bf0e065250ce5799128a11bbd3648ae539feb7cbac",
+    "libexec/raptor-threat-model": "1da5f7ae2fd18454410775dfe16d152a7fb1c5a2b147e0aa2bd2a615d60132a5"
+  },
+  "sites": []
+}

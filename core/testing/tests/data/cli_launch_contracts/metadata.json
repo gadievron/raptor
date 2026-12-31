@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "note": "Static review fence; counts are process/helper/loader sites, not defects or behavioural pass claims.",
+  "files": {
+    "folder-.claude.json": {
+      "sources": 9,
+      "shell_routers": 0,
+      "sites": 43
+    },
+    "folder-.devcontainer.json": {
+      "sources": 1,
+      "shell_routers": 0,
+      "sites": 13
+    },
+    "folder-.github.json": {
+      "sources": 93,
+      "shell_routers": 0,
+      "sites": 1021
+    },
+    "folder-bin.json": {
+      "sources": 0,
+      "shell_routers": 4,
+      "sites": 0
+    },
+    "folder-core.json": {
+      "sources": 855,
+      "shell_routers": 0,
+      "sites": 4347
+    },
+    "folder-engine.json": {
+      "sources": 116,
+      "shell_routers": 0,
+      "sites": 727
+    },
+    "folder-libexec.json": {
+      "sources": 0,
+      "shell_routers": 9,
+      "sites": 0
+    },
+    "folder-packages.json": {
+      "sources": 333,
+      "shell_routers": 0,
+      "sites": 1411
+    },
+    "folder-test.json": {
+      "sources": 1,
+      "shell_routers": 0,
+      "sites": 1
+    },
+    "root.json": {
+      "sources": 1,
+      "shell_routers": 0,
+      "sites": 9
+    }
+  }
+}

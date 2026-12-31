@@ -1,0 +1,89 @@
+{
+  "sources": {
+    "conftest.py": "55250245d077da5c77f234c31245de0d218c6c158bb4f2dc882b01fb17a4ab65"
+  },
+  "shell_routers": {},
+  "sites": [
+    {
+      "index": 743,
+      "path": "conftest.py",
+      "scope": "_check_git_config_drift",
+      "signature": "e469d6a9ef3c83c1a5b30c82846608cae3ade2b29b95357726323b8dbbec60a1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Read the current Git configuration files and compare them with the versions recorded at session start."
+    },
+    {
+      "index": 744,
+      "path": "conftest.py",
+      "scope": "_tree_drift_summary",
+      "signature": "86267fce96bbd7bc5f2bb443f664681ec059cd60f7f162c17f1c4a4be6730346",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Collect the final commit ID and working tree status for the summary of changes during pytest."
+    },
+    {
+      "index": 745,
+      "path": "conftest.py",
+      "scope": "_tree_fingerprint",
+      "signature": "16e8be0c5b11b612e7cfaf991e3786be085a159594e7fbdb1f14f5569f9abe88",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give Git 30 seconds to list working tree changes in a format that can be compared before and after the test session."
+    },
+    {
+      "index": 746,
+      "path": "conftest.py",
+      "scope": "_tree_fingerprint",
+      "signature": "cc9aa747e20ce2084469912f376074f910e0d1838eb6b184a4b7679c6b951fa5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give Git ten seconds to report the current commit ID for the working tree comparison."
+    },
+    {
+      "index": 747,
+      "path": "conftest.py",
+      "scope": "expected_crash_runner",
+      "signature": "acd9332f968c68037253896aab306d3c9b808d4a44bf35a6d4a7ebd9ac97da29",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check whether this system can observe the exit signal of a sample process before running tests that require it."
+    },
+    {
+      "index": 748,
+      "path": "conftest.py",
+      "scope": "pytest_sessionfinish",
+      "signature": "2c4d862e286d0a2622fce1973f19584ec4f96a5ad1ec75b42ec5f5db032046ed",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compare the checkout's Git settings at session end with the saved settings and report any unexpected change."
+    },
+    {
+      "index": 749,
+      "path": "conftest.py",
+      "scope": "pytest_sessionstart",
+      "signature": "86267fce96bbd7bc5f2bb443f664681ec059cd60f7f162c17f1c4a4be6730346",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Record the current commit ID and working tree status before running the tests."
+    },
+    {
+      "index": 750,
+      "path": "conftest.py",
+      "scope": "pytest_sessionstart",
+      "signature": "e469d6a9ef3c83c1a5b30c82846608cae3ade2b29b95357726323b8dbbec60a1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Record the checkout's Git configuration at session start so later changes can be detected."
+    },
+    {
+      "index": 751,
+      "path": "conftest.py",
+      "scope": "pytest_terminal_summary",
+      "signature": "d2f02d8da51c6ded4128ea17bb737641f1dc3c581ae2bc13a5011913d8ba85f3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Include any changes to the commit or working tree in the final pytest summary."
+    }
+  ]
+}

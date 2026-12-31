@@ -6,6 +6,7 @@ import builtins
 import hashlib
 import json
 from pathlib import Path
+from core.testing.launch_catalogue import load as load_catalogue
 import threading
 import time
 from types import ModuleType, SimpleNamespace
@@ -35,13 +36,6 @@ _EXPECTED_METHODS = {
         hooks._client_initialised = False""",
 }
 GET_CLIENT_SHA256 = "6b1562f46a797d0de79440a293e576a5dbf3da7a6e958e9a8e2583c39194ada2"
-
-
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Duplicate launch catalogue field")
-    return fields
 
 
 def _exercise(tmp_path, body_error, expected_restored):
@@ -112,11 +106,8 @@ def _exercise(tmp_path, body_error, expected_restored):
     assert 0 <= time.time() - stamp < hooks._CLIENT_NONE_TTL_S
     assert hooks._get_client() is None and not attempts
     # The process-state fixture already puts this helper in the launch catalogue.
-    catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
     helper_name = "core/testing/module_state.py"
-    reviewed = json.loads(
-        catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
-    )["sources"][helper_name]
+    reviewed = load_catalogue()["sources"][helper_name]
     helper = ROOT / helper_name
     helper_bytes = helper.read_bytes()
     assert hashlib.sha256(helper_bytes).hexdigest() == reviewed

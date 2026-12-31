@@ -4,7 +4,7 @@
 Repository test code that launches processes — or loads CLI scripts
 in-process — is inventoried by ``core/testing/cli_launch_inventory.py``
 and reviewed against the catalogue
-``core/testing/tests/data/cli_launch_contracts.json``: every launch
+``core/testing/tests/data/cli_launch_contracts``: every launch
 site carries a reviewed contract, the command/environment producer
 files are sha-pinned witnesses, and shell routers that delegate into
 Python are pinned too. The pytest variant of this closure runs in the
@@ -41,7 +41,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
-import json
+import runpy
 import os
 import re
 import subprocess
@@ -52,7 +52,8 @@ from types import ModuleType
 
 _DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 _INVENTORY_MODULE = "core/testing/cli_launch_inventory.py"
-_CATALOGUE = "core/testing/tests/data/cli_launch_contracts.json"
+_CATALOGUE = "core/testing/tests/data/cli_launch_contracts"
+_load_catalogue = runpy.run_path(str(_DEFAULT_ROOT / "core/testing/launch_catalogue.py"))["load"]
 _CONTRACTS = frozenset({
     "standalone", "owned-custom-launch", "owned-session-or-refusal",
     "owned-in-process", "non-cli-probe",
@@ -99,7 +100,10 @@ def closure_failures(root: Path, paths: list[str]) -> list[str]:
     """Every launch-contract closure violation for *root*, as
     human-readable report lines (empty list == closed)."""
     mod = _load_inventory_module(root)
-    catalogue = json.loads((root / _CATALOGUE).read_text(encoding="utf-8"))
+    try:
+        catalogue = _load_catalogue(root / _CATALOGUE)
+    except (OSError, ValueError) as exc:
+        return [f"Invalid launch catalogue: {exc}"]
     failures: list[str] = []
 
     rows = mod.inventory(root, paths)
@@ -208,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=_DEFAULT_ROOT)
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    if not (root / _CATALOGUE).is_file():
+    if not (root / _CATALOGUE).is_dir():
         print(f"error: {root} carries no launch-contract catalogue",
               file=sys.stderr)
         return 2

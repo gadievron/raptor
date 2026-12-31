@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from core.testing.launch_catalogue import load as load_catalogue
 import re
 import subprocess
 import sys
@@ -76,18 +77,8 @@ class TestNativeFailure(unittest.TestCase):
 """
 
 
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("Duplicate launch catalogue field")
-    return fields
-
-
 def _failure_case() -> str:
-    catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
-    sources = json.loads(
-        catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
-    )["sources"]
+    sources = load_catalogue()["sources"]
     digest = sources["packages/autonomous/tests/test_relay_handler_scoping.py"]
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("Invalid source digest for the relay fixture")

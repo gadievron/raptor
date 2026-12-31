@@ -1,0 +1,10 @@
+{
+  "sources": {},
+  "shell_routers": {
+    "bin/cve-diff": "04d0ac22e6d4537b0cbf65aea33d6ed0b4a46cd7abbf7cdd46b576fcddda67cd",
+    "bin/cve-env": "bbfcf030f253794635e9577fa0d85a39362b1d2504685617d7bdd1559728e7e4",
+    "bin/raptor": "482495a22ad784d2949a0b6fd923a98c6a0541ec52731a56002087fd8ae6128e",
+    "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a"
+  },
+  "sites": []
+}
