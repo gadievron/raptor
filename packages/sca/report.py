@@ -273,6 +273,9 @@ def _render_header(
     *,
     project_license: str | None = None,
 ) -> str:
+    # Naive timestamps are already treated as UTC.
+    if generated_at.utcoffset() is not None:
+        generated_at = generated_at.astimezone(timezone.utc)
     header = (
         f"# SCA Report — {target}\n\n"
         f"_Generated: {generated_at.strftime('%Y-%m-%d %H:%M:%S UTC')}_\n"

@@ -85,6 +85,24 @@ def test_empty_report_states_no_findings(tmp_path: Path) -> None:
     assert "Dependencies analysed: **42**" in md
 
 
+def test_generated_at_header_uses_utc(tmp_path: Path) -> None:
+    cases = (
+        ("2025-01-01T00:15:30+05:30", "2024-12-31 18:45:30"),
+        ("2024-12-31T23:15:30-04:00", "2025-01-01 03:15:30"),
+        ("2025-01-01T00:15:30", "2025-01-01 00:15:30"),
+        ("2025-01-01T00:15:30+00:00", "2025-01-01 00:15:30"),
+    )
+    for timestamp, expected in cases:
+        md = render_markdown_report(
+            target=tmp_path,
+            deps_analysed=0,
+            vuln_findings=[],
+            hygiene_findings=[],
+            generated_at=datetime.fromisoformat(timestamp),
+        )
+        assert f"_Generated: {expected} UTC_" in md.splitlines(), timestamp
+
+
 def test_project_license_rendered_in_header(tmp_path: Path) -> None:
     """The project's own manifest-declared license is a project-level
     fact — it shows in the header, not on any per-dep row."""
