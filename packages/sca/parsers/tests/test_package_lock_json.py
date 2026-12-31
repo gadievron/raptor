@@ -241,3 +241,30 @@ def test_v3_root_alias_does_not_rename_nested_real_package(
     nested = deps[("ms", "2.1.3")]
     assert nested.alias_name is None
     assert nested.direct is False
+
+
+def test_v3_root_declarations_do_not_apply_to_workspace_installs(
+    tmp_path: Path,
+) -> None:
+    body = {
+        "lockfileVersion": 3,
+        "packages": {
+            "": {"dependencies": {"ms": "npm:lodash@^4", "@scope/lib": "^1"}},
+            "node_modules/ms": {"version": "4.17.21"},
+            "packages/app/node_modules/ms": {"version": "2.1.3"},
+            "node_modules/@scope/lib": {"version": "1.0.0"},
+            "packages/app/node_modules/@scope/lib": {
+                "name": "@other/lib", "version": "3.0.0",
+            },
+        },
+    }
+    deps = {
+        d.version: (d.name, d.alias_name, d.direct)
+        for d in parse(_write(tmp_path, body))
+    }
+    assert deps == {
+        "4.17.21": ("lodash", "ms", True),
+        "2.1.3": ("ms", None, False),
+        "1.0.0": ("@scope/lib", None, True),
+        "3.0.0": ("@other/lib", "@scope/lib", False),
+    }

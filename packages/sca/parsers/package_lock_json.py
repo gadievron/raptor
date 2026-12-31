@@ -101,20 +101,17 @@ def _parse_v2_or_v3(data: dict[str, Any], path: Path) -> list[Dependency]:
         # the installed package comes from the entry's explicit
         # ``name`` field (npm writes it whenever it differs from the
         # folder), with the root manifest's alias-target map as the
-        # fallback for lockfiles that omit it. The fallback applies to
-        # TOP-LEVEL installs only: the root echo describes depth-1
-        # folders, and a nested ``node_modules/a/node_modules/ms`` is
-        # the REAL ms even when the root aliases the name ``ms`` to
-        # something else — renaming it would both invent findings for
-        # a package that isn't installed and hide the real one's
-        # advisories.
+        # fallback for lockfiles that omit it. Only root installs
+        # inherit root declarations. A workspace path such as
+        # packages/app/node_modules/ms also has just one node_modules
+        # segment, but its package can differ from the root alias.
         path_name = _name_from_packages_key(key)
         if path_name is None:
             continue
-        depth1 = key.count("node_modules/") == 1
+        root_install = key == f"node_modules/{path_name}"
         explicit = entry.get("name")
         name = (explicit if isinstance(explicit, str) and explicit
-                else (alias_targets.get(path_name) if depth1 else None)
+                else (alias_targets.get(path_name) if root_install else None)
                 or path_name)
         alias = path_name if path_name != name else None
         version = entry.get("version") if isinstance(entry.get("version"), str) else None
@@ -124,8 +121,7 @@ def _parse_v2_or_v3(data: dict[str, Any], path: Path) -> list[Dependency]:
         # The root's dependency buckets list DECLARED names — the
         # alias spelling for aliased deps — so directness matches on
         # the install-folder name, not the installed package.
-        is_direct = (key.count("node_modules/") == 1
-                     and path_name in direct_names)
+        is_direct = root_install and path_name in direct_names
 
         deps.append(Dependency(
             ecosystem=ECOSYSTEM,
