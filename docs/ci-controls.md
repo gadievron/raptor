@@ -21,6 +21,7 @@ This page is split into:
 **On this page:**
 
 - [What Actually Blocks A PR](#what-actually-blocks-a-pr)
+- [Finding the cause of a red run](#finding-the-cause-of-a-red-run)
 - [Reviewing invariant findings](#reviewing-invariant-findings)
 - [Stuff That Runs On A Timer](#stuff-that-runs-on-a-timer)
 - [Workflow Hardening Bits](#workflow-hardening-bits)
@@ -212,7 +213,15 @@ policy. Nested lookalike filenames do not gain root-manifest status; the legacy
 requirements-directory fast-tier fallback remains. This is a conservative test
 plan, not execution or qualification of the listed native environments.
 
-### Reviewing invariant findings
+### Finding the cause of a red run
+
+`tests-passed` only sums up the other jobs of the Test Suite. If it is red, open the jobs that it names, in the same attempt:
+
+- **Failure:** read the first step that failed. Reports are attached to the run, named after the job, its matrix values and the attempt.
+- **Cancelled:** this blocks the gate too. Check whether a newer run replaced this one and whether a runner ever started. There may be no report.
+- **Skipped:** the gate accepts this. The changed files did not need the job.
+
+## Reviewing invariant findings
 
 Baselines under `.github/scripts/*_baseline.json` are reviewed exception
 lists. Prefer fixing findings; record a deliberate exception only with a
