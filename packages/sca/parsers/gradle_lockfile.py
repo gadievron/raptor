@@ -129,11 +129,11 @@ def _scope_from_configs(configs: set[str]) -> str:
         return "main"
     if configs & _TEST_CONFIGS:
         return "test"
-    if configs & _BUILD_CONFIGS:
-        return "build"
     lc = {c.lower() for c in configs}
     if any("test" in c for c in lc):
         return "test"
+    if configs & _BUILD_CONFIGS:
+        return "build"
     if any(kw in c for c in lc
            for kw in ("annotationprocessor", "kapt", "ksp")):
         return "build"

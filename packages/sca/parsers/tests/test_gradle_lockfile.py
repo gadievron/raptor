@@ -63,3 +63,19 @@ group:artifact:1.0=runtimeClasspath
     deps = parse(_write(tmp_path, body))
     assert len(deps) == 1
     assert deps[0].name == "group:artifact"
+
+
+def test_custom_test_configuration_precedes_build(tmp_path: Path) -> None:
+    path = _write(tmp_path, """\
+x:custom:1=integrationTestRuntimeClasspath
+x:mixed:1=annotationProcessor,integrationTestRuntimeClasspath
+x:shared:1=integrationTestRuntimeClasspath,kapt,runtimeClasspath
+""")
+    custom, mixed, shared = parse(path)
+    assert custom.scope == "test"
+    assert mixed.scope == "test"
+    assert shared.scope == "main"
+    assert mixed.declared_in == path
+    assert mixed.is_lockfile is True
+    assert mixed.direct is False
+    assert mixed.purl == "pkg:maven/x/mixed@1"
