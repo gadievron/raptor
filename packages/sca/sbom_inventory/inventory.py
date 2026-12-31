@@ -10,7 +10,7 @@ import urllib.parse
 
 from core.oci.evidence import read_catalogue
 from ..sbom_import import _check_document, _components, _license_declarations, _read_cyclonedx
-from ..sbom_spdx_import import _read_spdx
+from ..sbom_spdx_import import _DEPENDENCY_OF, _read_spdx
 from .coverage import collect
 from .source import MAX_NOTICE_BYTES
 from .projection import CycloneProjection, spdx_file, native_file, native_package, discard
@@ -65,7 +65,7 @@ def _document_inventory(data, sha, name, *, known_refs=None):
         edges = {}
         for rel in data.get("relationships", []):
             a, b = rel["spdxElementId"], rel["relatedSpdxElement"]
-            if rel["relationshipType"] == "DEPENDENCY_OF":
+            if rel["relationshipType"] in _DEPENDENCY_OF:
                 a, b = b, a
             elif rel["relationshipType"] != "DEPENDS_ON":
                 continue

@@ -46,6 +46,24 @@ def test_spdx_conclusion_does_not_replace_missing_declaration(spdx, write_json):
     assert inventory.records[0].evidence["license_concluded"] == "MIT"
 
 
+@pytest.mark.parametrize("kind", [
+    "DEPENDENCY_OF", "BUILD_DEPENDENCY_OF", "DEV_DEPENDENCY_OF", "OPTIONAL_DEPENDENCY_OF",
+    "PROVIDED_DEPENDENCY_OF", "TEST_DEPENDENCY_OF", "RUNTIME_DEPENDENCY_OF",
+])
+def test_spdx_inverse_dependencies_keep_package_direction(spdx, write_json, kind):
+    spdx["packages"].append({"SPDXID": "SPDXRef-child", "name": "child",
+                             "downloadLocation": "NOASSERTION", "filesAnalyzed": False})
+    spdx["relationships"].extend([
+        {"spdxElementId": "SPDXRef-child", "relationshipType": kind, "relatedSpdxElement": "SPDXRef-example"},
+        {"spdxElementId": "SPDXRef-child", "relationshipType": "CONTAINS", "relatedSpdxElement": "SPDXRef-example"},
+    ])
+    inventory, _ = load(write_json(spdx))
+    parent, child = inventory.records
+    assert parent.graph_supplied and parent.children == [child.id]
+    assert child.parents == [parent.id]
+    assert not child.graph_supplied and not child.children
+
+
 def test_nested_packages_files_and_graph_are_kept_separate(cdx, write_json):
     cdx["components"][0]["components"] = [{"type": "file", "name": "payload", "bom-ref": "file"},
         {"type": "library", "name": "child", "bom-ref": "child", "licenses": [{"license": {"id": "ISC"}}]}]
