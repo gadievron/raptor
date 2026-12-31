@@ -22,7 +22,7 @@ def opened(monkeypatch):
     return records
 
 
-def closed(records):
+def _closed(records):
     assert records
     for fd in records:
         with pytest.raises(OSError):
@@ -45,7 +45,7 @@ def test_failed_validation_closes_before_fallback_and_preserves_errors(tmp_path,
     entered = []
     def run():
         with locks.sidecar_flock(tmp_path / 'state.lock', required=required):
-            closed(opened)
+            _closed(opened)
             entered.append(True)
     if failure is OSError and not required:
         if close_failure is KeyboardInterrupt:
@@ -59,7 +59,7 @@ def test_failed_validation_closes_before_fallback_and_preserves_errors(tmp_path,
         with pytest.raises(failure, match='validation failed'):
             run()
         assert not entered
-    closed(opened)
+    _closed(opened)
 
 
 @pytest.mark.parametrize('required', [False, True], ids=['best-effort', 'required'])
@@ -83,7 +83,7 @@ def test_body_error_keeps_precedence_and_descriptor_is_closed(tmp_path, monkeypa
     with pytest.raises(failure, match='body failed'):
         with locks.sidecar_flock(tmp_path / 'state.lock', required=required):
             raise failure('body failed')
-    closed(opened)
+    _closed(opened)
 
 
 @pytest.mark.parametrize('cleanup_failure', [OSError, KeyboardInterrupt, SystemExit])
@@ -112,7 +112,7 @@ def test_successful_write_is_not_relabelled_as_io_failure_but_new_cancel_propaga
         with pytest.raises(cleanup_failure):
             write()
     assert data.read_text() == 'committed'
-    closed(opened)
+    _closed(opened)
 
 
 @pytest.mark.parametrize('required', [False, True], ids=['best-effort', 'required'])
@@ -142,7 +142,7 @@ def test_replaced_path_is_reacquired_before_stamping_or_yield(tmp_path, monkeypa
                 locks.fcntl.flock(contender, locks.fcntl.LOCK_EX | locks.fcntl.LOCK_NB)
         finally:
             os.close(contender)
-    closed(opened)
+    _closed(opened)
 
 
 @pytest.mark.parametrize('required', [False, True], ids=['best-effort', 'required'])
@@ -161,7 +161,7 @@ def test_repeated_replacements_are_bounded_and_share_one_wait_budget(tmp_path, m
     entered = []
     def run():
         with locks.sidecar_flock(lock, required=required, deadline_s=1):
-            closed(opened)
+            _closed(opened)
             entered.append(True)
     if required:
         with pytest.raises(OSError, match='did not stabilize') as error:
@@ -172,7 +172,7 @@ def test_repeated_replacements_are_bounded_and_share_one_wait_budget(tmp_path, m
     assert entered == ([] if required else [True])
     assert budgets == pytest.approx([1, 0.6, 0.2])
     assert lock.read_text() == 'untouched'
-    closed(opened)
+    _closed(opened)
 
 
 @pytest.mark.parametrize('required', [False, True], ids=['best-effort', 'required'])
@@ -211,7 +211,7 @@ def test_failed_acquisition_closes_held_descriptor_without_entering(tmp_path, mo
     with pytest.raises(failure, match='acquisition failed'):
         with locks.sidecar_flock(lock, required=required):
             pytest.fail('failed acquisition entered body')
-    closed(opened)
+    _closed(opened)
     assert lock.read_text() == '111\n'
     contender = os.open(lock, os.O_WRONLY)
     try:
