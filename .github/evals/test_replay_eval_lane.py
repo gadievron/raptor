@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from replay_eval import CASES_DIR, discover_cases, run_replay_case  # noqa: E402
+with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+    from replay_eval import CASES_DIR, discover_cases, run_replay_case
 
 # Import-time probe only (pure filesystem walk): the heavy pipeline
 # imports live inside run_replay_case and are exercised only where
