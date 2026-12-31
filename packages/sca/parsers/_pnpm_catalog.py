@@ -326,26 +326,24 @@ def _target_matches_any(
 
 
 def _glob_match(rel: str, pattern: str) -> bool:
-    """Lightweight glob matcher tailored to npm/Yarn workspace
-    patterns. ``fnmatch`` doesn't quite fit because npm globs are
-    path-aware (``packages/*`` matches ``packages/foo`` but NOT
-    ``packages/foo/bar``).
-    """
+    """Match one directory per component, except ** consumes zero or more."""
     import fnmatch
-    # Strip trailing slash; npm allows ``packages/*/`` as a synonym.
-    pattern = pattern.rstrip("/")
-    rel = rel.rstrip("/")
-    if "**" in pattern:
-        # ``a/**/b`` matches any depth between a and b. Translate to
-        # an fnmatch-friendly regex via ``**`` → ``*``-wildcard ×
-        # any-dirs.
-        return fnmatch.fnmatch(rel, pattern.replace("**", "*"))
-    # Single-level glob: ``packages/*`` matches ``packages/foo`` but
-    # not ``packages/foo/bar``. Count the slashes: pattern's slash
-    # count must equal rel's slash count.
-    if pattern.count("/") != rel.count("/"):
-        return False
-    return fnmatch.fnmatchcase(rel, pattern)
+
+    parts = rel.rstrip("/").split("/")
+    # Keep the possible matched prefix lengths in ascending order. A
+    # globstar can extend the shortest such prefix to any later boundary.
+    lengths: list[int] | range = [0]
+    for component in pattern.rstrip("/").split("/"):
+        if component == "**":
+            lengths = range(lengths[0], len(parts) + 1)
+        else:
+            lengths = [
+                i + 1 for i in lengths
+                if i < len(parts) and fnmatch.fnmatchcase(parts[i], component)
+            ]
+            if not lengths:
+                return False
+    return lengths[-1] == len(parts)
 
 
 __all__ = [
