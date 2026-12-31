@@ -317,20 +317,21 @@ def _light_context(monkeypatch):
 
 
 class TestReReviewCallersWireTheGate:
-    """The five _collect_reviews_until_budget callers hand the driver a
+    """The five re-review callers hand their driver a
     live dispatch gate whenever the run carries a guard. Gate
     SEMANTICS are proven on the driver above; these prove the wiring."""
 
-    def _spy(self, monkeypatch) -> dict[str, Any]:
+    def _spy(self, monkeypatch,
+             driver="_collect_reviews_until_budget") -> dict[str, Any]:
         captured: dict[str, Any] = {}
 
         def spy(prepared, do_review, should_stop, max_workers, *,
                 phase_label, dispatch_gate=None):
             captured["gate"] = dispatch_gate
             captured["phase"] = phase_label
-            return []
+            return (item for item in ())
 
-        monkeypatch.setattr(_orch, "_collect_reviews_until_budget", spy)
+        monkeypatch.setattr(_orch, driver, spy)
         return captured
 
     def _assert_live_gate(self, captured: dict, guard: _StubGuard) -> None:
@@ -395,7 +396,7 @@ class TestReReviewCallersWireTheGate:
 
     def test_joern_enriched_re_review(self, tmp_path, monkeypatch,
                                       _light_context):
-        captured = self._spy(monkeypatch)
+        captured = self._spy(monkeypatch, "_iter_reviews_until_budget")
         guard = _StubGuard()
         config = _run_config(tmp_path, guard)
         result = OrchestratorResult(outcomes=[_rv_outcome("clean")])
@@ -1205,8 +1206,19 @@ class TestRunLevelGateBindings:
         monkeypatch.setattr(
             live_mod, "expand_wrapper_sinks", lambda *a, **kw: None,
         )
+        driver = _orch._iter_reviews_until_budget
+
+        def spy(*args, phase_label, dispatch_gate=None):
+            def live_sink_gate():
+                return dispatch_gate()
+
+            named = phase_label == "live-sink re-review" and dispatch_gate
+            return driver(*args, phase_label=phase_label,
+                          dispatch_gate=live_sink_gate if named else dispatch_gate)
+
+        monkeypatch.setattr(_orch, "_iter_reviews_until_budget", spy)
         result, guard = _binding_run(tmp_path, monkeypatch)
-        assert ("_gate", "_do_ls_review") in guard.tick_callers
+        assert ("_gate", "live_sink_gate") in guard.tick_callers
 
 
 # ── Study consumer ───────────────────────────────────────────────────

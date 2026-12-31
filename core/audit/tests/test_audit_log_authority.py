@@ -379,6 +379,10 @@ _SCAN_SCRIPTS = ("libexec/raptor-audit",)
 
 #: (file, enclosing function) → why the row read carries authority.
 _AUTHORITY_READERS = {
+    ("core/audit/follow_up_resume.py", "open_follow_ups"):
+        "follow-up reviews that a resume repeats, with their saved context",
+    ("core/audit/follow_up_resume.py", "first_started"):
+        "time from which a verdict counts as the answer of a follow-up review",
     ("core/audit/retained_review_selection.py", "select_retained_review_entries"):
         "selects or suppresses which owned admitted occurrence rows reach report"
         " refresh; historical selection grants no live source/native/SDK authority",

@@ -7,7 +7,8 @@ import pytest
 from core.audit import capabilities, orchestrator as orch
 from core.audit.live_classifications import LiveClassifications
 from core.audit.llm_review import make_review_fn
-from core.llm.providers import StructuredResponse
+from core.audit.tests._scripted_client import scripted_client
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.wallclock import wall_deadline
 
@@ -42,32 +43,24 @@ def setup_pipeline(tmp_path, monkeypatch, *, functions=("caller",), sink="select
     return config
 
 
-def execute(config, client, monkeypatch, reviewer=None):
-    monkeypatch.setattr(orch, "_run_llm_client", lambda cfg: client)
-    config.llm_budget_client = client
-    with isolated_audit_shutdown(orch), wall_deadline(30, code_bound_s=float("inf"), what="owned live-sink pipeline"):
-        return orch.run_orchestrator(config, reviewer or make_review_fn(client, escalate_clean=False))
+def execute(config, sdk_clients, answer, reviewer=None, **limits):
+    with scripted_client(sdk_clients, config, answer, **limits) as client:
+        review = make_review_fn(client, escalate_clean=False)
+        with isolated_audit_shutdown(orch), wall_deadline(300, code_bound_s=float("inf"), what="owned live-sink pipeline"):
+            return orch.run_orchestrator(config, reviewer(review) if reviewer else review)
 
 
 @pytest.mark.parametrize("journal_failure", [False, True], ids=["durable", "rejected"])
-def test_actual_live_sink_review_waits_for_ack_and_books_spend(tmp_path, monkeypatch, journal_failure):
+def test_actual_live_sink_review_waits_for_ack_and_books_spend(tmp_path, monkeypatch, sdk_clients, journal_failure):
     config = setup_pipeline(tmp_path, monkeypatch)
     prompts = []
-    class Client:
-        _attempt_admission_protocol = 1
 
-        def is_budget_exhausted(self):
-            return False
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            prompts.append(prompt)
-            later = "Advisory live-sink classification leads" in prompt
-            return StructuredResponse(result={"status": "suspicious" if later else "clean",
-                "body": "Fresh live assessment" if later else "Initial independent assessment",
-                "hypothesis": "Unresolved classification lead" if later else ""},
-                raw="", cost=.25 if later else .10, model="scripted")
+    def answer(prompt):
+        prompts.append(prompt)
+        later = "Advisory live-sink classification leads" in prompt
+        return ({"status": "suspicious" if later else "clean",
+                 "body": "Fresh live assessment" if later else "Initial independent assessment",
+                 "hypothesis": "Unresolved classification lead" if later else ""}, .02 if later else .01)
     if journal_failure:
         import core.audit.collector as collector
         actual_append = collector.append_journal_for_outcome
@@ -76,9 +69,9 @@ def test_actual_live_sink_review_waits_for_ack_and_books_spend(tmp_path, monkeyp
                 return None
             return actual_append(*args, **kwargs)
         monkeypatch.setattr(collector, "append_journal_for_outcome", append)
-    result = execute(config, Client(), monkeypatch)
+    result = execute(config, sdk_clients, answer)
     assert len(prompts) == 2
-    assert result.total_cost_usd == pytest.approx(.35)
+    assert result.total_cost_usd == pytest.approx(.03)
     assert result.outcomes[0].status == ("clean" if journal_failure else "suspicious")
     if journal_failure:
         assert result.outcomes[0].body == "Initial independent assessment"
@@ -86,7 +79,7 @@ def test_actual_live_sink_review_waits_for_ack_and_books_spend(tmp_path, monkeyp
     assert trace["units"][0]["all_model_calls"] == 2
 
 
-def test_actual_ready_callee_live_and_disagreement_share_one_review(tmp_path, monkeypatch):
+def test_live_and_disagreement_share_one_review_after_the_callee_review(tmp_path, monkeypatch, sdk_clients):
     config = setup_pipeline(tmp_path, monkeypatch, functions=("selected_sink", "caller"))
     from core.audit.layer_resolution import Disagreement, DisagreementKind, LayerClaim, LayerVerdict
     disagreement = Disagreement(file="unit.py", function="caller",
@@ -97,62 +90,45 @@ def test_actual_ready_callee_live_and_disagreement_share_one_review(tmp_path, mo
                         lambda outcome, ctx, gap: disagreement if gap["name"] == "caller" else None)
     current = {}
     prompts = []
-    class Client:
-        _attempt_admission_protocol = 1
 
-        def is_budget_exhausted(self):
-            return False
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            name = current["ctx"]["function"]
-            prompts.append((name, prompt))
-            response = ({"status": "suspicious", "body": "Prior callee concern", "hypothesis": "Unresolved callee condition"}
+    def answer(prompt):
+        name = current["ctx"]["function"]
+        prompts.append((name, prompt))
+        return ({"status": "suspicious", "body": "Prior callee concern", "hypothesis": "Unresolved callee condition"}
                 if name == "selected_sink" else {"status": "clean", "body": "Independent caller assessment",
-                    "relies_on": [{"callee": "selected_sink", "assumption": "validates input"}]})
-            return StructuredResponse(result=response, raw="", cost=0, model="scripted")
-    client = Client()
-    rendered = make_review_fn(client, escalate_clean=False)
-    def review(ctx, cfg):
-        current["ctx"] = ctx
-        return rendered(ctx, cfg)
-    review._knowledge_observed_client_contract = True
-    result = execute(config, client, monkeypatch, review)
+                    "relies_on": [{"callee": "selected_sink", "assumption": "validates input"}]}), 0
+
+    def reviewer(rendered):
+        def review(ctx, cfg):
+            current["ctx"] = ctx
+            return rendered(ctx, cfg)
+        review._knowledge_observed_client_contract = True
+        return review
+    result = execute(config, sdk_clients, answer, reviewer)
     caller_prompts = [prompt for name, prompt in prompts if name == "caller"]
-    assert len(caller_prompts) == 2 and len(result.outcomes) == 2
+    # A run with a model client keeps the callee section in a review of its own.
+    assert len(caller_prompts) == 3 and len(result.outcomes) == 2
     assert "Advisory prior callee assessment" in caller_prompts[1]
-    assert "Advisory live-sink classification leads" in caller_prompts[1]
+    assert "Advisory live-sink classification leads" not in caller_prompts[1]
+    assert "Advisory live-sink classification leads" in caller_prompts[2]
     trace = json.loads((config.out_dir / "knowledge-results.json").read_text())
     completed = [e for e in trace["events"] if e["event"] == "continuation_completed"]
-    assert len(completed) == 1
-    delivered = completed[0]["delivered_request_ids"]
-    assert any(item.startswith("context:callee_contract:") for item in delivered)
-    assert any(item.startswith("context:live_sinks:") for item in delivered)
-    assert any(item.startswith("context:disagreement:") for item in delivered)
+    assert [{item.split(":")[1] for item in event["delivered_request_ids"]}
+            for event in completed] == [{"callee_contract"}, {"live_sinks", "disagreement"}]
 
 
-def test_parallel_paid_live_reviews_are_all_harvested_after_budget_stop(tmp_path, monkeypatch):
+def test_parallel_paid_live_reviews_are_all_harvested_after_budget_stop(tmp_path, monkeypatch, sdk_clients):
     config = setup_pipeline(tmp_path, monkeypatch, functions=("first", "second"), workers=2)
     paid = threading.Barrier(2, timeout=5)
-    exhausted = threading.Event()
-    class Client:
-        _attempt_admission_protocol = 1
 
-        def is_budget_exhausted(self):
-            return exhausted.is_set()
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            later = "Advisory live-sink classification leads" in prompt
-            if later:
-                paid.wait()
-                exhausted.set()
-            return StructuredResponse(result={"status": "suspicious" if later else "clean",
-                "body": "Scripted assessment", "hypothesis": "Unresolved lead" if later else ""},
-                raw="", cost=.25 if later else 0, model="scripted")
-    result = execute(config, Client(), monkeypatch)
-    assert exhausted.is_set()
+    def answer(prompt):
+        later = "Advisory live-sink classification leads" in prompt
+        if later:
+            paid.wait()
+        return ({"status": "suspicious" if later else "clean", "body": "Scripted assessment",
+                 "hypothesis": "Unresolved lead" if later else ""}, .25 if later else 0)
+    # One paid review leaves room for a next call; both together do not.
+    result = execute(config, sdk_clients, answer, cap=.55)
+    assert config.llm_budget_client.is_budget_exhausted()
     assert result.total_cost_usd == pytest.approx(.5)
     assert result.suspicious == 2

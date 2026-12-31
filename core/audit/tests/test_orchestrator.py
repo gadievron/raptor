@@ -7591,18 +7591,36 @@ class TestPostPassWiring:
         assert -1 not in (hooks, final_persist, rejournal)
         assert hooks < final_persist < rejournal
 
-    def test_live_sink_harvest_precedes_budget_break(self):
-        # A completed future's outcome is paid work: it must be
-        # harvested BEFORE the budget-check break, like the batched
-        # review loop's tally-before-stop.
-        window = self._body_src()
-        block = window.find("live-sink re-queue")
-        assert block != -1
-        sub = window[block:block + 8000]
-        harvest = sub.find("ls_raw.append(fut.result())")
-        cancel = sub.find("f.cancel()")
-        assert harvest != -1 and cancel != -1
-        assert harvest < cancel
+    def test_answers_that_were_paid_for_arrive_after_a_budget_stop(self):
+        # Two calls are running when the first answer reaches the limit. The
+        # other one is paid for as well; only the waiting calls are dropped.
+        import threading
+        import time
+        from core.audit.orchestrator import _iter_reviews_until_budget
+
+        both_running = threading.Barrier(2, timeout=5)
+        stopped = threading.Event()
+        started = []
+
+        def review(item):
+            started.append(item)
+            if item < 2:
+                both_running.wait()
+            if item:
+                # A call takes a while, so that the waiting ones can be dropped.
+                assert stopped.wait(5)
+                time.sleep(0.05)
+            return item
+
+        def should_stop():
+            stopped.set()
+            return True
+
+        arrived = list(_iter_reviews_until_budget(
+            list(range(40)), review, should_stop, 2, phase_label="test"))
+        assert sorted(arrived) == sorted(started)
+        assert {0, 1} <= set(arrived)
+        assert len(arrived) < 40
 
 
 class TestContainedSourceText:

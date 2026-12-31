@@ -30,6 +30,7 @@ from core.testing.stand_in_model import REPO, StandInModel, audit_command
 
 # They get the finished request from a caller that built it with ``_build_context``.
 SENDERS = {
+    ("core/audit/deepen_continuation.py", "dispatch"),
     ("core/audit/knowledge_runtime.py", "wrap_review"),
     ("core/audit/late_joern_continuation.py", "dispatch"),
     ("core/audit/live_sink_continuation.py", "dispatch"),
@@ -556,7 +557,8 @@ def test_every_review_request_is_built_by_the_shared_function():
         tree, name = ast.parse(text), str(path.relative_to(REPO))
         builders |= {(name, owner) for owner in _calls(tree, {"assemble_context"})}
         building = _calls(tree, {"_build_context"})
-        senders |= {(name, owner) for owner in _calls(tree, {"review_fn", "batch_review_fn"}) - building}
+        senders |= {(name, owner) for owner in _calls(
+            tree, {"review_fn", "batch_review_fn", "_knowledge_continuation_review"}) - building}
     # The command ``raptor-audit context`` prints the source for a person and asks no model.
     assert builders == {("core/audit/orchestrator.py", "_build_context"), ("libexec/raptor-audit", "cmd_context")}
     assert senders == SENDERS | QUESTIONS

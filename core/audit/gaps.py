@@ -19,7 +19,8 @@ from pathlib import Path
 
 from core.source import open_regular
 from core.source.streams import preserving_stream_error
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
+from types import MappingProxyType
 from typing import Any
 
 from core.artifacts.context_map_budget import CONTEXT_MAP_CONSUMER_MAX_BYTES
@@ -224,6 +225,7 @@ def compute_gaps(
     own_run_reuse: bool = False,
     reuse_stats: dict | None = None,
     seed_rereview_keys: set | None = None,
+    reopen_units: set[tuple[str, str, int]] | None = None,
     current_tools: frozenset[str] | None = None,
     source_roots: dict[str, Path] | None = None,
     require_c_foundation: bool = True,
@@ -310,6 +312,9 @@ def compute_gaps(
             provenance. Keys that were never covered pass through
             unchanged (they are ordinary gaps); ``None``/empty is
             byte-identical to today's behaviour.
+        reopen_units: ``(file, function, line_start)`` of functions whose
+            follow-up review an earlier stop interrupted. Each is due again
+            although it has a verdict; same-named siblings are not.
 
         require_c_foundation: Require current delivered C foundation entries
             for model-review retirement. Human/operator review authority and
@@ -600,6 +605,22 @@ def compute_gaps(
             _was_covered = True
         if _was_covered:
             seed_rereview_hits.add(_srk)
+    # A follow-up review that a stop interrupted: only the function at that
+    # line is due again, a sibling of the same name keeps its credit.
+    reopened: set[tuple[str, int]] = set()
+    for _file, _name, _line in reopen_units or ():
+        _key = make_function_key(_file, _name)
+        _spans = covered_credits.get(_key)
+        if _spans and _line in _spans:
+            covered_credits[_key] = [span for span in _spans if span != _line]
+        elif _key in covered_functions:
+            # The credit names no line, so it may be the one of this function.
+            covered_functions.discard(_key)
+            covered_credits.pop(_key, None)
+        _reuse = reuse_sink.get(_key) if reuse_sink is not None else None
+        if reuse_sink is not None and _reuse is not None and (getattr(_reuse, "line_start", 0) or _line) == _line:
+            reuse_sink.pop(_key)
+        reopened.add((_key, _line))
     if seed_rereview_hits:
         logger.info(
             "seed re-review: %d covered function(s) un-suppressed for "
@@ -931,7 +952,7 @@ def compute_gaps(
                 "sloc": sloc,
                 "metadata": metadata,
             }
-            if func_key in seed_rereview_hits:
+            if func_key in seed_rereview_hits or (func_key, line_start) in reopened:
                 # Seed-forced re-review marker: consumed by the
                 # orchestrator's pin hoist, the intake's third
                 # accounting bucket, and the journal row's
@@ -2515,8 +2536,27 @@ def _review_context_binding(entry) -> tuple[bool, _ContextReviewBinding]:
             (source_hash, review_context_digest(snapshot, references) if present else None))
 
 
-def _review_context_current(entry, target_path: Path | None, source_roots=None) -> bool:
-    """Require portable source/reference dependencies and their tag together."""
+def answered_follow_ups(entries, out_dir: Path) -> dict[_ContextReviewSite, str]:
+    """When the first follow-up review of each function of this run started.
+
+    The new context of such a review can be a lead with no source to compare,
+    and then its verdict must not serve another run. It still stands in its own.
+    """
+    from .source_anchor import parse_context_source_anchor
+    if not any((parse_context_source_anchor(entry.source_hash) or ("", "", ""))[2] is None for entry in entries):
+        return {}
+    from .follow_up_resume import first_started
+    return first_started(out_dir)
+
+
+def _review_context_current(entry, target_path: Path | None, source_roots=None,
+                            follow_ups: Mapping[_ContextReviewSite, str] = MappingProxyType({})) -> bool:
+    """Require portable source/reference dependencies and their tag together.
+
+    ``follow_ups`` is for a run's own journal: a verdict newer than the start
+    of its function's follow-up review may name its inputs as incomplete. All
+    the inputs that it does name are compared like any others.
+    """
     from .review_context_inputs import context_inputs_current
     from .reference_inputs import reference_inputs_current
     from .source_anchor import context_source_anchor_version, parse_context_source_anchor
@@ -2532,10 +2572,16 @@ def _review_context_current(entry, target_path: Path | None, source_roots=None) 
         # A cold row cannot recreate the original live module/view capability.
         return False
     anchor = parse_context_source_anchor(source_hash)
-    if anchor is None or digest is None or anchor[2] != digest:
-        return False
     history = getattr(entry, "review_claims", None)
-    if not isinstance(history, dict):
+    if anchor is None or not isinstance(history, dict):
+        return False
+    snapshot = history.get("source_inputs")
+    if anchor[2] is None and isinstance(snapshot, dict) and snapshot.get("complete") is False:
+        started = follow_ups.get(_review_context_site(entry))
+        if started is None or entry.ts <= started:
+            return False
+        snapshot = {**snapshot, "complete": True}
+    elif digest is None or anchor[2] != digest:
         return False
     version = context_source_anchor_version(source_hash)
     has_references = "reference_inputs" in history
@@ -2543,7 +2589,6 @@ def _review_context_current(entry, target_path: Path | None, source_roots=None) 
         return False
     if has_references and not reference_inputs_current(history["reference_inputs"]):
         return False
-    snapshot = history.get("source_inputs")
     if (not isinstance(snapshot, dict) or not isinstance(snapshot.get("sources"), list)
             or snapshot.get("version") != (2 if version == 3 else version)):
         return False
@@ -2768,6 +2813,7 @@ def _fold_journal_into_covered(
                     covered,
                     _latest_review_rows_per_site(own_entries),
                     target_path=target_path,
+                    follow_ups=answered_follow_ups(own_entries, out_dir),
                     source_roots=source_roots,
                     require_c_foundation=require_c_foundation,
                     current_spans=current_spans or {},
@@ -2821,6 +2867,7 @@ def _fold_journal_into_covered(
                     covered,
                     _latest_review_rows_per_site(own_entries),
                     target_path=target_path,
+                    follow_ups=answered_follow_ups(own_entries, out_dir),
                     source_roots=source_roots,
                     require_c_foundation=require_c_foundation,
                     current_spans=current_spans or {},
@@ -3703,6 +3750,7 @@ def _verify_entries_fold(
     context_barriers: _ContextReviewBarriers | None = None,
     source_roots: dict[str, Path] | None = None,
     require_c_foundation: bool = False,
+    follow_ups: Mapping[_ContextReviewSite, str] = MappingProxyType({}),
 ) -> None:
     """Hash-verify journal *entries* and fold them into ``covered``.
 
@@ -3862,7 +3910,7 @@ def _verify_entries_fold(
 
     def _context_admitted(entry, key: str) -> bool:
         if (_review_context_preceded(entry, barriers)
-                or not _review_context_current(entry, target_path, source_roots)):
+                or not _review_context_current(entry, target_path, source_roots, follow_ups)):
             reuse_blocked["review_context_inputs"] = reuse_blocked.get("review_context_inputs", 0) + 1
             if reuse_stats is not None:
                 reuse_stats.setdefault(key, "review_context_inputs")

@@ -145,7 +145,7 @@
     "core/audit/tests/test_audit_cli_terminal_scrub.py": "7730f14bd1fe375c64686833cc09e4b579f389bf353288cca6136ceaaaaa4991",
     "core/audit/tests/test_audit_exit_code.py": "a2f750723189af0d26aa577af42bbc21d595976fc06f43cb4e8db2b997104a5c",
     "core/audit/tests/test_audit_forecast_cli.py": "b06405da78df0c12315522599a9365f79a9fa7ced940a8d1fa2ae0174430fe61",
-    "core/audit/tests/test_audit_log_authority.py": "4951307335b528c68a4e718a49951cc840824d86aef14f4e112afdb6425337cb",
+    "core/audit/tests/test_audit_log_authority.py": "18bc35e16f781e82438931793a53207a21c34295f820c5a1a912bb6a3fb314b4",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "f7e454e9d05f8f5ca8ae244085e52e5b9c2c02a2c533b2e90211b1e698ee696c",
     "core/audit/tests/test_audit_program_refused.py": "4fba5a7ddbb4457e378a07549b93bebd2586207df0a71f1019789656c1a7f410",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
@@ -194,7 +194,7 @@
     "core/audit/tests/test_hypothesis_intake.py": "8d5741f599652d68d419ddfedd6e2a21135e3b8f16cfe381e753262ae7feaeae",
     "core/audit/tests/test_initial_publication_failure.py": "53e5a35cc253a771393859130cdad20d594f132cdef2c7871338d66875308c16",
     "core/audit/tests/test_integer_abi_binary.py": "353ff91abd311477d8670caac707f2537cca084b54cb67849293217ed044dfef",
-    "core/audit/tests/test_interrupted_audit_continues.py": "6b9fcfe9c26c38c2e46fa2f32ef1c485eb83f90737779ae234a8e5dc6cd975cf",
+    "core/audit/tests/test_interrupted_audit_continues.py": "d811e5f3a9707adc7bbe1791c4289b332d52b71b3f2d5cd8c51267176631fe19",
     "core/audit/tests/test_joern_verify_live.py": "b2f9a0c3811d53df9b582c63237c8a80bb288dfeab0e85ff5fe36f5c85afb43c",
     "core/audit/tests/test_journal.py": "ab4b212ba3f182cf0ebc8b59776fa3f9e2844b1494412f41abab56370eb271c6",
     "core/audit/tests/test_journal_key_before_codeql_build.py": "9805799f1602de3582fe3340d6f6bfc313cc55c05845f1ced652338cfd1cb98b",
@@ -1380,7 +1380,7 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4",
+    "core/audit/tests/test_listed_source.py": "cccf4a440f5c24a6f6e7f6132749a65c519f9d6be8bcec4d40e07eda69916ee2",
     "core/audit/tests/test_stored_model_answers.py": "f3ac08b3e477f0f0f3547d9a38d27943dcb88638698b2c1439393a40cd823928",
     "core/inventory/tests/test_unchanged_files_without_workers.py": "3444e548f9cd053fdc8a85fae00b657e1309f6f1a2f0bcb4a3fd939dde276f8d",
     "core/security/tests/test_helper_identity.py": "ba69cd06da1a09c1b62e8337553fee587e5458f0ac9965604f3dfa5ba20bf996",
@@ -1391,7 +1391,8 @@
     "core/run/tests/test_toolprobe.py": "ace90e05a6b957d45a1c6dd955222eb0a891390300753c8baaa548ceb8b8c335",
     "core/iris/tests/test_learned_specs_after_launch.py": "b24a6d2fac5fb9fe3c5cdb190fe260f55dc1365272571daa6961ef7251ef651c",
     "packages/codeql/tests/test_run_copies.py": "c219de4f1967370b8d5a07cca6f846edb63c21e2b84fd55541edc564312ff717",
-    "core/security/tests/test_launcher_path_permissions.py": "75dd69a9c1244ed4877c48d197259ad3e0e5e382d7c069c64d560e2c3da3ec6f"
+    "core/security/tests/test_launcher_path_permissions.py": "75dd69a9c1244ed4877c48d197259ad3e0e5e382d7c069c64d560e2c3da3ec6f",
+    "core/audit/tests/test_follow_up_reviews_continue.py": "c129a8f828c9924335c9172949f192250531786112075759ca014b77c61f489c"
   },
   "sites": [
     {
@@ -58241,6 +58242,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Read the sample Git history with and without a private model configuration, allowing 120 seconds per worker. Require the same expected result for the repository and its linked worktree in each case."
+    },
+    {
+      "path": "core/audit/tests/test_follow_up_reviews_continue.py",
+      "scope": "test_an_interrupted_follow_up_review_is_repeated_alone",
+      "signature": "1dcfeaa999470759f180969a4e1598b3a9e86c6d309a61d2e10e78e14c69d4d9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume an audit that was stopped during a follow-up review. Check that the model is asked for that review only and that its cost is booked once. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. Any audit still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_follow_up_reviews_continue.py",
+      "scope": "test_answered_follow_up_reviews_are_not_repeated_after_a_stop",
+      "signature": "1dcfeaa999470759f180969a4e1598b3a9e86c6d309a61d2e10e78e14c69d4d9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume an audit that was stopped after some of its follow-up reviews were answered. Check that the model is asked only for the review that still has no answer. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. Any audit still running at the end of the test is stopped."
     },
     {
       "path": "core/audit/tests/test_interrupted_audit_continues.py",

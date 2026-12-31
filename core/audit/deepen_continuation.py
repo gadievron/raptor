@@ -82,12 +82,8 @@ class DeepenContinuations:
         try:
             # Reserve/enrich before taking a native unit: reserving a busy
             # unit would refuse. The original selector owns source issuance.
-            from .orchestrator import _knowledge_review_for_run, _knowledge_continuation_unit
-            selected = _knowledge_review_for_run(config, self.runtime, self.review_fn)
-            gap = {"file": ctx["file"], "name": ctx["function"],
-                   "line_start": ctx.get("line_start", 0)}
-            return _knowledge_continuation_unit(
-                config, self.runtime, gap, lambda: selected(ctx, config))
+            from .orchestrator import _knowledge_continuation_review
+            return _knowledge_continuation_review(config, self.runtime, self.review_fn, ctx)
         except BaseException:
             self.fail(index, "deepen_review_failed")
             raise

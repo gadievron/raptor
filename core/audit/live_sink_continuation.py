@@ -7,6 +7,7 @@ from __future__ import annotations
 from threading import Lock
 
 from .continuation_context import context_version
+from .follow_up_resume import note_settled, note_started
 from .knowledge_calls import KnowledgeCallRefused
 
 MAX_LIVE_SINKS = 15
@@ -48,10 +49,11 @@ class LiveSinkContinuations:
 
     def __init__(self, runtime, review_fn, admission):
         self.runtime = runtime
-        self.review_fn = runtime.wrap_review(review_fn)
+        self.review_fn = review_fn  # Raw; the wrapper is chosen at dispatch.
         self.admission = admission
         self._lock = Lock()
         self._passes = {}
+        self._answered = {}  # Index to run folder: the model answered, so it is paid.
 
     def dispatch(self, index, ctx, config):
         from .context import _defend_identifier
@@ -78,7 +80,12 @@ class LiveSinkContinuations:
         try:
             if not self.runtime.enrich_context(ctx, reservation):
                 raise KnowledgeCallRefused("live_sink_context_stale")
-            return self.review_fn(ctx, config)
+            from .orchestrator import _knowledge_continuation_review
+            note_started(config.out_dir, "live_sinks", ctx)
+            outcome = _knowledge_continuation_review(config, self.runtime, self.review_fn, ctx)
+            if outcome.status != "error":  # A resume tries a failed one again.
+                self._answered[index] = config.out_dir
+            return outcome
         except BaseException:
             self.fail(index, "live_sink_review_failed")
             raise
@@ -99,6 +106,7 @@ class LiveSinkContinuations:
         if owned is None:
             return False
         reservation, ctx = owned
+        self._settle(index, ctx)
         return self.runtime.complete(reservation, ctx, published_status=published_status,
                                      reason="live_sink_context_reviewed")
 
@@ -107,9 +115,15 @@ class LiveSinkContinuations:
             owned = self._passes.pop(index, None)
         if owned is None:
             return False
+        self._settle(index, owned[1])
         return self.runtime.fail(owned[0], reason=reason, ctx=owned[1])
 
+    def _settle(self, index, ctx):
+        if index in self._answered:
+            note_settled(self._answered.pop(index), "live_sinks", ctx)
+
     def close(self):
+        self._answered.clear()  # An answer that nobody dealt with stays open for a resume.
         with self._lock:
             indices = tuple(self._passes)
         for index in indices:

@@ -445,7 +445,7 @@ def compute_drift(
     from .source_anchor import (
         SOURCE_ANCHOR_PREFIX, hash_source_spans, make_source_anchor, parse_source_anchor,
     )
-    from .gaps import _review_context_current
+    from .gaps import _review_context_current, answered_follow_ups
 
     by_file: dict[str, list[Any]] = {}
     # fresh=True: drift decides which prior verdicts a resume may
@@ -456,6 +456,7 @@ def compute_drift(
     latest = _latest_collapse(
         entry for entry in load_entries(Path(out_dir), fresh=True)
         if entry.verdict != "error" and entry.source_hash and entry.line_start)
+    follow_ups = answered_follow_ups(latest.values(), out_dir)
     for entry in latest.values():
         by_file.setdefault(entry.file, []).append(entry)
 
@@ -491,7 +492,7 @@ def compute_drift(
             checked += 1
             if (parse_source_anchor(entry.source_hash) != (digest, span_hash)
                     or not digest or not span_hash
-                    or not _review_context_current(entry, Path(target_path))):
+                    or not _review_context_current(entry, Path(target_path), follow_ups=follow_ups)):
                 bound_drifted.append(DriftItem(file=entry.file, function=entry.function,
                     stored_hash=entry.source_hash, current_hash=current))
     return (

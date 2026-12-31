@@ -10,15 +10,16 @@ import pytest
 from core.audit import capabilities, orchestrator as orch
 from core.audit.llm_review import make_review_fn
 from core.evidence import EvidenceRecord
-from core.llm.providers import StructuredResponse
+from core.audit.tests._scripted_client import scripted_client
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.wallclock import wall_deadline
 from packages.joern.models import TaintFlow
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("ready_before_callee", [True, False], ids=["already-ready-union", "later-result"])
-def test_actual_pipeline_coalesces_only_already_ready_context(tmp_path, monkeypatch, ready_before_callee):
+@pytest.mark.parametrize("ready_before_callee", [True, False], ids=["already-ready", "later-result"])
+def test_joern_context_gets_its_own_review_after_the_callee_review(tmp_path, monkeypatch, sdk_clients, ready_before_callee):
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     out.mkdir()
@@ -65,34 +66,19 @@ def test_actual_pipeline_coalesces_only_already_ready_context(tmp_path, monkeypa
     monkeypatch.setattr(capabilities, "probe_capabilities", lambda *a, **k: capabilities.AuditCapabilities())
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
-    class Client:
-        _attempt_admission_protocol = 1
-
-        def is_budget_exhausted(self):
-            return False
-
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            prompts.append((current["ctx"]["function"], prompt))
-            if current["ctx"]["function"] == "callee":
-                response = {"status": "suspicious", "body": "Callee concern remains unresolved",
-                            "hypothesis": "The supplied callee may not establish the caller assumption"}
-            else:
-                response = {"status": "clean", "body": "Independent caller assessment remains provisional",
-                            "relies_on": [{"callee": "callee", "assumption": "validates the value"}]}
-            return StructuredResponse(result=response, raw="", cost=0, model="scripted")
-
-    client = Client()
-    rendered = make_review_fn(client, escalate_clean=False)
-    monkeypatch.setattr(orch, "_run_llm_client", lambda config: client)
+    def answer(prompt):
+        prompts.append((current["ctx"]["function"], prompt))
+        if current["ctx"]["function"] == "callee":
+            return {"status": "suspicious", "body": "Callee concern remains unresolved",
+                    "hypothesis": "The supplied callee may not establish the caller assumption"}, 0
+        return {"status": "clean", "body": "Independent caller assessment remains provisional",
+                "relies_on": [{"callee": "callee", "assumption": "validates the value"}]}, 0
 
     def review(ctx, config):
         current["ctx"] = ctx
         contexts.append(dict(ctx))
         is_continuation = bool(ctx.get("continuation_context_inputs"))
-        outcome = rendered(ctx, config)
+        outcome = current["review"](ctx, config)
         if not is_continuation:
             initial_units.add((ctx["file"], ctx["function"], ctx.get("line_start")))
             if ready_before_callee and len(initial_units) == 2 and not future.done():
@@ -111,29 +97,27 @@ def test_actual_pipeline_coalesces_only_already_ready_context(tmp_path, monkeypa
         immediate_verify=False, sweep_validate_findings=False, max_refinements=0,
         deepen_suspicious=False, clean_check=False, open_discovery=False, sage_recall=False,
         iris=False, adversarial=False, propagate_constraints=False,
-        joern_overrides={"enabled": False}, llm_budget_client=client)
-    with isolated_audit_shutdown(orch), wall_deadline(30, code_bound_s=float("inf"), what="ready context union"):
-        result = orch.run_orchestrator(config, review)
+        joern_overrides={"enabled": False})
+    with scripted_client(sdk_clients, config, answer) as client:
+        current["review"] = make_review_fn(client, escalate_clean=False)
+        with isolated_audit_shutdown(orch), wall_deadline(300, code_bound_s=float("inf"), what="ready context union"):
+            result = orch.run_orchestrator(config, review)
 
     caller_contexts = [ctx for ctx in contexts if ctx["function"] == "caller"]
     caller_prompts = [prompt for function, prompt in prompts if function == "caller"]
     assert len(drains) == 1
     assert len(result.outcomes) == 2
-    assert len(caller_contexts) == (2 if ready_before_callee else 3)
+    # A run with a model client keeps every late section in a review of its own.
+    assert len(caller_contexts) == 3
     assert "Advisory prior callee assessment" in caller_prompts[1]
-    if ready_before_callee:
-        assert "selected_sink" in caller_prompts[1]
-        assert drains[0] == 2
-    else:
+    if not ready_before_callee:
         assert "selected_sink" not in caller_prompts[1]
-        assert "selected_sink" in caller_prompts[2]
-        assert drains[0] == 3
+    assert "selected_sink" in caller_prompts[2]
+    assert drains[0] == (2 if ready_before_callee else 3)
 
     trace = json.loads((out / "knowledge-results.json").read_text())
     caller_unit, = [unit for unit in trace["units"] if unit["unit"][:2] == ["unit.py", "caller"]]
     assert caller_unit["all_model_calls"] == len(caller_contexts)
     completed = [event for event in trace["events"] if event["event"] == "continuation_completed"]
-    assert len(completed) == (1 if ready_before_callee else 2)
-    delivered = completed[0]["delivered_request_ids"]
-    assert any(identifier.startswith("context:callee_contract:") for identifier in delivered)
-    assert any(identifier.startswith("context:late_joern:") for identifier in delivered) is ready_before_callee
+    assert [{identifier.split(":")[1] for identifier in event["delivered_request_ids"]}
+            for event in completed] == [{"callee_contract"}, {"late_joern"}]

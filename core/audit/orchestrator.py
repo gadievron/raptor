@@ -301,7 +301,7 @@ from core.inventory.binary_builder import BINARY_PATH_PREFIX
 if TYPE_CHECKING:
     from .final_log_flush import _FinalLogSnapshot
     from concurrent.futures import Future
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Generator, Iterable, Iterator
 
     _binary_call_kwargs = {}  # type: dict[str, object]
     from .claims import ClaimRevision
@@ -2436,6 +2436,16 @@ def _knowledge_continuation_unit(config, runtime, gap, dispatch):
     return runtime.wrap_unit(lambda owned_gap: dispatch())(gap)
 
 
+def _knowledge_continuation_review(config, runtime, review_fn, ctx):
+    """Run one admitted follow-up review with the reviewer this run requires.
+
+    Every late pass dispatches through here, so none selects a wrapper itself.
+    """
+    selected = _knowledge_review_for_run(config, runtime, review_fn)
+    gap = {"file": ctx["file"], "name": ctx["function"], "line_start": ctx.get("line_start", 0)}
+    return _knowledge_continuation_unit(config, runtime, gap, lambda: selected(ctx, config))
+
+
 def _checkpoint_processing_limitations(config):
     """Negative descriptive status only; no owner/verdict/counter authority."""
     values = []
@@ -3690,6 +3700,9 @@ def _review_one_function_impl(
         discovered_evidence=discovered_evidence,
         blind=config.blind_first_pass,
     )
+    if gap.get("_open_follow_ups"):
+        from .follow_up_resume import restore_context
+        restore_context(gap, ctx)
     # A name/address placeholder is coverage-unavailable input, not an
     # implementation to spend a reviewer attempt on (including custom hooks).
     from .review_availability import require_binary_implementation
@@ -6937,6 +6950,10 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         _cross_entry_pending = pending_report_keys(config.out_dir,
             selection_key=repr((config.models,config.scope,config.functions)),target=config.target_path)
         _seed_rereview_keys = set(_seed_rereview_keys or ()) | _cross_entry_pending
+    _left_follow_ups = {}
+    if config.out_dir is not None and not config.force:
+        from .follow_up_resume import open_follow_ups
+        _left_follow_ups = open_follow_ups(config.out_dir)
     gaps = compute_gaps(
         checklist,
         [] if config.force else coverage_records,
@@ -6953,10 +6970,14 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         own_run_reuse=_same_run_reuse,
         reuse_stats=reuse_blocked_stats,
         seed_rereview_keys=_seed_rereview_keys,
+        reopen_units=set(_left_follow_ups),
         current_tools=frozenset(
             k for k, v in (tool_capabilities or {}).items() if v
         ) or None,
     )
+    if _left_follow_ups:
+        from .follow_up_resume import attach_open_follow_ups
+        attach_open_follow_ups(gaps, _left_follow_ups)
 
     _joern_last_activity = (
         presweep_activity if presweep_activity is not None
@@ -11592,6 +11613,7 @@ def _define_original_audit_body():
                     # Resolve the current canonical occurrence, never the first
                     # bare file/name match. The ready classification snapshot was
                     # collected before any post-loop reservation.
+                    from .follow_up_resume import already_repeated
                     ls_outcome_by_key = {}
                     for outcome in result.outcomes:
                         key = (outcome.file, outcome.function, outcome.line)
@@ -11600,7 +11622,8 @@ def _define_original_audit_body():
                     for gap in gaps:
                         key = (gap["file"], gap["name"], gap.get("line_start"))
                         matches = ls_outcome_by_key.get(key, ())
-                        if key in ready_live_sinks and len(matches) == 1 and matches[0].status == "clean":
+                        if (key in ready_live_sinks and len(matches) == 1 and matches[0].status == "clean"
+                                and not already_repeated(gap, "live_sinks", ready_live_sinks[key])):
                             live_sink_targets.append(gap)
                     if live_sink_targets:
                         effective_ls_workers = max(1, resolved_workers)
@@ -11633,74 +11656,30 @@ def _define_original_audit_body():
                         _ls_owner = LiveSinkContinuations(
                             knowledge_runtime, review_fn,
                             lambda: not _check_budget(config, start_time, result))
-
+                        _ls_arriving = None
                         try:
-                            # Environment gate at worker entry: this pass
-                            # pre-submits every future and its only stop check
-                            # runs at harvest (cancellation cannot stop an item a
-                            # worker already picked up), so without the gate a
-                            # pause/conclusion never stops new live-sink
-                            # dispatches. Same seam as the re-review driver.
-                            _ls_env_gate = _make_dispatch_gate(config)
-
                             def _do_ls_review(item):
                                 idx, _gap, _prior, ctx = item
-                                if _ls_env_gate is not None:
-                                    _ls_env_gate()
-                                    if _check_budget(config, start_time, result):
-                                        # Never dispatched — dropped like a
-                                        # cancelled future (idx, None, None).
-                                        return (idx, None, None)
                                 try:
-                                    outcome = _ls_owner.dispatch(idx, ctx, config)
-                                    return (idx, outcome, None)
+                                    return (idx, _ls_owner.dispatch(idx, ctx, config), None)
                                 except Exception as exc:  # noqa: BLE001
                                     return (idx, None, exc)
 
-                            if effective_ls_workers <= 1:
-                                ls_raw = []
-                                for item in ls_prepared:
-                                    if _ls_env_gate is not None:
-                                        _ls_env_gate()
-                                    if _check_budget(config, start_time, result):
-                                        break
-                                    ls_raw.append(_do_ls_review(item))
-                            else:
-                                from concurrent.futures import ThreadPoolExecutor, as_completed
+                            def _ls_stop() -> bool:
+                                return _check_budget(config, start_time, result)
 
-                                ls_raw = []
-                                with ThreadPoolExecutor(max_workers=effective_ls_workers) as pool:
-                                    ls_futs = {
-                                        submit_with_joern(pool, _do_ls_review, item): item
-                                        for item in ls_prepared
-                                    }
-                                    stop_observed = False
-                                    for fut in as_completed(ls_futs):
-                                        if fut.cancelled():
-                                            continue
-                                        # Harvest BEFORE the stop decision: this
-                                        # future already completed — its outcome
-                                        # is paid work and must reach the tally
-                                        # (see the batched-review loop above).
-                                        ls_raw.append(fut.result())
-                                        if not stop_observed and _check_budget(config, start_time, result):
-                                            stop_observed = True
-                                            for f in ls_futs:
-                                                f.cancel()
-                                            # Already-running paid reviews still reach the
-                                            # harvest and cost ledger; cancellation stops
-                                            # only work that has not begun.
-
-                            for idx, outcome, exc in sorted(ls_raw, key=lambda r: r[0]):  # type: ignore[misc]
+                            _ls_arriving = _iter_reviews_until_budget(
+                                ls_prepared, _do_ls_review, _ls_stop, effective_ls_workers,
+                                phase_label="live-sink re-review",
+                                dispatch_gate=_make_dispatch_gate(config, stop_check=_ls_stop))
+                            for idx, outcome, failure in _ls_arriving:
                                 _, target_gap, prior, _ctx = ls_prepared[idx]
-                                if outcome is None and exc is None:
-                                    continue  # gate-skipped — never dispatched
-                                if exc is not None:
+                                if failure is not None:
                                     logger.warning(
                                         "live-sink re-review failed for %s:%s: %s",
                                         target_gap["file"],
                                         target_gap["name"],
-                                        exc,
+                                        failure,
                                     )
                                     _note_re_review_incomplete(result)
                                     continue
@@ -11711,9 +11690,11 @@ def _define_original_audit_body():
                                     result.total_cost_usd += outcome.cost_usd
                                 if outcome.status not in ("finding", "suspicious", "clean"):
                                     _ls_owner.fail(idx, "live_sink_assessment_failed")
+                                    _note_re_review_incomplete(result)
                                     continue
                                 if not _ls_owner.can_publish(idx):
                                     _ls_owner.fail(idx, "live_sink_context_or_source_not_admissible")
+                                    _note_re_review_incomplete(result)
                                     continue
                                 reservation = _ls_owner.reservation(idx)
                                 retain_unbound_advisory_input_limit(outcome, reservation)
@@ -11725,13 +11706,17 @@ def _define_original_audit_body():
                                         config, result, knowledge_runtime, reservation, prior, outcome, target_gap)
                                 if disposition not in ("published", "unchanged"):
                                     _ls_owner.fail(idx, disposition)
+                                    _note_re_review_incomplete(result)
                                 else:
                                     _ls_owner.complete(idx, (outcome.status
                                         if outcome.status in POSITIVE_STATUSES else prior.status))
                         finally:
+                            if _ls_arriving is not None:
+                                _ls_arriving.close()
                             _ls_owner.close()
                 except Exception:
-                    logger.debug("live-sink expansion failed", exc_info=True)
+                    logger.warning("the follow-up reviews with new sinks failed", exc_info=True)
+                    _note_re_review_incomplete(result)
 
             _pass_ledger.end_phase()  # live_sink_requeue (when it ran)
 
@@ -29679,6 +29664,26 @@ def _collect_reviews_until_budget(
     nothing spent). ``None`` (guard-less run) keeps the pre-existing
     paths byte-equivalent.
     """
+    return list(_iter_reviews_until_budget(
+        prepared, do_review, should_stop, max_workers,
+        phase_label=phase_label, dispatch_gate=dispatch_gate))
+
+
+def _iter_reviews_until_budget(
+    prepared: list,
+    do_review: Callable,
+    should_stop: Callable[[], bool],
+    max_workers: int,
+    *,
+    phase_label: str,
+    dispatch_gate: Callable[[], bool] | None = None,
+) -> Generator[Any, None, None]:
+    """Yield each result of ``_collect_reviews_until_budget`` when it arrives.
+
+    A caller that publishes every answer at once leaves no paid answer
+    unrecorded while later calls still run. Close the generator after use:
+    items that have not started are then dropped.
+    """
     # Inflight accounting for the journal checkpoint's precondition
     # guard: phase-pool re-reviews are review work exactly like the
     # main executor's (they append journal rows through the same
@@ -29690,12 +29695,11 @@ def _collect_reviews_until_budget(
         dispatch_gate if dispatch_gate is not None else should_stop
     )
     if max_workers <= 1:
-        collected = []
         for item in prepared:
             if pre_dispatch_stop():
                 break
-            collected.append(do_review(item))
-        return collected
+            yield do_review(item)
+        return
 
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -29707,7 +29711,6 @@ def _collect_reviews_until_budget(
                 return _GATE_SKIPPED
             return do_review(item)
 
-    collected = []
     stopped = False
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         future_to_item = {}
@@ -29727,28 +29730,31 @@ def _collect_reviews_until_budget(
                 "progress) — %d re-review(s) skipped",
                 phase_label, len(prepared) - len(future_to_item),
             )
-        for fut in as_completed(future_to_item):
-            # Harvest first: a future yielded here has finished (or
-            # was cancelled while pending). Cancelled == never
-            # dispatched, gate-skipped == refused at worker entry —
-            # the only classes that may be dropped.
-            if not fut.cancelled():
-                item_result = fut.result()
-                if item_result is not _GATE_SKIPPED:
-                    collected.append(item_result)
-            if stopped:
-                continue
-            if should_stop():
-                stopped = True
-                cancelled = sum(1 for f in future_to_item if f.cancel())
-                if cancelled:
-                    logger.info(
-                        "%s: budget exhausted — %d pending re-review(s) "
-                        "cancelled before dispatch; already-dispatched "
-                        "calls are booked and journaled as they complete",
-                        phase_label, cancelled,
-                    )
-    return collected
+        try:
+            for fut in as_completed(future_to_item):
+                # Harvest first: a future yielded here has finished (or
+                # was cancelled while pending). Cancelled == never
+                # dispatched, gate-skipped == refused at worker entry —
+                # the only classes that may be dropped.
+                if not fut.cancelled():
+                    item_result = fut.result()
+                    if item_result is not _GATE_SKIPPED:
+                        yield item_result
+                if stopped:
+                    continue
+                if should_stop():
+                    stopped = True
+                    cancelled = sum(1 for f in future_to_item if f.cancel())
+                    if cancelled:
+                        logger.info(
+                            "%s: budget exhausted — %d pending re-review(s) "
+                            "cancelled before dispatch; already-dispatched "
+                            "calls are booked and journaled as they complete",
+                            phase_label, cancelled,
+                        )
+        finally:
+            for fut in future_to_item:
+                fut.cancel()
 
 
 def _prior_hypotheses_for(outcome: ReviewOutcome) -> list[dict[str, Any]]:
@@ -37775,6 +37781,7 @@ def _re_review_joern_enriched(
     )
 
     # --- Build all contexts up-front ---
+    from .follow_up_resume import already_repeated
     prepared: list[Any] = []
     for gap, prior_outcome in candidates:
         ctx = _build_context(
@@ -37791,6 +37798,8 @@ def _re_review_joern_enriched(
                 gap["file"],
                 gap["name"],
             )
+        if already_repeated(gap, "late_joern", ctx.get("mechanical_evidence")):
+            continue
         prior_hyps = _prior_hypotheses_for(prior_outcome)
         if prior_hyps:
             ctx["prior_hypotheses"] = prior_hyps
@@ -37815,8 +37824,9 @@ def _re_review_joern_enriched(
     def _stop_rails() -> bool:
         return _check_budget(config, start_time, result)
 
+    arriving = None
     try:
-        raw_results = _collect_reviews_until_budget(
+        arriving = _iter_reviews_until_budget(
             prepared,
             _do_review,
             _stop_rails,
@@ -37825,9 +37835,9 @@ def _re_review_joern_enriched(
             dispatch_gate=_make_dispatch_gate(config, stop_check=_stop_rails),
         )
 
-        # --- Process results in main thread ---
+        # --- Process each result in the main thread when it arrives ---
         idx_to_prepared = {item[0]: item for item in prepared}
-        for idx, outcome, exc in sorted(raw_results, key=lambda r: r[0]):
+        for idx, outcome, exc in arriving:
             _, gap, prior_outcome, ctx = idx_to_prepared[idx]
 
             if exc is not None:
@@ -37849,8 +37859,16 @@ def _re_review_joern_enriched(
                 wall_time_s=outcome.duration_s,
             )
 
+            if continuation_owner is not None and outcome.status == "error":
+                continuation_owner.fail(idx, "late_joern_assessment_failed")
+                _note_re_review_incomplete(result)
+                with result._lock:
+                    result.total_cost_usd += outcome.cost_usd
+                continue
+
             if continuation_owner is not None and not continuation_owner.can_publish(idx):
                 continuation_owner.fail(idx, "late_joern_context_not_admissible")
+                _note_re_review_incomplete(result)
                 with result._lock:
                     result.total_cost_usd += outcome.cost_usd
                 continue
@@ -37889,6 +37907,7 @@ def _re_review_joern_enriched(
                 # longer be in the list by replace time.
                 if continuation_owner is not None and not continuation_owner.can_publish(idx):
                     continuation_owner.fail(idx, "late_joern_source_changed_before_publication")
+                    _note_re_review_incomplete(result)
                     with result._lock:
                         result.total_cost_usd += outcome.cost_usd
                     continue
@@ -37913,6 +37932,7 @@ def _re_review_joern_enriched(
                         raise
                     if disposition != "published":
                         continuation_owner.fail(idx, disposition)
+                        _note_re_review_incomplete(result)
                         continue
                 else:
                     if prior_outcome in result.outcomes:
@@ -37965,6 +37985,8 @@ def _re_review_joern_enriched(
                                             else prior_outcome.status)
 
     finally:
+        if arriving is not None:
+            arriving.close()
         if continuation_owner is not None:
             continuation_owner.close()
 

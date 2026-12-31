@@ -216,6 +216,14 @@ representation. Field layouts, signedness and calling relationships can be
 incomplete or inferred. The review does not invent source declarations or
 source locations to fill those gaps.
 
+A function judged clean gets one more paid review when the run learns something
+that its first review did not have: another review names a function it calls as
+dangerous, or a Joern data flow arrives late. The call counts towards the
+spending, time and per-function call limits. If such a review fails or the
+limits leave no room for it, the first verdict stands and the closing summary
+says so. If the audit is stopped during it, the resume repeats that review
+only. A resume also tries such a review again if it ended with an error.
+
 These bounded knowledge follow-ups retain their original input identities
 through publication. A stale result remains in history with its consumed cost,
 while the earlier assessment is retained. Restoring identical bytes does not

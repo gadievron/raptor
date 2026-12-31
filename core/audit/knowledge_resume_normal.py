@@ -918,3 +918,5 @@ def original_answer_dispatch(runtime,answer):
 _CORE_REQUIRED_POLICY_NAMES += ('core/audit/original_binary_archive.py',)
 
 _CORE_REQUIRED_POLICY_NAMES += ('core/audit/original_binary_callee_continuation.py',)
+
+_CORE_REQUIRED_POLICY_NAMES += ('core/audit/late_joern_continuation.py', 'core/audit/follow_up_resume.py')

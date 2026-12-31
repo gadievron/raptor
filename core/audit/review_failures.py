@@ -75,7 +75,7 @@ def note_refused_review(result: Any, gap: dict[str, Any], reason: str) -> None:
             result.failed_reviews.setdefault(key, reason)
 
 
-def _function_reviews(out_dir: Path) -> list[Any]:
+def function_reviews(out_dir: Path) -> list[Any]:
     """The journal rows that hold a verdict about a function."""
     from core.coverage.journal import is_mechanical_echo, load_entries
 
@@ -263,7 +263,7 @@ def conclude_reviews(out_dir: Path, result: Any, *, resumed: bool) -> None:
                 failed.setdefault(key, row["reason"])
             else:
                 possible.setdefault(key, row["reason"])
-    reviews = _function_reviews(out_dir)
+    reviews = function_reviews(out_dir)
     # A verdict imported from another run is not a review by this one.
     reviewed = {_key(entry.file, entry.function, entry.line_start) for entry in reviews
                 if _by_model(entry) and not (entry.reused and entry.reused_from_run != entry.run_id)}

@@ -80,7 +80,8 @@ def test_owned_failed_review_is_retained_without_unbound_recovery(
 
 @pytest.mark.slow
 def test_actual_pipeline_refuses_unowned_recovery_client_before_review(tmp_path, monkeypatch):
-    from core.audit.tests.test_live_sink_pipeline import execute, setup_pipeline
+    from core.audit.tests.test_live_sink_pipeline import setup_pipeline
+    from core.testing.audit_shutdown import isolated_audit_shutdown
 
     config = setup_pipeline(tmp_path, monkeypatch)
     calls = []
@@ -95,6 +96,9 @@ def test_actual_pipeline_refuses_unowned_recovery_client_before_review(tmp_path,
 
     # A hand-written client cannot enter an owned run. Rejection must happen
     # before the substituted reviewer or any unowned recovery can dispatch.
-    with pytest.raises(ValueError, match="^resume_original_sdk_type_unavailable$"):
-        execute(config, Client(), monkeypatch, failed_review)
+    config.llm_budget_client = client = Client()
+    monkeypatch.setattr(orch, "_run_llm_client", lambda cfg: client)
+    with (isolated_audit_shutdown(orch),
+          pytest.raises(ValueError, match="^resume_original_sdk_type_unavailable$")):
+        orch.run_orchestrator(config, failed_review)
     assert calls == []

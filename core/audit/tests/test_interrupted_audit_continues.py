@@ -62,15 +62,18 @@ class _Model(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _Answer)
         self.prompts, self.answered, self.first = [], 0, None
         self.hold, self.waiting, self.drop = True, threading.Event(), threading.Event()
+        self.holds = lambda unit, text: unit != self.first
+        self.fields = lambda unit, text: {}  # What an answer says beyond the plain one.
+        self.refuses = lambda unit, text: False
 
 
 class _Answer(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def _send(self, value):
+    def _send(self, value, status=200):
         data = json.dumps(value).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -81,25 +84,30 @@ class _Answer(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        found = UNIT.search(str(request["messages"][-1]["content"]))
+        text = str(request["messages"][-1]["content"])
+        found = UNIT.search(text)
         unit, model = found and found.group(1), self.server
         model.prompts.append(unit)
         model.first = model.first or unit
-        if model.hold and unit != model.first:
+        if model.hold and model.holds(unit, text):
             drop = model.drop
             model.waiting.set()
             drop.wait(300)
             self.close_connection = True
             return  # No answer: the cost of this call stays unknown.
+        if model.refuses(unit, text):
+            self._send({"error": {"message": "The request is not accepted.", "type": "invalid_request_error"}}, 400)
+            return
         message, finish = {"role": "assistant", "content": "Nothing more to add."}, "stop"
         schema = ((request.get("response_format") or {}).get("json_schema") or {}).get("schema")
         if schema:
-            message["content"] = json.dumps(_fill(schema, schema))
+            message["content"] = json.dumps(_fill(schema, schema) | model.fields(unit, text))
         if request.get("tools"):
             tool = request["tools"][0]["function"]
             message, finish = {"role": "assistant", "content": None, "tool_calls": [{
                 "id": "call", "type": "function", "function": {"name": tool["name"],
-                "arguments": json.dumps(_fill(tool["parameters"], tool["parameters"]))}}]}, "tool_calls"
+                "arguments": json.dumps(_fill(tool["parameters"], tool["parameters"])
+                                        | model.fields(unit, text))}}]}, "tool_calls"
         model.answered += 1
         self._send({"id": "answer", "object": "chat.completion", "created": 1,
                     "model": "gpt-4.1-mini",
