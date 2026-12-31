@@ -268,6 +268,29 @@ def test_with_expression_evaluates_base_license():
     assert findings and findings[0].kind == "license_denied"
 
 
+def test_with_exception_respects_and_or_precedence():
+    policy = LicensePolicy(allow={"Apache-2.0"}, default="deny")
+    choice = "Apache-2.0\tWITH LLVM-exception OR MIT"
+    assert evaluate([_dep(license=f"{choice} AND GPL-3.0-only")], policy) == []
+
+    expression = f"({choice})\nAND GPL-3.0-only"
+    dep = _dep(license=expression)
+    finding, = evaluate([dep], policy)
+    assert finding.kind == "license_denied"
+    assert finding.spdx == "GPL-3.0-only"
+    assert finding.dependency.declared_license == expression
+    assert dep.declared_license == expression
+
+
+def test_with_denied_base_applies_alongside_parenthesised_choice():
+    expression = "GPL-2.0-only WITH Classpath-exception-2.0 AND (MIT OR Apache-2.0)"
+    policy = LicensePolicy(deny={"GPL-2.0-only"})
+    finding, = evaluate([_dep(license=expression)], policy)
+    assert finding.kind == "license_denied"
+    assert finding.spdx == "GPL-2.0-only"
+    assert finding.dependency.declared_license == expression
+
+
 def test_parenthesised_or_of_denied_licenses_is_denied():
     """``(AGPL-3.0-only OR SSPL-1.0)`` is valid SPDX-2.0 and both
     choices sit in the default deny list. The pre-fix flat splitter
