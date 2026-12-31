@@ -34,7 +34,7 @@ def archive_run(tmp_path):
     return archive, out, cache
 
 
-def unpack(archive, out):
+def _unpack(archive, out):
     return raptor._unpack_archive_target(str(archive), ["--repo", str(archive)], out)
 
 
@@ -49,7 +49,7 @@ def test_failed_publication_is_not_success(archive_run, monkeypatch, error):
         return replace(src, dst)
 
     patch_module_attribute(monkeypatch, _os_fault_consumer, "os", "replace", fail)
-    assert unpack(archive, out) is None
+    assert _unpack(archive, out) is None
     assert not cache.exists()
     assert not (out / "_source").is_symlink()
     assert not list(cache.parent.glob(".extract-*"))
@@ -70,10 +70,10 @@ def test_failed_extraction_cleans_restricted_partial_tree(
 
         monkeypatch.setattr("core.archive.extract_to_dir", fail)
         if error is OSError:
-            assert unpack(archive, out) is None
+            assert _unpack(archive, out) is None
         else:
             with pytest.raises(error) as caught:
-                unpack(archive, out)
+                _unpack(archive, out)
             assert caught.value is failure
         assert not cache.exists()
         assert not list(cache.parent.glob(".extract-*"))
@@ -95,7 +95,7 @@ def test_non_directory_cache_slot_is_refused_without_touching_it(
             outside if kind == "symlink" else tmp_path / "absent",
             target_is_directory=True,
         )
-    assert unpack(archive, out) is None
+    assert _unpack(archive, out) is None
     assert os.path.lexists(cache)
     assert (outside / "keep").read_text() == "keep"
     assert not list(cache.parent.glob(".extract-*"))
@@ -125,7 +125,7 @@ def test_changed_source_is_not_published_under_old_digest(
         return result
 
     monkeypatch.setattr("core.archive.extract_to_dir", changed)
-    assert unpack(archive, out) is None
+    assert _unpack(archive, out) is None
     assert not cache.exists()
     assert not list(cache.parent.glob(".extract-*"))
 
@@ -145,7 +145,7 @@ def test_completed_legacy_publisher_collision_is_reused(
         return replace(src, dst)
 
     patch_module_attribute(monkeypatch, _os_fault_consumer, "os", "replace", publish)
-    assert unpack(archive, out) is not None
+    assert _unpack(archive, out) is not None
     assert (cache / "winner").read_text() == "complete"
     assert not list(cache.parent.glob(".extract-*"))
 
@@ -167,7 +167,7 @@ def test_required_writer_lock_failure_prevents_extraction(archive_run, monkeypat
         pytest.fail("must not extract without the writer lock")
 
     monkeypatch.setattr("core.archive.extract_to_dir", forbidden)
-    assert unpack(archive, out) is None
+    assert _unpack(archive, out) is None
     assert not cache.exists()
     assert not list(cache.parent.glob(".extract-*"))
 
@@ -185,7 +185,7 @@ def test_cancelled_publication_reclaims_staging(archive_run, monkeypatch, error)
 
     patch_module_attribute(monkeypatch, _os_fault_consumer, "os", "replace", fail)
     with pytest.raises(error) as caught:
-        unpack(archive, out)
+        _unpack(archive, out)
     assert caught.value is failure
     assert not cache.exists()
     assert not list(cache.parent.glob(".extract-*"))
@@ -228,10 +228,10 @@ def test_concurrent_runs_share_one_extraction(archive_run, monkeypatch):
     monkeypatch.setattr("core.archive.extract_to_dir", slow_extract)
     monkeypatch.setattr("core.atomic_fs.fs_lock.artifact_lock", track_lock)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(unpack, archive, out)
+        first = pool.submit(_unpack, archive, out)
         try:
             assert entered.wait(5)
-            second = pool.submit(unpack, archive, out2)
+            second = pool.submit(_unpack, archive, out2)
             assert second_attempt.wait(5)
             assert len(calls) == 1
         finally:
