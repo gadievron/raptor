@@ -6,7 +6,7 @@ import pytest
 from core.recall import manifest as mod
 
 
-def owned_manifest():
+def _owned_manifest():
     return {"schema_version": mod.SCHEMA_VERSION, "name": "owned labels",
             "target": {"repo_url": "https://example.invalid/owned", "pinned_sha": "a" * 40,
                        "local_path": "owned-tree"},
@@ -26,7 +26,7 @@ def no_file_load(monkeypatch):
                          ids=["null", "zero", "one", "negative", "float-zero", "float-one", "false-text", "true-text",
                               "empty-text", "empty-array", "array", "empty-object", "object"])
 def test_nonboolean_family_flag_is_refused(value):
-    data = dict(owned_manifest(), tolerance={"cwe_family_match": value})
+    data = dict(_owned_manifest(), tolerance={"cwe_family_match": value})
     before = deepcopy(data)
     with pytest.raises(mod.ManifestError) as exc:
         mod.parse_manifest(data)
@@ -37,7 +37,7 @@ def test_nonboolean_family_flag_is_refused(value):
 @pytest.mark.parametrize("mode,expected", [("missing", True), (True, True), (False, False)],
                          ids=["default", "enabled", "disabled"])
 def test_boolean_family_flag_and_default_are_preserved(mode, expected):
-    data = owned_manifest()
+    data = _owned_manifest()
     if mode != "missing":
         data["tolerance"] = {"cwe_family_match": mode}
     before = deepcopy(data)
@@ -48,7 +48,7 @@ def test_boolean_family_flag_and_default_are_preserved(mode, expected):
 
 
 def test_flag_error_joins_other_tolerance_diagnostics():
-    data = dict(owned_manifest(), tolerance={"line_drift": -1, "cwe_family_match": "false"})
+    data = dict(_owned_manifest(), tolerance={"line_drift": -1, "cwe_family_match": "false"})
     with pytest.raises(mod.ManifestError) as exc:
         mod.parse_manifest(data)
     assert "tolerance.line_drift" in str(exc.value)

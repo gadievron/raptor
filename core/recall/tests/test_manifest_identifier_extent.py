@@ -6,7 +6,7 @@ import pytest
 from core.recall import manifest as mod
 
 
-def owned_manifest():
+def _owned_manifest():
     entry = {"id": "owned-label", "file": "owned.c", "cwe": "CWE-79",
              "provenance": {"kind": "cve", "cve_id": "CVE-2026-1234", "fix_commit": "a" * 40}}
     return {"schema_version": mod.SCHEMA_VERSION, "name": "owned labels",
@@ -32,7 +32,7 @@ def no_file_load(monkeypatch):
     (("expected", 0, "provenance", "fix_commit"), "expected[0]: cve provenance needs a fix commit"),
 ], ids=["pinned-sha", "expected-cwe", "clean-cwe", "cve-id", "fix-sha"])
 def test_identifier_suffix_is_refused(path, diagnostic, suffix):
-    data = owned_manifest()
+    data = _owned_manifest()
     holder = data
     for key in path[:-1]:
         holder = holder[key]
@@ -46,7 +46,7 @@ def test_identifier_suffix_is_refused(path, diagnostic, suffix):
 
 @pytest.mark.parametrize("length", [7, 40, 64], ids=["short", "git-sha1", "long"])
 def test_existing_sha_lengths_and_pinned_case_normalization_are_preserved(length):
-    data = owned_manifest()
+    data = _owned_manifest()
     data["target"]["pinned_sha"] = "A" * length
     for row in [*data["expected"], *data["clean_regions"]]:
         row["provenance"]["fix_commit"] = "b" * length

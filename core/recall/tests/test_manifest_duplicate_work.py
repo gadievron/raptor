@@ -8,7 +8,7 @@ import pytest
 from core.recall import manifest as mod
 
 
-def owned_manifest(ids):
+def _owned_manifest(ids):
     return {"schema_version": mod.SCHEMA_VERSION, "name": "owned labels",
             "target": {"repo_url": "https://example.invalid/owned", "pinned_sha": "a" * 40,
                        "local_path": "owned-tree"},
@@ -28,7 +28,7 @@ def no_file_load(monkeypatch):
 def test_unique_labels_do_not_repeat_full_id_scans():
     ids = [f"owned-{index:02d}" for index in range(32)]
     # Ensure real JSON-native objects, not comparison-counting string doubles.
-    data = json.loads(json.dumps(owned_manifest(ids)))
+    data = json.loads(json.dumps(_owned_manifest(ids)))
     before = deepcopy(data)
     previous = sys.getprofile()
     if previous is not None:
@@ -57,7 +57,7 @@ def test_unique_labels_do_not_repeat_full_id_scans():
 
 
 def test_duplicate_ids_keep_sorted_unique_diagnostic():
-    data = owned_manifest(["owned-z", "owned-a", "owned-z", "owned-a", "owned-z"])
+    data = _owned_manifest(["owned-z", "owned-a", "owned-z", "owned-a", "owned-z"])
     before = deepcopy(data)
     with pytest.raises(mod.ManifestError) as exc:
         mod.parse_manifest(data)
@@ -66,7 +66,7 @@ def test_duplicate_ids_keep_sorted_unique_diagnostic():
 
 
 def test_empty_ids_keep_missing_id_and_aggregate_errors():
-    data = owned_manifest(["", ""])
+    data = _owned_manifest(["", ""])
     data["schema_version"] = 99
     with pytest.raises(mod.ManifestError) as exc:
         mod.parse_manifest(data)
