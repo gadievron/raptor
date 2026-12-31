@@ -20,6 +20,12 @@ setup, then launch RAPTOR with `bin/raptor`. For CI pipelines and scripting
 without Claude Code, use the [standalone Python CLI](python-cli.md#running-fully-standalone-no-claude-code).
 The [dependency reference](dependencies.md) lists tools and optional packages.
 
+**Upgrading from v3.1.0?** New session directories use a random ID in place
+of the launcher’s process ID. Temporary files can remain after the launcher
+exits because child processes may still need them. Update cleanup scripts to
+use `bin/raptor cleanup --list` to find sessions and `bin/raptor cleanup --dry-run`
+to preview removals. See [Temporary files and cleanup](temporary-files.md).
+
 
 ## Choose a workflow
 
