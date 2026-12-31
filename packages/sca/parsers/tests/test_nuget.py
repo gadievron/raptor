@@ -289,6 +289,35 @@ def test_csproj_private_assets_marks_build(tmp_path: Path) -> None:
     assert deps[0].scope == "build"
 
 
+@pytest.mark.parametrize("namespace", [
+    "",
+    ' xmlns="http://schemas.microsoft.com/developer/msbuild/2003"',
+])
+@pytest.mark.parametrize(("metadata", "scope"), [
+    ("<PrivateAssets> ALL </PrivateAssets>", "build"),
+    ("<PrivateAssets>compile</PrivateAssets>", "main"),
+    ('<PrivateAssets Condition="$(IsTest)">all</PrivateAssets>', "main"),
+    ("<PrivateAssets />", "main"),
+])
+def test_csproj_private_assets_child(
+    tmp_path: Path, namespace: str, metadata: str, scope: str,
+) -> None:
+    body = f"""\
+<Project{namespace}>
+  <ItemGroup>
+    <PackageReference Include="Analyzer.Pkg">
+      {metadata}
+      <Version>1.0.0</Version>
+    </PackageReference>
+  </ItemGroup>
+</Project>
+"""
+    dep, = parse_msbuild_project(_write(tmp_path, body, "App.csproj"))
+    assert dep.scope == scope
+    assert dep.version == "1.0.0"
+    assert dep.source_extra["origin"] == "inline_version_child"
+
+
 def test_csproj_exact_pin_brackets(tmp_path: Path) -> None:
     body = """\
 <Project>

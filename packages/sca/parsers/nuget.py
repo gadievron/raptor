@@ -500,8 +500,12 @@ def _find_child(parent, name: str):
 
 def _scope_from_msbuild(el) -> str:
     """``PrivateAssets="all"`` (analyser-style refs) → "build"."""
-    private = el.get("PrivateAssets") or ""
-    if private.strip().lower() == "all":
+    private = el.get("PrivateAssets")
+    if private is None:
+        for child in el.iterfind("{*}PrivateAssets"):
+            if child.get("Condition") is None:
+                private = child.text
+    if (private or "").strip().lower() == "all":
         return "build"
     return "main"
 
