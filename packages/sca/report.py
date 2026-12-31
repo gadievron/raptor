@@ -144,13 +144,7 @@ def render_markdown_report(
 ) -> str:
     """Return the full report as a single markdown string."""
     generated_at = generated_at or datetime.now(timezone.utc)
-    sorted_vulns = sorted(
-        vuln_findings,
-        key=lambda f: (-severity_rank(f.severity),
-                       not f.in_kev,
-                       -(f.epss or 0.0),
-                       f.dependency.name),
-    )
+    sorted_vulns = sorted(vuln_findings, key=_vuln_sort_key)
     sorted_hygiene = sorted(
         hygiene_findings,
         key=lambda f: (-severity_rank(f.severity), f.kind, f.dependency.name),
@@ -469,22 +463,34 @@ def _render_stage_breakdown(
     return "\n".join(rows)
 
 
+def _vuln_sort_key(f: VulnFinding) -> tuple:
+    """Order ties by group, then by manifest and finding within the group."""
+    return (
+        -severity_rank(f.severity),
+        not f.in_kev,
+        -(f.epss or 0.0),
+        _vuln_group_key(f),
+        str(f.dependency.declared_in),
+        f.finding_id,
+    )
+
+
+def _vuln_group_key(f: VulnFinding) -> tuple:
+    """Keep distinct primary records even when identifiers coincide or are absent."""
+    dep = f.dependency
+    primary = f.advisories[0] if f.advisories else None
+    record = (
+        primary.osv_id, tuple(primary.aliases), primary.summary,
+        primary.details, tuple(primary.references),
+    ) if primary else ()
+    return dep.name, dep.ecosystem, dep.version or "", record, f.fixed_version or ""
+
+
 def _render_vuln_section(findings: Sequence[VulnFinding]) -> str:
     """Group + render vulnerability findings.
 
-    Multiple manifests declaring the same vulnerable dep at the
-    same version produce one finding per (dep, advisory) pair —
-    so the raw list contains duplicates that share an advisory but
-    differ only in ``dep.declared_in``. Group on
-    ``(name, version, primary_advisory_id)`` so each distinct CVE
-    on each version gets one section, with sources listed
-    underneath. Distinct advisories on the same version stay
-    separate (different CVEs are different findings).
-
-    Outer grouping by ``(name, version)`` lets us emit dep-level
-    lines (Source / Direct / Reachability / Version-match /
-    Parser) ONCE per dep — for a dep with N advisories this saves
-    ``5 * (N-1)`` repeated lines (django at N=14 saves 65 lines).
+    Combine manifests with matching package, advisory and fix information.
+    Share dependency lines only for consecutive matching manifest sets.
     The first advisory in each dep-group renders full; subsequent
     advisories pass ``omit_dep_shared=True`` to skip those lines.
     """
@@ -492,16 +498,13 @@ def _render_vuln_section(findings: Sequence[VulnFinding]) -> str:
     groups = _group_vulns(findings)
     for group_title, grouped in _bucket_vuln_groups_by_reachability(groups):
         lines.append(f"### {group_title}\n")
-        # Track which (name, version) deps we've already emitted a
-        # full dep-level header for within this reachability bucket;
-        # subsequent advisories on the same dep render compact.
-        seen_dep_keys: set = set()
+        previous_dep_key = None
         for group in grouped:
-            primary = group[0]
-            dep_key = (primary.dependency.name,
-                       primary.dependency.version or "")
-            is_first_for_dep = dep_key not in seen_dep_keys
-            seen_dep_keys.add(dep_key)
+            dep = group[0].dependency
+            dep_key = (dep.ecosystem, dep.name, dep.version,
+                       frozenset(str(f.dependency.declared_in) for f in group))
+            is_first_for_dep = dep_key != previous_dep_key
+            previous_dep_key = dep_key
             lines.append(_render_one_vuln_group(
                 group, omit_dep_shared=not is_first_for_dep,
                 heading_level=4,
@@ -539,7 +542,7 @@ def _bucket_vuln_groups_by_reachability(
 def _group_vulns(
     findings: Sequence[VulnFinding],
 ) -> list[list[VulnFinding]]:
-    """Bucket vuln findings by (name, version, primary advisory id).
+    """Bucket findings by package, primary advisory content and fix.
 
     Ordering: groups are emitted in the order their first member
     appears in the input — preserves the caller's severity-sorted
@@ -548,8 +551,7 @@ def _group_vulns(
     groups: dict[tuple, list[VulnFinding]] = {}
     order: list[tuple] = []
     for f in findings:
-        primary_id = f.advisories[0].osv_id if f.advisories else ""
-        key = (f.dependency.name, f.dependency.version or "", primary_id)
+        key = _vuln_group_key(f)
         if key not in groups:
             groups[key] = []
             order.append(key)

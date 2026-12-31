@@ -1157,3 +1157,50 @@ def test_vuln_report_no_alias_line_for_plain_deps(tmp_path: Path) -> None:
         vuln_findings=[f], hygiene_findings=[],
     )
     assert "Declared as npm alias" not in md
+
+
+def test_advisory_order_and_sources_are_independent_of_input_order():
+    from dataclasses import replace
+
+    dep = _dep()
+    adv = _adv("GHSA-B")
+    first, = build_vuln_findings([dep], [OsvResult(dep.key(), [adv])])
+    second = replace(first, dependency=replace(dep, declared_in=Path("/repo/b")),
+                     advisories=[replace(adv, osv_id="GHSA-A", summary="")])
+    conflict = replace(first, advisories=[replace(adv, summary="Alternate summary")])
+    missing = replace(first, advisories=[])
+    records = [first, second, conflict, missing, first]
+
+    def render(findings):
+        return render_markdown_report(
+            target=Path("/repo"), deps_analysed=2,
+            vuln_findings=findings, hygiene_findings=[],
+            generated_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        )
+
+    md = render(records)
+    assert md == render(records[::-1]) == render(records[1:] + records[:1])
+    assert md.index("GHSA-A") < md.index("GHSA-B")
+    assert md.count("Test advisory summary.") == 1
+    assert md.count("Alternate summary") == 1
+    assert "/repo/b" in md and "/repo/package.json" in md
+    assert "Vulnerable findings: **5**" in md
+
+
+def test_source_repeated_after_intervening_manifest():
+    from dataclasses import replace
+    from itertools import permutations
+
+    dep = _dep()
+    first, = build_vuln_findings([dep], [OsvResult(dep.key(), [_adv("GHSA-A")])])
+    middle = replace(first, dependency=replace(dep, declared_in=Path("/repo/b")),
+                     advisories=[_adv("GHSA-B")])
+    last = replace(first, advisories=[_adv("GHSA-C")])
+    for records in permutations([first, middle, last]):
+        md = render_markdown_report(
+            target=Path("/repo"), deps_analysed=2,
+            vuln_findings=list(records), hygiene_findings=[],
+            generated_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        )
+        section, = [s for s in md.split("\n#### ") if "**GHSA-C**" in s]
+        assert "- Source: manifest (`/repo/package.json`)" in section
