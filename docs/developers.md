@@ -885,3 +885,31 @@ substitute the relevant script in the same directory.
 
 [Reviewing invariant findings](ci-controls.md#reviewing-invariant-findings)
 explains baseline review, fixed schemas, and deferred cleanup notes.
+
+### Launch contract maintenance
+
+Run `python3 .github/scripts/check_launch_contracts.py` from the checkout.
+Review changes to launch behaviour, ownership and dependencies separately.
+Keep source hashes and launch records in the matching folder file under
+`core/testing/tests/data/cli_launch_contracts/`. Use `root.json` for files at
+repository level. Keep paths sorted, preserve existing record indices and
+update the counts in `metadata.json` when adding or retiring records.
+
+To convert an earlier single-file catalogue, run
+`python3 core/testing/launch_catalogue.py INPUT.json NEW_DIRECTORY`.
+The destination must be absent. Conversion checks that reading the new
+files reproduces the original catalogue, including the order of records.
+
+To preview a hash update for an existing Python witness, run
+
+```sh
+.github/scripts/launch-contracts refresh-hashes --base REVIEWED_COMMIT -- path/to/witness.py
+```
+
+Supply a trusted commit with a complete, reviewed catalogue. List each
+changed path after `--`. Keep the rest of the checkout unchanged, including
+the catalogue, and leave submodules uninitialised. The command accepts
+limited whitespace and comment edits that preserve code and its positions.
+It checks both snapshots and prints a diff. Add `--write` before `--` to
+apply it. Use a temporary directory on the checkout filesystem. If either
+check fails, review the changes manually. The command never adds records.

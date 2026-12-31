@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Preview or apply hash-only updates to reviewed Python witnesses."""
+
+import argparse
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tokenize
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def git(*args):
+    return subprocess.run(
+        ["git", "--no-replace-objects", *args], cwd=ROOT, capture_output=True,
+        check=True, timeout=60,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    ).stdout
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["refresh-hashes"])
+    parser.add_argument("--base", required=True, help="trusted reviewed commit")
+    parser.add_argument("--write", action="store_true", help="apply the checked diff")
+    parser.add_argument("paths", nargs="+", help="repository-relative Python witnesses")
+    args = parser.parse_intermixed_args()
+    refresh = runpy.run_path(str(ROOT / "core/testing/launch_refresh.py"))["refresh"]
+    catalogue = SimpleNamespace(**runpy.run_path(str(ROOT / "core/testing/launch_catalogue.py")))
+    check = runpy.run_path(str(ROOT / ".github/scripts/check_launch_contracts.py"))["closure_failures"]
+    try:
+        diff = refresh(ROOT, args.base, args.paths, args.write, git, catalogue, check)
+    except (OSError, ValueError, SyntaxError, tokenize.TokenError, subprocess.SubprocessError) as exc:
+        print(f"Cannot refresh launch hashes: {exc}", file=sys.stderr)
+        return 1
+    print(diff or "No source hashes changed.\n", end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
