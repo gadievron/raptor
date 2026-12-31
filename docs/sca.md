@@ -1031,10 +1031,15 @@ bin/raptor-sca fix /path/to/project --apply \
 |------|---------|
 | `--apply` | Apply changes directly to manifest files |
 | `--out <dir>` | Write rewritten manifests to a separate directory |
+| `--git-patch` | Plain `fix` writes no patch by default. Pair this flag with `--out <dir>` to review proposed changes as a Git diff in `upgrade.patch` alongside `proposed/`. |
 | `--cve-only` | Only fix CVEs -- do not tighten loose pins |
 | `--harden` | Upgrade all deps to the latest safe version. Candidates the promotion-safety check demotes carry the distinct `demoted_safety` status in the candidates JSON and report (inert under every flag combination). |
 | `--allow-major` | Include fixes that cross a major version boundary |
+| `--llm-approve-major` | By default, LLM verdicts are advisory. Use this flag without `--allow-major` to include only major CVE fixes the model rates safe with high confidence. Review these upgrades for breaking changes. |
 | `--no-llm` | Skip LLM analysis (mechanical-only, fast, CI-safe) |
+| `--llm-inline-installs` | Off by default. If the parser misses installs in Dockerfiles, shell scripts or GitHub Actions `run:` blocks, ask the LLM to check them. This can incur per-file charges. `--no-llm` overrides it. |
+| `--no-cache` | By default, lookups reuse cached results. Bypass the disk cache for this run to pick up newly published versions or advisories. |
+| `--no-hash-pin` | When `fix` finds GitHub Actions used by a tag that can move, such as `@v6`, it lists the commit SHAs to pin, and writes them with `--apply`. Skip this step if you manage action pins separately. |
 | `--findings <path>` | Reuse findings from a previous scan |
 | `--exclude <glob>` | Exclude matching paths from the write set (repeatable). Also accepted by `bump`. |
 
