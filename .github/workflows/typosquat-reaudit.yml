@@ -57,13 +57,8 @@ jobs:
       - name: Expose runtime interpreter to subsequent steps
         shell: bash
         run: |
-          python3 - <<'PYTHON'
-          import os
-          from pathlib import Path
-
-          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as output:
-              output.write(str(Path(os.environ["VENV_PATH"]).resolve() / "bin") + "\n")
-          PYTHON
+          venv=$(realpath -e -- "$VENV_PATH")
+          printf '%s/bin\n' "$venv" >> "$GITHUB_PATH"
 
       - name: Re-audit reviewed-legit (mechanical, no LLM)
         # Writes a markdown report to RUNNER_TEMP (never the repo); empty when
