@@ -194,10 +194,6 @@ class TestScratchMaintenanceSurvivesFailure(unittest.TestCase):
         self.assertIn("could not fully remove stale session dir", proc.stderr)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestManagedSessionRetention(unittest.TestCase):
     def test_managed_roots_survive_dead_pid_sweeps_with_partial_or_broken_metadata(self):
         for kind in ("directory", "file", "dangling-symlink"):
@@ -217,3 +213,7 @@ class TestManagedSessionRetention(unittest.TestCase):
                 result = _run_scratch_help({"TMPDIR": str(base)})
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual((managed / "keep").read_text(), "a descendant still needs this")
+
+
+if __name__ == "__main__":
+    unittest.main()

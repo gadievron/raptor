@@ -63,7 +63,7 @@
     ".github/tests/test_image_retention.py": "0855baa8be4d934409892373ccc9eab46c4cb399b8e4bf0b8f39c165fbadb441",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",
     ".github/tests/test_key_metadata_process_isolation.py": "9317be038b7dec10b60f0181562eef2d6f8d9500de6739b0ec03eb75f6ee745f",
-    ".github/tests/test_launcher_path_scrub.py": "22d22dfa219810f008d0b42839f721b6d1e00921d511289907d3ef38c5f0bebc",
+    ".github/tests/test_launcher_path_scrub.py": "465639382d654bc3112c6392cf15d7d76021d8da9f3919d01f96a58ddccf98de",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
