@@ -628,7 +628,8 @@ def parse_lockfile(path: Path) -> list[Dependency]:
             version = spec.get("resolved")
             if not isinstance(version, str):
                 continue
-            kind = (spec.get("type") or "").strip().lower()
+            raw_kind = spec.get("type")
+            kind = raw_kind.strip().lower() if isinstance(raw_kind, str) else ""
             direct = kind == "direct"
             purl = build_purl(_PURL_TYPE, name, version)
             dep = Dependency(

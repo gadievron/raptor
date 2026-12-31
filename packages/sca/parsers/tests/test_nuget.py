@@ -529,6 +529,31 @@ def test_lockfile_direct_vs_transitive(tmp_path: Path) -> None:
     assert by_name["Newtonsoft.Json"].pin_style is PinStyle.EXACT
 
 
+@pytest.mark.parametrize("kind", [1, True, ["Direct"], {"type": "Direct"}])
+def test_lockfile_non_string_type(tmp_path: Path, kind: object) -> None:
+    import json
+
+    body = json.dumps({"dependencies": {
+        "net6.0": {
+            "Before": {"type": "Direct", "resolved": "1.0.0"},
+            "Unknown": {"type": kind, "resolved": "2.0.0"},
+            "After": {"type": "Transitive", "resolved": "3.0.0"},
+        },
+        "net8.0": {
+            "Before": {"type": kind, "resolved": "1.0.0"},
+            "Unknown": {"type": " Direct ", "resolved": "2.1.0"},
+        },
+    }})
+    deps = parse_lockfile(_write(tmp_path, body, "packages.lock.json"))
+    assert [(d.name, d.version, d.direct) for d in deps] == [
+        ("Before", "1.0.0", True),
+        ("Unknown", "2.0.0", False),
+        ("After", "3.0.0", False),
+        ("Unknown", "2.1.0", True),
+    ]
+    assert "type=''" in deps[1].parser_confidence.reason
+
+
 def test_lockfile_dedup_across_targets(tmp_path: Path) -> None:
     """Same dep present in multiple target frameworks — emit once."""
     body = """\
