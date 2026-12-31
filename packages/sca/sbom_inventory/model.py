@@ -86,16 +86,26 @@ class Inventory:
         return asdict(self)
 
     def summary(self):
-        packages = [p for p in self.records if p.scope == "packages"]
-        candidates = [p for p in self.records if p.scope == "source-candidates"]
-        assessed = [p for p in packages if p.notice_status != "not_assessed"]
-        return {"packages": len(packages), "source_candidates": len(candidates),
-                "subject_records": sum(p.scope == "subjects" for p in self.records),
-                "file_records": self.file_count,
-                "unresolved_declarations": sum(p.declaration_missing for p in packages),
-                "notice_assessed_packages": len(assessed),
-                "notice_gap_packages": sum(p.notice_status in {"missing", "invalid"} for p in assessed) if assessed else None,
-                "source_candidate_notice_gaps": sum(p.notice_status in {"missing", "invalid"} for p in candidates),
+        packages = candidates = subjects = unresolved = 0
+        assessed = package_gaps = candidate_gaps = 0
+        for row in self.records:
+            if row.scope == "packages":
+                packages += 1
+                unresolved += row.declaration_missing
+                if row.notice_status != "not_assessed":
+                    assessed += 1
+                    package_gaps += row.notice_status in {"missing", "invalid"}
+            elif row.scope == "source-candidates":
+                candidates += 1
+                candidate_gaps += row.notice_status in {"missing", "invalid"}
+            elif row.scope == "subjects":
+                subjects += 1
+        return {"packages": packages, "source_candidates": candidates,
+                "subject_records": subjects, "file_records": self.file_count,
+                "unresolved_declarations": unresolved,
+                "notice_assessed_packages": assessed,
+                "notice_gap_packages": package_gaps if assessed else None,
+                "source_candidate_notice_gaps": candidate_gaps,
                 "retained_notice_records": len(self.notice_files)}
 
 
