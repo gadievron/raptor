@@ -48,6 +48,7 @@ from ._types import (
     DarkWitnessSpec,
     language_for_file,
 )
+from core.security.log_sanitisation import escape_nonprintable as _esc
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -754,14 +755,14 @@ def _execute_witness(
             finding_key=spec.finding_key,
             verdict="error",
             language=lang,
-            match_detail=f"source path escapes target root: {spec.file}",
+            match_detail=f"source path escapes target root: {_esc(spec.file)}",
         )
     if not source_file.is_file():
         return DarkVerifyResult(
             finding_key=spec.finding_key,
             verdict="error",
             language=lang,
-            match_detail=f"source file not found: {spec.file}",
+            match_detail=f"source file not found: {_esc(spec.file)}",
         )
 
     spec_err = validate_spec(spec, target_root)
@@ -931,7 +932,7 @@ def _classify_json_output(
             return DarkVerifyResult(
                 finding_key=spec.finding_key, verdict="inconclusive",
                 language=language,
-                match_detail=f"unparseable output: {stdout[:200]}",
+                match_detail=f"unparseable output: {_esc(stdout[:200])}",
             )
 
     if expected_token and data.get("token") != expected_token:
@@ -944,6 +945,13 @@ def _classify_json_output(
             ),
         )
 
+    # Sanitise string values from the parsed witness JSON: the harness
+    # output comes from sandboxed execution and may contain terminal
+    # escape sequences (OSC 52 clipboard exfiltration, C1 controls).
+    for _k in ("status", "type", "message", "value"):
+        _v = data.get(_k)
+        if isinstance(_v, str):
+            data[_k] = _esc(_v)
     status = data.get("status", "")
 
     if status == "import_error":
@@ -2214,7 +2222,7 @@ def _classify_native_output(
             return DarkVerifyResult(
                 finding_key=spec.finding_key, verdict="inconclusive",
                 language=lang,
-                actual_return=stdout[:200],
+                actual_return=_esc(stdout[:200]),
                 match_detail=(
                     "expected crash and the process exited normally — "
                     "but the fallback build carries no sanitizers, so "
@@ -2225,7 +2233,7 @@ def _classify_native_output(
         return DarkVerifyResult(
             finding_key=spec.finding_key, verdict="refuted",
             language=lang,
-            actual_return=stdout[:200],
+            actual_return=_esc(stdout[:200]),
             match_detail="expected crash but process exited normally",
         )
     return _classify_json_output(
@@ -2346,7 +2354,7 @@ def _execute_native(
                     finding_key=spec.finding_key, verdict="error",
                     language=lang,
                     match_detail=(
-                        f"compilation failed: {(comp.stderr or '')[:300]}"
+                        f"compilation failed: {_esc((comp.stderr or '')[:300])}"
                     ),
                 )
 
@@ -2479,7 +2487,7 @@ def _execute_go(
                 return DarkVerifyResult(
                     finding_key=spec.finding_key, verdict="error",
                     language="go",
-                    match_detail=f"go build failed: {stderr}",
+                    match_detail=f"go build failed: {_esc(stderr)}",
                 )
 
             phase = "execution"
@@ -2722,7 +2730,7 @@ def _execute_rust(
                         finding_key=spec.finding_key, verdict="error",
                         language="rust",
                         match_detail=(
-                            f"compilation failed: {(comp.stderr or '')[:300]}"
+                            f"compilation failed: {_esc((comp.stderr or '')[:300])}"
                         ),
                     )
                 # Fallback build succeeded WITHOUT -Z sanitizer=address
@@ -2808,7 +2816,7 @@ def _execute_java(
                     finding_key=spec.finding_key, verdict="error",
                     language="java",
                     match_detail=(
-                        f"compilation failed: {(comp.stderr or '')[:300]}"
+                        f"compilation failed: {_esc((comp.stderr or '')[:300])}"
                     ),
                 )
 
