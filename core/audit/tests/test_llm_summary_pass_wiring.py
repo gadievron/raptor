@@ -120,7 +120,7 @@ int handle_request(char *out, const char *pkt, int pkt_len)
 
 
 @pytest.fixture(scope="module")
-def wired_run(tmp_path_factory):
+def wired_run(tmp_path_factory, request):
     base = tmp_path_factory.mktemp("summary_wiring")
     target = base / "target"
     target.mkdir()
@@ -165,7 +165,7 @@ def wired_run(tmp_path_factory):
         lifetime.enter_context(isolated_egress_state())
         patcher = lifetime.enter_context(pytest.MonkeyPatch.context())
         # Reuse the existing genuine fixture body with module-owned teardown.
-        sdk_clients = lifetime.enter_context(contextmanager(_sdk_clients_fixture.__wrapped__)(patcher, base))
+        sdk_clients = lifetime.enter_context(contextmanager(_sdk_clients_fixture.__wrapped__)(patcher, base, request))
         bundle = sdk_clients(cap=20.0, token_cap=1000000, run_dir=out)
         review_prompts = []
         actual_sinks = []
