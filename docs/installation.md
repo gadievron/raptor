@@ -56,9 +56,12 @@ npm install -g @anthropic-ai/claude-code
 # Install Semgrep (required for scanning)
 uv tool install semgrep
 
-# Add the launcher to your PATH -- put this in your shell profile to make it
-# permanent. Append rather than prepend, so system directories stay ahead of
-# the repo. (Alternatively, symlink bin/raptor into a directory already on PATH.)
+# For this shell, append the checkout’s bin directory to PATH so system
+# directories take priority. For your shell profile, run echo "$PWD/bin"
+# from the checkout root and replace $PWD/bin in the export line with
+# the absolute path it prints. Otherwise, the path depends on where
+# the shell starts. You can also symlink bin/raptor into a directory
+# already on PATH.
 export PATH="$PATH:$PWD/bin"
 
 # Launch RAPTOR
