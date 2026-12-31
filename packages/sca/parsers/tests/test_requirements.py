@@ -138,6 +138,29 @@ def test_line_continuation_joined(tmp_path: Path) -> None:
     assert deps[0].version == "4.2.7"
 
 
+def test_editable_tabs_and_long_forms(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        "-e\t./local#egg=local_pkg\n"
+        "--editable\tgit+https://example.invalid/repo.git#egg=Git_Pkg\n"
+        "--editable ./space#egg=space_pkg\n"
+        "--editable=./equals#egg=equals_pkg\n",
+    )
+    deps = parse(path)
+    assert [(d.name, d.pin_style) for d in deps] == [
+        ("local-pkg", PinStyle.PATH),
+        ("git-pkg", PinStyle.GIT),
+        ("space-pkg", PinStyle.PATH),
+        ("equals-pkg", PinStyle.PATH),
+    ]
+    assert all(d.declared_in == path.resolve() for d in deps)
+
+
+def test_editable_requires_exact_option(tmp_path: Path) -> None:
+    body = "-extra\t./local#egg=one\n--editable-other\t./local#egg=two\n"
+    assert parse(_write(tmp_path, body)) == []
+
+
 def test_editable_with_path(tmp_path: Path) -> None:
     deps = parse(_write(tmp_path, "-e ./local_pkg#egg=local_pkg\n"))
     assert len(deps) == 1

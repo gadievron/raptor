@@ -254,7 +254,7 @@ def _parse_file(
             continue
 
         editable = False
-        if line.startswith(("-e ", "--editable ")):
+        if line.startswith(("-e ", "-e\t", "--editable ", "--editable\t")):
             editable = True
             line = line.split(maxsplit=1)[1].strip()
         elif line.startswith("--editable="):
