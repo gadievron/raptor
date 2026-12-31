@@ -84,7 +84,7 @@
     "packages/diagram/tests/test_cli_reporting.py": "6d3537d182fa5c63683d8fae58182e1d0f64e5639c8543440afefc0663c7c49a",
     "packages/diagram/tests/test_raptor_render_diagrams.py": "da99a6c205b4fa24a416adda4275bb15b63a43ee4837f56cdaf4353bc2c7acbe",
     "packages/diagram/tests/test_renderer_graph_fallback.py": "355ebc48cd24bfea2e9623e204f39fb93006e777cd27fc3223b0915c04db0ac8",
-    "packages/exploit_feasibility/tests/test_api_functions.py": "4d39c5dcd6f7d2aec0831c02e3c04a4297f7919a4bb20e8e29755902c575b5a7",
+    "packages/exploit_feasibility/tests/test_api_functions.py": "b46601746dae5640b178745deae6e3cf5a493f8329d19586afd53c81bd8d2b60",
     "packages/exploit_feasibility/tests/test_bugfixes.py": "d8ffa70363982e2ad61c1a78994ffae5751db6c10dc27571e781a764c84debeb",
     "packages/exploit_feasibility/tests/test_gadget_parser_native.py": "992eeb40a79938fd34eb4b7db7e38ecd908e1f60e38a603ba6cf9753e3fbe9e5",
     "packages/exploit_feasibility/tests/test_integration.py": "f7c88accfa8eb5806a521bb6a6414501b89cb55a9383f4d60f75b89059bd3bb1",
@@ -104,6 +104,7 @@
     "packages/exploitability_validation/tests/test_bridge_reenrichment.py": "1590050d720cccc79f813f757c3108a53bbde2dfdaeb960e518d7635a7404fcc",
     "packages/exploitability_validation/tests/test_bug_report_gate.py": "8ce24126d6c11bd3c4538e03fd3b640a63540dbb8262aed0c25768b65062c98e",
     "packages/exploitability_validation/tests/test_capability_preflight.py": "a50fc21f8cd728da081a9a3c36abe3d3ebdadd8b395a019d723d9e2f630457c9",
+    "packages/exploitability_validation/tests/test_crash_analysis_pipeline_e2e.py": "b12f8bb996dc028b83f9fc23cae915e6ddc526e9a27e7d88d767836dd4e585a2",
     "packages/exploitability_validation/tests/test_d1_fixture_cross_pipeline.py": "960634cbd1a41137c5c17343bd7737184156076a53b6434d963aa7cc3a5a6a0a",
     "packages/exploitability_validation/tests/test_d_prep_fixture_signal.py": "6611e9c548ad0841673d11d8bb5288f4b2f0802325e2eee2e059a5a9b6d92c95",
     "packages/exploitability_validation/tests/test_discover_executables_binaries.py": "551dceead59f48262b1544b851da0dc7e3b6644fa61e0fe19f4010a067015620",
@@ -116,6 +117,7 @@
     "packages/exploitability_validation/tests/test_import_dedup.py": "0535f11b8778a0915d9eca44e62d10d468ebb09531d78a28e87ceea336d9f5df",
     "packages/exploitability_validation/tests/test_lint.py": "c8d37eb8824fce4c2b8531a0b5da673d6a380505663f98ff0352591fa0be27f0",
     "packages/exploitability_validation/tests/test_part_sha_gated.py": "14fdeb0f619fa0cda796689e1434586d23e713d749e421995625181912e4406c",
+    "packages/exploitability_validation/tests/test_pipeline_orchestration.py": "90ad7e76fd0dec2c959b13254fa3c0185767705d58188e0804f812a0716ad644",
     "packages/exploitability_validation/tests/test_prepare_a_scrub.py": "afda6d277c73c9d9b670362aae8c0a40695efa8b074b1d4731d97255cb8fa533",
     "packages/exploitability_validation/tests/test_prepare_c_cocci_prereqs.py": "c4c300aca6766d4222471120461a098740329401334b6a07cb7b7b24c5feaa36",
     "packages/exploitability_validation/tests/test_prepare_validation.py": "7b5e314c2fe5da6eabaf5e5e4dda9d21700e2cecb317d72462a7bc63d2bbd296",
@@ -137,6 +139,7 @@
     "packages/exploitability_validation/tests/test_stage_merge_refutation_receipts.py": "487f38181a9a7e613853557e2fe4db539ea3e169f89f81931e918b5c9519c4cc",
     "packages/exploitability_validation/tests/test_stage_merge_ruling_gate.py": "7f28a27d65160d326727d161118f22e32edc2b3d685d2022ec4afc61c6277106",
     "packages/exploitability_validation/tests/test_stage_merge_unknown_id_gate.py": "797eb8e88d5b1769e1bbf121c4e18836b31014cfe68e520241b3a0d468697823",
+    "packages/exploitability_validation/tests/test_validate_pipeline_e2e.py": "95b8a5187927c3d4684d4f6b14bba265cbcbe1a523bc11087453389cce6b0c28",
     "packages/exploitability_validation/tests/test_witness_helper_floor.py": "1662829d474d4779be2a5d0dcc22cf3680b2d67db1c4251dbd5f3037e65f8cc0",
     "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py": "c9cab86deb4172aab111bff9616d901dc6ca747337f4a13f4c64238efa27a6c2",
     "packages/frida/tests/test_e2e_live.py": "47d7a968be7d623d620815951e81f0a4d82cd098199459d6e700dc9e9e31217e",
@@ -5206,6 +5209,33 @@
       "purpose": "Prepare the loader for the helper that reports whether prerequisites are available."
     },
     {
+      "index": 7573,
+      "path": "packages/exploitability_validation/tests/test_crash_analysis_pipeline_e2e.py",
+      "scope": "_load_script",
+      "signature": "7af7d84f99e5af8253555c1517c1d5aa0ff2f53fd0a5038ef077b0dc359aaf2d",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the crash-analysis outcome script to test its result-recording contract."
+    },
+    {
+      "index": 7574,
+      "path": "packages/exploitability_validation/tests/test_crash_analysis_pipeline_e2e.py",
+      "scope": "_load_script",
+      "signature": "f288a7e4629178635b744a4783b9e4d142bba5670a188656a952f2aaa0afca9a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the crash-analysis build script to test its compilation contract."
+    },
+    {
+      "index": 7575,
+      "path": "packages/exploitability_validation/tests/test_crash_analysis_pipeline_e2e.py",
+      "scope": "schema_validator",
+      "signature": "5151d5e35c027a38f7bed8f048e8a10cd779f1afa0163dada4c786099845174c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the schema validator to test bug-report and stage-file schema enforcement."
+    },
+    {
       "index": 5526,
       "path": "packages/exploitability_validation/tests/test_d1_fixture_cross_pipeline.py",
       "scope": "helper_module",
@@ -5564,6 +5594,24 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the validation script to check how it handles the recorded digest of a report fragment."
+    },
+    {
+      "index": 7576,
+      "path": "packages/exploitability_validation/tests/test_pipeline_orchestration.py",
+      "scope": "",
+      "signature": "4dc90a09806083b4cae65952cc4c4a4ca6ec1fd8826aa085e67d0cbca79ee336",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the validation helper to test stage-merging, receipt-gating, and routing."
+    },
+    {
+      "index": 7577,
+      "path": "packages/exploitability_validation/tests/test_pipeline_orchestration.py",
+      "scope": "_load_helper",
+      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the validation helper into the module used to test pipeline orchestration."
     },
     {
       "index": 5566,
@@ -6122,6 +6170,42 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the script to check how the merge handles an identifier absent from the input list."
+    },
+    {
+      "index": 7578,
+      "path": "packages/exploitability_validation/tests/test_validate_pipeline_e2e.py",
+      "scope": "_load_script",
+      "signature": "7af7d84f99e5af8253555c1517c1d5aa0ff2f53fd0a5038ef077b0dc359aaf2d",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load a validation stage script to test stage-file consumption and receipts."
+    },
+    {
+      "index": 7579,
+      "path": "packages/exploitability_validation/tests/test_validate_pipeline_e2e.py",
+      "scope": "_load_script",
+      "signature": "f288a7e4629178635b744a4783b9e4d142bba5670a188656a952f2aaa0afca9a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load a validation prep script to test stage-file transformation."
+    },
+    {
+      "index": 7580,
+      "path": "packages/exploitability_validation/tests/test_validate_pipeline_e2e.py",
+      "scope": "helper",
+      "signature": "332e5b60022200813a86181534870ebf41cb6e1474ddbe2944653aa8322f05ba",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the validation helper to test full pipeline walkthrough and schema gates."
+    },
+    {
+      "index": 7581,
+      "path": "packages/exploitability_validation/tests/test_validate_pipeline_e2e.py",
+      "scope": "schema_validator",
+      "signature": "5151d5e35c027a38f7bed8f048e8a10cd779f1afa0163dada4c786099845174c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the schema validator to test payload-gate and field-validation rules."
     },
     {
       "index": 5628,
