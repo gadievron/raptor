@@ -77,10 +77,15 @@ RAPTOR ships over 200 custom static analysis rules, adversarially tested against
 positives:
 
 - **Semgrep (~150 rules)** — taint-tracking and pattern rules for Python, Go, Java,
-  JS/TS, PHP, and C. Covers SQLi, XSS, SSRF, SSTI, command injection, deserialisation, XXE,
+  JS/TS, and PHP. Covers SQLi, XSS, SSRF, SSTI, command injection, deserialisation, XXE,
   LDAP/NoSQL injection, path traversal, open redirect, log/header injection, eval
   injection, ReDoS, prototype pollution, JWT misconfiguration, weak crypto, insecure
-  TLS, and hardcoded secrets.
+  TLS, and hardcoded secrets. A handful of C rules cover niche patterns (CRLF line
+  injection, quoted-string escape, weak PRNG); these cannot detect memory
+  corruption, format strings, command injection, SQL injection, or other
+  security-critical C/C++ vulnerability classes. For those, Coccinelle and
+  CodeQL are the primary detectors — a Semgrep-only scan of a C/C++ target
+  will miss all of them.
 - **Coccinelle** — structural matching for C/C++. Memory safety (double free,
   use-after-free, free of non-base pointer, free of stack array, mmap'd memory,
   use-after-close), integer bugs (overflow, sign extension, double sizeof), resource
@@ -88,7 +93,9 @@ positives:
   without NUL, copy_user size mismatch, malloc/strlen off-by-one), signal handler
   safety, API misuse (fcntl flag domain, SIGKILL/SIGSTOP, double byte-swap, inet_ntoa
   static buffer), compiler dead-store elimination, kernel IS_ERR/PTR_ERR confusion,
-  format string injection, TOCTOU races, and more.
+  format string injection, command injection (system/popen with non-literal arguments),
+  SQL injection (sqlite3_exec/mysql_query/PQexec with non-literal SQL), TOCTOU races,
+  and more.
 - **CodeQL (9 queries)** — interprocedural taint tracking for C++ (format string
   injection, integer truncation, implicit narrowing in allocation sizes, use-after-move,
   iterator invalidation) and Java (XXE, insecure deserialisation, log injection,

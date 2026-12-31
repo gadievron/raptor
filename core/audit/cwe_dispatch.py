@@ -163,14 +163,14 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # Injection
     "CWE-78": {
         "smt": None,
-        "cocci": None,
+        "cocci": "command_injection.cocci",
         "joern": True,
         "codeql": "cpp/command-line-injection",
         "sinks": ["os.system", "popen", "execve", "subprocess.Popen"],
     },
     "CWE-89": {
         "smt": None,
-        "cocci": None,
+        "cocci": "sql_injection.cocci",
         "joern": True,
         "codeql": "py/sql-injection",
         "sinks": ["sqlite3_exec", "cursor.execute", "mysql_query"],
