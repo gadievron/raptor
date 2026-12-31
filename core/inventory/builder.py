@@ -695,6 +695,39 @@ def _note_case_collisions(
         logger.debug("case-collision note failed", exc_info=True)
 
 
+def _collect_binary_protections(bin_paths: tuple[str, ...]) -> dict[str, Any] | None:
+    """Inspect each binary and return a combined protections summary.
+
+    Returns ``None`` when no facts could be gathered (missing tools,
+    non-ELF, sandbox refusal).  The returned dict is safe to serialise
+    and embed in a prompt: every value is a string or bool, and binary
+    paths are included only as basenames (untrusted project data is
+    bounded, never an absolute path that leaks the host layout).
+    """
+    from core.binary.elf_worker import inspect_elf
+    per_binary: list[dict[str, Any]] = []
+    for bp in bin_paths:
+        try:
+            facts = inspect_elf(bp)
+        except Exception:  # noqa: BLE001
+            logger.debug("binary protections: inspect_elf failed for %s",
+                         bp, exc_info=True)
+            continue
+        if facts is None:
+            continue
+        per_binary.append({
+            "binary": Path(bp).name[:200],
+            "relro": facts.relro or "unknown",
+            "pie": facts.pie,
+            "nx": facts.nx if facts.nx is not None else "unknown",
+            "canary": facts.canary,
+            "fortify": facts.fortify,
+        })
+    if not per_binary:
+        return None
+    return {"binaries": per_binary}
+
+
 def add_binary_results(inventory: dict[str, Any], target_path: str, output_dir: str | Path | None) -> None:
     """Note in *inventory* what the binaries named in ``RaptorConfig`` contain.
 
@@ -792,6 +825,11 @@ def add_binary_results(inventory: dict[str, Any], target_path: str, output_dir: 
                     propagate_binary_verdicts(_gp, _bo_verdicts)
         except (ImportError, _graph_sqlite3.Error, KeyError, TypeError, ValueError):
             logger.debug("graph propagate_binary_verdicts skipped", exc_info=True)
+
+    if bin_paths:
+        protections = _collect_binary_protections(bin_paths)
+        if protections is not None:
+            inventory["binary_protections"] = protections
 
 
 def build_inventory(

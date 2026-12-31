@@ -467,6 +467,9 @@ def _enrich_finding_context(
     except Exception:
         logger.debug("graph prompt context lookup skipped", exc_info=True)
 
+    if checklist and "binary_protections" in checklist:
+        finding["binary_protections"] = checklist["binary_protections"]
+
     # Per-function AST view enrichment. Sits outside the
     # metadata-enrichment gate above so findings that arrive
     # pre-populated with metadata (from upstream scanners) still get
@@ -1697,6 +1700,7 @@ class AutonomousSecurityAgentV2:
             ),
             budget_tokens=self._prompt_budget(),
             exemplar_usage=exemplar_usage,
+            binary_protections=vuln.finding.get("binary_protections"),
         )
         prompt = next(m.content for m in bundle.messages if m.role == "user")
         system_prompt = next(m.content for m in bundle.messages if m.role == "system")

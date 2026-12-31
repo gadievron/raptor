@@ -445,10 +445,10 @@ the command with `/project set build-command`.
 | Flag | Purpose |
 |------|---------|
 | (default, no flags) | Auto-detect locally-built binaries; soft hint when nothing found. When auto-detect AND the project binary store both miss and the project `build` trust marker authorises it, the oracle builds a debug binary on demand (operator `build-command` slot first, detector synthesis second; network-isolated container; run-local artifact + `/project binary add` persist hint). |
-| `--binary <path>` | Explicit debug binary. Repeatable for hybrid targets. Bypasses the git-tracked filter (operator asserts trust). Suppresses default auto-detect. |
+| `--binary <path>` | Compiled program of the project. RAPTOR reports its protections (RELRO, PIE, NX, canary, FORTIFY) and tells the model when the function of a finding is missing. Repeatable for hybrid targets. Bypasses the git-tracked filter (operator asserts trust). Suppresses default auto-detect. |
 | `--binary-auto` | Same auto-detect + git-filter logic as default, with louder "nothing found" message. Honours `--target-kind`. Warns at result cap (8). |
-| `--binary-edges` | Extract direct call edges and vtable resolution via r2 (single-invocation script-file mode; cached per content identity with cross-target collision check). Required for the `binary_call_edge` REACHABLE promote witness. Slow (~10-30s per binary, then cached). When r2 lists more than RAPTOR can keep, the edges found serve that run only and RAPTOR says that some are missing. |
-| `--no-binary-oracle` | Do not use the binary oracle, for example for library-only targets or when the binary does not match the source. Overrides `--binary`/`--binary-auto` with a warning if combined. |
+| `--binary-edges` | Tell the model the function calls that the program makes to the function of each finding. Extracts direct call edges and vtable resolution via r2 (single-invocation script-file mode; cached per content identity with cross-target collision check). Required for the `binary_call_edge` REACHABLE promote witness. Slow (~10-30s per binary, then cached). When r2 lists more than RAPTOR can keep, the edges found serve that run only and RAPTOR says that some are missing. |
+| `--no-binary-oracle` | Do not compare the source with a compiled program. Use for library-only targets, runs where every finding should be unfiltered, or build-mismatch scenarios. Overrides `--binary`/`--binary-auto` with a warning if combined. |
 
 For `--target-kind=hybrid` deployments (library + application both
 shipped), declare multiple binaries -- a function is `absent` only when

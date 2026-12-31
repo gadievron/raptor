@@ -365,10 +365,10 @@ is found, the analysis continues without this check.
 
 | Flag | Effect |
 |------|--------|
-| `--binary <path>` | Explicit debug binary (repeatable for hybrid targets).  Bypasses the git-tracked filter and suppresses auto-detect. |
+| `--binary <path>` | Compiled program of the project (repeatable for hybrid targets).  RAPTOR reports its protections and tells the model when the function of a finding is missing.  Bypasses the git-tracked filter and suppresses auto-detect. |
 | `--binary-auto` | Louder auto-detect with `--target-kind` support |
-| `--binary-edges` | Extract call edges via r2 to rescue functions the source graph thought were dead.  Slow (~10--30s per binary, then cached). |
-| `--no-binary-oracle` | Do not use the binary oracle in this run, for example for library-only targets or when the binary does not match the source.  Overrides `--binary`/`--binary-auto` with a warning if combined. |
+| `--binary-edges` | Tell the model the function calls that the program makes to the function of each finding.  Slow (~10--30s per binary via r2, then cached). |
+| `--no-binary-oracle` | Do not compare the source with a compiled program.  Use for library-only targets, runs where every finding should stay unfiltered, or build-mismatch over-suppression.  Overrides `--binary`/`--binary-auto` with a warning if combined. |
 | `--allow-unreachable` | Admit findings on functions marked `NOT_CALLED` (for CTF challenges, vendor snippets, deliberate dead-code review) |
 
 Persistent per-project binaries set via `/project binary add` are picked up

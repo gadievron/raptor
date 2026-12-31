@@ -16,6 +16,7 @@ import logging
 from collections.abc import Iterable
 from typing import Any
 
+from core.security.log_sanitisation import escape_nonprintable
 from core.security.prompt_defense_profiles import CONSERVATIVE
 from core.security.prompt_envelope import (
     ModelDefenseProfile,
@@ -300,25 +301,33 @@ def build_analysis_schema(has_dataflow: bool = False) -> dict[str, str]:
     return schema
 
 
+_NAME_CAP = 200
+
+
 def _format_metadata_for_block(metadata: dict[str, Any]) -> str:
     """Format inventory metadata as plain text for embedding in an untrusted block."""
     parts = []
     if metadata.get("class_name"):
-        parts.append(f"Class: {metadata['class_name']}")
+        parts.append(f"Class: {str(metadata['class_name'])[:_NAME_CAP]}")
     if metadata.get("attributes"):
-        parts.append(f"Decorators/Annotations: {', '.join(metadata['attributes'])}")
+        attrs = [str(a)[:_NAME_CAP] for a in metadata["attributes"][:20]]
+        parts.append(f"Decorators/Annotations: {', '.join(attrs)}")
     if metadata.get("visibility"):
-        parts.append(f"Visibility: {metadata['visibility']}")
+        parts.append(f"Visibility: {str(metadata['visibility'])[:50]}")
     if metadata.get("return_type"):
-        parts.append(f"Return type: {metadata['return_type']}")
+        parts.append(f"Return type: {str(metadata['return_type'])[:_NAME_CAP]}")
     if metadata.get("parameters"):
-        param_strs = [f"{n}: {t}" if t else n for n, t in metadata["parameters"]]
+        param_strs = [
+            f"{str(n)[:_NAME_CAP]}: {str(t)[:_NAME_CAP]}" if t
+            else str(n)[:_NAME_CAP]
+            for n, t in metadata["parameters"][:40]
+        ]
         parts.append(f"Parameters: {', '.join(param_strs)}")
     if metadata.get("priority") == "high":
         reason = metadata.get("priority_reason", "high-priority")
-        parts.append(f"Architectural role: {reason} (from /understand --map)")
+        parts.append(f"Architectural role: {str(reason)[:_NAME_CAP]} (from /understand --map)")
     if metadata.get("graph_context"):
-        parts.append(str(metadata["graph_context"]))
+        parts.append(str(metadata["graph_context"])[:2000])
     reach_block = _format_reachability_block(metadata)
     if reach_block:
         parts.append(reach_block)
@@ -411,10 +420,7 @@ def _format_reachability_block(metadata: dict[str, Any]) -> str:
 
     names = metadata.get("direct_caller_names") or []
     if names:
-        # Cap at 10 so we don't blow the prompt budget on busy
-        # functions. The substrate's enricher already caps via
-        # max_direct_caller_names but defending here too.
-        shown = list(names[:10])
+        shown = [str(n)[:_NAME_CAP] for n in names[:10]]
         suffix = (
             f" (+{len(names) - 10} more)"
             if len(names) > 10
@@ -530,6 +536,55 @@ def _build_verified_exemplar_block(
         return "", ()
 
 
+_PROTECTIONS_CAP = 5
+
+
+def _format_binary_protections(
+    protections: dict[str, Any] | None,
+) -> str:
+    """Render binary protections as a compact system-prompt addendum.
+
+    Context only: protections do not change the verdict or suppress
+    findings.  When the tool could not determine a value, the field
+    says "unknown" rather than a misleading "off".
+
+    Returns ``""`` when *protections* is ``None`` or empty.
+    """
+    if not protections or not isinstance(protections, dict):
+        return ""
+    binaries = protections.get("binaries")
+    if not isinstance(binaries, list) or not binaries:
+        return ""
+    lines = ["## Program security protections", ""]
+    for entry in binaries[:_PROTECTIONS_CAP]:
+        if not isinstance(entry, dict):
+            continue
+        name = escape_nonprintable(str(entry.get("binary", "unknown"))[:200])
+        parts = []
+        raw_relro = entry.get("relro", "unknown")
+        relro = raw_relro if raw_relro in ("Full", "Partial", "unknown") else "unknown"
+        parts.append(f"RELRO={relro}")
+        for flag in ("pie", "nx", "canary", "fortify"):
+            val = entry.get(flag, "unknown")
+            if val is True:
+                parts.append(f"{flag.upper()}=yes")
+            elif val is False:
+                parts.append(f"{flag.upper()}=no")
+            else:
+                parts.append(f"{flag.upper()}=unknown")
+        lines.append(f"- {name}: {', '.join(parts)}")
+    lines.append("")
+    lines.append(
+        "These are build-time facts from the compiled program. "
+        "Score the vulnerability's inherent impact, not these "
+        "mitigations (a heap overflow capable of code execution "
+        "is C:H/I:H/A:H even with Full RELRO + PIE). Use them "
+        "when reasoning about realistic attack complexity and "
+        "exploit feasibility."
+    )
+    return "\n".join(lines)
+
+
 def build_analysis_prompt_bundle(
     *,
     rule_id: str,
@@ -558,6 +613,7 @@ def build_analysis_prompt_bundle(
     verified_outcomes: Iterable[Any] = (),
     budget_tokens: int = 0,
     exemplar_usage: dict[str, Any] | None = None,
+    binary_protections: dict[str, Any] | None = None,
 ) -> PromptBundle:
     """Build the analysis prompt as a PromptBundle (system + user, role-separated).
 
@@ -602,6 +658,10 @@ def build_analysis_prompt_bundle(
     )
     if strategy_block:
         system += "\n\n" + strategy_block
+
+    protections_block = _format_binary_protections(binary_protections)
+    if protections_block:
+        system += "\n\n" + protections_block
 
     blocks: list[UntrustedBlock] = []
 
@@ -1020,6 +1080,7 @@ def build_analysis_prompt_bundle_from_finding(
         ast_view=finding.get("ast_view"),
         allow_unreachable=allow_unreachable,
         budget_tokens=budget_tokens,
+        binary_protections=finding.get("binary_protections"),
     )
 
 

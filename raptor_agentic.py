@@ -433,6 +433,7 @@ def _forget_earlier_program(out_dir: Path) -> None:
         for entry in noted(checklist):
             entry.pop("binary_oracle", None)
             entry.pop("binary_oracle_edges", None)
+        checklist.pop("binary_protections", None)
         return checklist
 
     if checklist_exists(out_dir) and noted(read_checklist(out_dir)):
@@ -3087,9 +3088,9 @@ Examples:
     parser.add_argument(
         "--binary-edges", action="store_true",
         help=(
-            "Inc 2b Tier 1: extract direct call edges (r2) and "
-            "annotate inventory functions with binary-found callers. "
-            "Slow; requires --binary."
+            "Tell the model the function calls that the program makes "
+            "to the function of each finding. Extracts call edges via "
+            "r2. Slow; requires --binary."
         ),
     )
     # Keep in sync with core/analysis/binary_oracle_cli.add_binary_args

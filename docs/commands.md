@@ -160,10 +160,10 @@ patches.
 
 | Flag | Description |
 |------|-------------|
-| `--binary <path>` | Debug binary for reachability information (repeatable) |
+| `--binary <path>` | Compiled program of the project; reports protections and missing functions (repeatable) |
 | `--binary-auto` | Auto-detect locally-built binaries |
-| `--binary-edges` | Extract call edges and vtable resolution via r2 |
-| `--no-binary-oracle` | Do not use the binary oracle |
+| `--binary-edges` | Tell the model the program's calls to each finding's function (via r2) |
+| `--no-binary-oracle` | Do not compare the source with a compiled program |
 | `--target-kind {auto,library,hybrid,application}` | Target kind for binary oracle |
 | `--allow-unreachable` | Do not suppress unreachable findings |
 | `--check-mitigations` | Run binary mitigation checks |
@@ -267,10 +267,10 @@ Deep static analysis with CodeQL dataflow validation.
 | `--analyze` | Run LLM analysis on findings |
 | `--allow-unreachable` | Do not suppress unreachable findings |
 | `--target-kind {auto,library,hybrid,application}` | Target kind for binary oracle |
-| `--binary <path>` | Debug binary for reachability (repeatable) |
+| `--binary <path>` | Compiled program of the project (repeatable) |
 | `--binary-auto` | Auto-detect locally-built binaries |
-| `--binary-edges` | Extract call edges via r2 |
-| `--no-binary-oracle` | Do not use the binary oracle |
+| `--binary-edges` | Tell the model the program's calls to each finding's function (via r2) |
+| `--no-binary-oracle` | Do not compare the source with a compiled program |
 | `--sanitizer-cut {off\|on\|strict\|shadow}` | Sanitiser-cut mode |
 | `--sanitizer-cut-parity-log <path>` | Write parity log to path |
 | `--max-findings <n>` | Maximum findings to process |
