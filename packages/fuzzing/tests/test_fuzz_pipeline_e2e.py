@@ -7,10 +7,6 @@ The tests verify that RAPTOR does its job, not that AFL works.
 """
 
 import json
-import os
-import shutil
-import tempfile
-import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -19,7 +15,6 @@ import pytest
 from core.binary.inspect import InspectResult
 from packages.fuzzing.capability import CapabilityReport
 from packages.fuzzing.orchestrator import CampaignPlan, FuzzingOrchestrator
-from packages.fuzzing.telemetry import FuzzingTelemetry
 
 
 def _linux_caps():
@@ -149,7 +144,7 @@ class TestExecuteOutputDirectoryContract:
             self, orchestrator, runnable_plan, run_dir):
         result = _stub_afl_result(run_dir, crashes=2)
         with patch.object(orchestrator, "_run_afl", return_value=result):
-            ret = orchestrator.execute(
+            orchestrator.execute(
                 runnable_plan, out_dir=run_dir, duration_seconds=10,
                 binary_understand=False, record_witnesses=False)
 

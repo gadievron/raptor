@@ -10,9 +10,7 @@ Run: python3 -m pytest core/sandbox/tests/test_sandbox_live_adversarial.py -v
 from __future__ import annotations
 
 import concurrent.futures
-import os
 import re
-import signal
 import subprocess
 import textwrap
 import time
@@ -28,7 +26,7 @@ from core.sandbox import (
     check_net_available,
     run_untrusted,
 )
-from core.sandbox.tests.capability import requires_landlock, requires_userns
+from core.sandbox.tests.capability import requires_userns
 
 pytestmark = [pytest.mark.linux_native, pytest.mark.slow]
 
@@ -290,7 +288,7 @@ class TestBS4PathologicalHTML(unittest.TestCase):
 
     def test_tag_cap_prescan_rejects_pathological(self):
         """The _BS4_MAX_TAGS pre-scan must reject 500K tags quickly."""
-        from packages.web.crawler import _BS4_MAX_TAGS, _exceeds_tag_cap
+        from packages.web.crawler import _exceeds_tag_cap
 
         html = b"<p>x</p>" * 500_000
         start = time.monotonic()

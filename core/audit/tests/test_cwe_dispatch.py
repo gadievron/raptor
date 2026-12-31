@@ -60,8 +60,14 @@ class TestCocciRule:
     def test_lock(self):
         assert cocci_rule_for_cwe("CWE-362") == "lock_imbalance.cocci"
 
+    def test_command_injection(self):
+        assert cocci_rule_for_cwe("CWE-78") == "command_injection.cocci"
+
+    def test_sql_injection(self):
+        assert cocci_rule_for_cwe("CWE-89") == "sql_injection.cocci"
+
     def test_no_cocci(self):
-        assert cocci_rule_for_cwe("CWE-78") is None
+        assert cocci_rule_for_cwe("CWE-79") is None
 
 
 class TestCodeqlQuery:

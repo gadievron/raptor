@@ -543,7 +543,7 @@
     "core/sandbox/tests/test_run_sandboxed_timeout.py": "dc3f8055e58673c27a2b0aa6861655fcbd1f139abfdc4f8e905b17b82ac0c26d",
     "core/sandbox/tests/test_sandbox.py": "e6d05cb618a1f08b78af5aba3b4723c06beb9cf194acdc0d5ff1f28b2d8b762a",
     "core/sandbox/tests/test_sandbox_attack_scenarios.py": "d19216c8760dfd191c053b701b91bd7c54325c29a825836d514c9d640255b27e",
-    "core/sandbox/tests/test_sandbox_live_adversarial.py": "c629934992ec35fc343a22b6cd3570414fc578bb3a2049689f98283006622368",
+    "core/sandbox/tests/test_sandbox_live_adversarial.py": "c4fb1218262ea7792069b50acd47c2e862ef6170b8ec86c1d3b1c07e711db7bf",
     "core/sandbox/tests/test_scan_preflight.py": "da09f80672b41f8334f04529de6094243a5c2733b0c5739679c7c673f84a0511",
     "core/sandbox/tests/test_seatbelt.py": "1c81b6a4685b2e452bda4be3ef8afa1ff093c6c63487211870d239bd7eff740d",
     "core/sandbox/tests/test_seatbelt_audit_parse.py": "d27572b33418ff8f1284a6b5564b16c6f557db5a7807e02f5a98fa7e6976c29f",

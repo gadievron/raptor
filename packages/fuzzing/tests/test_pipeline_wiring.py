@@ -10,11 +10,6 @@ Tests that RAPTOR's fuzzing orchestration layer correctly:
 
 from __future__ import annotations
 
-import json
-import os
-import shutil
-import tempfile
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -182,26 +177,21 @@ class TestCorePatternDetection:
 
     def test_piped_core_pattern_detected(self, tmp_path):
         """Piped core_pattern sets the flag."""
-        from packages.fuzzing.afl_runner import AFLRunner
         runner = self._make_runner(tmp_path)
-        proc = tmp_path / "core_pattern"
-        proc.write_text("|/usr/share/apport/apport -p%p -s%s\n")
+        fake = tmp_path / "core_pattern"
+        fake.write_text("|/usr/share/apport/apport -p%p -s%s\n")
         with patch("packages.fuzzing.afl_runner.Path") as mock_path:
-            mock_path.return_value.read_text.return_value = \
-                "|/usr/share/apport/apport -p%p -s%s\n"
-            # Call the method with the real Path import patched
-            pass
-        # Direct test: read the file ourselves
-        from packages.fuzzing.afl_runner import _PIPED_CORE_TIMEOUT_FLOOR_MS
-        runner._check_core_pattern()
-        # On this system, core_pattern IS piped, so the flag should be set
-        import sys
-        if sys.platform == "linux":
-            pattern = Path("/proc/sys/kernel/core_pattern").read_text().strip()
-            if pattern.startswith("|"):
-                assert runner._core_pattern_piped is True
-            else:
-                assert runner._core_pattern_piped is False
+            mock_path.return_value.read_text.return_value = fake.read_text()
+            runner._check_core_pattern()
+        assert runner._core_pattern_piped is True
+
+    def test_plain_core_pattern_not_flagged(self, tmp_path):
+        """Non-piped core_pattern leaves the flag False."""
+        runner = self._make_runner(tmp_path)
+        with patch("packages.fuzzing.afl_runner.Path") as mock_path:
+            mock_path.return_value.read_text.return_value = "core\n"
+            runner._check_core_pattern()
+        assert runner._core_pattern_piped is False
 
     def test_timeout_floor_applied_when_piped(self, tmp_path):
         """When core_pattern is piped, timeout_ms is raised to the floor."""
