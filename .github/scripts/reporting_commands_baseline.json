@@ -102,7 +102,7 @@
     "core/sandbox/triage.py::_cli_main::None": 1,
     "core/security/launch_scratch.py::main::None": 1,
     "core/security/prompt_envelope_audit.py::_main::prompt_envelope_audit": 1,
-    "core/security/scratch_lifecycle.py::main::None": 1,
+    "core/security/scratch_lifecycle.py::main::bin/raptor cleanup": 1,
     "core/security/scratch_supervisor.py::main::None": 1,
     "core/startup/session_title.py::main::None": 1,
     "core/testing/expected_crash.py::_main::None": 1,

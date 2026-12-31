@@ -531,19 +531,25 @@ def _terminal_sanitizer():
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description=('Inspect and clean registered RAPTOR launcher-session scratch. '
-                     'Normal cleanup requires recorded process-tree closure or prior removal '
-                     'authorization; it does not clear general caches or build outputs.'),
-        epilog=('Examples: bin/raptor cleanup --dry-run; bin/raptor cleanup --list. '
-                'After confirming a retained session and its descendants have stopped: '
-                'bin/raptor cleanup --session ID --force. '
-                'Dry-run reports eligibility only; filesystem checks can still prevent removal.'))
+        prog='bin/raptor cleanup',
+        description=('Inspect or remove scratch files from registered RAPTOR launcher sessions. '
+                     'Back up any files you need before cleanup. Normal cleanup requires a '
+                     'record that the process tree has stopped or prior authorisation to '
+                     'remove the files. It leaves general caches and build outputs alone.'),
+        epilog=('Use bin/raptor cleanup --list to find session IDs. '
+                'Use bin/raptor cleanup --dry-run to check eligibility only. '
+                'File system checks can still prevent removal. '
+                'Before running bin/raptor cleanup --session ID --force, confirm that '
+                'the retained session and all its descendants have stopped.'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--list', action='store_true', help='list records without changing files')
     mode.add_argument('--dry-run', action='store_true', help='show what normal cleanup could remove')
     parser.add_argument('--session', type=_identifier, help='select one session ID')
-    parser.add_argument('--force', action='store_true', help='explicitly allow removal without closure proof')
-    parser.add_argument('--limit', type=int, default=1000, help='maximum records inspected (default: 1000)')
+    parser.add_argument('--force', action='store_true',
+                        help='allow removal without proof that the process tree has stopped. '
+                             'Requires --session ID and cannot be used with --list or --dry-run')
+    parser.add_argument('--limit', type=int, default=1000,
+                        help='maximum records to inspect (1 to 10000 inclusive, default 1000)')
     args = parser.parse_args(argv)
     if args.force and (not args.session or args.list or args.dry_run):
         parser.error('--force requires --session and a cleanup action')
