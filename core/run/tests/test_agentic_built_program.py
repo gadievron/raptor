@@ -62,6 +62,7 @@ def test_a_program_found_after_the_file_list_is_noted_for_the_analysis_only(proj
     assert (out / "checklist.json").read_bytes() == before
 
 
+@pytest.mark.slow  # Makes the file list three times and reads the program with sandboxed tools.
 def test_a_later_list_without_the_program_drops_the_note(project):
     target, out = project
     RaptorConfig.BINARY_ORACLE_PATHS = (str(target / "build/app"),)
