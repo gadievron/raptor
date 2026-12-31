@@ -79,7 +79,7 @@ def queue(tmp_path):
         yield value
 
 
-def seed_views(queue, count=4):
+def _seed_views(queue, count=4):
     queue.add_views([f'view{i}.c' for i in range(count)])
     for row in queue.db.execute('SELECT id FROM views WHERE namespace=?', (queue.namespace,)).fetchall():
         queue.bind_view(row['id'], 'bound', {'shared.h': 'hash'})
@@ -87,21 +87,21 @@ def seed_views(queue, count=4):
     queue.db.commit()
 
 
-def view_states(queue):
+def _view_states(queue):
     return [tuple(r) for r in queue.db.execute(
         'SELECT status,fingerprint FROM views WHERE namespace=? ORDER BY id', (queue.namespace,),
     )]
 
 
 def test_generator_invalidates_every_dependent_view(queue):
-    seed_views(queue)
+    _seed_views(queue)
     queue.invalidate_files(path for path in ['shared.h'])
-    assert view_states(queue) == [('pending', '')] * 4
+    assert _view_states(queue) == [('pending', '')] * 4
 
 
 @pytest.mark.parametrize('changed', [[], ['shared.h']], ids=['empty', 'matching'])
 def test_changed_iterable_is_materialized_once(queue, changed):
-    seed_views(queue)
+    _seed_views(queue)
     iterations = []
 
     class Changes:
@@ -112,7 +112,7 @@ def test_changed_iterable_is_materialized_once(queue, changed):
     queue.invalidate_files(Changes())
     assert iterations == [1]
     expected = ('pending', '') if changed else ('complete', 'bound')
-    assert view_states(queue) == [expected] * 4
+    assert _view_states(queue) == [expected] * 4
 
 
 def test_empty_queue_does_not_consume_changed_iterable(queue):
@@ -121,11 +121,11 @@ def test_empty_queue_does_not_consume_changed_iterable(queue):
         yield 'shared.h'
 
     queue.invalidate_files(changes())
-    assert view_states(queue) == []
+    assert _view_states(queue) == []
 
 
 def test_invalidation_preserves_unaffected_views_namespaces_and_jobs(queue, tmp_path):
-    seed_views(queue, 2)
+    _seed_views(queue, 2)
     rows = queue.db.execute('SELECT id FROM views WHERE namespace=? ORDER BY id', ('main',)).fetchall()
     queue.bind_view(rows[1]['id'], 'other-bound', {'unrelated.h': 'hash'})
     queue.db.execute("UPDATE views SET status='complete' WHERE namespace='main'")
@@ -135,8 +135,8 @@ def test_invalidation_preserves_unaffected_views_namespaces_and_jobs(queue, tmp_
     queue.finish(rows[0]['id'], job['id'], 'complete', {'key': 'evidence'})
     jobs = [tuple(r) for r in queue.db.execute('SELECT * FROM jobs')]
     with closing(WorkQueue(tmp_path, 'other')) as other:
-        seed_views(other, 1)
+        _seed_views(other, 1)
         queue.invalidate_files(['shared.h'])
-        assert view_states(other) == [('complete', 'bound')]
-    assert view_states(queue) == [('pending', ''), ('complete', 'other-bound')]
+        assert _view_states(other) == [('complete', 'bound')]
+    assert _view_states(queue) == [('pending', ''), ('complete', 'other-bound')]
     assert [tuple(r) for r in queue.db.execute('SELECT * FROM jobs')] == jobs

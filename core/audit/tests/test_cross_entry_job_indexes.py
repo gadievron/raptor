@@ -16,7 +16,7 @@ def queue(tmp_path):
         yield value
 
 
-def seed(queue):
+def _seed(queue):
     queue.db.execute("INSERT INTO views(namespace,id,extra_file) VALUES ('main','view','a.c')")
     queue.db.executemany('INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?)', [
         ('main', 'view', f'terminal{i:05}', 'consumer', '', 'not_applicable', 1, '{}')
@@ -25,20 +25,20 @@ def seed(queue):
     queue.db.commit()
 
 
-def insert(queue, jid, status, result='{}', namespace='main', view='view'):
+def _insert(queue, jid, status, result='{}', namespace='main', view='view'):
     queue.db.execute('INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?)',
                      (namespace, view, jid, 'consumer', '', status, 0, result))
 
 
 @pytest.mark.parametrize('operation', ['pending', 'delivery', 'completion'])
 def test_job_queries_skip_unrelated_terminal_history(queue, operation):
-    seed(queue)
+    _seed(queue)
     if operation == 'pending':
-        insert(queue, 'runnable', 'partial')
+        _insert(queue, 'runnable', 'partial')
     elif operation == 'delivery':
-        insert(queue, 'paid', 'prepared', '{"key":"evidence"}')
+        _insert(queue, 'paid', 'prepared', '{"key":"evidence"}')
     else:
-        insert(queue, 'blocked', 'blocked')
+        _insert(queue, 'blocked', 'blocked')
     queue.db.commit()
     work = []
     queue.db.set_progress_handler(lambda: work.append(1) or 0, 100)
@@ -57,29 +57,29 @@ def test_job_queries_skip_unrelated_terminal_history(queue, operation):
         assert queue.db.execute("SELECT status FROM views WHERE id='view'").fetchone()[0] == 'blocked'
 
 
-def snapshot(queue):
+def _snapshot(queue):
     return {table: [tuple(row) for row in queue.db.execute(f'SELECT * FROM {table} ORDER BY rowid')]
             for table in ('views', 'jobs', 'acknowledgements')}
 
 
 def test_existing_database_upgrade_preserves_paid_rows_and_order(queue, tmp_path):
-    seed(queue)
-    insert(queue, 'z-first', 'complete', '{"key":"paid-first","payload":[1,2]}')
-    insert(queue, 'a-second', 'prepared', '{"key":"paid-second"}')
-    insert(queue, 'other', 'complete', '{"key":"other-namespace"}', namespace='other')
-    insert(queue, 'null-status', None, 'invalid-json-is-not-eligible')
-    insert(queue, None, 'pending')
-    insert(queue, None, 'pending')
+    _seed(queue)
+    _insert(queue, 'z-first', 'complete', '{"key":"paid-first","payload":[1,2]}')
+    _insert(queue, 'a-second', 'prepared', '{"key":"paid-second"}')
+    _insert(queue, 'other', 'complete', '{"key":"other-namespace"}', namespace='other')
+    _insert(queue, 'null-status', None, 'invalid-json-is-not-eligible')
+    _insert(queue, None, 'pending')
+    _insert(queue, None, 'pending')
     queue.db.execute("INSERT INTO acknowledgements VALUES ('main','view','a-second','paid-second')")
     for name in INDEXES:
         queue.db.execute(f'DROP INDEX {name}')
     queue.db.commit()
-    before = snapshot(queue)
+    before = _snapshot(queue)
     pending = queue.pending('view')
     delivered = queue.undelivered()
     summary = queue.summary()
     with closing(WorkQueue(tmp_path, 'main')) as upgraded:
-        assert snapshot(upgraded) == before
+        assert _snapshot(upgraded) == before
         assert upgraded.pending('view') == pending
         assert upgraded.undelivered() == delivered
         assert upgraded.summary() == summary
@@ -89,8 +89,8 @@ def test_existing_database_upgrade_preserves_paid_rows_and_order(queue, tmp_path
 
 
 def test_status_transitions_update_partial_indexes(queue):
-    seed(queue)
-    insert(queue, 'job', 'pending')
+    _seed(queue)
+    _insert(queue, 'job', 'pending')
     queue.db.commit()
     assert [job['id'] for job in queue.pending('view')] == ['job']
     queue.finish('view', 'job', 'complete', {'key': 'paid'})

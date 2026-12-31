@@ -23,7 +23,7 @@ def private_load_cache():
             cache_patch.undo()
 
 
-def row(body, timestamp, verdict='clean'):
+def _row(body, timestamp, verdict='clean'):
     return json.dumps({'ts': timestamp, 'run_id': 'test', 'file': 'src/a.c',
                        'function': 'f', 'verdict': verdict, 'source_hash': 'hash',
                        'schema_version': 1, 'body': body}) + '\n'
@@ -31,7 +31,7 @@ def row(body, timestamp, verdict='clean'):
 
 def test_context_uses_point_lookup_and_observes_append(tmp_path, monkeypatch):
     path = tmp_path / 'review-journal.jsonl'
-    path.write_text(row('prior review', '2026-01-01T00:00:00Z'))
+    path.write_text(_row('prior review', '2026-01-01T00:00:00Z'))
     calls = []
     lookup = audit_journal.latest_entry
 
@@ -47,7 +47,7 @@ def test_context_uses_point_lookup_and_observes_append(tmp_path, monkeypatch):
     assert context._load_existing_annotation(None, 'src/a.c', 'f', out_dir=tmp_path) == 'prior review'
     assert context._is_prior_audit_annotation(None, 'src/a.c', 'f', out_dir=tmp_path)
     with path.open('a') as stream:
-        stream.write(row('new review', '2026-01-01T00:00:01Z', 'finding'))
+        stream.write(_row('new review', '2026-01-01T00:00:01Z', 'finding'))
     assert context._load_existing_annotation(None, 'src/a.c', 'f', out_dir=tmp_path) == 'new review'
     assert context._is_prior_audit_annotation(None, 'src/a.c', 'f', out_dir=tmp_path)
     assert calls == ['src/a.c:f'] * 4
@@ -62,7 +62,7 @@ def test_missing_journal_keeps_annotation_body_and_legacy_status(tmp_path, monke
 
 
 def test_empty_journal_body_falls_back_without_losing_journal_verdict(tmp_path, monkeypatch):
-    (tmp_path / 'review-journal.jsonl').write_text(row('', '2026-01-01T00:00:00Z'))
+    (tmp_path / 'review-journal.jsonl').write_text(_row('', '2026-01-01T00:00:00Z'))
     ann = Annotation('src/a.c', 'f', 'human note', {'source': 'human'})
     monkeypatch.setattr(storage, 'read_annotation', lambda *args: ann)
     assert context._load_existing_annotation(tmp_path, 'src/a.c', 'f', out_dir=tmp_path) == ann.body

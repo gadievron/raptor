@@ -13,7 +13,7 @@ def queue(tmp_path):
         yield value
 
 
-def rows(queue, table):
+def _rows(queue, table):
     return [tuple(r) for r in queue.db.execute(f'SELECT * FROM {table} ORDER BY 1,2,3')]
 
 
@@ -27,7 +27,7 @@ def test_reviving_obsolete_views_preserves_paid_jobs_and_other_metadata(queue, t
     queue.add_jobs(vid, [('consumer', '')])
     jid = queue.pending(vid)[0]['id']
     queue.finish(vid, jid, 'complete', {'key': 'evidence', 'payload': {'paid': True}})
-    before_jobs = rows(queue, 'jobs')
+    before_jobs = _rows(queue, 'jobs')
     with closing(WorkQueue(tmp_path, 'other')) as other:
         other.add_views(['a.c'])
         other.db.execute("UPDATE views SET status='obsolete',fingerprint='other' WHERE namespace='other'")
@@ -44,7 +44,7 @@ def test_reviving_obsolete_views_preserves_paid_jobs_and_other_metadata(queue, t
         assert states['new.c']['status'] == 'pending'
         assert states['new.c']['last_turn'] == 0
         assert tuple(other.db.execute('SELECT status,fingerprint FROM views WHERE namespace=?', ('other',)).fetchone()) == ('obsolete', 'other')
-    assert rows(queue, 'jobs') == before_jobs
+    assert _rows(queue, 'jobs') == before_jobs
 
 
 @pytest.mark.parametrize('turns,expected', [
@@ -112,10 +112,10 @@ def test_existing_database_upgrade_preserves_rows_and_pending_ties(queue, tmp_pa
     queue.add_jobs('z-first', [('consumer', '')])
     jid = queue.pending('z-first')[0]['id']
     queue.finish('z-first', jid, 'complete', {'key': 'paid'})
-    before = {table: rows(queue, table) for table in ('views', 'jobs', 'acknowledgements')}
+    before = {table: _rows(queue, table) for table in ('views', 'jobs', 'acknowledgements')}
     expected = dict(queue.db.execute("SELECT * FROM views WHERE namespace=? AND status='pending' ORDER BY last_turn,extra_file LIMIT 1", ('main',)).fetchone())
     with closing(WorkQueue(tmp_path, 'main')) as upgraded:
-        assert {table: rows(upgraded, table) for table in before} == before
+        assert {table: _rows(upgraded, table) for table in before} == before
         indexes = {r[0] for r in upgraded.db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         assert {'queue_obsolete_views', 'queue_nonnull_turns'} <= indexes
         assert upgraded.next_view() == expected

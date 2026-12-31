@@ -25,14 +25,14 @@ def builder(monkeypatch):
     return calls
 
 
-def load(tmp_path):
+def _load(tmp_path):
     return cache.load_or_build_index({'m.c': 'void f(void) {}'}, out_dir=tmp_path, limits=Limits())
 
 
 def test_cache_directory_failure_preserves_fresh_index(tmp_path, builder):
     blocker = tmp_path / 'cross-entry-index-cache'
     blocker.write_bytes(b'caller-owned file')
-    index, hit = load(tmp_path)
+    index, hit = _load(tmp_path)
     assert index.fingerprint == 'ready'
     assert not hit
     assert len(builder) == 1
@@ -48,7 +48,7 @@ def test_cache_publication_errors_preserve_fresh_index(tmp_path, monkeypatch, bu
         raise OSError(code, 'owned cache write refusal')
 
     monkeypatch.setattr(cache, 'write_bytes_atomically', refuse)
-    index, hit = load(tmp_path)
+    index, hit = _load(tmp_path)
     assert index.fingerprint == 'ready'
     assert not hit
     assert len(builder) == 1
@@ -58,7 +58,7 @@ def test_cache_publication_errors_preserve_fresh_index(tmp_path, monkeypatch, bu
 @pytest.mark.parametrize('kind', ['raw', 'compressed'])
 @pytest.mark.parametrize('slack', [-1, 0, 1])
 def test_write_limits_match_read_limits(tmp_path, monkeypatch, builder, kind, slack):
-    first, hit = load(tmp_path)
+    first, hit = _load(tmp_path)
     assert not hit
     path, = (tmp_path / 'cross-entry-index-cache').glob('*.json.z')
     compressed = path.read_bytes()
@@ -68,13 +68,13 @@ def test_write_limits_match_read_limits(tmp_path, monkeypatch, builder, kind, sl
         monkeypatch.setattr(cache, '_MAX_SERIALIZED_BYTES', len(raw) + slack)
     else:
         monkeypatch.setattr(cache, '_MAX_COMPRESSED_BYTES', len(compressed) + slack)
-    second, hit = load(tmp_path)
+    second, hit = _load(tmp_path)
     assert second == first
     assert not hit
     assert len(builder) == 2
     assert path.exists() is (slack >= 0)
     if slack >= 0:
-        third, hit = load(tmp_path)
+        third, hit = _load(tmp_path)
         assert hit
         assert third == first
         assert len(builder) == 2
@@ -82,7 +82,7 @@ def test_write_limits_match_read_limits(tmp_path, monkeypatch, builder, kind, sl
 
 @pytest.mark.parametrize('kind', ['function-map', 'nested-document', 'trailing-bytes'])
 def test_malformed_cache_rebuilds_without_losing_fresh_result(tmp_path, builder, kind):
-    first, _ = load(tmp_path)
+    first, _ = _load(tmp_path)
     path, = (tmp_path / 'cross-entry-index-cache').glob('*.json.z')
     if kind == 'nested-document':
         malformed = zlib.compress(b'[' * 2000 + b']' * 2000)
@@ -93,11 +93,11 @@ def test_malformed_cache_rebuilds_without_losing_fresh_result(tmp_path, builder,
         data['index']['functions'] = []
         malformed = zlib.compress(dumps_canonical(data).encode())
     path.write_bytes(malformed)
-    rebuilt, hit = load(tmp_path)
+    rebuilt, hit = _load(tmp_path)
     assert not hit
     assert rebuilt == first
     assert len(builder) == 2
-    restored, hit = load(tmp_path)
+    restored, hit = _load(tmp_path)
     assert hit
     assert restored == first
 
@@ -110,5 +110,5 @@ def test_build_errors_are_not_cache_misses(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cache, 'build_access_index', fail)
     with pytest.raises(RuntimeError) as caught:
-        load(tmp_path)
+        _load(tmp_path)
     assert caught.value is error

@@ -36,7 +36,7 @@ def lease_connections(monkeypatch):
             sqlite3.Connection.close(connection)
 
 
-def deny_rollback(connection):
+def _deny_rollback(connection):
     def authorise(operation, value, *args):
         if operation == sqlite3.SQLITE_TRANSACTION and value == 'ROLLBACK':
             return sqlite3.SQLITE_DENY
@@ -45,7 +45,7 @@ def deny_rollback(connection):
     connection.set_authorizer(authorise)
 
 
-def assert_closed_and_released(connection, path):
+def _assert_closed_and_released(connection, path):
     assert connection.close_calls == 1
     with pytest.raises(sqlite3.ProgrammingError, match='closed'):
         connection.execute('SELECT 1')
@@ -59,8 +59,8 @@ def test_native_rollback_refusal_still_closes_lease(tmp_path, lease_connections)
     with pytest.raises(sqlite3.DatabaseError, match='not authorized'):
         with progress.exclusive_session(path):
             assert lease_connections[0].in_transaction
-            deny_rollback(lease_connections[0])
-    assert_closed_and_released(lease_connections[0], path)
+            _deny_rollback(lease_connections[0])
+    _assert_closed_and_released(lease_connections[0], path)
 
 
 @pytest.mark.parametrize('error_type', [RuntimeError, KeyboardInterrupt, SystemExit])
@@ -69,11 +69,11 @@ def test_body_error_survives_rollback_and_consumed_close_errors(tmp_path, lease_
     primary = error_type('body failure')
     with pytest.raises(error_type) as raised:
         with progress.exclusive_session(path):
-            deny_rollback(lease_connections[0])
+            _deny_rollback(lease_connections[0])
             lease_connections[0].close_error = OSError('consumed close failure')
             raise primary
     assert raised.value is primary
-    assert_closed_and_released(lease_connections[0], path)
+    _assert_closed_and_released(lease_connections[0], path)
 
 
 def test_fresh_consumed_close_error_is_visible(tmp_path, lease_connections):
@@ -83,7 +83,7 @@ def test_fresh_consumed_close_error_is_visible(tmp_path, lease_connections):
         with progress.exclusive_session(path):
             lease_connections[0].close_error = failure
     assert raised.value is failure
-    assert_closed_and_released(lease_connections[0], path)
+    _assert_closed_and_released(lease_connections[0], path)
 
 
 def test_successful_lease_releases_native_transaction(tmp_path, lease_connections):
@@ -93,4 +93,4 @@ def test_successful_lease_releases_native_transaction(tmp_path, lease_connection
         with closing(sqlite3.connect(path, timeout=0, isolation_level=None)) as contender:
             with pytest.raises(sqlite3.OperationalError, match='locked'):
                 contender.execute('BEGIN IMMEDIATE')
-    assert_closed_and_released(lease_connections[0], path)
+    _assert_closed_and_released(lease_connections[0], path)

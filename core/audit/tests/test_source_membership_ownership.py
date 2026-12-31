@@ -58,7 +58,7 @@ def archive(tmp_path, monkeypatch):
                 native_zip.close(zf)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.reads == state.closes == len(state.opened) == 1
     assert all(stream.closed for stream in state.files)
     assert all(zf.fp is None for zf in state.opened)
@@ -73,7 +73,7 @@ def test_unhandled_membership_interrupt_survives_native_close(archive, primary, 
         module._src_zip_index(archive.path)
     assert caught.value is archive.primary
     assert not module._SRC_INDEX_CACHE and not archive.logs
-    assert_retired(archive)
+    _assert_retired(archive)
 
 
 @pytest.mark.parametrize('primary', [RuntimeError, MemoryError])
@@ -90,7 +90,7 @@ def test_handled_read_failure_keeps_fresh_cleanup_policy(archive, primary, clean
         assert module._src_zip_index(archive.path) is None
         assert len(archive.logs) == 1 and archive.logs[0][1] is archive.primary
     assert not module._SRC_INDEX_CACHE
-    assert_retired(archive)
+    _assert_retired(archive)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, MemoryError, KeyboardInterrupt])
@@ -105,7 +105,7 @@ def test_fresh_close_failure_retains_unknown_or_cancellation_policy(archive, cle
         assert module._src_zip_index(archive.path) is None
         assert len(archive.logs) == 1 and archive.logs[0][1] is archive.cleanup
     assert not module._SRC_INDEX_CACHE
-    assert_retired(archive)
+    _assert_retired(archive)
 
 
 def test_logger_failure_propagates_once_after_native_retirement(archive):
@@ -116,7 +116,7 @@ def test_logger_failure_propagates_once_after_native_retirement(archive):
     assert caught.value is archive.log_error
     assert len(archive.logs) == 1 and archive.logs[0][1] is archive.primary
     assert not module._SRC_INDEX_CACHE
-    assert_retired(archive)
+    _assert_retired(archive)
 
 
 def test_healthy_native_index_is_cached_without_reopening(archive):
@@ -124,4 +124,4 @@ def test_healthy_native_index_is_cached_without_reopening(archive):
     assert first == {'owned.c': ('work/src/owned.c',)}
     assert module._src_zip_index(archive.path) is first
     assert len(module._SRC_INDEX_CACHE) == 1 and not archive.logs
-    assert_retired(archive)
+    _assert_retired(archive)
