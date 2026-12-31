@@ -51,6 +51,7 @@ def _block(target, out, line):
     return _format_reachability_block(finding["metadata"])
 
 
+@pytest.mark.slow  # Searches for the program and reads it with several sandboxed tools.
 def test_a_program_found_after_the_file_list_is_noted_for_the_analysis_only(project):
     target, out = project
     before = (out / "checklist.json").read_bytes()

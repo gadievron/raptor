@@ -458,7 +458,7 @@
     "core/recall/tests/test_pinned_clone.py": "f07b2ecb4d226eafa4e44ba16ad3e4122f86d1d6e90976af4bb1308dc8ca5b8a",
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
-    "core/run/tests/test_agentic_built_program.py": "b61a814b22cfe09054751ea97ac891aeff018035653e216024f4a39c33decff3",
+    "core/run/tests/test_agentic_built_program.py": "1f12c1984ce3c1fd873ec7e63b6fe76546f04ae484a82cde13a40128e45060f7",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "52844223eaca3db1a20a592593d100b435a978a1849da7c7193bf76b94717bd6",
     "core/run/tests/test_agentic_final_report.py": "5e4f1a28d1b89273704ae7548e8358f635b200b5bd8388d8e56264b0c1a8ee4e",
     "core/run/tests/test_agentic_keys.py": "7181c0721e9c6e63ab34c24058dc78b7873389b469105b1420cc057f7510258e",
