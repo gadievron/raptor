@@ -64,6 +64,7 @@ hole, not a pass.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from contextlib import nullcontext
 import json
 import sys
@@ -73,7 +74,47 @@ from pathlib import Path
 DEFAULT_BASELINE = Path(__file__).resolve().parent / "skip_budget_baseline.json"
 
 
-def count_skips(junit_path: Path) -> int:
+def _log_field(value: str) -> str:
+    """Keep untrusted fields on one line and neutralise legacy runner commands."""
+    escaped = ascii(value[:160])[1:-1].replace("##[", r"##\x5b")
+    return escaped[:160] + ("..." if len(value) > 160 or len(escaped) > 160 else "")
+
+
+def _log_path(path: Path) -> str:
+    """The end of a long path, which names the report."""
+    text = str(path)
+    return _log_field(text) if len(ascii(text)) <= 160 else "..." + _log_field(text[-120:])
+
+
+class SkipReasons:
+    """Keep bounded examples while the parser releases completed elements."""
+
+    def __init__(self):
+        self.counts = Counter()
+        self.examples = {}
+        self.omitted = 0
+
+    def add(self, skip: ET.Element, case: ET.Element) -> None:
+        reason = (skip.get("message") or "").strip()
+        if len(reason) > 1024 or (len(self.counts) >= 512 and reason not in self.counts):
+            self.omitted += 1
+            return
+        self.counts[reason] += 1
+        if reason not in self.examples:
+            parts = (case.get("classname"), case.get("name"))
+            self.examples[reason] = "::".join(_log_field(p) for p in parts if p)
+
+    def report(self) -> None:
+        for reason, count in self.counts.most_common(5):
+            example = self.examples[reason] or "(unnamed test)"
+            print(f"[skip-budget] {count} skips: {_log_field(reason) or '(no reason)'} "
+                  f"(example: {example})")
+        if self.omitted:
+            print(f"[skip-budget] {self.omitted} skips excluded from reason ranking "
+                  "(message length or distinct reason limit)")
+
+
+def count_skips(junit_path: Path, reasons: SkipReasons | None = None) -> int:
     """Count detailed skip records and verify suite counters agree.
 
     Nested suite rollups must not count the same skip twice. Summary-only
@@ -99,6 +140,8 @@ def count_skips(junit_path: Path) -> int:
                     continue
                 if element.tag == 'skipped' and len(elements) > 1 and elements[-2].tag == 'testcase':
                     detailed_skips += 1
+                    if reasons is not None:
+                        reasons.add(element, elements[-2])
                     for row in active_suites:
                         row['observed'] += 1
                 elif element.tag == 'testcase':
@@ -201,7 +244,9 @@ def main() -> int:
         ap.error("--report-only cannot be combined with --full or --write-baseline")
 
     try:
-        observed = sum(count_skips(p) for p in args.junit_xml)
+        reasons = SkipReasons()
+        counts = [count_skips(p, reasons) for p in args.junit_xml]
+        observed = sum(counts)
     except ValueError as exc:
         print(f"[skip-budget] {exc}", file=sys.stderr)
         return 2
@@ -258,6 +303,11 @@ def main() -> int:
             f"intended, refresh with --write-baseline and commit "
             f"{args.baseline.name}.",
         )
+        for path, count in zip(args.junit_xml[:10], counts):
+            print(f"[skip-budget] report {_log_path(path)}: {count} skip(s)")
+        if len(counts) > 10:
+            print(f"[skip-budget] {len(counts) - 10} further reports included in total")
+        reasons.report()
         return 1
     if observed < recorded and args.full:
         print(

@@ -54,6 +54,7 @@
     ".github/scripts/tests/test_ci_changed_files.py": "dcc83224be0cfa2f27936dac63d6460dbf9e4e8a9aacb3e61ec585195a09a632",
     ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
     ".github/scripts/tests/test_ci_publish_scope.py": "68e28449c9128d10241a6b94ee17d280c8eaa7573b739adc1ac48e66e336fd50",
+    ".github/scripts/tests/test_skip_diagnostics.py": "7912882dea976cd075d309a260f1790fabe72db095e9bf46b2a6017bbd049349",
     ".github/scripts/tests/test_update_published_image_docs.py": "248921920d6e573d7ac2c2e9de8e61fbf3cc518db44e19673ab6a464059fea63",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
@@ -2767,6 +2768,54 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Use the requested Git diff to select affected tests, comparing with HEAD by default."
+    },
+    {
+      "path": ".github/scripts/tests/test_skip_diagnostics.py",
+      "scope": "_run",
+      "signature": "596ce197a26ca49786c9d947f53de0c9c035717ed5f467fa612987113846b131",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the skip budget check on sample reports in the test process, and return its exit code and output."
+    },
+    {
+      "path": ".github/scripts/tests/test_skip_diagnostics.py",
+      "scope": "test_a_report_in_a_deep_folder_is_named",
+      "signature": "26987ff1fdc9f8ea64eb7d1aebbd85e9f08bff772a59d8b486c1225b6421ea00",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check a report whose folder path is long. The output must still name the file."
+    },
+    {
+      "path": ".github/scripts/tests/test_skip_diagnostics.py",
+      "scope": "test_diagnostics_limit_untrusted_output",
+      "signature": "c8e8ce53f865020e4378a680d2fad7aa82b5ccc5135b3224127fa25690f60d8f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check reports with unsafe and very long skip messages. The output must stay short and must not contain runner commands."
+    },
+    {
+      "path": ".github/scripts/tests/test_skip_diagnostics.py",
+      "scope": "test_excess_groups_reasons_across_reports",
+      "signature": "044e11a867835bd237dd097e4ba7f8310b4c1d91ad56c14453bdb9c4926d1331",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check several reports together. The output must list the most frequent skip reasons only when the budget is exceeded."
+    },
+    {
+      "path": ".github/scripts/tests/test_skip_diagnostics.py",
+      "scope": "test_excess_groups_reasons_across_reports",
+      "signature": "5e1c5e6f60196b4f3202d0e77a0052f20449c0916643c6817d0ac8ed39e7e6a9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check several reports together. The output must list the most frequent skip reasons only when the budget is exceeded."
+    },
+    {
+      "path": ".github/scripts/tests/test_skip_diagnostics.py",
+      "scope": "test_missing_report_takes_priority_over_excess",
+      "signature": "e675a0c5604801e976bf1b3bb220273e4119dcd54bbc46c4132b225048469ef2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Check a missing report beside one that exceeds the budget. The missing report must be named first."
     },
     {
       "path": ".github/tests/test_image_retention.py",
