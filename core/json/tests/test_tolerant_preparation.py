@@ -11,7 +11,7 @@ from core.testing.module_views import module_function_view
 
 
 @contextmanager
-def fence_work(source):
+def _fence_work(source):
     if sys.getprofile() is not None:
         pytest.skip("profiling hook already owned")
     counts = {"split": 0, "match": 0}
@@ -35,7 +35,7 @@ def fence_work(source):
 
 def test_fence_free_native_text_does_not_split_or_match_lines():
     source = "ordinary response\n" * 2000
-    with fence_work(source) as counts:
+    with _fence_work(source) as counts:
         assert tolerant._extract_fence(source) == (None, None)
     assert counts == {"split": 0, "match": 0}
 
