@@ -134,9 +134,10 @@ def render_sbom_spdx(
             "relatedSpdxElement": root_id,
             "relationshipType": "DESCRIBES",
         })
-    seen_refs: set = set()
+    seen_refs: set[str] = set()
+    next_suffix: dict[str, int] = {}
     for d in deps_list:
-        spdx_id = _spdx_id_for(d, seen_refs)
+        spdx_id = _spdx_id_for(d, seen_refs, next_suffix)
         package = _package_block(d, spdx_id)
         packages.append(package)
         relationships.append({
@@ -250,7 +251,9 @@ def _spdx_license_value(declared: str) -> str:
     return text
 
 
-def _spdx_id_for(dep: Dependency, seen: set) -> str:
+def _spdx_id_for(
+    dep: Dependency, seen: set[str], next_suffix: dict[str, int] | None = None,
+) -> str:
     """Stable SPDX-ID for a Dependency.
 
     SPDX requires ``SPDXRef-<id>`` where id matches
@@ -269,14 +272,15 @@ def _spdx_id_for(dep: Dependency, seen: set) -> str:
     if spdx_id not in seen:
         seen.add(spdx_id)
         return spdx_id
-    # Collision (same dep declared in multiple manifests at the
-    # same version) — append a counter.
-    n = 2
-    while f"{spdx_id}-{n}" in seen:
+    # Only collisions need a counter. A later package may have claimed
+    # the next suffix as part of its own version, so always check seen.
+    n = next_suffix.get(spdx_id, 2) if next_suffix is not None else 2
+    while (candidate := f"{spdx_id}-{n}") in seen:
         n += 1
-    spdx_id = f"{spdx_id}-{n}"
-    seen.add(spdx_id)
-    return spdx_id
+    if next_suffix is not None:
+        next_suffix[spdx_id] = n + 1
+    seen.add(candidate)
+    return candidate
 
 
 __all__ = ["render_sbom_spdx", "write_sbom_spdx_json"]

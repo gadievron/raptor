@@ -261,6 +261,36 @@ def test_spdx_id_collision_disambiguation():
     assert sid1 != sid2
 
 
+def test_render_skips_natural_suffixes_and_preserves_links():
+    deps = [
+        _dep("a/b", "1"), _dep("a-b", "1-2"), _dep("a-b", "1"),
+        _dep("a-b", "1-4"), _dep("a/b", "1"), _dep("a-b", "1-3"),
+    ]
+    base = "SPDXRef-npm-a-b-1"
+    expected = [base + suffix for suffix in ("", "-2", "-3", "-4", "-5", "-3-2")]
+    doc = render_sbom_spdx(deps=deps, target_name="repo")
+    assert [p["SPDXID"] for p in doc["packages"]] == expected
+    assert doc["relationships"] == [
+        {
+            "spdxElementId": doc["SPDXID"],
+            "relationshipType": "DESCRIBES",
+            "relatedSpdxElement": sid,
+        }
+        for sid in expected
+    ]
+
+
+def test_spdx_id_tracks_next_suffix_only_for_collisions():
+    seen = set()
+    next_suffix = {}
+    dep = _dep("x", "1")
+    base = _spdx_id_for(dep, seen, next_suffix)
+    assert next_suffix == {}
+    for n in range(2, 101):
+        assert _spdx_id_for(dep, seen, next_suffix) == f"{base}-{n}"
+        assert next_suffix == {base: n + 1}
+
+
 def test_spdx_id_unique_collection():
     """Across many deps with same name+version, all IDs unique."""
     seen = set()
