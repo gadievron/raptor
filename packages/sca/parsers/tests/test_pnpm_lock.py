@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.pnpm_lock import parse
 
@@ -323,3 +325,51 @@ packages:
     assert deps["4.17.21"].alias_name == "lodash-new"
     assert deps["3.10.1"].alias_name == "lodash-old"
     assert deps["4.17.21"].direct is True and deps["3.10.1"].direct is True
+
+
+def test_v9_resolved_alias_only_labels_matching_version(tmp_path: Path) -> None:
+    body = """\
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      old: {specifier: npm:lib@1, version: lib@1.0.0}
+      lib: {specifier: '2', version: 2.0.0}
+packages:
+  lib@1.0.0: {}
+  lib@2.0.0: {}
+snapshots:
+  lib@1.0.0: {}
+  lib@2.0.0: {}
+"""
+    deps = {d.version: d for d in parse(_write(tmp_path, body))}
+    assert deps["1.0.0"].alias_name == "old"
+    assert deps["2.0.0"].alias_name is None
+    assert all(d.name == "lib" and d.direct for d in deps.values())
+
+
+@pytest.mark.parametrize(
+    ("other", "expected"),
+    [
+        ("{}", "legacy"),
+        ("{second: {specifier: npm:lib@2}}", None),
+        ("{old: {specifier: npm:lib@1, version: lib@1.0.0}}", None),
+    ],
+)
+def test_v9_unresolved_alias_requires_unambiguous_spelling(
+    tmp_path: Path, other: str, expected: str | None,
+) -> None:
+    body = f"""\
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      legacy: {{specifier: npm:lib@2}}
+  app:
+    dependencies: {other}
+packages:
+  lib@2.0.0: {{}}
+"""
+    [dep] = parse(_write(tmp_path, body))
+    assert dep.alias_name == expected
+    assert dep.name == "lib" and dep.direct

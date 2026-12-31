@@ -174,18 +174,22 @@ def _collect_direct_names(
     different versions side by side (``lodash-old`` / ``lodash-new``),
     so a name-only key would attribute one alias to both rows. A
     ``(real_name, None)`` fallback covers entries whose importer
-    version didn't parse; it is dropped (empty sentinel) when two
-    different aliases would contend for it.
+    version didn't parse. Drop the fallback when different aliases
+    target the same package, even if one of them resolves.
     """
     names: set[str] = set()
     alias_by_real: dict[tuple[str, str | None], str] = {}
+    spellings: dict[str, set[str]] = {}
     importers = data.get("importers")
     if isinstance(importers, dict):
         for imp in importers.values():
             if isinstance(imp, dict):
-                _extract_direct_keys(imp, names, alias_by_real)
+                _extract_direct_keys(imp, names, alias_by_real, spellings)
     # v5 shape — direct deps live at the top level.
-    _extract_direct_keys(data, names, alias_by_real)
+    _extract_direct_keys(data, names, alias_by_real, spellings)
+    for real, aliases in spellings.items():
+        if len(aliases) > 1:
+            alias_by_real.pop((real, None), None)
     return names, alias_by_real
 
 
@@ -193,6 +197,7 @@ def _extract_direct_keys(
     scope_holder: dict[str, Any],
     names: set[str],
     alias_by_real: dict[tuple[str, str | None], str],
+    spellings: dict[str, set[str]],
 ) -> None:
     for bucket in (
         "dependencies",
@@ -210,15 +215,8 @@ def _extract_direct_keys(
             if resolved is not None:
                 real, ver = resolved
                 names.add(real)
-                if ver is not None:
-                    alias_by_real.setdefault((real, ver), k)
-                # Version-blind fallback; ambiguity (two aliases of the
-                # same real package) blanks it rather than guessing.
-                fb = (real, None)
-                if fb not in alias_by_real:
-                    alias_by_real[fb] = k
-                elif alias_by_real[fb] != k:
-                    alias_by_real[fb] = ""
+                spellings.setdefault(real, set()).add(k)
+                alias_by_real.setdefault((real, ver), k)
             else:
                 names.add(k)
 
