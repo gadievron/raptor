@@ -174,6 +174,8 @@ def build_sarif(
 ) -> dict[str, Any]:
     """Return the SARIF document as a dict (in serialisation order)."""
     generated_at = generated_at or datetime.now(timezone.utc)
+    if generated_at.utcoffset() is not None:
+        generated_at = generated_at.astimezone(timezone.utc)
 
     # Collect every distinct rule id seen in the row set so we can
     # emit a matching rule definition. SARIF requires that every result

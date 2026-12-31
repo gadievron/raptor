@@ -86,6 +86,8 @@ def render_html_report(
 ) -> str:
     """Return the full report as a single HTML string."""
     generated_at = generated_at or datetime.now(timezone.utc)
+    if generated_at.utcoffset() is not None:
+        generated_at = generated_at.astimezone(timezone.utc)
     sorted_vulns = sorted(
         vuln_findings,
         key=lambda f: (-severity_rank(f.severity),

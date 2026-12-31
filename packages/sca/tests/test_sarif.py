@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
+import pytest
+
 from packages.sca.sarif import build_sarif, write_sarif
 
 
@@ -74,6 +76,19 @@ def _hygiene_row(kind: str = "lockfile_missing") -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # build_sarif
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("timestamp", "expected"), [
+    ("2026-01-01T01:15:30+05:30", "2025-12-31T19:45:30Z"),
+    ("2025-12-31T22:15:30-04:00", "2026-01-01T02:15:30Z"),
+    ("2026-01-01T12:15:30+00:00", "2026-01-01T12:15:30Z"),
+    ("2026-01-01T12:15:30", "2026-01-01T12:15:30Z"),
+])
+def test_generated_at_utc(timestamp: str, expected: str) -> None:
+    doc = build_sarif(
+        target=Path("/repo"), rows=(), generated_at=datetime.fromisoformat(timestamp),
+    )
+    assert doc["runs"][0]["invocations"][0]["endTimeUtc"] == expected
+
 
 def test_minimal_document_shape() -> None:
     target = Path("/repo")

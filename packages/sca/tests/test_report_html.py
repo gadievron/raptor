@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
+
+import pytest
 
 from packages.sca.findings import build_vuln_findings
 from packages.sca.models import (
@@ -62,6 +65,21 @@ def _summary_rows(html: str) -> str:
 # ---------------------------------------------------------------------------
 # Document scaffolding
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("timestamp", "expected"), [
+    ("2026-01-01T01:15:30+05:30", "2025-12-31 19:45:30 UTC"),
+    ("2025-12-31T22:15:30-04:00", "2026-01-01 02:15:30 UTC"),
+    ("2026-01-01T12:15:30+00:00", "2026-01-01 12:15:30 UTC"),
+    ("2026-01-01T12:15:30", "2026-01-01 12:15:30 UTC"),
+])
+def test_generated_at_utc(timestamp: str, expected: str) -> None:
+    html = render_html_report(
+        target=Path("/repo"), deps_analysed=0,
+        vuln_findings=[], hygiene_findings=[],
+        generated_at=datetime.fromisoformat(timestamp),
+    )
+    assert f"Generated: {expected}</p>" in html
 
 
 def test_html_is_self_contained_no_external_assets() -> None:
