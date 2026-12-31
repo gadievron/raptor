@@ -69,6 +69,10 @@ Static analysis scan using Semgrep (and optionally CodeQL and Coccinelle).
 | `--out <dir>` | Output directory override |
 | `--exclude-dir <glob>` | Exclude directories matching glob (repeatable) |
 | `--extra-config <path>` | Additional Semgrep config file (repeatable) |
+| `--no-graduated-rules` | Leave out the Semgrep rules that the project has gained from confirmed findings |
+| `--graduated-rules-dir <dir>` | Take those rules from this folder instead of the active project. A folder inside the scanned repository is refused |
+| `--no-config-resolved` | Leave out the check for weak Java algorithms that are named in a `.properties` file |
+| `--no-source-wrappers` | Leave out the extra rules for Java helper methods that return data from a web request |
 | `--show-suppressed` | Include suppressed findings in output |
 | `--sandbox <profile>` | Select a [sandbox](sandbox.md) profile |
 | `--no-sandbox` | Disable sandbox isolation ([consent-gated](sandbox.md#disabling-the-sandbox)) |
@@ -217,6 +221,12 @@ patches.
 | `--trust-repo` | Trust the repository (skip untrusted-repo sanitisation) |
 | `--no-trust-repo` | Keep strict trust checks, overriding `--trust-repo` and the project's `config` trust marker |
 | `--max-cost-usd <usd>` | LLM budget cap for the run (default $10) |
+| `--max-seconds <n>` | Start no more model calls for the analysis of findings after this many seconds. Useful with local models, whose calls cost nothing and so never reach `--max-cost-usd`. Off by default. This limit and the next two need a configured model. They do not apply with `--sequential`, or to the gap audit |
+| `--max-calls <n>` | Limit the number of model calls for the analysis of findings. Off by default |
+| `--max-tokens <n>` | Limit the tokens of these calls together, input and output. Off by default |
+| `--context-expansion` | With `--sequential`: ask again about an uncertain finding, once, with more of the surrounding code. Each repeat is an extra model call |
+| `--context-toolloop` | With `--sequential`: let the model request more code for an uncertain finding, within fixed limits. Replaces `--context-expansion` when both are given |
+| `--no-graduated-rules` | Leave out the Semgrep rules that the project has gained from confirmed findings |
 
 **Sandbox** (see [sandbox](sandbox.md))
 
