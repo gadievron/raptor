@@ -76,7 +76,8 @@ def _expression(text, context):
     return visit(ast.parse(text, mode="eval").body)
 
 
-def _simulate(save, first, second=None, rebuild="success"):
+def _simulate(save, first, second=None, rebuild="success",
+              save_outcome="success"):
     context = {"inputs.save-on-rebuild": str(save).lower()}
     selected = []
     failed = False
@@ -94,6 +95,8 @@ def _simulate(save, first, second=None, rebuild="success"):
             outcome, matched = result
             context[f"steps.{step_id}.outputs.cache-matched-key"] = matched
             context[f"steps.{step_id}.outputs.cache-hit"] = str(matched == "exact").lower()
+        elif name == "Save rebuilt venv to cache":
+            outcome = save_outcome
         else:
             outcome = rebuild if step_id == "rebuild" else "success"
         if step_id:
@@ -116,6 +119,9 @@ def _simulate(save, first, second=None, rebuild="success"):
     (False, ("failure", ""), ("failure", ""), True, True, False),
     # Even a partially populated output is not evidence of a usable restore.
     (True, ("failure", "partial"), ("failure", "partial"), True, True, True),
+    # Only a successful restore can establish an exact hit.
+    (True, ("failure", "exact"), ("success", ""), True, True, True),
+    (True, ("failure", ""), ("failure", "exact"), True, True, True),
 ])
 def test_restore_and_rebuild_paths(save, first, second, backoff, rebuild, saved):
     selected, failed = _simulate(save, first, second)
@@ -132,6 +138,15 @@ def test_restore_and_rebuild_paths(save, first, second, backoff, rebuild, saved)
 def test_normal_miss_is_not_an_action_error(step_id):
     step = next(step for step in _steps() if _field(step, "id") == step_id)
     assert _field(step, "fail-on-cache-miss", indent=8) in {"", "false"}
+
+
+def test_failed_save_still_prepares_the_rebuilt_venv():
+    selected, failed = _simulate(
+        True, ("success", ""), save_outcome="failure"
+    )
+    assert not failed
+    assert "Save rebuilt venv to cache" in selected
+    assert selected[-1] == "Restore venv permissions and fix symlinks"
 
 
 def test_failed_rebuild_is_not_saved_or_used():
