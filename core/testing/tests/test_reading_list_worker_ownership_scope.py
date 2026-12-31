@@ -8,7 +8,7 @@ import core.concepts.tests.test_audit_bridge as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -67,7 +67,7 @@ def exercise(phase, tmp_path):
 def test_reading_list_workers_retire_before_artifact_scope_exit(phase, tmp_path):
     original_thread = threading.Thread
     original_import = builtins.__import__
-    with exercise(phase, tmp_path) as (invoke, threads):
+    with _exercise(phase, tmp_path) as (invoke, threads):
         if phase == "normal":
             invoke()
         else:
