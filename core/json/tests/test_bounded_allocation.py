@@ -20,7 +20,7 @@ class Probe:
         return self.raw.read(min(3,size) if self.short else size)
 
 
-def invoke(mode, path, cap, monkeypatch, *, short=False, before=None, error=None):
+def _invoke(mode, path, cap, monkeypatch, *, short=False, before=None, error=None):
     probes = []
     def probe(raw):
         value = Probe(raw, short=short, before=before, error=error)
@@ -43,7 +43,7 @@ def invoke(mode, path, cap, monkeypatch, *, short=False, before=None, error=None
 def test_tiny_json_under_256mib_cap_never_requests_cap_sized_buffer(tmp_path, monkeypatch, mode):
     path = tmp_path / "tiny.json"
     path.write_bytes(b'{"owned":true}')
-    value, probes = invoke(mode,path,256 * 1024 * 1024,monkeypatch)
+    value, probes = _invoke(mode,path,256 * 1024 * 1024,monkeypatch)
     assert value == {"owned": True}
     assert probes[0].requests == [64 * 1024,64 * 1024]
     assert probes[0].raw.closed
@@ -53,7 +53,7 @@ def test_tiny_json_under_256mib_cap_never_requests_cap_sized_buffer(tmp_path, mo
 def test_short_regular_reads_continue_until_real_eof(tmp_path, monkeypatch, mode):
     path = tmp_path / "short.json"
     path.write_bytes(b'{"owned":[1,2,3]}')
-    value, probes = invoke(mode,path,256 * 1024 * 1024,monkeypatch,short=True)
+    value, probes = _invoke(mode,path,256 * 1024 * 1024,monkeypatch,short=True)
     assert value == {"owned": [1,2,3]}
     assert len(probes[0].requests) > 2
     assert probes[0].raw.closed
@@ -67,7 +67,7 @@ def test_growth_after_real_regular_stat_still_refuses_cap_plus_one(tmp_path, mon
         with path.open("ab") as stream:
             stream.write(b" " * 20)
     with pytest.raises(bounded.JsonBudgetExceededError, match="grew past"):
-        invoke(mode,path,8,monkeypatch,before=grow)
+        _invoke(mode,path,8,monkeypatch,before=grow)
 
 
 @pytest.mark.parametrize("mode", ["path", "borrowed"])
@@ -76,7 +76,7 @@ def test_original_read_error_object_and_frame_survive_chunk_reader(tmp_path, mon
     path.write_bytes(b'{}')
     error = OSError("owned read failure")
     with pytest.raises(OSError) as caught:
-        invoke(mode,path,256 * 1024 * 1024,monkeypatch,error=error)
+        _invoke(mode,path,256 * 1024 * 1024,monkeypatch,error=error)
     assert caught.value is error
     codes = []
     tb = error.__traceback__
