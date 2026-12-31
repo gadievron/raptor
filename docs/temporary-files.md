@@ -38,8 +38,12 @@ the same account and `RAPTOR_REGISTRY_HOME` override as the original launch.
 They locate custom temporary bases through private ownership records rather
 than searching the installation or every directory under `/tmp`.
 
-Normal cleanup removes only directories whose process-tree closure has been
-established:
+By default, cleanup inspects up to 1,000 session records, including when you
+use `--list` or `--dry-run`. If you see `record limit reached`, increase
+`--limit` (1 to 10,000) or use `--session SESSION_ID` to select one record.
+
+Normal cleanup requires recorded process-tree closure or prior authorisation
+to remove the session's scratch:
 
 ```bash
 bin/raptor cleanup
@@ -50,6 +54,11 @@ A missing PID or old timestamp is insufficient proof. `retained` means RAPTOR
 cannot establish that the directory is unused. `cleanup-error` means removal
 could not finish, for example because permissions changed or a mount remains.
 A later cleanup can retry an interrupted removal.
+
+For scripts, check the output as well as the exit status. Cleanup can exit
+with `0` even if it reaches the record limit or retains sessions. It exits
+with `1` for an invalid record, a registry access failure or a removal error,
+and `2` for invalid command arguments.
 
 If you have independently verified that a retained session is no longer
 needed, explicitly authorize removing that one session:
