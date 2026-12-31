@@ -161,6 +161,22 @@ def test_py_list_attribute(tmp_path):
     assert by_name == {"boost": "main", "cmake": "build"}
 
 
+def test_py_grouped_requirements_skip_options_for_dynamic_refs(tmp_path):
+    p = tmp_path / "conanfile.py"
+    p.write_text(
+        "class MyProj(object):\n"
+        "    requires = ((REF, 'override'), ('foo/1.0', 'private'), 'bar')\n"
+        "    build_requires = [[], [get_ref(), 'private'], ['tool/2.0', 'override']]\n"
+    )
+    deps = parse_py(p)
+    assert [(d.name, d.version, d.scope) for d in deps] == [
+        ("foo", "1.0", "main"),
+        ("bar", None, "main"),
+        ("tool", "2.0", "build"),
+    ]
+    assert all(d.declared_in == p and d.direct and not d.is_lockfile for d in deps)
+
+
 def test_py_dynamic_method_skipped(tmp_path):
     """``def requirements(self): self.requires(...)`` — Turing-complete,
     out of scope. Must not blow up; just emit nothing for this

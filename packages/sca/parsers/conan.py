@@ -169,13 +169,14 @@ def _refs_from_value(node: ast.AST) -> Iterable[str]:
         return
     if isinstance(node, (ast.Tuple, ast.List)):
         for elt in node.elts:
-            if (isinstance(elt, (ast.Tuple, ast.List))
-                    and elt.elts
-                    and isinstance(elt.elts[0], ast.Constant)
-                    and isinstance(elt.elts[0].value, str)):
-                yield elt.elts[0].value
-            else:
-                yield from _refs_from_value(elt)
+            # Only the first item in a Conan 1 group is a reference.
+            # Later items are options even when the reference is dynamic.
+            if isinstance(elt, (ast.Tuple, ast.List)):
+                if not elt.elts:
+                    continue
+                elt = elt.elts[0]
+            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                yield elt.value
 
 
 # ---------------------------------------------------------------------------
