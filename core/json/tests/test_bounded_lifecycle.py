@@ -94,7 +94,7 @@ def reader(tmp_path, monkeypatch):
             original_close(fd)
 
 
-def assert_retired(reader):
+def _assert_retired(reader):
     assert len(reader.owners) == 1
     fd = reader.owners[0][0]
     assert reader.closed == [fd]
@@ -112,7 +112,7 @@ def test_primary_error_survives_cleanup(reader, phase, error_type):
     with pytest.raises(error_type) as caught:
         bounded.load_json_bounded(reader.path, max_bytes=16)
     assert caught.value is primary
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('cleanup', ['stream', 'raw'])
@@ -123,7 +123,7 @@ def test_cleanup_only_error_remains_visible(reader, cleanup):
     with pytest.raises(OSError) as caught:
         bounded.load_json_bounded(reader.path, max_bytes=16)
     assert caught.value is error
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_initial_budget_refusal_precedes_adoption_and_cleanup(reader):
@@ -131,10 +131,10 @@ def test_initial_budget_refusal_precedes_adoption_and_cleanup(reader):
     with pytest.raises(bounded.JsonBudgetExceededError, match='exceeds'):
         bounded.load_json_bounded(reader.path, max_bytes=2)
     assert reader.streams == []
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_success_keeps_same_file_and_finite_json(reader):
     reader.install()
     assert bounded.load_json_bounded(reader.path, max_bytes=16) == {'ok': True}
-    assert_retired(reader)
+    _assert_retired(reader)
