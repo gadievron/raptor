@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.vcpkg import parse
 
@@ -64,6 +66,21 @@ def test_purl_format(tmp_path):
     assert d.purl == "pkg:vcpkg/openssl@3.0.11"
 
 
+@pytest.mark.parametrize("field, pin", [
+    ("version>=", PinStyle.RANGE),
+    ("version-string", PinStyle.EXACT),
+])
+def test_port_revision_in_purl(tmp_path, field, pin):
+    p = _write(tmp_path, {
+        "dependencies": [{"name": "fmt", field: "9.0.0#12"}],
+    })
+    [d] = parse(p)
+    assert d.purl == "pkg:vcpkg/fmt@9.0.0%2312"
+    assert d.version == "9.0.0#12"
+    assert d.scope == "main"
+    assert d.pin_style == pin
+
+
 def test_purl_without_version(tmp_path):
     p = _write(tmp_path, {"dependencies": ["zlib"]})
     [d] = parse(p)
@@ -113,3 +130,12 @@ def test_missing_file(tmp_path):
 def test_empty_dependencies(tmp_path):
     p = _write(tmp_path, {"name": "myproj", "version": "0.1.0"})
     assert parse(p) == []
+
+
+def test_literal_percent_escape_is_distinct_from_port_revision(tmp_path):
+    path = _write(tmp_path, {
+        "dependencies": [{"name": "fmt", "version-string": "9.0.0%2312"}],
+    })
+    [dep] = parse(path)
+    assert dep.purl == "pkg:vcpkg/fmt@9.0.0%252312"
+    assert dep.version == "9.0.0%2312"

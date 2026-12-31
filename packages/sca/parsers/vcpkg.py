@@ -121,6 +121,8 @@ def _build_dep(
     if not _PORT_NAME_RE.match(name):
         return None
 
+    # Keep the port revision in the version component of the package URL.
+    purl_version = version.replace("%", "%25").replace("#", "%23") if version else None
     return Dependency(
         ecosystem=ECOSYSTEM,
         name=name,
@@ -130,7 +132,7 @@ def _build_dep(
         is_lockfile=False,
         pin_style=pin_style,
         direct=True,
-        purl=build_purl(_PURL_TYPE, name, version),
+        purl=build_purl(_PURL_TYPE, name, purl_version),
         parser_confidence=_confidence(pin_style, version),
     )
 
