@@ -1398,7 +1398,8 @@
     "core/iris/tests/test_learned_specs_after_launch.py": "b24a6d2fac5fb9fe3c5cdb190fe260f55dc1365272571daa6961ef7251ef651c",
     "packages/codeql/tests/test_run_copies.py": "c219de4f1967370b8d5a07cca6f846edb63c21e2b84fd55541edc564312ff717",
     "core/security/tests/test_launcher_path_permissions.py": "75dd69a9c1244ed4877c48d197259ad3e0e5e382d7c069c64d560e2c3da3ec6f",
-    "core/audit/tests/test_follow_up_reviews_continue.py": "c129a8f828c9924335c9172949f192250531786112075759ca014b77c61f489c"
+    "core/audit/tests/test_follow_up_reviews_continue.py": "c129a8f828c9924335c9172949f192250531786112075759ca014b77c61f489c",
+    "packages/llm_analysis/tests/test_binary_facts_in_prompt_e2e.py": "844628c5729ffdef03b55ca1acbc744b920745c92f63f272a000f63aaf97d94b"
   },
   "sites": [
     {
@@ -61864,6 +61865,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the real analyze command with a temporary home, a stand-in account, a key that is not real and a network address where nothing answers. It is stopped after at most 240 seconds."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_binary_facts_in_prompt_e2e.py",
+      "scope": "_small_c_binary",
+      "signature": "94c556a43b4a32eee623d48a70cbc59e68a0d4796757566dfafe5f6abdc0c8b2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C program with gcc and debug information, so that the tests have a program to inspect. Stop setup if compilation fails."
     },
     {
       "path": "packages/sca/resolvers/tests/test_pip_project_files.py",
