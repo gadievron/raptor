@@ -137,6 +137,11 @@ def test_slow_partition_runtime_and_single_aggregate_budget_contract():
     assert partitions[0] == "main" and len(partitions) > 3
     assert "|".join(partitions[:-2]) + ")" in slow
     assert slow.count("-p nightly_slow_shards") == 1
+    assert re.search(
+        r'slow-collection.xml" \|\| \{\s+status=\$\?\s+'
+        r'if \[\[ \$status == 124 \]\]; then\s+python \.github/scripts/nightly_slow_shards\.py'
+        r'\s+fi\s+exit "\$status"\s+\}', slow,
+    )
     assert slow.count("-n 2 --dist loadfile --no-loadscope-reorder") == 2
     assert "RAPTOR_RANDOMISE_TESTS: ${{ github.run_id }}" in slow
     assert "RAPTOR_MAX_SESSION_SECONDS: '2700'" in slow

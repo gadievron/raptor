@@ -4,17 +4,22 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
+from math import ceil
 import os
 from pathlib import Path
+from statistics import median
 import subprocess
 import sys
+from threading import Event
 import xml.etree.ElementTree as ET
 
 import pytest
 
-PARTITIONS = ("main", "main-2", "main-3", "main-4", "main-5", "main-6")
-# Sum setup, call and teardown seconds from run 18206391332. Round the
-# long tail below ten seconds to a common cost, including new files.
+PARTITIONS = ("main", *(f"main-{i}" for i in range(2, 11)))
+TARGET = 2000
+CUTOFF = 1500
+
+# Setup, call and teardown seconds from GitHub run 18206391332.
 SECONDS = {
     ".github/scripts/tests/test_check_env_docs.py": 22,
     ".github/scripts/tests/test_check_launch_contracts.py": 75,
@@ -93,15 +98,78 @@ SECONDS = {
 }
 
 
+def _read_times():
+    times = {}
+    for row in Path(__file__).with_name("nightly_slow_times.tsv").read_text().splitlines():
+        seconds, path = row.split("\t")
+        times[path] = int(seconds)
+    return times
+
+
+MEASURED = _read_times()
+# Use matched, completed runs only. A single unusually slow run should
+# have little effect on estimates for hundreds of other files.
+SCALE = median(SECONDS[p] / t for p, t in MEASURED.items() if p in SECONDS and t < CUTOFF)
+UNKNOWN = ceil(median(MEASURED.values()) * SCALE)
+
+
+def cost(path):
+    if path in SECONDS:
+        seconds = SECONDS[path]
+    elif path in MEASURED:
+        elapsed = MEASURED[path]
+        # Stopped files have no upper bound. Reserve a full worker for each.
+        if elapsed >= CUTOFF:
+            return TARGET
+        seconds = ceil(elapsed * SCALE)
+    else:
+        seconds = UNKNOWN
+    return seconds + 5  # interpreter and collection
+
+
 def schedule(files):
-    """Place long files first. Break ties independently of pytest's shuffle."""
+    """Simulate each two-worker queue, breaking ties independently of collection order."""
     shards = {name: [] for name in PARTITIONS}
-    loads = dict.fromkeys(shards, 0)
-    for path in sorted(files, key=lambda p: (-SECONDS.get(p, 3), p)):
+    loads = {name: [0, 0] for name in shards}
+    for path in sorted(files, key=lambda p: (-cost(p), p)):
         owner = min(loads, key=loads.get)
         shards[owner].append(path)
-        loads[owner] += SECONDS.get(path, 3) + 5  # interpreter and collection
+        # The next file starts on the first free worker.
+        loads[owner][0] += cost(path)
+        loads[owner].sort()
     return shards
+
+
+def plan_details(plan):
+    details = {}
+    for name, files in plan.items():
+        workers = [0, 0]
+        for path in files:
+            workers[0] += cost(path)
+            workers.sort()
+        details[name] = {
+            "planned_seconds": max(workers),
+            "unknown_duration_lower_bounds": {
+                path: MEASURED[path] for path in files
+                if path not in SECONDS and MEASURED.get(path, 0) >= CUTOFF
+            },
+            "over_target": [path for path in files if cost(path) > TARGET],
+        }
+    return details
+
+
+def report_timeout(root, partition, stream):
+    plan_file = root / "slow-plan.json"
+    if not plan_file.exists():
+        print("Nightly timed out before the file plan was available.", file=stream)
+        return
+    files = json.loads(plan_file.read_text())["files"][partition]
+    for index, path in enumerate(files):
+        directory = root / "slow-files" / str(index)
+        if not (directory / "started").exists():
+            print(f"- Nightly file never started `{path}`", file=stream)
+        elif not (directory / "finished").exists():
+            print(f"- Nightly file did not finish `{path}`", file=stream)
 
 
 def _digest(nodes):
@@ -112,21 +180,25 @@ def pytest_addoption(parser):
     parser.addoption("--nightly-file-digest")
 
 
-def _run_file(path, digest, directory, options, environment):
+def _run_file(path, digest, directory, options, environment, started):
     directory.mkdir()
     report = directory / "result.xml"
     env = dict(environment, RAPTOR_PYTEST_GUARD_REPORT=str(directory / "guards.json"))
     # Stay in the watchdog's process group, including on controller failure.
-    result = subprocess.run(
+    with subprocess.Popen(
         [sys.executable, "-m", "pytest", "-p", "nightly_slow_shards",
          "-p", "core.testing.pytest_progress", "--nightly-file-digest", digest,
          "-o", f"cache_dir={directory / 'cache'}", *options, path,
          "-q", "--durations=25", f"--junitxml={report}"],
-        env=env, check=False,
-    )
+        env=env,
+    ) as result:
+        (directory / "started").touch()
+        started.set()
+        result.wait()
     suites = ET.parse(report).findall("testsuite")
     if not any(suite.find("testcase") is not None for suite in suites):
         raise ValueError(f"No test cases in {report}")
+    (directory / "finished").touch()
     return result.returncode, suites
 
 
@@ -154,7 +226,11 @@ def pytest_runtestloop(session):
     if not files:
         raise pytest.UsageError("empty nightly partition")
     root = Path(os.environ["RUNNER_TEMP"])
-    (root / "slow-plan.json").write_text(json.dumps([plan, digests], sort_keys=True))
+    details = plan_details(plan)
+    (root / "slow-plan.json").write_text(json.dumps(
+        {"files": plan, "digests": digests, "estimates": details}, sort_keys=True,
+    ))
+    print(f"Nightly plan for {partition}: {details[partition]}", flush=True)
     work = root / "slow-files"
     work.mkdir()
     options = ["-m", config.option.markexpr]
@@ -165,12 +241,19 @@ def pytest_runtestloop(session):
     complete = True
     environment = os.environ.copy()
 
+    started = Event()
+
     def run(index, path):
-        progress.record("start", path)
-        return _run_file(path, digests[path], work / str(index), options, environment)
+        try:
+            progress.record("start", path)
+            return _run_file(path, digests[path], work / str(index), options, environment, started)
+        finally:
+            started.set()  # release the queue even if the first launch failed
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        pending = {pool.submit(run, i, path): path for i, path in enumerate(files)}
+        pending = {pool.submit(run, 0, files[0]): files[0]}
+        started.wait()  # launch the longest file before the other worker
+        pending.update({pool.submit(run, i, path): path for i, path in enumerate(files[1:], 1)})
         for future in as_completed(pending):
             path = pending[future]
             try:
@@ -207,3 +290,8 @@ def pytest_sessionfinish(session, exitstatus):
         ET.ElementTree(merged).write(Path(os.environ["RUNNER_TEMP"]) / "slow.xml",
                                      encoding="utf-8", xml_declaration=True)
     return result
+
+
+if __name__ == "__main__":
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+        report_timeout(Path(os.environ["RUNNER_TEMP"]), os.environ["SLOW_PARTITION"], summary)

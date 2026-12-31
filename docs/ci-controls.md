@@ -286,7 +286,7 @@ baseline entries in the same commit.
 
 | Workflow | Purpose | Cadence | Output / evidence |
 |---|---|---|---|
-| [`nightly.yml`](../.github/workflows/nightly.yml) | Runs six main slow shards with two isolated pytest files at a time per runner and live integration tests excluded from the PR gate, plus contained expected-crash tests on Linux and macOS and normal sandbox signal contracts on Linux | Daily | Workflow logs and test reports; native-crash artifacts are named `intentional-crashes-Linux` / `intentional-crashes-macOS`, include contained-crash, sandbox-signal (Linux), and toolchain (macOS) XML; any skipped crash case fails coverage; look for failed files in the job summary and `slow.xml` in each partition’s artifact; the caller panel and sandboxed programs have separate jobs; slow step carries a `RAPTOR_MAX_SESSION_SECONDS` wallclock budget (tripwire summary on drift) |
+| [`nightly.yml`](../.github/workflows/nightly.yml) | Runs ten main slow shards with two isolated pytest files at a time per runner and live integration tests excluded from the PR gate, plus contained expected-crash tests on Linux and macOS and normal sandbox signal contracts on Linux | Daily | Workflow logs and test reports; native-crash artifacts are named `intentional-crashes-Linux` / `intentional-crashes-macOS`, include contained-crash, sandbox-signal (Linux), and toolchain (macOS) XML; any skipped crash case fails coverage; look for failed files in the job summary and `slow.xml` in each partition’s artifact; the caller panel and sandboxed programs have separate jobs; slow step carries a `RAPTOR_MAX_SESSION_SECONDS` wallclock budget (tripwire summary on drift) |
 | [`nightly_shuffled.yml`](../.github/workflows/nightly_shuffled.yml) | Re-runs fast-tier tests with distinct random seeds to flush out order-dependent failures (module-grouped shuffle: module order, then intra-module order); `core/sandbox` and `packages/exploit_feasibility` run in sessions of their own | Daily | A failing seed is identified by its matrix job's `seed=` line; each iteration carries a `RAPTOR_MAX_SESSION_SECONDS` wallclock budget; the PR fast tier's LLM request and hostname tripwires run in every iteration, with request journals and server diagnostics retained alongside the test report |
 | [`mypy-nightly.yml`](../.github/workflows/mypy-nightly.yml) | Full-tree mypy type check across all production and test files; not a PR gate — regressions are fixed when convenient. Config lives in `pyproject.toml` `[tool.mypy]` | Daily | Workflow logs |
 | [`nightly-self-test.yml`](../.github/workflows/nightly-self-test.yml) | Runs the tier-0 self-test suite — process/kernel/filesystem/network boundary cases over the full command surface with all LLM paths unrouted (no API cost); a refuse step reddens the run when the gcc/radare2 install silently failed so a toolchain-less night cannot read as green | Daily | `self-test-results.json` artifact and workflow logs |
@@ -313,6 +313,22 @@ baseline entries in the same commit.
 | [`refresh-sca-data.yml`](../.github/workflows/refresh-sca-data.yml) | Refreshes bundled popular-package data used by typosquat detection | Weekly | Auto-PR against `packages/sca/data/popular/` |
 | [`typosquat-reaudit.yml`](../.github/workflows/typosquat-reaudit.yml) | Re-checks previously reviewed-legit typosquat names against current registry state | Monthly | Issue comment or new issue when a contradiction appears |
 | [`python-floor-canary.yml`](../.github/workflows/python-floor-canary.yml) | Verifies the documented Python 3.13 floor still holds: installs the lockfile on 3.13, import-smokes floor-sensitive runtime modules, and runs a small fast test subset. Also fires on PRs that touch dependency policy (`pyproject.toml`, `uv.lock`, `uv.toml`), its workflow, or its worker-count helper | Weekly (and on dependency/setup PRs) | Workflow logs |
+
+### Nightly slow test timings
+
+Each main shard plans for 2,000 seconds on two workers. The watchdog
+still stops the whole session after 2,700 seconds. The scheduler launches
+the longest file first. Check `slow-plan.json` for the worker time planned
+per shard, any file over target and any file with only a lower bound.
+On timeout the job fails and the summary lists files that never started
+separately from those still running or missing a validated report.
+
+Treat the 2,000 seconds reserved for a stopped file as an allowance.
+Its actual duration is unknown. To refresh [the timing table](../.github/scripts/nightly_slow_times.tsv),
+record elapsed seconds, a tab and the repository path for each slow file
+run in its own pytest process. Keep the 1,500-second cutoff. GitHub times
+take precedence. Other completed times are scaled by the median ratio of
+GitHub to measured seconds for files with both readings.
 
 ## Workflow Hardening Bits
 

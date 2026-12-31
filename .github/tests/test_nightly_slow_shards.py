@@ -2,6 +2,7 @@
 
 from collections import Counter
 import importlib.util
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -23,22 +24,50 @@ def _script(name):
     return module
 
 
-def test_matrix_covers_each_file_once_regardless_of_shuffle():
-    scheduler = _script("nightly_slow_shards")
+@pytest.fixture
+def scheduler():
+    return _script("nightly_slow_shards")
+
+
+def test_matrix_covers_each_file_once_regardless_of_shuffle(scheduler):
     job = yaml.safe_load((ROOT / ".github/workflows/nightly.yml").read_text())["jobs"]["slow-integration"]
     partitions = job["strategy"]["matrix"]["slow_partition"]
     assert partitions == [*scheduler.PARTITIONS, "sandboxed-programs", "caller-panel"]
-    files = [*scheduler.SECONDS, *(f"test_new_{i}.py" for i in range(500))]
+    files = sorted(scheduler.SECONDS.keys() | scheduler.MEASURED.keys())
     plan = scheduler.schedule(files)
     assert plan == scheduler.schedule(reversed(files))
     assert Counter(path for name in partitions[:-2] for path in plan[name]) == Counter(files)
-    for paths in plan.values():
-        assert sum(scheduler.SECONDS.get(path, 3) + 5 for path in paths) < 35 * 60
+    estimates = scheduler.plan_details(plan)
+    for name, paths in plan.items():
+        workers = [0, 0]
+        for path in paths:
+            workers[workers.index(min(workers))] += scheduler.cost(path)
+        assert estimates[name]["planned_seconds"] == max(workers) <= 2000
+        stopped = estimates[name]["unknown_duration_lower_bounds"]
+        if stopped:
+            assert list(stopped) == paths[:1]
+    fresh = [f"test_new_{i}.py" for i in range(500)]
+    assert Counter(p for paths in scheduler.schedule(fresh).values() for p in paths) == Counter(fresh)
 
 
-def _invoke(root, body, seconds):
+def test_timing_sources_and_stopped_files(scheduler, monkeypatch):
+    assert scheduler.SCALE == pytest.approx(0.4658174)
+    assert len(scheduler.MEASURED) == 496
+    assert scheduler.cost("core/audit/tests/test_callee_unreviewed_participants.py") == 125
+    assert scheduler.cost("core/audit/tests/test_original_callee_source_parity.py") == 693
+    assert scheduler.cost("test_new.py") > 8
+    monkeypatch.setitem(scheduler.SECONDS, "huge.py", 2100)
+    monkeypatch.setitem(scheduler.MEASURED, "huge.py", 5)
+    plan = scheduler.schedule([*scheduler.MEASURED, "huge.py"])
+    details = scheduler.plan_details(plan)
+    assert plan["main"][0] == "huge.py"
+    assert details["main"]["over_target"] == ["huge.py"]
+    assert sum(len(row["unknown_duration_lower_bounds"]) for row in details.values()) == 7
+
+
+def _invoke(root, body, seconds, file_count):
     (root / "pytest.ini").write_text("[pytest]\nmarkers =\n slow\n integration\n")
-    for index in range(12):
+    for index in range(file_count):
         (root / f"test_{index:02}.py").write_text(
             "import pytest, os, time\nfrom pathlib import Path\n"
             "@pytest.mark.integration\n@pytest.mark.slow\ndef test_mixed(): assert False\n"
@@ -64,7 +93,7 @@ def _invoke(root, body, seconds):
 @pytest.mark.skipif(os.name != "posix", reason="POSIX watchdog")
 def test_separate_interpreters_preserve_failures_skips_and_summary(tmp_path):
     result = _invoke(tmp_path, "    if '00' in Path(__file__).name: pytest.fail('sample')\n"
-                     "    pytest.skip('sample')\n", 8)
+                     "    pytest.skip('sample')\n", 8, 20)
     assert result.returncode == 1, result
     assert len({path.read_text() for path in tmp_path.glob("*.pid")}) == 2, result
     assert "test_00.py" in (tmp_path / "summary").read_text()
@@ -77,11 +106,18 @@ def test_separate_interpreters_preserve_failures_skips_and_summary(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux runner process state")
-def test_watchdog_timeout_stops_both_files(tmp_path):
-    result = _invoke(tmp_path, "    time.sleep(20)\n", 4)
+def test_watchdog_timeout_stops_both_files(tmp_path, scheduler):
+    result = _invoke(tmp_path, "    time.sleep(20)\n", 4, 30)
     assert result.returncode == 124, result
     active = json.loads((tmp_path / "diag.json").read_text())["active_at_deadline"]
-    assert {row["nodeid"] for row in active} == {"test_00.py", "test_06.py"}
+    assert {row["nodeid"] for row in active} == {"test_00.py", "test_10.py"}
+    summary = StringIO()
+    scheduler.report_timeout(tmp_path, "main", summary)
+    assert summary.getvalue().splitlines() == [
+        "- Nightly file did not finish `test_00.py`",
+        "- Nightly file did not finish `test_10.py`",
+        "- Nightly file never started `test_20.py`",
+    ]
     pids = [path.read_text() for path in tmp_path.glob("*.pid")]
     assert len(pids) == 2
     for pid in pids:
