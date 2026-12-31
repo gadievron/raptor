@@ -127,7 +127,7 @@ def parse_lockfile(path: Path) -> list[Dependency]:
         return []
 
     out: list[Dependency] = []
-    seen_keys: set = set()
+    seen_keys: set[tuple[str, str | None]] = set()
     for entry in packages:
         if not isinstance(entry, dict):
             continue
@@ -155,9 +155,11 @@ def parse_lockfile(path: Path) -> list[Dependency]:
             ),
             source_kind="lockfile",
         )
-        if dep.key() in seen_keys:
+        # Cargo can resolve the same name and version from multiple sources.
+        lock_key = (dep.key(), source)
+        if lock_key in seen_keys:
             continue
-        seen_keys.add(dep.key())
+        seen_keys.add(lock_key)
         out.append(dep)
     return out
 

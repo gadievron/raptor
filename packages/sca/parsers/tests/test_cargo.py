@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.cargo import parse_lockfile, parse_manifest
 
@@ -200,8 +202,29 @@ version = "0.1.0"
     assert deps[0].pin_style is PinStyle.PATH
 
 
+@pytest.mark.parametrize("sources, expected", [
+    (("registry+https://example.invalid/index", "git+https://example.invalid/repo#abc"),
+     (PinStyle.EXACT, PinStyle.GIT)),
+    (("git+https://example.invalid/repo#abc", "registry+https://example.invalid/index"),
+     (PinStyle.GIT, PinStyle.EXACT)),
+    (("git+https://example.invalid/repo#abc", "git+https://example.invalid/repo#def"),
+     (PinStyle.GIT, PinStyle.GIT)),
+])
+def test_lockfile_distinct_sources(tmp_path: Path, sources, expected) -> None:
+    body = "".join(
+        '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
+        f'source = "{source}"\n'
+        for source in sources * 2
+    )
+    deps = parse_lockfile(_write(tmp_path, body, "Cargo.lock"))
+    assert tuple(dep.pin_style for dep in deps) == expected
+    assert {dep.key() for dep in deps} == {"Cargo:demo@1.0.0"}
+    assert {dep.purl for dep in deps} == {"pkg:cargo/demo@1.0.0"}
+    assert "example.invalid" not in repr(deps)
+
+
 def test_lockfile_dedup(tmp_path: Path) -> None:
-    """Same (name, version) pair appearing twice (workspace + dep) → 1."""
+    """Repeated entries from the same source produce one dependency."""
     body = """\
 [[package]]
 name = "serde"
