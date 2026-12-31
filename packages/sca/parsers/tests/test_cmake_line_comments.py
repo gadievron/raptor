@@ -61,3 +61,17 @@ def test_bracket_comment_uses_matching_delimiter(tmp_path: Path) -> None:
         FetchContent_Declare(hidden URL hidden.zip)
         ]=] FetchContent_Declare(live URL live.zip)
     """) == [("live", None)]
+
+
+def test_escaped_quote_and_bracket_argument_preserve_hashes(tmp_path: Path) -> None:
+    assert _dependencies(tmp_path, r'''
+        set(note "a\"#b" [=[#literal]=]) FetchContent_Declare(live URL live.zip)
+    ''') == [("live", None)]
+
+
+def test_unmatched_quote_leaves_comments_visible(tmp_path: Path) -> None:
+    assert _dependencies(tmp_path, '''
+        set(note "unfinished
+        # FetchContent_Declare(hidden URL hidden.zip)
+        FetchContent_Declare(live URL live.zip)
+    ''') == [("live", None)]

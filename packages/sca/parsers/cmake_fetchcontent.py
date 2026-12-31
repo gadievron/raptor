@@ -112,9 +112,17 @@ def parse_cmake_lists(path: Path) -> list[Dependency]:
     return out
 
 
-_COMMENT_OR_LITERAL = re.compile(
-    r'\\[\s\S]|"[^"\\]*(?:\\[\s\S][^"\\]*)*"|#?\[(=*)\[|#[^\r\n]*'
-)
+_COMMENT_OR_LITERAL = re.compile(r'\\[\s\S]|"|#?\[(=*)\[|#[^\r\n]*')
+
+
+def _quoted_end(text: str, start: int) -> int:
+    """Skip a complete quoted argument, leaving unmatched quotes as plain text."""
+    pos = start
+    while pos < len(text):
+        if text[pos] == '"':
+            return pos + 1
+        pos += 2 if text[pos] == "\\" else 1
+    return start
 
 
 def _mask_comments(text: str) -> str:
@@ -123,6 +131,9 @@ def _mask_comments(text: str) -> str:
     start = pos = 0
     while match := _COMMENT_OR_LITERAL.search(text, pos):
         pos = match.end()
+        if text[match.start()] == '"':
+            pos = _quoted_end(text, pos)
+            continue
         if match[1] is not None:
             # Bracket comments and bracket arguments may span lines.
             close = "]" + match[1] + "]"
