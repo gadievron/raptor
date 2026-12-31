@@ -15,10 +15,9 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 pytest.importorskip(
     "packages.llm_analysis.agent",
@@ -26,12 +25,14 @@ pytest.importorskip(
            "dependencies installed",
 )
 
-from replay_eval import (  # noqa: E402
-    ReplayEvalFailure,
-    discover_cases,
-    run_analysis_loop,
-    run_replay_case,
-)
+with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+    from replay_eval import (
+        ReplayEvalFailure,
+        discover_cases,
+        run_analysis_loop,
+        run_replay_case,
+    )
+
 from core.json.jsonl import load_jsonl  # noqa: E402
 from core.llm.config import LLMConfig, ModelConfig  # noqa: E402
 from core.llm.transcript import (  # noqa: E402
