@@ -1023,6 +1023,30 @@ _session_started_at: "float | None" = None
 _session_overrun: "float | None" = None
 
 
+_summary_phases: "list[tuple[float, str, str, float]]" = []
+
+
+def _write_phase_time_summary(session):
+    """Append the slowest phases once, from the controller's merged reports."""
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not target or not _summary_phases or hasattr(session.config, "workerinput"):
+        return
+    if session.config.stash.get(_fresh_process._REPORTS_KEY, None):
+        return  # The child of a fresh_process test: its parent lists the phase.
+    from html import escape
+
+    lines = ["", "### Test phases over 60% of their time limit", "", "<pre>"]
+    for duration, nodeid, phase, limit in sorted(_summary_phases, reverse=True):
+        name = escape(" ".join(nodeid.splitlines()))
+        lines.append(f"{duration:.3f}s / {limit:g}s  {phase}  {name}")
+    try:
+        with open(target, "a", encoding="utf-8") as summary:
+            summary.write("\n".join([*lines, "</pre>", ""]))
+    except (OSError, ValueError):
+        # A missing or unwritable job summary must leave the guard result intact.
+        pass
+
+
 def pytest_runtest_logreport(report):
     """Record any test whose SETUP or CALL phase exceeds a band.
 
@@ -1038,6 +1062,14 @@ def pytest_runtest_logreport(report):
     if report.when not in ("setup", "call"):
         return
     threshold = _effective_wall_budget(report, _slow_test_threshold)
+    if report.duration > threshold * 0.6 and os.environ.get("GITHUB_STEP_SUMMARY"):
+        import heapq
+
+        entry = (report.duration, report.nodeid, report.when, threshold)
+        if len(_summary_phases) < 20:
+            heapq.heappush(_summary_phases, entry)
+        else:
+            heapq.heappushpop(_summary_phases, entry)
     if report.duration > threshold:
         _slow_test_overruns.append(
             (report.nodeid, report.when, report.duration))
@@ -1072,6 +1104,7 @@ def pytest_sessionfinish(session, exitstatus):
         _guard_checks_complete = True
     finally:
         _write_global_guard_report(session, complete=_guard_checks_complete)
+        _write_phase_time_summary(session)
 
 
 def _write_global_guard_report(session, *, complete):

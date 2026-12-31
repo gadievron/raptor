@@ -364,11 +364,11 @@ def test_missing_receipt_arguments_refuse_retry_even_with_valid_case_cache(tmp_p
 
 def root_guard_namespace(tmp_path, *, worker=False):
     tree = ast.parse((ROOT / 'conftest.py').read_text())
-    names = {'pytest_sessionfinish', '_write_global_guard_report'}
+    names = {'pytest_sessionfinish', '_write_global_guard_report', '_write_phase_time_summary'}
     selected = ast.Module(body=[node for node in tree.body
                                if isinstance(node, ast.FunctionDef) and node.name in names],
                           type_ignores=[])
-    assert len(selected.body) == 2
+    assert len(selected.body) == len(names)
     guard_path = tmp_path / 'actual-root-guards.json'
     namespace = {'os': SimpleNamespace(environ={
         'RAPTOR_PYTEST_GUARD_REPORT': str(guard_path),
