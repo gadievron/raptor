@@ -463,14 +463,21 @@ already decided.
   directory (`sandbox_evidence_corrupt`) -- the audit-degraded marker
   or denials evidence failed its integrity checks
 
-**Where it lands:** the framework-level JSONL audit trail under
-`out/logs/raptor_<timestamp>_pid<pid>_<nnnn>.jsonl` (not the per-run
-output directory).  Each event is a WARNING record whose message is
-`SECURITY: <event_type> - <message>`, with `event_type` and the
-emitter's structured fields as JSON keys.  Payloads carry identifiers
-only -- never environment values or key material.  A process that cannot
-open this file, such as a sandboxed agent child, says so once and logs
-to stderr only.
+**Finding the audit trail**
+
+Each RAPTOR process writes its own audit trail to
+`out/logs/raptor_<timestamp>_pid<pid>_<nnnn>.jsonl` under the RAPTOR
+repository root. Preserve the files for all processes involved alongside
+the run output, which is stored separately. A process creates its file
+only when it first has a record to write. If it cannot open the file,
+it warns once that `messages go to stderr only`. Keep that process's
+stderr, including the warning and subsequent diagnostics.
+
+Each security
+event is a WARNING record with the message
+`SECURITY: <event_type> - <message>` and JSON keys for `event_type` and
+the other structured fields. Event payloads contain identifiers only,
+never environment values or key material.
 
 There is no dedicated viewer; inspect with standard JSONL tooling:
 
