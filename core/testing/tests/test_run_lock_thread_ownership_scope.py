@@ -6,7 +6,7 @@ import core.audit.tests.test_run_lock as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -54,7 +54,7 @@ import pytest
 @pytest.mark.parametrize('phase', ['normal', 'before-error', 'after-error', 'before-interrupt', 'after-interrupt'])
 def test_actual_reentry_caller_retires_worker(phase, tmp_path):
     real = threading.Thread
-    with exercise(phase, tmp_path) as (invoke, threads):
+    with _exercise(phase, tmp_path) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:

@@ -6,7 +6,7 @@ import core.audit.tests.test_parallel_phase_i as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -55,7 +55,7 @@ import pytest
 @pytest.mark.parametrize('phase', ['normal', 'before-error', 'after-error', 'before-interrupt', 'after-interrupt'])
 def test_actual_counter_caller_retires_workers(phase):
     real = threading.Thread
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:

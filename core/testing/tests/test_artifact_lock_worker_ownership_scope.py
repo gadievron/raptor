@@ -7,7 +7,7 @@ import packages.binary_analysis.tests.test_artifact_lock as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -68,7 +68,7 @@ def test_artifact_lock_workers_retire_on_every_exit(phase, tmp_path):
     original_thread = threading.Thread
     original_import = builtins.__import__
     original_lock = native.run_artifacts_lock
-    with exercise(phase, tmp_path) as (invoke, threads):
+    with _exercise(phase, tmp_path) as (invoke, threads):
         if phase == "normal":
             invoke()
         else:
