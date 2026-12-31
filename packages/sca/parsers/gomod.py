@@ -67,9 +67,10 @@ def parse_manifest(path: Path) -> list[Dependency]:
     """Parse a ``go.mod`` and emit one Dependency per ``require`` entry.
 
     ``// indirect`` comments mark transitive deps (set ``direct=False``).
-    ``replace`` directives produce an additional Dependency row when
-    they redirect to a different module name; the original module is
-    excluded.
+    Apply at most one ``replace`` per requirement. A matching version-specific
+    directive takes precedence over a catch-all regardless of their order.
+    A module target supplies the effective name and version. A local path
+    keeps the original module name with ``version=None`` and ``PinStyle.PATH``.
     """
     text = _safe_read.read_bounded(path, follow_symlinks=False)
     if text is None:

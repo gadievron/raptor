@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.gomod import parse_lockfile, parse_manifest
 
@@ -135,6 +137,35 @@ replace github.com/foo/bar v1.2.3 => github.com/me/forked v9.9.9
     assert len(deps) == 1
     assert deps[0].name == "github.com/me/forked"
     assert deps[0].version == "v9.9.9"
+
+
+@pytest.mark.parametrize(
+    "specific_first", [True, False], ids=["specific-first", "catch-all-first"]
+)
+@pytest.mark.parametrize(
+    ("required", "expected_name", "expected_version"),
+    [
+        ("v1.2.3", "example.com/specific", "v1.4.0"),
+        ("v1.2.4", "example.com/fallback", "v1.5.0"),
+    ],
+)
+def test_replace_precedence(
+    tmp_path: Path,
+    specific_first: bool,
+    required: str,
+    expected_name: str,
+    expected_version: str,
+) -> None:
+    specific = "replace example.com/lib v1.2.3 => example.com/specific v1.4.0"
+    catch_all = "replace example.com/lib => example.com/fallback v1.5.0"
+    first, second = (specific, catch_all) if specific_first else (catch_all, specific)
+    body = f"require example.com/lib {required} // indirect\n{first}\n{second}\n"
+
+    deps = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert len(deps) == 1
+    assert deps[0].name == expected_name
+    assert deps[0].version == expected_version
+    assert deps[0].direct is False
 
 
 def test_replace_with_trailing_comment(tmp_path: Path) -> None:
