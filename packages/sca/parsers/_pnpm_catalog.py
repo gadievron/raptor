@@ -111,9 +111,9 @@ def _parse_catalogs(path: Path) -> dict[str, dict[str, str]]:
              react: ^17.0.0
              react-dom: ^17.0.0
 
-    Either of ``catalog`` (default) or ``catalogs`` (named) may be
-    absent. The default catalog is keyed under ``""`` in the
-    returned dict; named catalogs use their declared name.
+    Either ``catalog`` or ``catalogs.default`` supplies the default
+    catalog under ``""``. If both are declared, leave the default
+    unresolved and retain the other named catalogs.
     """
     from . import _safe_read
 
@@ -155,15 +155,19 @@ def _parse_catalogs(path: Path) -> dict[str, dict[str, str]]:
         return {}
 
     out: dict[str, dict[str, str]] = {}
+    named = data.get("catalogs")
     default = data.get("catalog")
+    if isinstance(named, dict) and "default" in named:
+        default = None if "catalog" in data else named["default"]
     if isinstance(default, dict):
         out[""] = {
             k: v for k, v in default.items()
             if isinstance(k, str) and isinstance(v, str)
         }
-    named = data.get("catalogs")
     if isinstance(named, dict):
         for cat_name, entries in named.items():
+            if cat_name in ("", "default"):
+                continue
             if not isinstance(cat_name, str) or not isinstance(entries, dict):
                 continue
             out[cat_name] = {
