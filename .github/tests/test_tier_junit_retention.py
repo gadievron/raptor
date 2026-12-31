@@ -93,7 +93,13 @@ def report_paths(step, runner_temp):
 @pytest.mark.parametrize('branch', ['image', 'runner'])
 def test_each_path_retains_reports_after_failure(branch):
     step = publication(branch)
-    assert field(step, 'if') == 'always()'
+    if branch == 'image':
+        assert field(step, 'if') == (
+            "${{ always() && (steps.test_profiles.outcome == 'success' || "
+            "steps.test_profiles.outcome == 'failure') }}"
+        )
+    else:
+        assert field(step, 'if') == 'always()'
     assert re.fullmatch(re.escape(UPLOAD) + r'(?:[ \t]+#.*)?[ \t]*', field(step, 'uses'))
     assert input_field(step, 'if-no-files-found') == 'error'
     # Publication is deliberately fallible: missing reports, transport or
@@ -283,6 +289,7 @@ def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant,
 @pytest.mark.parametrize('variant,accepted', [
     ('flow-mappings', True), ('renamed-labels', True),
     ('wrong-report-path', False), ('unguarded-upload', False),
+    ('upload-before-container-start', False),
     ('duplicate-upload', False), ('missing-budget', False),
     ('caller-decoy', False), ('nested-write-permission', False),
     ('input-env-decoy', False), ('artifact-name-collision', False),
@@ -342,6 +349,8 @@ def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch,
             upload['with']['path'] = '\n'.join(paths) + '\n'
         elif variant == 'unguarded-upload':
             upload['if'] = 'success()'
+        elif variant == 'upload-before-container-start' and branch == 'image':
+            upload['if'] = 'always()'
         elif variant == 'duplicate-upload':
             steps.append(dict(upload))
         elif variant == 'missing-budget':

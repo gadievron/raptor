@@ -676,7 +676,8 @@ jobs:
           python3 .github/scripts/check_required_executed.py "$@"
 
       - name: Retain per-profile JUnit reports
-        if: always()
+        # A failed container start leaves no container in which to upload reports.
+        if: ${{ always() && (steps.test_profiles.outcome == 'success' || steps.test_profiles.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pytest-${{ inputs.tier }}-${{ github.job }}-${{ github.run_attempt }}
