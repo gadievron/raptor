@@ -33,6 +33,13 @@ _SENSITIVE_HIDDEN_INPUT_NAMES = {"csrf", "nonce", "state"}
 # (multi-GiB documents, billion-nested-<div>) that OOM bs4.
 _BS4_MAX_BYTES = 16 * 1024 * 1024
 
+# Cap on HTML tag count. _BS4_MAX_BYTES stops multi-GiB inputs but
+# does not bound parse time: 500K tiny tags (<p>x</p>) fit in 4 MiB
+# yet take >30 s to parse. A stdlib HTMLParser pre-scan counts tags
+# cheaply and rejects pathological documents before bs4 ever sees
+# them. 50 000 is far above any legitimate page (~1–5 K tags).
+_BS4_MAX_TAGS = 50_000
+
 # Caps on RETAINED discovery state. `max_pages` bounds visits and
 # `_BS4_MAX_BYTES` bounds one parse, but neither bounds what a single
 # hostile/pathological page (500k anchors fits in 16 MiB) inflates
@@ -48,6 +55,47 @@ _MAX_DISCOVERED_PARAMS = 2_000
 _MAX_PARAM_URL_FANOUT = 200
 _MAX_LINKS_PER_PAGE = 2_000
 _MAX_LOG_PAGE_IDS = 10_000
+
+
+class _TagCapReached(Exception):
+    pass
+
+
+def _exceeds_tag_cap(body: bytes | str) -> bool:
+    """Pre-scan with stdlib HTMLParser to reject tag-dense documents.
+
+    Returns True when the document contains >= _BS4_MAX_TAGS opening
+    tags. The scan aborts early at the cap — cost is proportional to
+    the cap, not the document size, so a 500K-tag adversarial page
+    is rejected in <1 s rather than stalling bs4 for >30 s.
+    """
+    from html.parser import HTMLParser
+
+    class _Counter(HTMLParser):
+        __slots__ = ('n',)
+        def __init__(self):
+            super().__init__()
+            self.n = 0
+        def handle_starttag(self, tag, attrs):
+            self.n += 1
+            if self.n >= _BS4_MAX_TAGS:
+                raise _TagCapReached
+        def handle_startendtag(self, tag, attrs):
+            self.n += 1
+            if self.n >= _BS4_MAX_TAGS:
+                raise _TagCapReached
+        def handle_comment(self, data):
+            self.n += 1
+            if self.n >= _BS4_MAX_TAGS:
+                raise _TagCapReached
+
+    text = body.decode("utf-8", errors="replace") if isinstance(body, bytes) else body
+    counter = _Counter()
+    try:
+        counter.feed(text)
+    except _TagCapReached:
+        return True
+    return False
 
 
 class WebCrawler:
@@ -419,6 +467,13 @@ class WebCrawler:
                     _BS4_MAX_BYTES,
                 )
                 body = body[:_BS4_MAX_BYTES]
+            if _exceeds_tag_cap(body):
+                logger.warning(
+                    "WebCrawler: skipping %s — tag count exceeds safety cap %d; no results extracted",
+                    self._crawl_log_label(url),
+                    _BS4_MAX_TAGS,
+                )
+                return
             soup = BeautifulSoup(body, "html.parser")
             ended_at = getattr(response, "url", None)
             if soup.find("input", {"type": re.compile("^password$", re.IGNORECASE)}):
