@@ -11,7 +11,7 @@ from core.json import jsonl
 from core.testing.module_bindings import patch_module_attribute
 
 
-def assert_closed(fd):
+def _assert_closed(fd):
     with pytest.raises(OSError) as caught:
         os.fstat(fd)
     assert caught.value.errno == errno.EBADF
@@ -139,7 +139,7 @@ def test_setup_error_retires_descriptor(reader, phase, error_type):
     assert len(reader.owners) == 1
     fd = reader.owners[0][0]
     assert reader.closed == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)
     assert reader.streams == []
 
 
@@ -151,7 +151,7 @@ def test_setup_io_failure_keeps_tolerant_contract(reader, phase, close_fails):
     assert jsonl.load_jsonl(reader.path, **kwargs) == []
     fd = reader.owners[0][0]
     assert reader.closed == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("phase", ["nonregular", "oversize"])
@@ -162,7 +162,7 @@ def test_initial_refusal_precedes_adoption(reader, phase, close_fails):
     assert reader.adopted == []
     fd = reader.owners[0][0]
     assert reader.closed == [fd]
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("error_type", [RuntimeError, KeyboardInterrupt, SystemExit])
@@ -174,7 +174,7 @@ def test_read_error_precedes_both_cleanup_errors(reader, error_type):
     assert caught.value is primary
     fd = reader.owners[0][0]
     assert reader.closed == [fd] and reader.streams[0].raw.closed
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("error_type", [OSError, KeyboardInterrupt, SystemExit])
@@ -186,7 +186,7 @@ def test_success_still_reports_raw_close_failure(reader, error_type):
     assert caught.value is cleanup
     fd = reader.owners[0][0]
     assert reader.closed == [fd] and reader.streams[0].raw.closed
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 @pytest.mark.parametrize("bounded", [False, True])
@@ -196,7 +196,7 @@ def test_read_io_failure_keeps_preceding_rows(reader, bounded):
     assert jsonl.load_jsonl(reader.path, **kwargs) == [0]
     fd = reader.owners[0][0]
     assert reader.closed == [fd] and reader.streams[0].raw.closed
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 def test_stream_close_failure_does_not_strand_raw_descriptor(reader):
@@ -207,7 +207,7 @@ def test_stream_close_failure_does_not_strand_raw_descriptor(reader):
     assert caught.value is cleanup
     fd = reader.owners[0][0]
     assert reader.closed == [fd] and reader.streams[0].raw.closed
-    assert_closed(fd)
+    _assert_closed(fd)
 
 
 def test_failed_partial_adoption_keeps_other_descriptor_alive(tmp_path, monkeypatch):
