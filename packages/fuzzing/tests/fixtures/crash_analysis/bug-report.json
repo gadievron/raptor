@@ -1,0 +1,20 @@
+{
+  "provenance": {"generator": "test-fixture", "untrusted": false, "schema_validated": true},
+  "raptor_schema_version": 2,
+  "source_url": "file:///test/crashme",
+  "fetched_at": "2026-12-31T00:00:00Z",
+  "tracker": "other",
+  "title": "Heap-use-after-free when input is 'crash'",
+  "summary": "The program reads from stdin, allocates a heap buffer, frees it, then dereferences the freed pointer when the input matches a specific string. ASAN reports heap-use-after-free.",
+  "reproduction_steps": [
+    "Build with ASAN: gcc -g -O0 -fsanitize=address -o crashme crashme.c",
+    "Run: echo crash | ./crashme",
+    "Observe ASAN heap-use-after-free report"
+  ],
+  "crash_command": "echo crash | ./crashme",
+  "crash_output": "==PID==ERROR: AddressSanitizer: heap-use-after-free on address 0xHEX\nREAD of size 1 at 0xHEX thread T0\n    #0 printf\n    #1 main crashme.c:21",
+  "attachments": [],
+  "affected_versions": ["HEAD"],
+  "reporter_remarks": "Only triggers when stdin contains exactly 'crash' followed by a newline.",
+  "fetch_notes": "Pre-built local test fixture, not fetched from a tracker."
+}
