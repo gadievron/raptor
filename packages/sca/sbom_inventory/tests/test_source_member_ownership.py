@@ -94,13 +94,13 @@ def members(tmp_path, monkeypatch):
         ctypes.set_errno(saved_errno)
 
 
-def assert_members_closed(state, count=1):
+def _assert_members_closed(state, count=1):
     selected = [raw for role, raw in state.native if role == 'member']
     assert len(selected) == state.closed.count('member') == count
     assert all(raw.closed for raw in selected)
 
 
-def assert_all_closed(state):
+def _assert_all_closed(state):
     assert all(raw.closed for _, raw in state.native)
     assert all(stream.closed for stream in state.wrapped)
 
@@ -112,8 +112,8 @@ def test_native_size_refusal_survives_member_close(members, profile):
     with source:
         with pytest.raises(ValueError, match='evidence member exceeds read budget'):
             source.read(name, max_bytes=1)
-        assert_members_closed(members)
-    assert_all_closed(members)
+        _assert_members_closed(members)
+    _assert_all_closed(members)
 
 
 @pytest.mark.parametrize('profile', ['standalone', 'directory', 'zip'])
@@ -124,8 +124,8 @@ def test_native_json_refusal_survives_member_close(members, profile):
         with pytest.raises(ValueError) as caught:
             source.read_json(name)
         assert caught.value is members.native_error
-        assert_members_closed(members)
-    assert_all_closed(members)
+        _assert_members_closed(members)
+    _assert_all_closed(members)
 
 
 @pytest.mark.parametrize('profile', ['standalone', 'directory', 'zip'])
@@ -138,10 +138,10 @@ def test_read_error_keeps_identity(members, profile, primary):
         with pytest.raises(primary) as caught:
             source.read(name)
         assert caught.value is members.primary
-        assert_members_closed(members)
+        _assert_members_closed(members)
         if profile == 'zip':
             assert source.contains(name)
-    assert_all_closed(members)
+    _assert_all_closed(members)
 
 
 @pytest.mark.parametrize('profile', ['standalone', 'directory', 'zip'])
@@ -153,8 +153,8 @@ def test_fresh_member_close_failure_still_visible(members, profile, cleanup):
         with pytest.raises(cleanup) as caught:
             source.read(name)
         assert caught.value is members.cleanup
-        assert_members_closed(members)
-    assert_all_closed(members)
+        _assert_members_closed(members)
+    _assert_all_closed(members)
 
 
 def test_other_read_exception_keeps_valueerror_cause(members):
@@ -165,7 +165,7 @@ def test_other_read_exception_keeps_valueerror_cause(members):
         with pytest.raises(ValueError, match='unreadable evidence member') as caught:
             source.read(name)
         assert caught.value.__cause__ is members.primary
-    assert_all_closed(members)
+    _assert_all_closed(members)
 
 
 @pytest.mark.parametrize('profile', ['standalone', 'directory', 'zip'])
@@ -175,10 +175,10 @@ def test_healthy_read_and_projection_keep_result_contract(members, profile):
     with source:
         assert source.read(name) == payload
         assert source.read_json(name) == ({'owned': 1}, hashlib.sha256(payload).hexdigest())
-        assert_members_closed(members, 2)
+        _assert_members_closed(members, 2)
         if profile == 'zip':
             assert source.archive.fp is not None
-    assert_all_closed(members)
+    _assert_all_closed(members)
 
 
 def test_member_and_held_owner_failures_keep_original_interrupt(members):
@@ -190,6 +190,6 @@ def test_member_and_held_owner_failures_keep_original_interrupt(members):
         with source:
             source.read(name)
     assert caught.value is members.primary
-    assert_members_closed(members)
+    _assert_members_closed(members)
     assert members.closed[-1] == 'held'
-    assert_all_closed(members)
+    _assert_all_closed(members)
