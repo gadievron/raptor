@@ -66,7 +66,7 @@ def handles(tmp_path, monkeypatch):
             sqlite3.Connection.close(handle.db)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.closed == ['queue', 'catalogue']
     for handle in state.opened.values():
         with pytest.raises(sqlite3.ProgrammingError, match='closed'):
@@ -84,7 +84,7 @@ def test_native_queue_error_survives_secondary_close(handles, failed_close):
     with pytest.raises(sqlite3.OperationalError) as caught:
         handles.run()
     assert caught.value is handles.native_error
-    assert_retired(handles)
+    _assert_retired(handles)
 
 
 @pytest.mark.parametrize('failed_close', ['queue', 'catalogue', 'both'])
@@ -96,7 +96,7 @@ def test_operation_identity_survives_consumed_cleanup(handles, failed_close, pri
     with pytest.raises(primary) as caught:
         handles.run()
     assert caught.value is handles.primary
-    assert_retired(handles)
+    _assert_retired(handles)
 
 
 @pytest.mark.parametrize('failed_close', ['queue', 'catalogue'])
@@ -106,7 +106,7 @@ def test_fresh_close_failure_remains_visible(handles, failed_close, error):
     with pytest.raises(error) as caught:
         handles.run()
     assert caught.value is handles.errors[failed_close]
-    assert_retired(handles)
+    _assert_retired(handles)
 
 
 def test_two_fresh_close_errors_keep_existing_outer_close_precedence(handles):
@@ -114,9 +114,9 @@ def test_two_fresh_close_errors_keep_existing_outer_close_precedence(handles):
     with pytest.raises(LookupError) as caught:
         handles.run()
     assert caught.value is handles.errors['catalogue']
-    assert_retired(handles)
+    _assert_retired(handles)
 
 
 def test_healthy_empty_index_retires_both_connections(handles):
     assert handles.run() == {}
-    assert_retired(handles)
+    _assert_retired(handles)
