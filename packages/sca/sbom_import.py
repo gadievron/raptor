@@ -584,8 +584,9 @@ def _parse_purl(purl: str) -> tuple[str, str, str | None] | None:
         # Go modules: ``pkg:golang/<host>/<owner>/<repo>@<version>``
         # → the FULL path is the import path; keep it intact.
         name = path
-    elif ecosystem == "npm" and (path.startswith(("%40", "@"))):
-        name = "@" + path[3:] if path.startswith("%40") else path
+    elif ecosystem == "npm" and path.startswith(("@", "%40")):
+        # Already decoded above. A remaining %40 came from a literal %2540.
+        name = path
     elif ecosystem == "Packagist" and "/" in path:
         # Composer/Packagist names are ``vendor/package`` (two-segment).
         name = path
