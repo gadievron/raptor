@@ -4,7 +4,7 @@
 
 RAPTOR provides three distinct subsystems for compiled artefacts, each
 solving a different problem: black-box investigation of unknown binaries,
-reachability filtering to suppress dead-code findings in source scans,
+notes on source findings in functions that the compiled program lacks,
 and exploit feasibility profiling to determine what is actually
 exploitable before wasting time on impossible approaches.
 
@@ -34,13 +34,13 @@ Choose the subsystem that matches your input and question:
 | Task | Subsystem |
 |------|-----------|
 | Investigate an unknown compiled artefact | [/binary](#binary----black-box-investigation) |
-| Filter source findings using compiled reachability | [Binary oracle](#binary-oracle----reachability-filtering) |
+| See which source findings are in functions that the binary lacks | [Binary oracle](#binary-oracle----reachability-information) |
 | Assess compiled mitigations and exploitation constraints | [Exploit feasibility](#exploit-feasibility) |
 
 **On this page:**
 
 - [/binary -- Black-Box Investigation](#binary----black-box-investigation)
-- [Binary Oracle -- Reachability Filtering](#binary-oracle----reachability-filtering)
+- [Binary Oracle -- Reachability Information](#binary-oracle----reachability-information)
 - [Exploit Feasibility](#exploit-feasibility)
 
 ## /binary -- Black-Box Investigation
@@ -350,12 +350,11 @@ still needs a callable contract before it can emit source honestly.
 
 ---
 
-## Binary Oracle -- Reachability Filtering
+## Binary Oracle -- Reachability Information
 
-The binary oracle joins source inventory with debug binaries via DWARF
-and nm to suppress dead-code findings before they reach LLM analysis.
-Used by `/agentic` and `/codeql` to filter findings for functions the
-compiler removed.
+The binary oracle compares the functions in the source with those in a
+debug binary, using its DWARF data and symbols. It shows which findings
+are in functions that the binary lacks.
 
 ### How It Works
 
@@ -368,17 +367,23 @@ four verdicts:
 | `symbol_present` | Function survives compilation with a matching symbol |
 | `inlined` | Function was inlined by the compiler (present in DWARF but no discrete symbol) |
 | `folded` | Function was merged with another via identical code folding (ICF) |
-| `absent` | Compiler or linker removed the function entirely |
+| `absent` | No symbol or inlined copy of the function was found |
 
-The `absent` verdict drives suppression: findings on absent functions
-are hard-suppressed before LLM analysis, saving API cost and avoiding
-false positives on dead code.
+`absent` does not prove that the code cannot run: the binary can come from
+other source or another build configuration, and the comparison can miss a
+function. RAPTOR therefore keeps every such finding:
 
-The verdict flows through the existing reachability chokepoint:
-`/codeql` and `/agentic` skip LLM analysis on absent-function findings
-(pre-LLM hard-suppress); `/validate`'s demoter clamps attack-path
-proximity; `/understand --map` annotates entry points and sinks with
-the per-binary verdict and tier.
+- `/agentic` tells the model that the function is missing, as context for its
+  analysis. This needs a binary with full debug information. A binary that
+  the CodeQL step of the run has built gives no such note, because the
+  project controls that build.
+- `/codeql` and `/validate` treat the function like any other.
+- `/audit` uses what an earlier `/agentic --binary` run of the project has
+  noted: it reviews the function last. In Claude Code it then records a flaw in the
+  function as dormant if nothing calls it.
+
+A direct call found in the binary counts as evidence that a function is
+used. This needs `--binary-edges`.
 
 ### Auto-Detection
 
@@ -398,7 +403,7 @@ Git-tracked binaries (committed to the source tree) are dropped from
 auto-detection. This defends against:
 
 - **Attacker-planted binaries**: a malicious binary committed to the
-  repo could steer `absent` verdicts toward suppressing real findings.
+  repo could make live functions look absent.
 - **Stale committed pre-builds**: old binaries that no longer match the
   source would produce incorrect verdicts.
 
@@ -412,62 +417,28 @@ ahead of the DWARF probe, non-ELF candidates are rejected on the magic
 bytes, and the probe itself runs inside the sandbox -- a planted binary
 is never parsed at all.
 
-### Traced-Build Ledger
+### Binaries Written by a CodeQL Build
 
-Git provenance cannot see binaries written by the build itself: traced
-and autobuild CodeQL database creation runs the repo's own build
-scripts with a write grant on the repo tree, and anything those scripts
-write (or overwrite in place) is git-untracked. The build seam
-therefore snapshots the auto-detect candidate universe around every
-traced build and records the content-hash delta in a per-repo ledger
-under RAPTOR's own data directory
-(`$XDG_DATA_HOME/raptor/build-ledger/` — outside every build write
-grant). Auto-detect consults the ledger on later runs: a candidate
-whose content hash matches is demoted with a loud accounting line —
-its verdicts still enrich, but `absent` never hard-suppresses off it.
-The build trust marker consented to executing the build, not to the
-build's outputs becoming suppression evidence.
+A CodeQL database for compiled code runs the project's own build scripts.
+Git does not show whether a binary comes from such a build, so RAPTOR
+records what the build wrote, in `$XDG_DATA_HOME/raptor/build-ledger/`.
+Auto-detection marks these binaries as less reliable and says so. A binary
+that you name with `--binary <path>` or `/project binary add` is not marked.
 
-Explicit operator assertions win: a ledger-listed binary passed via
-`--binary <path>` or persisted with `/project binary add` keeps full
-authority. A corrupt or unverifiable ledger fail-closes suppression
-for every auto-detected candidate (the run itself never errors); an
-absent ledger means no traced build has been captured for the repo and
-behaviour is unchanged.
+### Binaries of Another Project
 
-### Source-Coverage Floor
+RAPTOR compares the function names of the source with those of the binary.
+If a project has at least 8 names and fewer than 3 names or 5% match, an
+auto-detected binary is left out with a warning. A binary that you named
+yourself is kept with a warning.
 
-A source-coverage floor (at least 5% of project source names matched,
-minimum 3 matches, kicking in at 8 or more project names) rejects
-binaries unrelated to the source. A planted ELF for a different project
-is dropped with a warning rather than driving every source function to
-`absent`.
+### Which Binary Gives the Best Result
 
-Operator-declared binaries (explicit `--binary` flags and the project
-binary store) are exempt from the floor — the declaration is the trust
-assertion the drop warning names, so a low-match declared binary is
-kept with a warning instead. When the floor drops a non-declared
-binary that produced evidence, the run's `absent` verdicts lose
-suppression authority (`suppression_grade: false` per surviving
-record, `any_floor_dropped` in the summary): "absent only when EVERY
-declared binary lacks it" must not silently narrow to "every
-surviving binary".
-
-### Precision
-
-The `absent` verdict is corpus-validated before it is allowed to
-suppress anything, and the guarantee is conditional on full-DWARF
-evidence -- a stripped binary downgrades to `tier="symbol_only"` and
-the chokepoint refuses to suppress.  Env-built binaries follow the
-same shape on a second axis: suppression authority tracks who chose
-the build configuration.  A build from the operator's
-`/project set build-command` earns suppression like any declared
-binary; a detector-GUESSED command still enriches (existence proofs
-are safe) but `earns_suppression` downgrades and the inventory
-summary carries `any_env_built_guessed` -- a guessed container
-configuration can compile out features the real build includes, so
-`absent` there says nothing suppression-grade about the operator's
-tree.
+Use a build with debug information, made from the same source and with the
+same options as the program that you care about. In a stripped binary,
+RAPTOR cannot tell an inlined function from a missing one. If it had to
+guess the build command, the result can also lack optional features. Set
+the command with `/project set build-command`.
 
 ### CLI Flags
 
@@ -477,7 +448,7 @@ tree.
 | `--binary <path>` | Explicit debug binary. Repeatable for hybrid targets. Bypasses the git-tracked filter (operator asserts trust). Suppresses default auto-detect. |
 | `--binary-auto` | Same auto-detect + git-filter logic as default, with louder "nothing found" message. Honours `--target-kind`. Warns at result cap (8). |
 | `--binary-edges` | Extract direct call edges and vtable resolution via r2 (single-invocation script-file mode; cached per content identity with cross-target collision check). Required for the `binary_call_edge` REACHABLE promote witness. Slow (~10-30s per binary, then cached). When r2 lists more than RAPTOR can keep, the edges found serve that run only and RAPTOR says that some are missing. |
-| `--no-binary-oracle` | Disable binary-oracle filtering entirely. Use for library-only targets, runs where every finding should be unfiltered, or build-mismatch scenarios. Overrides `--binary`/`--binary-auto` with a warning if combined. |
+| `--no-binary-oracle` | Do not use the binary oracle, for example for library-only targets or when the binary does not match the source. Overrides `--binary`/`--binary-auto` with a warning if combined. |
 
 For `--target-kind=hybrid` deployments (library + application both
 shipped), declare multiple binaries -- a function is `absent` only when
@@ -497,32 +468,16 @@ Per-project binary configuration is managed with `/project binary`:
 ```
 
 Persisted binaries are auto-loaded by every subsequent `/agentic`,
-`/codeql` and `/validate` run on the project. Paths are
+`/codeql` and `/audit` run on the project. Paths are
 `is_file()`-validated at add time.
 
-### Audit Trail
+### Where to Find the Result
 
-`suppressions.jsonl` is written to the run's output directory whenever
-the chokepoint hard-suppresses a finding. Each JSON record contains:
-
-```json
-{
-  "finding_id": "...",
-  "rule_id": "...",
-  "file_path": "...",
-  "line": 42,
-  "function": "process_input",
-  "verdict": "absent",
-  "reason": "..."
-}
-```
-
-Both `/agentic` and `/codeql` write to the same file shape. Query with
-`jq -c . suppressions.jsonl`.
-
-The classifier's per-finding analysis record also carries
-`analysis.reachability_suppression` and
-`analysis.reachability_verdict` for per-finding inspection.
+The report of `/agentic` has the classification with each finding, in
+`metadata.binary_oracle`. With `--binary`, the source inventory of the run has
+it for every function. `absent` alone never writes a line to
+`suppressions.jsonl`. That file lists findings that other checks skipped,
+see [other checks before the analysis](agentic.md#other-pre-llm-checks).
 
 ---
 

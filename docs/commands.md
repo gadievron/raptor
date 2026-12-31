@@ -156,10 +156,10 @@ patches.
 
 | Flag | Description |
 |------|-------------|
-| `--binary <path>` | Explicit debug binary for reachability filtering (repeatable) |
+| `--binary <path>` | Debug binary for reachability information (repeatable) |
 | `--binary-auto` | Auto-detect locally-built binaries |
 | `--binary-edges` | Extract call edges and vtable resolution via r2 |
-| `--no-binary-oracle` | Disable binary-oracle filtering |
+| `--no-binary-oracle` | Do not use the binary oracle |
 | `--target-kind {auto,library,hybrid,application}` | Target kind for binary oracle |
 | `--allow-unreachable` | Do not suppress unreachable findings |
 | `--check-mitigations` | Run binary mitigation checks |
@@ -260,7 +260,7 @@ Deep static analysis with CodeQL dataflow validation.
 | `--binary <path>` | Debug binary for reachability (repeatable) |
 | `--binary-auto` | Auto-detect locally-built binaries |
 | `--binary-edges` | Extract call edges via r2 |
-| `--no-binary-oracle` | Disable binary-oracle filtering |
+| `--no-binary-oracle` | Do not use the binary oracle |
 | `--sanitizer-cut {off\|on\|strict\|shadow}` | Sanitiser-cut mode |
 | `--sanitizer-cut-parity-log <path>` | Write parity log to path |
 | `--max-findings <n>` | Maximum findings to process |
@@ -1200,7 +1200,7 @@ folder. Keep that folder and any `output recovery backup` or
 `registration recovery backup` until you have checked the restored project
 and copied out any files you still need.
 
-Persisted binaries are auto-loaded by `/agentic`, `/codeql`, and `/validate`
+Persisted binaries are auto-loaded by `/agentic`, `/codeql`, and `/audit`
 runs.  See [architecture](architecture.md) for run lifecycle and output
 directory conventions.
 

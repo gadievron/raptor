@@ -538,11 +538,9 @@ feasibility package and its target profiles.
 
 ### Binary oracle
 
-The binary oracle (used by `/agentic` and `/codeql` for dead-code
-suppression) is **not** part of `/validate`.  Stage E uses the
-`exploit_feasibility` package for binary-level constraint analysis, which is a
-separate system.  See [binary analysis](binary-analysis.md) for the binary
-oracle's reachability filtering.
+`/validate` treats a function that is missing from the debug binary like any
+other.  Stage E uses the separate `exploit_feasibility` package for binary-level constraint analysis.
+See [binary analysis](binary-analysis.md) for the binary oracle.
 
 ### Exploit feasibility package
 

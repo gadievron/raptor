@@ -355,21 +355,20 @@ See [LLM providers](llm.md) for model configuration, roles, and the scorecard.
 ## Binary-oracle reachability
 
 When the target is native code (C/C++/Rust/Go), `/agentic` uses the
-[binary oracle](binary-analysis.md) to suppress dead-code findings before they
-reach the LLM.
+[binary oracle](binary-analysis.md) to note which findings are in functions that
+are missing from the compiled program. The finding stays in the report and is
+analysed as usual.
 
 **Default behaviour (no flags):** auto-detects debug binaries under the target's
-build directories, filters to locally-built artefacts only (untracked by git),
-and hard-suppresses findings on functions the compiler/linker removed.  Records
-are written to `suppressions.jsonl`.  If no locally-built binary is found, the
-oracle runs unfiltered.
+build directories and uses only locally-built ones (untracked by git).  If none
+is found, the analysis continues without this check.
 
 | Flag | Effect |
 |------|--------|
 | `--binary <path>` | Explicit debug binary (repeatable for hybrid targets).  Bypasses the git-tracked filter and suppresses auto-detect. |
 | `--binary-auto` | Louder auto-detect with `--target-kind` support |
 | `--binary-edges` | Extract call edges via r2 to rescue functions the source graph thought were dead.  Slow (~10--30s per binary, then cached). |
-| `--no-binary-oracle` | Disable binary-oracle filtering entirely for this run.  Use for library-only targets, runs where every finding should stay unfiltered, or build-mismatch over-suppression.  Overrides `--binary`/`--binary-auto` with a warning if combined. |
+| `--no-binary-oracle` | Do not use the binary oracle in this run, for example for library-only targets or when the binary does not match the source.  Overrides `--binary`/`--binary-auto` with a warning if combined. |
 | `--allow-unreachable` | Admit findings on functions marked `NOT_CALLED` (for CTF challenges, vendor snippets, deliberate dead-code review) |
 
 Persistent per-project binaries set via `/project binary add` are picked up
@@ -377,9 +376,9 @@ automatically.
 
 ### Other pre-LLM checks
 
-The binary oracle is one of several mechanical checks that run before
-each finding's LLM call.  Each skip is recorded in `suppressions.jsonl`
-with a verdict naming the check, and per-check counters join the report:
+These checks run before each finding's LLM call and can skip it.  Each skip is
+recorded in `suppressions.jsonl` with a verdict naming the check, and per-check
+counters join the report:
 
 - **Guard dominance** -- findings whose claimed flow is dominated by a
   refuting guard skip the LLM call (`guard_dominance_refuted`).
@@ -427,7 +426,7 @@ directory).
 |------|----------|
 | `agentic-report.md` | Human-readable summary |
 | `autonomous_analysis_report.json` | Structured data -- all findings with analysis, verdicts, and metadata |
-| `suppressions.jsonl` | Pre-LLM suppression audit trail (binary oracle, guard dominance, fail-open channel, SAGE prior verdicts) |
+| `suppressions.jsonl` | Pre-LLM suppression audit trail (guard dominance, fail-open channel, SAGE prior verdicts) |
 
 The report carries one of three modes:
 

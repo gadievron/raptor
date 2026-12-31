@@ -20,19 +20,20 @@ function with a per-binary verdict:
 - `symbol_present` / `inlined` / `folded` — the function survived compilation in some form
 - `absent` — the compiler / linker removed it from the analysed binary
 
-`absent` is corpus-earned for suppression: **1952/1952 absent verdicts correct
+`absent` is an observation about the binary, not proof about the source. Corpus
+results: **1952/1952 absent verdicts correct
 across 6 iteratively-tuned corpora (consistency) + 187/187 absent verdicts
 correct on the held-out zstd v1.5.6 corpus with NO classifier tuning
 (generalization)** — rule-of-three 95% UB on miss rate ≤1.6% on
 first-contact-with-unseen-data. The held-out is non-vacuous: 473/1431
 functions exercised by the workload, zero `absent` verdicts on actually-live
 functions. Conditional on full-DWARF evidence — a stripped binary in the
-analysed set downgrades to `tier="symbol_only"` and the chokepoint refuses to
-suppress.
+analysed set downgrades to `tier="symbol_only"`.
 
-The verdict flows through the existing reachability chokepoint: /codeql +
-/agentic skip LLM analysis on absent-function findings (pre-LLM
-hard-suppress); /validate's demoter clamps attack-path proximity. /understand
+`absent` never removes a finding on its own: /agentic passes
+it to the model as context, /codeql and /validate treat the
+function like any other, and /audit reviews one that an earlier
+/agentic --binary run of the project has noted last. /understand
 has no verdict consumer — its binary lane is the mitigation enricher
 (`raptor-enrich-context-map-mitigation`), which reads exploit-feasibility
 posture, not oracle classifications.
@@ -62,10 +63,9 @@ posture, not oracle classifications.
   `_build/`, `target/release/`, `cmake-build-*/`, `bazel-bin/`, `builddir/`,
   `Debug/`, `Release/`, `out/`, `dist/`, `bin/`, Rust `target/<triple>/release`
   cross-target globs, and the source root.
-- `--no-binary-oracle` — disable binary-oracle filtering entirely for this
-  run. Use for library-only targets with no main binary, runs where you want
-  every finding unfiltered for review, or when a build mismatch is causing
-  over-suppression. Overrides `--binary` / `--binary-auto` with a stderr
+- `--no-binary-oracle` — do not use the binary oracle in this run, for example for
+  library-only targets with no main binary or when the binary does not match the
+  source. Overrides `--binary` / `--binary-auto` with a stderr
   warning if combined.
 - `--binary-edges` — Inc 2b Tier 1/2: extract direct call edges + vtable
   resolution via r2 (single-invocation script-file mode; cached per-build-id
@@ -81,7 +81,7 @@ posture, not oracle classifications.
 ## Persistent per-project config
 
 - `/project binary add <path>` — persist a binary path on the active project.
-  Auto-loaded by every subsequent /agentic / /codeql / /validate run.
+  Auto-loaded by every subsequent /agentic / /codeql / /audit run.
   Add-time validation is one gated `O_NOFOLLOW` open carrying the
   existence + regular-file check and a sha256 content witness of the same
   fd; the oracle load seam re-verifies and DEMOTES a changed file out of
@@ -90,8 +90,8 @@ posture, not oracle classifications.
 
 ## Audit trail
 
-- `suppressions.jsonl` is written to the run's output directory whenever the
-  chokepoint hard-suppresses a finding. One JSON record per suppression with
+- `suppressions.jsonl` is written to the run's output directory whenever a
+  check skips a finding. `absent` alone never does. One JSON record per suppression with
   `finding_id`, `rule_id`, `file_path`, `line`, `function`, `verdict`,
   `reason`, `dropped` (`false` marks records for findings that survived to
   the LLM; consumers must tolerate extra keys). Query with

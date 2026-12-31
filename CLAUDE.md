@@ -247,17 +247,17 @@ print(format_analysis_summary(result, verbose=True))
 
 ## BINARY-ORACLE REACHABILITY
 
-Default behaviour (no flags): /agentic and /codeql auto-detect debug binaries under common build dirs, filter to **locally-built only** (untracked by git — committed binaries are dropped as unverified provenance), and use them to suppress dead-code findings. Pass `--no-binary-oracle` to opt out. With a declared binary (`--binary <path>`, repeatable), each native (C/C++/Rust/Go) function gets a per-binary verdict via DWARF + nm:
+Default behaviour (no flags): /agentic and /codeql auto-detect debug binaries under common build dirs, filter to **locally-built only** (untracked by git — committed binaries are dropped as unverified provenance), and compare them with the source. /agentic tells the model when the function of a finding is missing from the binary. The findings are kept and analysed. Pass `--no-binary-oracle` to opt out. With a declared binary (`--binary <path>`, repeatable), each native (C/C++/Rust/Go) function gets a per-binary verdict via DWARF + nm:
 
 - `symbol_present` / `inlined` / `folded` — the function survived compilation in some form
 - `absent` — the compiler / linker removed it from the analysed binary
 
-`absent` is corpus-earned for suppression, conditional on full-DWARF evidence — a stripped binary in the analysed set downgrades to `tier="symbol_only"` and the chokepoint refuses to suppress. Chokepoint consumers: /codeql + /agentic (pre-LLM hard-suppress), /validate (proximity clamp) — verbatim consumer text in `.claude/skills/binary-oracle.md`. Operator flags (`--binary-auto`, `--binary-edges`, `--target-kind=hybrid` multi-binary rules), env build-on-demand, `/project binary` persistence, hostile-binary defenses, and the precision evidence: `.claude/skills/binary-oracle.md`.
+`absent` never drops a finding on its own: /agentic passes it to the model as context, /codeql and /validate treat the function like any other, and /audit reviews one that an earlier /agentic --binary run of the project has noted last. A stripped binary in the analysed set downgrades to `tier="symbol_only"`. Operator flags (`--binary-auto`, `--binary-edges`, `--target-kind=hybrid` multi-binary rules), env build-on-demand, `/project binary` persistence, hostile-binary defenses, and the precision evidence: `.claude/skills/binary-oracle.md`.
 
 **Provenance-drop consent (interactive sessions only, after the run completes — never mid-pipeline):** when a run's output shows the `binary-oracle: N repo-committed binary(s) ignored (provenance unverified — could be planted or stale)` warning, offer the trust decision as a structured choice (see INTERACTIVE PROMPTS; gate with `libexec/raptor-may-ask` first). Options:
 1. **Stay safe (Recommended)** — keep the drop; a committed binary can be attacker-planted or stale and would steer `absent` verdicts toward suppressing real findings, so verdicts continue to come only from locally-built (git-untracked) binaries.
 2. **Trust for this run** — re-run with `--binary <path>` naming the dropped binary(s); list the exact paths from the warning in the description, quoting the warning's paths with non-printables escaped (committed binary paths are attacker-chosen file names). Grants: bypasses the git-tracked provenance filter for that one run, so the binary's DWARF/symbol data drives `absent`-verdict suppression.
-3. **Persist via `/project binary add <path>`** — one add per dropped binary. Grants: the same trust as option 2, standing — auto-loaded by every subsequent `/agentic`, `/codeql`, `/validate` run on the active project.
+3. **Persist via `/project binary add <path>`** — one add per dropped binary. Grants: the same trust as option 2, standing — auto-loaded by every subsequent `/agentic`, `/codeql`, `/audit` run on the active project.
 
 **Non-interactive fallback:** current behavior — the binaries stay dropped; surface the warning plus the `--binary <path>` / `/project binary add` escape hatches in the run summary.
 

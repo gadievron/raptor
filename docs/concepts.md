@@ -141,7 +141,7 @@ out/agentic_myrepo_20260723_143000_pid12345/
 ├── agentic-report.md                  human-readable summary
 ├── autonomous_analysis_report.json    structured findings + analysis
 ├── findings.sarif                     scanner output
-├── suppressions.jsonl                 binary-oracle audit trail
+├── suppressions.jsonl                 findings skipped before analysis, with the reason
 ├── coverage-read.json                 which source files the LLM read
 ├── llm-telemetry.jsonl                per-call LLM telemetry
 └── annotations/                       per-function annotations
@@ -461,8 +461,8 @@ Source-level analysis and binary fuzzing are separate workflows:
 |-------------|-----|-------|
 | Source code | `/scan`, `/agentic`, `/codeql` | Design flaws, logic bugs, injection, taint propagation |
 | A compiled binary | `/fuzz`, `/binary` | Memory corruption, runtime faults, parser bugs |
-| Both | Run both; use `--binary` to feed the compiled artefact into source analysis for [reachability filtering](binary-analysis.md) | |
+| Both | Run both; use `--binary` to feed the compiled artefact into source analysis for [reachability information](binary-analysis.md) | |
 
 The binary oracle bridges the two: when you pass a debug binary to a source
-scan, it suppresses findings on functions the compiler removed from the final
-artefact.
+scan, RAPTOR notes which findings are in functions that are missing from the
+final artefact. It does not remove those findings.
