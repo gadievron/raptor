@@ -156,14 +156,20 @@ def _classify_version(version: str) -> PinStyle:
     ``>=13.0 <14.0`` (range), ``*`` (wildcard)."""
     if version in ("*", "x", "X", "latest"):
         return PinStyle.WILDCARD
+    # Allow a space after a leading operator. Further tokens form a
+    # compound constraint, even when no comparator separates them.
+    terms = version.lstrip("^~").split(maxsplit=1)
+    if "||" in version or "," in version or len(terms) > 1:
+        return PinStyle.RANGE
     if version.startswith("^"):
         return PinStyle.CARET
     if version.startswith("~"):
         return PinStyle.TILDE
-    if any(ch in version for ch in "<>=") or " - " in version:
+    if any(ch in version for ch in "<>="):
         return PinStyle.RANGE
     if version[:1].isdigit():
-        if any(seg in ("x", "*") for seg in version.lower().split(".")):
+        core = re.split(r"[-+]", version, maxsplit=1)[0]
+        if any(seg in ("x", "X", "*") for seg in core.split(".")):
             return PinStyle.WILDCARD
         return PinStyle.EXACT
     return PinStyle.UNKNOWN
