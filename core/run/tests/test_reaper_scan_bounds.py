@@ -14,7 +14,7 @@ from core.run import tmp_reaper as reaper
 from core.testing.module_bindings import patch_module_attribute
 
 
-def old_root(path):
+def _old_root(path):
     path.mkdir()
     now = time.time()
     old = now - 7200
@@ -25,7 +25,7 @@ def old_root(path):
 @pytest.mark.parametrize('layout', ['flat', 'directories', 'nested'])
 def test_activity_budget_bounds_real_enumeration(tmp_path, monkeypatch, layout):
     root = tmp_path / 'candidate'
-    now, old = old_root(root)
+    now, old = _old_root(root)
     parent = root
     paths = [root]
     for index in range(32):
@@ -64,7 +64,7 @@ def test_activity_budget_bounds_real_enumeration(tmp_path, monkeypatch, layout):
 @pytest.mark.parametrize('mutation', ['symlink', 'directory'])
 def test_changed_queued_directory_is_not_traversed(tmp_path, monkeypatch, mutation):
     root = tmp_path / 'candidate'
-    now, old = old_root(root)
+    now, old = _old_root(root)
     child = root / 'child'
     child.mkdir()
     (child / 'owned').write_bytes(b'keep me')
@@ -104,7 +104,7 @@ def test_changed_queued_directory_is_not_traversed(tmp_path, monkeypatch, mutati
 
 def test_old_symlink_is_metadata_only_not_a_descendant_walk(tmp_path, monkeypatch):
     root = tmp_path / 'candidate'
-    now, old = old_root(root)
+    now, old = _old_root(root)
     outside = tmp_path / 'outside'
     outside.mkdir()
     (outside / 'fresh').write_bytes(b'fresh outside output')
@@ -163,7 +163,7 @@ def test_first_live_socket_stops_enumeration_and_closes_scan(monkeypatch):
 @pytest.mark.parametrize('cleanup_type', [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
 def test_scandir_close_preserves_primary_and_releases_iterator(tmp_path, monkeypatch, probe, primary_type, cleanup_type):
     root = tmp_path / 'candidate'
-    now, old = old_root(root)
+    now, old = _old_root(root)
     leaf = root / 'data'
     leaf.write_bytes(b'owned')
     for path in (leaf, root):
