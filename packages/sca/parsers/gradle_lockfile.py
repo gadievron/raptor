@@ -19,6 +19,7 @@ also appear in the manifest.
 from __future__ import annotations
 
 import logging
+import re
 
 from ..models import Confidence, Dependency, PinStyle
 from . import _safe_read, register
@@ -60,6 +61,9 @@ _TEST_CONFIGS: set[str] = {
     "testCompile",
     "testRuntime",
 }
+
+# Split camel case and acronyms (UITest -> UI, Test), skipping separators.
+_CONFIG_WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 
 # Build-time only (annotation processors, plugin classpath, etc.).
 _BUILD_CONFIGS: set[str] = {
@@ -129,11 +133,15 @@ def _scope_from_configs(configs: set[str]) -> str:
         return "main"
     if configs & _TEST_CONFIGS:
         return "test"
-    lc = {c.lower() for c in configs}
-    if any("test" in c for c in lc):
+    if any(
+        word.group().lower() in {"test", "tests"}
+        for config in configs
+        for word in _CONFIG_WORD.finditer(config)
+    ):
         return "test"
     if configs & _BUILD_CONFIGS:
         return "build"
+    lc = {c.lower() for c in configs}
     if any(kw in c for c in lc
            for kw in ("annotationprocessor", "kapt", "ksp")):
         return "build"

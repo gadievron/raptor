@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.gradle_lockfile import parse
 
@@ -79,3 +81,22 @@ x:shared:1=integrationTestRuntimeClasspath,kapt,runtimeClasspath
     assert mixed.is_lockfile is True
     assert mixed.direct is False
     assert mixed.purl == "pkg:maven/x/mixed@1"
+
+
+@pytest.mark.parametrize(("configuration", "scope"), [
+    ("latestRuntimeClasspath", "main"),
+    ("contest", "main"),
+    ("CONTEST", "main"),
+    ("testingTools", "main"),
+    ("latestAnnotationProcessor", "build"),
+    ("androidTest", "test"),
+    ("testFixtures", "test"),
+    ("unitTests", "test"),
+    ("UITestRuntimeClasspath", "test"),
+    ("integrationTESTClasspath", "test"),
+    ("integration-tests_runtime", "test"),
+    ("custom.TEST.api", "test"),
+])
+def test_configuration_words(tmp_path: Path, configuration: str, scope: str) -> None:
+    dep, = parse(_write(tmp_path, f"x:y:1={configuration}\n"))
+    assert dep.scope == scope
