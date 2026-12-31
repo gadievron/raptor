@@ -76,10 +76,10 @@ one line on the screen, without their values.
 | `RAPTOR_ALLOW_WORLD_READABLE_MODELS_JSON` | unset | Consent to seed dispatcher credentials from a group/other-readable `models.json` that carries inline `api_key` entries. Without it the credential seeder fail-closes with an actionable error (the exact `chmod 600` command); set to exactly `1` (never truthy-parsed) to accept the exposure deliberately, e.g. in a single-user container — the load then proceeds with a loud acknowledged-override warning. A loose-mode file with no inline keys only warns; a `chmod 600` file needs nothing. |
 | `RAPTOR_TARGET_KIND` | auto-detect | Target-classification override: `library`, `hybrid`, or `application` (consumed by `core.inventory.library_detection`; any other value falls through to auto-detection — fail-open to auto). Prefer `/project set target-kind` or the per-run flag; programmatic setting > env > auto. Allowlisted so child inventory rebuilds honour it. |
 | `CLAUDE_CONFIG_DIR` | Claude's default | Existing Claude configuration override, preserved in protected and ordinary launches. No dedicated directory is required for protection; RAPTOR does not copy or migrate account state. See [installation protection](installation-protection.md). |
-| `RAPTOR_REGISTRY_HOME` | unset (`~/.raptor/projects` + `~/.local/share/raptor/sessions.d`) | Relocate project and session registries together; requires an absolute path. [Details](#raptor_registry_home-details). |
+| `RAPTOR_REGISTRY_HOME` | unset | Set an absolute path for the project and session registries and scratch cleanup records. [Details](#raptor_registry_home-details). |
 | `RAPTOR_LOG_FILE_LEVEL` | `INFO` | Level of the per-process JSONL audit-log file handler (`core.logging`). Any `logging` level name, case-insensitive; unknown names fall back to `INFO` rather than erroring during bootstrap. `DEBUG` opts into the full firehose. |
 | `RAPTOR_TMP_REAP_MAX_AGE_H` | `24` (hours) | Age floor for the best-effort sweep of orphaned RAPTOR temp artifacts (`core.run.tmp_reaper`) across its sweep roots: `$TMPDIR`, the real system `/tmp` root (under the launcher `$TMPDIR` is the per-session dir, so root-level strays from bare-shell runs were otherwise never reconsidered), and the lane-socket fallback base `/run/user/<uid>` (`.raptor-lane-*` dirs only). Covers known RAPTOR prefixes, a few anchored third-party tool names RAPTOR's own tool runs strand — e.g. `semmleTempDir*`, `scala-repl-pp*` — and the neutral de-branded scratch names (`.scr-*`, `.fp-*`) anchored to their exact random suffix; same-euid, live-process-safe). `0`/finite negative disables; invalid or non-finite values (including overflow when converted to seconds) fall back to 24 h (sweep still runs); values below 0.5 h clamp to 30 min with a warning (a shorter floor could reap a live sandbox's scratch between its keepalive refreshes). |
-| `RAPTOR_WORK_DIR` | unset | Base for RAPTOR work directories; takes precedence over operator `TMPDIR`. The launcher creates a private `raptor-<uid>/session-<pid>-<rand>/tmp/` subdirectory beneath the chosen base. With neither variable set, Linux uses `/tmp`; macOS uses the OS-provided per-user private temporary directory and never substitutes public `/tmp`. An unusable explicit base fails startup. Parallel launches receive separate directories. Child helpers retain the launcher's recorded scratch location even when their environment is sanitized. Managed session directories are retained because background children can outlive the launcher; remove them only after their users have exited. Direct helper invocations capture and validate their initial `TMPDIR` once and preserve that directory for sanitized children; they do not require launcher metadata. Later environment changes cannot redirect it. Without an explicit value they use the platform default above. `core.run.workdir.exec_workdir()` retains its existing standalone work-directory behavior. |
+| `RAPTOR_WORK_DIR` | unset | Base for RAPTOR work directories; takes precedence over operator `TMPDIR`. The launcher creates a private `raptor-<uid>/session-<id>/tmp/` subdirectory beneath the chosen base. Each new session has a random 32-digit hexadecimal ID. With neither variable set, Linux uses `/tmp`; macOS uses the OS-provided per-user private temporary directory and never substitutes public `/tmp`. An unusable explicit base fails startup. Parallel launches receive separate directories. Child helpers retain the launcher's recorded scratch location even when their environment is sanitized. Managed session directories are retained because background children can outlive the launcher; remove them only after their users have exited. Direct helper invocations capture and validate their initial `TMPDIR` once and preserve that directory for sanitized children; they do not require launcher metadata. Later environment changes cannot redirect it. Without an explicit value they use the platform default above. `core.run.workdir.exec_workdir()` retains its existing standalone work-directory behavior. |
 | `RAPTOR_TMP_INODE_SOFT_PCT` | `90` (percent) | Warn about temporary-filesystem inode pressure; advisory only. [Details](#raptor_tmp_inode_soft_pct-details). |
 | `RAPTOR_RUN_REAP_MAX_AGE_D` | `30` (days) | Age floor for reaping run directories whose status is `failed`/`cancelled` only — completed runs are never age-reaped. `0`/finite negative disables; invalid or non-finite values (including overflow when converted to seconds) fall back to 30 d. |
 | `RAPTOR_LOG_REAP_MAX_AGE_D` | unset = disabled | **Opt-in** sweep of old JSONL audit logs. Unlike the two sweeps above, this one defaults OFF and an invalid or non-finite value leaves it off — deleting audit data is an operator decision. |
@@ -125,18 +125,20 @@ models-config-shaped. Both messages name the right variable.
 
 ### `RAPTOR_REGISTRY_HOME` details
 
-Operator-registry relocation override, resolved at call time through one seam
-(`core.project.registry_home`) by every consumer: the projects registry becomes
-`<dir>/projects`, the `.active` bookmark `<dir>/projects/.active`, and the sessions
-registry `<dir>/sessions.d` — all three move together, so the shared-location contract
-(session binding, bookmark, ledger locking) cannot split.
+Set `RAPTOR_REGISTRY_HOME` to an absolute directory path. RAPTOR rejects relative
+paths and does not expand a literal `~`.
 
-Must be an absolute path (no `~` expansion — the bash consumers `bin/raptor` and the
-coverage read hook apply the same rule); a relative value is refused loudly.
+| State | Default location | With `RAPTOR_REGISTRY_HOME=<dir>` |
+|---|---|---|
+| Projects | `~/.raptor/projects` | `<dir>/projects` |
+| Active project bookmark | `~/.raptor/projects/.active` | `<dir>/projects/.active` |
+| Sessions | `~/.local/share/raptor/sessions.d` | `<dir>/sessions.d` |
+| Scratch cleanup records | `~/.local/state/raptor/scratch-lifecycle` | `<dir>/.scratch-lifecycle` |
 
-Unset means the historical default locations, byte-identical, so existing operator state
-keeps working. Propagates to children via the safe-env allowlist; stripped from
-target-bound envs (`TARGET_ENV_STRIP_SET`).
+Use the same setting as the original launch when you run `bin/raptor cleanup --list`.
+The records point to the [temporary files](temporary-files.md) under the chosen
+temporary base. RAPTOR passes the setting to child helpers and strips it from
+target environments.
 
 ### `RAPTOR_TMP_INODE_SOFT_PCT` details
 
