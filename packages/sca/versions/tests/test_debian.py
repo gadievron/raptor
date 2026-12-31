@@ -89,6 +89,14 @@ def test_invalid_epoch_raises_version_error() -> None:
         compare("Debian", "x:1.0", "1.0")
 
 
+@pytest.mark.parametrize("version", ["x:1.0", ":1.0", "-1:1.0", "\uff11:1.0"])
+def test_identical_invalid_epochs_raise(version: str) -> None:
+    with pytest.raises(ValueError, match="invalid Debian epoch"):
+        deb_cmp(version, version)
+    with pytest.raises(VersionError, match="invalid Debian epoch"):
+        compare("Debian", version, version)
+
+
 def test_epoch_with_colon_in_upstream() -> None:
     """Only the first ``:`` is the epoch separator; later colons are upstream."""
     # epoch 1, upstream "1.2:3" both sides -> equal.

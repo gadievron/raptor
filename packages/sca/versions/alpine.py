@@ -83,9 +83,9 @@ def _cmp(a: int | str, b: int | str) -> int:
 
 def compare(a: str, b: str) -> int:
     """Return -1, 0, or 1 for ``a < b``, ``a == b``, ``a > b`` per apk."""
+    na, la, sa, ra = _parse(a)
     if a == b:
         return 0
-    na, la, sa, ra = _parse(a)
     nb, lb, sb, rb = _parse(b)
     # 1. Numeric components, pairwise; extra components = newer.
     for xa, xb in zip(na, nb, strict=False):

@@ -65,9 +65,9 @@ def _cmp_ident(a: str, b: str) -> int:
 
 def compare(a: str, b: str) -> int:
     """Return -1, 0, or 1 for ``a < b``, ``a == b``, ``a > b``."""
+    ca, pa = _parse(a)
     if a == b:
         return 0
-    ca, pa = _parse(a)
     cb, pb = _parse(b)
     length = max(len(ca), len(cb))
     for i in range(length):

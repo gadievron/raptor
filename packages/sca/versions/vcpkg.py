@@ -48,9 +48,9 @@ def _parse(version: str) -> tuple[list[int], int]:
 
 def compare(a: str, b: str) -> int:
     """Return -1, 0, or 1 for ``a < b``, ``a == b``, ``a > b``."""
+    na, porta = _parse(a)
     if a == b:
         return 0
-    na, porta = _parse(a)
     nb, portb = _parse(b)
     length = max(len(na), len(nb))
     for i in range(length):

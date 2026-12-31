@@ -126,9 +126,9 @@ def _rpmvercmp(a: str, b: str) -> int:  # noqa: PLR0911, PLR0912
 def compare(a: str, b: str) -> int:
     """Return -1, 0, or 1 for ``a < b``, ``a == b``, ``a > b`` per RPM
     ``epoch:version-release`` ordering."""
+    ea, va, ra = _split_evr(a)
     if a == b:
         return 0
-    ea, va, ra = _split_evr(a)
     eb, vb, rb = _split_evr(b)
     if ea != eb:
         return -1 if ea < eb else 1

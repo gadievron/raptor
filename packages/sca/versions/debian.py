@@ -104,9 +104,9 @@ def compare(a: str, b: str) -> int:
     Raises ``ValueError`` when an epoch is present but non-numeric (the
     versions dispatcher normalises that to ``VersionError``).
     """
+    ea, ua, ra = _split(a)
     if a == b:
         return 0
-    ea, ua, ra = _split(a)
     eb, ub, rb = _split(b)
     if ea != eb:
         return -1 if ea < eb else 1
