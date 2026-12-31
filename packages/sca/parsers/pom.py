@@ -281,9 +281,9 @@ def _resolve_local_dep_management(deps: list[Dependency]) -> None:
     aren't installed; they only provide version pinning."""
     managed_version: dict = {}
     for d in deps:
-        if d.scope == "build" and d.version:
-            # Managed entries come in as scope="build" via the
-            # "import" scope_default in _SCOPE_MAP.
+        # Only dependencyManagement rows are indirect. Parents and
+        # plugins share build scope and can have the same coordinates.
+        if d.scope == "build" and not d.direct and d.version:
             managed_version[d.name] = d.version
     for d in deps:
         if d.scope in ("build",):
