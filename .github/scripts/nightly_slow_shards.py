@@ -198,7 +198,8 @@ def _run_file(path, digest, directory, options, environment, started, stopping):
         if result.wait() in (pytest.ExitCode.INTERRUPTED, -signal.SIGINT, -signal.SIGTERM):
             # The watchdog signals the whole group. Give the controller time to
             # notice, so that this worker does not start another file.
-            stopping.wait(5)
+            if stopping.wait(5):
+                raise InterruptedError("stopped before all its tests ran")
     suites = ET.parse(report).findall("testsuite")
     if not any(suite.find("testcase") is not None for suite in suites):
         raise ValueError(f"No test cases in {report}")

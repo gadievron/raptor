@@ -24,7 +24,7 @@
     ".github/scripts/corpus_label_scope.py": "cb6dff502a9c41fbf08cf9d0bd7f3dd67ad11cadf366f730502a6284932e6d9a",
     ".github/scripts/dockerhub_scope.py": "ffeaa6afb59cbbc5a3975af92476278ec7af51448570219532a48761d49fa074",
     ".github/scripts/junit_durations.py": "d3d6c9e8ca8b5c5a1fddf4d13c61e2ead3d4f6ef14919f211640c2d1b99d3321",
-    ".github/scripts/nightly_slow_shards.py": "db6a2b779118bac4b800b8b0868bc41487b288f582803c8e46eb3459646ff1aa",
+    ".github/scripts/nightly_slow_shards.py": "ba9ce1133a4c85672d87f82c2b68dff3160c2d632e8cefa6782f04286e70b85e",
     ".github/scripts/preflight_scope.py": "0f2b43b0d6038270957a8791713cf3ef2cc2328d840a6f4b40f33eb66dc97205",
     ".github/scripts/prepare_sbom.py": "8641b72b402627da862bf9bcc7ecb7b0e5093cb6a0297108bedf506a8d4daae2",
     ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
