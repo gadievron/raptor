@@ -107,6 +107,7 @@
     "core/startup/session_title.py::main::None": 1,
     "core/testing/expected_crash.py::_main::None": 1,
     "core/testing/front_end.py::main::None": 1,
+    "core/testing/launch_catalogue.py::module::None": 1,
     "core/testing/llm_hosts_tripwire.py::main::None": 1,
     "core/tp_harvest/cli.py::build_parser::raptor-tp-harvest": 1,
     "libexec/raptor-annotate::_build_parser::add": 1,
