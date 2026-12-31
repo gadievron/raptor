@@ -45,6 +45,17 @@ class TestVerdictLine:
         assert "Verdict: NOT_CALLED" in out
         assert "no callers in project" in out
 
+    def test_function_missing_from_the_binary_is_context_beside_a_verdict(self):
+        note = "BINARY_ORACLE_ABSENT"
+        absent = {"binary_oracle": {"classification": "absent", "binaries": [{"tier": "full"}]}}
+        assert note in _format_reachability_block(absent)
+        both = _format_reachability_block({**absent, "priority": "low"})
+        assert note in both and "Verdict: NOT_CALLED" in both
+        assert note not in _format_reachability_block(
+            {"binary_oracle": {"classification": "present", "binaries": [{"tier": "full"}]}})
+        assert note not in _format_reachability_block(
+            {"binary_oracle": {"classification": "absent", "binaries": [{"tier": "symbol_only"}]}})
+
     def test_framework_callable_reason_renders_reachable(self):
         out = _format_reachability_block({
             "priority_reason": "reachability:framework_callable",

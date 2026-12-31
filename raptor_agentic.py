@@ -408,6 +408,7 @@ def _prepare_file_list(target: Path, out_dir: Path) -> None:
         print(f"The output folder has the file list of another project ({sanitise_for_terminal(recorded, max_len=300)}). "
               "It is not used; a new one is made.")
         set_aside_earlier_results(out_dir, ("checklist.json", "checklist/index.json"))
+    _forget_earlier_program(out_dir)
     build_inventory(str(target), str(out_dir))
     logger.debug("Inventory checklist built: %s", out_dir / "checklist.json")
 
@@ -416,6 +417,46 @@ def _offline_scan_is_partial(rc: int | None, metrics_file: Path) -> bool:
     """Exit code 4 also stands for an offline scan that lacked rule packs but has results; its record says which."""
     metrics = load_json(metrics_file) if rc == 4 else None
     return isinstance(metrics, dict) and metrics.get("execution_status") == "partial"
+
+
+def _forget_earlier_program(out_dir: Path) -> None:
+    """Remove what an earlier run noted about a program: a new list reuses the entries of unchanged files."""
+    from core.inventory import checklist_exists, read_checklist, update_checklist
+
+    def noted(checklist: dict | None) -> list[dict]:
+        entries = [checklist or {}, *(item.get("metadata") for file in (checklist or {}).get("files") or []
+                                      for item in file.get("items") or [])]
+        return [entry for entry in entries if isinstance(entry, dict)
+                and ("binary_oracle" in entry or "binary_oracle_edges" in entry)]
+
+    def forget(checklist: dict) -> dict:
+        for entry in noted(checklist):
+            entry.pop("binary_oracle", None)
+            entry.pop("binary_oracle_edges", None)
+        return checklist
+
+    if checklist_exists(out_dir) and noted(read_checklist(out_dir)):
+        update_checklist(out_dir, forget)
+
+
+def _use_built_program(args, repo: Path, out_dir: Path) -> Path | None:
+    """The folder with a file list for the analysis that notes what a built program contains, if one is found.
+
+    Other commands read the list of the run. Only a program that the user named changes that one.
+    """
+    from core.analysis.binary_oracle_cli import apply_to_config
+    from core.inventory import read_checklist, save_checklist
+    from core.inventory.builder import add_binary_results
+    if not apply_to_config(args, repo):
+        return None
+    checklist = read_checklist(out_dir)
+    if not checklist:
+        return None
+    add_binary_results(checklist, str(repo), None)
+    folder = out_dir / "autonomous"
+    folder.mkdir(exist_ok=True)
+    save_checklist(folder, checklist)
+    return folder
 
 
 def _semgrep_failure(rc: int, stderr: str | None, metrics_file: Path) -> tuple[str, str]:
@@ -3027,13 +3068,12 @@ Examples:
     parser.add_argument(
         "--binary", action="append", default=None,
         help=(
-            "Target binary path. Used for (a) mitigation analysis "
-            "(pre-exploit checks) and (b) binary-oracle inventory "
-            "enrichment — DWARF-joined per-function classification, "
-            "drives finding suppression on dead functions. Repeat for "
-            "hybrid targets (e.g. --binary lib.so --binary app); a "
-            "function is classified ``absent`` only when EVERY declared "
-            "binary lacks it."
+            "Compiled program of the project. RAPTOR reports its "
+            "protections and tells the model when the function of a "
+            "finding is missing from it. The finding is kept. Repeat the "
+            "option for several programs (e.g. --binary lib.so --binary "
+            "app): a function counts as missing only when all of them "
+            "lack it."
         ),
     )
     parser.add_argument(
@@ -3063,14 +3103,11 @@ Examples:
         "--no-binary-oracle", action="store_true",
         dest="no_binary_oracle",
         help=(
-            "Disable binary-oracle reachability filtering for this run. "
-            "Default behaviour auto-detects locally-built debug binaries "
-            "(untracked by git — repo-committed binaries skipped as "
-            "unverified provenance) and uses them to filter dead-code "
-            "findings. Pass this flag for library-only targets with no "
-            "main binary, runs where you want every finding unfiltered "
-            "for review, or when a build mismatch is causing the oracle "
-            "to over-suppress. Overrides --binary / --binary-auto with "
+            "Do not compare the source with a compiled program. Without "
+            "this option RAPTOR looks for debug builds in the project's "
+            "build directories and skips those committed to git. Use it "
+            "for libraries without a main program, or when the build does "
+            "not match the source. Overrides --binary / --binary-auto with "
             "a warning if combined."
         ),
     )
@@ -5722,7 +5759,7 @@ def main() -> int:
         suppressed = _count_dropped_suppressions(suppression_file)
         if suppressed > 0:
             _enrichment_lines.append(
-                f"  Binary oracle: {suppressed} findings suppressed (absent)"
+                f"  Skipped before the analysis: {suppressed} findings (reasons in suppressions.jsonl)"
             )
     if _enrichment_lines:
         print("\n" + "-" * 40)
@@ -5739,8 +5776,10 @@ def main() -> int:
     # (C/C++/Go/Java), leaving build artefacts that autodetect can find.
     # Explicit --binary and --no-binary-oracle are handled early (before
     # Phase 0); this covers the default autodetect + --binary-auto paths.
+    file_list = out_dir
     if not getattr(args, "binary", None) and not getattr(args, "no_binary_oracle", False):
-        steps.run("The search for a built program of the project", lambda: apply_to_config(args, repo_path))
+        file_list = steps.run("The search for a built program of the project",
+                              lambda: _use_built_program(args, repo_path, out_dir)) or out_dir
 
     # ========================================================================
     # PHASE 3: AUTONOMOUS ANALYSIS
@@ -5808,8 +5847,8 @@ def main() -> int:
         # Attach checklist for metadata lookup. The flag names the
         # SLOT path; the analysis agent resolves single-file vs
         # sharded through the accessor.
-        if _checklist_exists(out_dir):
-            analysis_cmd.extend(["--checklist", str(out_dir / "checklist.json")])
+        if _checklist_exists(file_list):
+            analysis_cmd.extend(["--checklist", str(file_list / "checklist.json")])
 
         # Forward --no-journal opt-out so operators who don't
         # want journal side effects (CI / scratch runs) can suppress.

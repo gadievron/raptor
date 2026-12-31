@@ -695,6 +695,105 @@ def _note_case_collisions(
         logger.debug("case-collision note failed", exc_info=True)
 
 
+def add_binary_results(inventory: dict[str, Any], target_path: str, output_dir: str | Path | None) -> None:
+    """Note in *inventory* what the binaries named in ``RaptorConfig`` contain.
+
+    Also for a list that exists already: a program can be found after the list
+    was made, when a build during the run has produced it.
+    """
+    # Binary-oracle enrichment (Inc 4 + Phase 4 multi-binary) — opt-in
+    # via the process-wide ``RaptorConfig.BINARY_ORACLE_PATHS`` (set by
+    # ``raptor_agentic`` / ``raptor_codeql``'s repeatable ``--binary``
+    # flag). Empty tuple = no-op. Populates ``inventory['binary_oracle']``
+    # + per-item metadata; the reach_witness/demoter consumers (Phase 2)
+    # then pick up the resulting BINARY_ORACLE_ABSENT verdicts via
+    # ``classify_reachability``. For ``--target-kind=hybrid`` (library +
+    # application), the operator passes multiple ``--binary`` flags and
+    # the enrichment combines per-binary verdicts with alive-in-any
+    # wins — so a function is only ``absent`` when EVERY declared binary
+    # lacks it. Best-effort — missing tools / non-ELF / stripped binary
+    # logs a skip and leaves the inventory unchanged.
+    bin_paths = RaptorConfig.BINARY_ORACLE_PATHS
+    if bin_paths:
+        try:
+            from core.analysis.binary_oracle import enrich_inventory_with_binary_oracle
+            enrich_inventory_with_binary_oracle(
+                inventory, bin_paths,
+                no_suppression_paths=RaptorConfig.BINARY_ORACLE_NO_SUPPRESS,
+                declared_paths=RaptorConfig.BINARY_ORACLE_DECLARED,
+                identity_pins=RaptorConfig.BINARY_ORACLE_IDENTITY_PINS,
+            )
+            # Persist per-binary verdicts into the build-ID-keyed cache
+            # so later runs (and external consumers of the shared cache
+            # dir) can reuse them without re-analysing the binary.
+            # Best-effort — cache trouble never blocks the inventory.
+            try:
+                from core.audit.build_id_cache import (
+                    load_build_id_cache,
+                    store_oracle_verdicts,
+                )
+                store_oracle_verdicts(
+                    load_build_id_cache(), inventory,
+                    source_command="inventory-builder",
+                )
+            except Exception:
+                logger.debug("build-id cache population failed",
+                             exc_info=True)
+        except Exception as exc:                          # noqa: BLE001
+            logger.warning("binary_oracle enrichment failed for %r: %s",
+                           bin_paths, exc)
+        # Inc 2b Tier 1: opt-in direct-call-edge extraction. Adds
+        # binary-found callers as positive reachability evidence
+        # (``binary_call_edge`` verdict). Slow (~10-30s per binary
+        # via r2 ``aaa``) so gated behind RaptorConfig.BINARY_ORACLE_EDGES.
+        if RaptorConfig.BINARY_ORACLE_EDGES:
+            try:
+                from core.analysis.binary_oracle_edges import (
+                    annotate_inventory_with_edges,
+                    extract_direct_call_edges,
+                )
+                indices = [extract_direct_call_edges(Path(p))
+                           for p in bin_paths]
+                annotate_inventory_with_edges(inventory, indices)
+            except Exception as exc:                      # noqa: BLE001
+                logger.warning("binary_oracle_edges extraction failed: %s",
+                               exc)
+
+    # Propagate binary verdicts into the graph store so the dead-code
+    # consumers there (coverage_residual, fuzz_targets — both honor the
+    # resulting SUPPRESSED_BY edges) reflect compiler-removed status.
+    # Only suppression-grade ``absent`` evidence is propagated: the
+    # graph consumers hard-drop matched functions, so this write path
+    # carries the same full-DWARF gate as the inventory chokepoints.
+    if bin_paths and output_dir:
+        import sqlite3 as _graph_sqlite3
+        try:
+            from core.analysis.binary_oracle import absent_earns_suppression
+            from core.understand_graph import graph_path_for_run, propagate_binary_verdicts
+            _gp = graph_path_for_run(Path(output_dir), target_path)
+            if _gp.exists():
+                _bo_verdicts: dict[str, str] = {}
+                for _f in (inventory.get("files") or []):  # type: ignore[union-attr,attr-defined]
+                    _fp = _f.get("path", "")  # type: ignore[union-attr]
+                    for _item in (_f.get("items") or []):  # type: ignore[union-attr]
+                        _bo = ((_item.get("metadata") or {}).get("binary_oracle") or {})
+                        _cls = _bo.get("classification")
+                        _name = _item.get("name")
+                        if not (_cls and _name):
+                            continue
+                        if (_cls == "absent"
+                                and not absent_earns_suppression(
+                                    _bo.get("binaries"))):
+                            # symbol-only / guessed-build / demoted
+                            # evidence never licenses graph suppression
+                            continue
+                        _bo_verdicts[f"{_fp}::{_name}"] = _cls
+                if _bo_verdicts:
+                    propagate_binary_verdicts(_gp, _bo_verdicts)
+        except (ImportError, _graph_sqlite3.Error, KeyError, TypeError, ValueError):
+            logger.debug("graph propagate_binary_verdicts skipped", exc_info=True)
+
+
 def build_inventory(
     target_path: str,
     output_dir: str | None = None,
@@ -1247,97 +1346,7 @@ def build_inventory(
         if header_names:
             inventory['header_api'] = sorted(header_names)
 
-    # Binary-oracle enrichment (Inc 4 + Phase 4 multi-binary) — opt-in
-    # via the process-wide ``RaptorConfig.BINARY_ORACLE_PATHS`` (set by
-    # ``raptor_agentic`` / ``raptor_codeql``'s repeatable ``--binary``
-    # flag). Empty tuple = no-op. Populates ``inventory['binary_oracle']``
-    # + per-item metadata; the reach_witness/demoter consumers (Phase 2)
-    # then pick up the resulting BINARY_ORACLE_ABSENT verdicts via
-    # ``classify_reachability``. For ``--target-kind=hybrid`` (library +
-    # application), the operator passes multiple ``--binary`` flags and
-    # the enrichment combines per-binary verdicts with alive-in-any
-    # wins — so a function is only ``absent`` when EVERY declared binary
-    # lacks it. Best-effort — missing tools / non-ELF / stripped binary
-    # logs a skip and leaves the inventory unchanged.
-    bin_paths = RaptorConfig.BINARY_ORACLE_PATHS
-    if bin_paths:
-        try:
-            from core.analysis.binary_oracle import enrich_inventory_with_binary_oracle
-            enrich_inventory_with_binary_oracle(
-                inventory, bin_paths,
-                no_suppression_paths=RaptorConfig.BINARY_ORACLE_NO_SUPPRESS,
-                declared_paths=RaptorConfig.BINARY_ORACLE_DECLARED,
-                identity_pins=RaptorConfig.BINARY_ORACLE_IDENTITY_PINS,
-            )
-            # Persist per-binary verdicts into the build-ID-keyed cache
-            # so later runs (and external consumers of the shared cache
-            # dir) can reuse them without re-analysing the binary.
-            # Best-effort — cache trouble never blocks the inventory.
-            try:
-                from core.audit.build_id_cache import (
-                    load_build_id_cache,
-                    store_oracle_verdicts,
-                )
-                store_oracle_verdicts(
-                    load_build_id_cache(), inventory,
-                    source_command="inventory-builder",
-                )
-            except Exception:
-                logger.debug("build-id cache population failed",
-                             exc_info=True)
-        except Exception as exc:                          # noqa: BLE001
-            logger.warning("binary_oracle enrichment failed for %r: %s",
-                           bin_paths, exc)
-        # Inc 2b Tier 1: opt-in direct-call-edge extraction. Adds
-        # binary-found callers as positive reachability evidence
-        # (``binary_call_edge`` verdict). Slow (~10-30s per binary
-        # via r2 ``aaa``) so gated behind RaptorConfig.BINARY_ORACLE_EDGES.
-        if RaptorConfig.BINARY_ORACLE_EDGES:
-            try:
-                from core.analysis.binary_oracle_edges import (
-                    annotate_inventory_with_edges,
-                    extract_direct_call_edges,
-                )
-                indices = [extract_direct_call_edges(Path(p))
-                           for p in bin_paths]
-                annotate_inventory_with_edges(inventory, indices)
-            except Exception as exc:                      # noqa: BLE001
-                logger.warning("binary_oracle_edges extraction failed: %s",
-                               exc)
-
-    # Propagate binary verdicts into the graph store so the dead-code
-    # consumers there (coverage_residual, fuzz_targets — both honor the
-    # resulting SUPPRESSED_BY edges) reflect compiler-removed status.
-    # Only suppression-grade ``absent`` evidence is propagated: the
-    # graph consumers hard-drop matched functions, so this write path
-    # carries the same full-DWARF gate as the inventory chokepoints.
-    if bin_paths and output_dir:
-        import sqlite3 as _graph_sqlite3
-        try:
-            from core.analysis.binary_oracle import absent_earns_suppression
-            from core.understand_graph import graph_path_for_run, propagate_binary_verdicts
-            _gp = graph_path_for_run(Path(output_dir), target_path)
-            if _gp.exists():
-                _bo_verdicts: dict[str, str] = {}
-                for _f in (inventory.get("files") or []):  # type: ignore[union-attr,attr-defined]
-                    _fp = _f.get("path", "")  # type: ignore[union-attr]
-                    for _item in (_f.get("items") or []):  # type: ignore[union-attr]
-                        _bo = ((_item.get("metadata") or {}).get("binary_oracle") or {})
-                        _cls = _bo.get("classification")
-                        _name = _item.get("name")
-                        if not (_cls and _name):
-                            continue
-                        if (_cls == "absent"
-                                and not absent_earns_suppression(
-                                    _bo.get("binaries"))):
-                            # symbol-only / guessed-build / demoted
-                            # evidence never licenses graph suppression
-                            continue
-                        _bo_verdicts[f"{_fp}::{_name}"] = _cls
-                if _bo_verdicts:
-                    propagate_binary_verdicts(_gp, _bo_verdicts)
-        except (ImportError, _graph_sqlite3.Error, KeyError, TypeError, ValueError):
-            logger.debug("graph propagate_binary_verdicts skipped", exc_info=True)
+    add_binary_results(inventory, target_path, output_dir)
 
     # Perlasm generated-asm enrichment (asm option b): structurally
     # detect perlasm generators, run them under the strict sandbox

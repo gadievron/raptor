@@ -457,6 +457,7 @@
     "core/recall/tests/test_pinned_clone.py": "f07b2ecb4d226eafa4e44ba16ad3e4122f86d1d6e90976af4bb1308dc8ca5b8a",
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
+    "core/run/tests/test_agentic_built_program.py": "b61a814b22cfe09054751ea97ac891aeff018035653e216024f4a39c33decff3",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "52844223eaca3db1a20a592593d100b435a978a1849da7c7193bf76b94717bd6",
     "core/run/tests/test_agentic_final_report.py": "c5b134266412d025cc6f921dad3ab7deecd3058c9ff83e52ba933d65417c6c0d",
     "core/run/tests/test_agentic_keys.py": "7181c0721e9c6e63ab34c24058dc78b7873389b469105b1420cc057f7510258e",
@@ -19750,6 +19751,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Stage the sample file for the commit used to check full and shortened identifiers."
+    },
+    {
+      "path": "core/run/tests/test_agentic_built_program.py",
+      "scope": "project",
+      "signature": "ae399d72d3791d0fdcd99b1106840c4c55e71d66ce11721bdb9af767db5578d2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a small git project and compile its one C file with gcc, so that the test has a program built by the user."
+    },
+    {
+      "path": "core/run/tests/test_agentic_built_program.py",
+      "scope": "project",
+      "signature": "e5fb31818c08c587807e7b524f6d1df10f55d1d0bbef1e3179ba33cd3c38e726",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Create a small git project and compile its one C file with gcc, so that the test has a program built by the user."
     },
     {
       "path": "core/run/tests/test_agentic_entrypoint_hardening.py",

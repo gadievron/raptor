@@ -381,6 +381,17 @@ def _format_reachability_block(metadata: dict[str, Any]) -> str:
         )
         lines.append(f"Verdict: REACHABLE via {mechanism}")
 
+    # Context only, beside any verdict: the binary may not match the source.
+    # Without full debug data an inlined function looks missing too, and the
+    # project itself decides what its build during the run leaves out: no note.
+    from core.analysis.binary_oracle import absent_earns_suppression
+    in_binary = metadata.get("binary_oracle")
+    if (isinstance(in_binary, dict) and in_binary.get("classification") == "absent"
+            and absent_earns_suppression(in_binary.get("binaries"))):
+        absent = prompt_verdict_for("binary_oracle_absent")
+        if absent not in lines:
+            lines.append(absent)
+
     direct = metadata.get("caller_count_direct")
     transitive = metadata.get("caller_count_transitive")
     uncertain = metadata.get("caller_count_uncertain")
