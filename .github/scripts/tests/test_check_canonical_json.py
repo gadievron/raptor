@@ -316,22 +316,32 @@ class TestRuleSubstrateDumpsFlowsToHash:
 
 class TestBaselineSemantics:
     def test_baselined_finding_passes_and_stale_warns(
-            self, det, tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+            self, det, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+            capsys: pytest.CaptureFixture) -> None:
         root = _tree(tmp_path, "core/coverage/journal_mac.py", (
             "import json\n"
             "def row_sha256(row):\n"
             "    return json.dumps(row)\n"
         ))
-        findings = det.scan_tree(root)
-        keys = {det.finding_key(f) for f in findings}
-        baseline = dict.fromkeys(
-            keys | {"raw_dumps_in_canonical_module:core/gone.py:f"},
-            {"note": "test"},
-        )
-        new = {k for k in keys if k not in baseline}
-        stale = set(baseline) - keys
-        assert not new
-        assert stale == {"raw_dumps_in_canonical_module:core/gone.py:f"}
+        active = ("raw_dumps_in_canonical_module:"
+                  "core/coverage/journal_mac.py:row_sha256")
+        stale = "raw_dumps_in_canonical_module:core/gone.py:f"
+        baseline = tmp_path / "baseline.json"
+        entries = dict.fromkeys((active, stale), {"note": "test"})
+        baseline.write_text(json.dumps({"entries": entries}), encoding="utf-8")
+        report = tmp_path / "findings.json"
+        monkeypatch.setattr(sys, "argv", [
+            str(_SCRIPT), "--root", str(root), "--baseline", str(baseline),
+            "--json", str(report),
+        ])
+
+        assert det.main() == 0
+        findings = json.loads(report.read_text(encoding="utf-8"))
+        assert [det.finding_key(f) for f in findings] == [active]
+        warnings = [line.partition(": ")[2]
+                    for line in capsys.readouterr().out.splitlines()
+                    if line.startswith("[canonical-json] WARN stale baseline entry")]
+        assert warnings == [stale]
 
     def test_write_baseline_round_trip(
             self, det, tmp_path: Path) -> None:
