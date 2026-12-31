@@ -6,7 +6,7 @@ import core.audit.tests.test_study_consumer as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(case, phase):
+def _exercise(case, phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -58,7 +58,7 @@ import pytest
 @pytest.mark.parametrize('phase', ['normal', 'before-error', 'after-error', 'before-interrupt', 'after-interrupt'])
 def test_actual_queue_wakeup_caller_retires_worker(case, phase):
     real = threading.Thread
-    with exercise(case, phase) as (invoke, threads):
+    with _exercise(case, phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:
