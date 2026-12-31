@@ -182,6 +182,21 @@ def test_the_limits_of_the_model_calls_reach_the_sequential_analysis(tmp_path, m
 
 
 @_whole_command
+@pytest.mark.parametrize("sequential", [False, True])
+def test_the_named_models_reach_the_sequential_analysis(tmp_path, monkeypatch, capsys, sequential):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    record = {}
+    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", "--model", "a", "--model", "b",
+               "--exploit-model", "c", "--judge", "d", *["--sequential"] * sequential, record=record)
+    command = record["command"]
+    passed_on = ["--sequential", "--model", "a", "--exploit-model", "c"]
+    assert command[-len(passed_on):] == passed_on if sequential else not set(passed_on) & set(command)
+    assert ("does not use: --model b, --judge d" in record["err"]) == sequential
+    # The stand-in for the analysis only prepared the finding, as it does for a wrong name.
+    assert ("not analysed: a model named with --model" in record["out"]) == sequential
+
+
+@_whole_command
 def test_the_spending_limit_reaches_the_first_and_the_last_pass(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     limits = {}

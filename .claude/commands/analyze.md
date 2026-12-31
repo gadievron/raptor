@@ -38,5 +38,6 @@ python3 raptor.py analyze --repo /path --sarif findings.sarif \
 ```
 
 Without role flags, `/analyze` runs the sequential single-model path as before.
+Add `--sequential` to run it with the model named with `--model`.
 
 ---

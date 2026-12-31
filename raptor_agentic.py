@@ -51,6 +51,7 @@ from core.reporting.outcome import (
     left_out_text,
     mark_left_out,
     merge_findings,
+    named_model_gap,
     no_model_gap,
 )
 from core.reporting.scan_coverage import scan_gaps
@@ -3202,7 +3203,8 @@ Examples:
              "hits its adaptive cutoff. No effect without --max-cost-usd.",
     )
     parser.add_argument("--sequential", action="store_true",
-                       help="Sequential analysis in Phase 3 instead of parallel Phase 4 orchestration")
+                       help="Analyse one finding after another with the first --model instead of several "
+                            "at a time. --consensus, --judge and --aggregate are not used")
 
     # OpenAnt integration
     parser.add_argument("--openant", action="store_true",
@@ -3540,6 +3542,8 @@ def main() -> int:
 
     parser = build_parser()
     args = parser.parse_args()
+    from packages.llm_analysis.cli import tell_models_left_out
+    tell_models_left_out(args)
     if args.check_mitigations and not args.binary:
         parser.error("--check-mitigations requires --binary")
     from core.reporting.options import options_from_args
@@ -5911,6 +5915,12 @@ def main() -> int:
                 value = getattr(args, option[2:].replace("-", "_"))
                 if value is not None:
                     analysis_cmd += [option, str(value)]
+            if args.sequential:
+                analysis_cmd.append("--sequential")
+                for name in args.model[:1]:
+                    analysis_cmd += ["--model", name]
+                if args.exploit_model:
+                    analysis_cmd += ["--exploit-model", args.exploit_model]
 
         prepared = steps.run("The preparation of the findings", lambda: run_command_streaming(
             analysis_cmd, "Preparing findings for analysis",
@@ -5936,6 +5946,8 @@ def main() -> int:
 
             if analysis.get('mode') == 'prep_only':
                 print(f"\n✓ {analysis.get('processed', 0)} findings prepared for analysis")
+                if args.sequential and not analysis_refusal and (args.model or args.exploit_model):
+                    analysis_refusal.append(named_model_gap())
             else:
                 print("\n✗ No finding was analysed:" if analysis.get("execution_status") == "failed" else "\n✓ Analysis complete:")
                 print(f"  - Analysed: {analysis.get('analyzed', 0)}")

@@ -64,7 +64,7 @@ from core.llm.transcript import (
 )
 from core.logging import get_logger
 from core.paths import confine, strip_file_uri
-from core.reporting.outcome import NO_MODEL_NEXT, Gap, mark_left_out
+from core.reporting.outcome import NO_MODEL_NEXT, Gap, mark_left_out, named_model_gap
 from core.run.finding_status import read_verdict
 from core.run.verdict_mac import verified_manual_override
 from core.source import read_contained_text_capped, split_lines
@@ -4877,7 +4877,10 @@ def main() -> int:
         if not isinstance(known, dict) or not isinstance(known.get("findings", []), list):
             ap.error(f"The file given with --findings holds no list of findings: {args.findings}")
 
-    _has_role_flags = any([
+    if args.sequential:
+        from packages.llm_analysis.cli import tell_models_left_out
+        tell_models_left_out(args)
+    _has_role_flags = not args.sequential and any([
         getattr(args, "model", []),
         getattr(args, "consensus", None),
         getattr(args, "judge", None),
@@ -4942,6 +4945,13 @@ def main() -> int:
 
     # When role flags are present, force prep-only then hand off to orchestrator
     prep_only = args.prep_only or _has_role_flags
+    from packages.llm_analysis.orchestrator import apply_run_limits
+    limited = None
+    named_model_missing = False
+    if args.sequential and not prep_only and (args.model or args.exploit_model):
+        from packages.llm_analysis.orchestrator import build_sequential_llm_config
+        limited = build_sequential_llm_config(args.model, args.exploit_model)
+        prep_only = named_model_missing = limited is None
     if not prep_only:
         from core.run import agentic_keys
         agentic_keys.prepare_agent(
@@ -4950,11 +4960,9 @@ def main() -> int:
         # The specs that earlier runs learned guide the data flow checks.
         from core.iris.api import prepare_for_run as prepare_learned_specs
         prepare_learned_specs(out_dir, None)
-    from packages.llm_analysis.orchestrator import apply_run_limits
-    limited = None
     if not prep_only and any(value is not None for value in (
             args.max_cost_usd, args.max_seconds, args.max_calls, args.max_tokens)):
-        limited = LLMConfig()
+        limited = limited or LLMConfig()
         apply_run_limits(limited, args)
     agent = AutonomousSecurityAgentV2(
         repo_path, out_dir,
@@ -5030,6 +5038,10 @@ def main() -> int:
         save_json(out_dir / name, final)
         emit_report(final, out_dir, report_inputs, repo_path, report_options, **emit_options)
         return conclusion.finish(outcome, steps.first, steps.final)
+
+    if named_model_missing:
+        refusal.append(named_model_gap())
+        return _finish(report, "autonomous_analysis_report.json", orchestration_skipped=True)
 
     # Orchestrated path: role flags → prep then parallel dispatch
     if _has_role_flags and report.get("mode") == "prep_only":

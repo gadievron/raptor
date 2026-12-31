@@ -696,6 +696,22 @@ def build_llm_config_from_flags(
     return llm_config
 
 
+def build_sequential_llm_config(models: list[str], exploit: str | None) -> Any | None:
+    """The LLMConfig for one finding after another, or None if a named model cannot be used."""
+    from core.llm.task_types import TaskType
+
+    config = build_llm_config_from_flags(models=models[:1], exploit=exploit)
+    if config is None or not exploit:
+        return config
+    writers = [model for model in config.fallback_models if model.role == "exploit"]
+    if not writers:
+        return None
+    # It writes code only and never stands in for the model that analyses.
+    config.fallback_models = [model for model in config.fallback_models if model.role != "exploit"]
+    config.specialized_models[TaskType.GENERATE_CODE] = writers[0]
+    return config
+
+
 def _attach_calibrated_aggregation(
     results_by_id: dict[str, Any],
 ) -> dict[str, Any]:

@@ -254,6 +254,12 @@ def no_model_gap() -> Gap:
     return Gap("no usable model is set up.", NO_MODEL_NEXT)
 
 
+def named_model_gap() -> Gap:
+    """A model named with --model or --exploit-model cannot be used."""
+    return Gap("a model named with --model or --exploit-model cannot be used.",
+               "Correct the name or set up the key, as the message above says. Then run the command again.")
+
+
 def failed_call(error: str) -> Gap:
     """A call to a model that gave no answer: what the service said, and the next step."""
     return Gap(f"the call to the model failed ({_model_error(error)}).", _call_advice(error))
@@ -378,5 +384,5 @@ def left_out_text(left_out: dict[str, int]) -> str:
 
 
 __all__ = ["ANALYSED", "EXIT_CODE_INCOMPLETE", "FAILED", "Gap", "LEFT_OUT_REASONS", "NOT_ANALYSED", "NO_MODEL_NEXT", "RunOutcome", "SCANNER_LEVELS", "LEFT_OUT",
-           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "left_out_text", "mark_left_out", "no_model_gap",
+           "SETTLED", "analysis_gaps", "count_states", "failed_call", "left_out", "left_out_text", "mark_left_out", "named_model_gap", "no_model_gap",
            "findings_overview", "finding_state", "merge_findings"]

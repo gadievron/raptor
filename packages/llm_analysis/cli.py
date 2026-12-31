@@ -1,6 +1,7 @@
 """Argument parsing for /analyze without initialising analysis providers."""
 
 import argparse
+import sys
 from pathlib import Path
 
 
@@ -173,6 +174,10 @@ def build_parser() -> argparse.ArgumentParser:
     model_group.add_argument("--exploit-model", metavar="MODEL",
                              help="Model for PoC/patch generation (falls back to code model)")
 
+    model_group.add_argument("--sequential", action="store_true",
+                             help="Analyse one finding after another with the first --model. "
+                                  "--exploit-model writes the PoCs and patches")
+
     # IRIS Tier 2/3 deep-validate gate. Mirrors raptor_agentic.py.
     # Without these flags /analyze can never reach Tier 4 SMT
     # refinement on findings the orchestrator passed through —
@@ -232,3 +237,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-report", action="store_true", help="Disable full report files; keep the operator summary and evidence")
 
     return ap
+
+
+def tell_models_left_out(args: argparse.Namespace) -> None:
+    """Say which of the named models an analysis with --sequential does not use."""
+    left_out = [f"--model {name}" for name in args.model[1:]]
+    left_out += [f"--{role} {getattr(args, role)}" for role in ("consensus", "judge", "aggregate") if getattr(args, role)]
+    if args.sequential and left_out:
+        print(f"⚠️  --sequential analyses with one model and does not use: {', '.join(left_out)}. "
+              "Leave out --sequential to use them.", file=sys.stderr)

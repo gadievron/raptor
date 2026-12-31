@@ -105,7 +105,7 @@ patches.
 | `--sarif-out <file>` | Write merged SARIF output to file |
 | `--reanalyze <dir>` | Re-analyse a previous run directory |
 | `--out <dir>` | Output directory override |
-| `--sequential` | Bypass parallel orchestration |
+| `--sequential` | Analyse one finding after another with the first `--model`. `--exploit-model` writes the PoCs and patches; `--consensus`, `--judge`, `--aggregate` and further `--model` options are not used |
 | `--verbose` | Verbose output |
 | `--log-level <level>` | Logging level |
 

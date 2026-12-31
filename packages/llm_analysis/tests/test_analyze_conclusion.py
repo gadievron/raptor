@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import packages.llm_analysis.agent as agent_mod
+from core.llm.task_types import TaskType
 from core.reporting.outcome import Gap
 from core.sandbox import SandboxSetupError
 from core.testing.stand_in_account import stand_in_interpreter
@@ -261,3 +262,52 @@ def test_the_limits_of_the_model_calls_are_used(analyze, monkeypatch):
     [config] = used
     assert (config.max_cost_per_scan, config.max_calls_per_scan) == (2.5, 3)
     assert not hasattr(config, "max_seconds_per_scan")
+
+
+@pytest.fixture
+def named_models(analyze, monkeypatch):
+    """Runs ``analyze`` with models.json entries; returns the result and the configurations used."""
+    from core.llm import config as llm_config
+
+    entries = [{"provider": "mistral", "model": name, "api_key": "not-a-real-key"} for name in ("one", "two", "three")]
+    monkeypatch.setattr(llm_config, "_get_configured_models", lambda: entries)
+    monkeypatch.setattr(llm_config, "set_operator_primary_override", lambda _model: None)
+
+    def run(*options):
+        used = []
+        usable = agent_mod.AutonomousSecurityAgentV2._usable_llm_config
+        monkeypatch.setattr(agent_mod.AutonomousSecurityAgentV2, "_usable_llm_config",
+                            staticmethod(lambda given, found: (used.append(given), usable(given, found))[1]))
+        monkeypatch.setattr(orchestrator, "orchestrate", lambda **_options: pytest.fail("not one after another"))
+        return analyze([_ANSWER], "--sequential", *options, lines=(1,)), used
+
+    return run
+
+
+def test_one_after_another_uses_the_named_models(named_models):
+    (code, _shown, report), [config] = named_models(
+        "--model", "mistral/two", "--exploit-model", "mistral/three", "--max-calls", "3")
+    assert code == 0 and report["mode"] == "full"
+    assert config.primary_model.model_name == "two" and config.fallback_models == []
+    assert config.get_model_for_task(TaskType.ANALYSE).model_name == "two"
+    assert config.get_model_for_task(TaskType.GENERATE_CODE).model_name == "three"
+    assert config.max_calls_per_scan == 3
+
+
+@pytest.mark.parametrize("option", ["--model", "--exploit-model"])
+def test_a_name_that_is_no_model_is_not_replaced(named_models, option):
+    first = [] if option == "--model" else ["--model", "mistral/one"]
+    (code, shown, report), _used = named_models(*first, option, "nothing-like-this")
+    assert code == 1 and report["mode"] == "prep_only"
+    assert "a model named with --model or --exploit-model cannot be used" in shown and "Correct the name" in shown
+
+
+def test_the_models_that_are_not_used_are_named(capsys):
+    from packages.llm_analysis.cli import build_parser, tell_models_left_out
+
+    given = ["--repo", "x", "--model", "a", "--model", "b", "--judge", "c"]
+    tell_models_left_out(build_parser().parse_args(given))
+    assert capsys.readouterr().err == ""
+    tell_models_left_out(build_parser().parse_args([*given, "--sequential"]))
+    told = capsys.readouterr().err
+    assert "--model b, --judge c" in told and "--model a" not in told
