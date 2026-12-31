@@ -166,6 +166,7 @@ def test_archive_link_cannot_reach_an_undeclared_file(tmp_path):
         "zlib": [], "libsodium": [], "zstd_holdout": []}
 
 
+@pytest.mark.wall_budget(30)  # Compiles a program and starts real LLVM tools.
 @pytest.mark.parametrize("corpus,namespace", [
     ("snappy", "snappy"), ("leveldb", "leveldb"), ("regex_rust", "regex")])
 @pytest.mark.parametrize("private_toolchain", [False, True])
@@ -177,6 +178,7 @@ def test_llvm_tools_beside_config(tmp_path, private_toolchain, corpus, namespace
     assert not [entry for entry in entries if entry.startswith(".")]
 
 
+@pytest.mark.wall_budget(30)  # Compiles a program and starts real LLVM tools.
 @pytest.mark.parametrize("private_toolchain", [False, True])
 def test_rust_names_are_readable_beside_config(tmp_path, private_toolchain):
     beside = _llvm_report(tmp_path, private_toolchain, "demangled")
