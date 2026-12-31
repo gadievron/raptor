@@ -12,7 +12,7 @@ HELPER_CASES = (CASES[0], CASES[4])
 TUNING = ('WATCHDOG_MAX_PAUSE_S', 'WATCHDOG_POLL_S', 'WATCHDOG_CHECK_INTERVAL_S', 'BREAKER_MAX_PROBE_WAIT_S', 'BREAKER_PROBE_BACKOFF_INITIAL_S', 'BREAKER_PROBE_BACKOFF_MAX_S')
 
 @contextmanager
-def exercise(case, phase, fault_index, tmp_path):
+def _exercise(case, phase, fault_index, tmp_path):
     real = threading.Thread
     threads = []
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
@@ -78,7 +78,7 @@ SCENARIOS += [(case, phase, 1) for case in HELPER_CASES for phase in ('before-er
 def test_actual_fanout_fixture_retires_workers(case, phase, fault_index, tmp_path):
     real = threading.Thread
     borrowed = {name: getattr(environment, name) for name in TUNING}
-    with exercise(case, phase, fault_index, tmp_path) as (invoke, threads, owner):
+    with _exercise(case, phase, fault_index, tmp_path) as (invoke, threads, owner):
         if phase == 'normal':
             invoke()
         else:
