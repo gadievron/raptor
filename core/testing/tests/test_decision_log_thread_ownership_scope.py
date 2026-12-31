@@ -8,7 +8,7 @@ import core.dispatch.broker.tests.test_decision_log as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase, log_path):
+def _exercise(phase, log_path):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -58,7 +58,7 @@ def test_actual_log_writer_caller_retires_every_started_worker(tmp_path, phase):
                        if isinstance(code, CodeType) and code.co_name == 'writer')
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
     log_path = tmp_path / 'decisions.jsonl'
-    with exercise(phase, log_path) as (invoke, threads):
+    with _exercise(phase, log_path) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:
