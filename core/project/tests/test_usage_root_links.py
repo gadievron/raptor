@@ -16,7 +16,7 @@ BACKENDS = [
 ]
 
 
-def allocated(path):
+def _allocated(path):
     info = path.lstat()
     return info.st_blocks * 512 if hasattr(info, 'st_blocks') else info.st_size
 
@@ -47,12 +47,12 @@ def test_root_and_tree_links_have_one_identity(tmp_path, monkeypatch, portable, 
             alias.symlink_to(root, target_is_directory=True)
             selected_file = alias / 'first'
         roots = [root, selected_file, second]
-        directory_bytes = allocated(root)
+        directory_bytes = _allocated(root)
     if portable:
         patch_module_attribute(monkeypatch, disk, 'os', 'fwalk', None, raising=False)
     sizes, incomplete = disk.estimate_removals(roots + roots[:1])
     assert not incomplete
-    assert sum(sizes.values()) == directory_bytes + (0 if retained else allocated(first))
+    assert sum(sizes.values()) == directory_bytes + (0 if retained else _allocated(first))
     merged = disk.Usage()
     for path in roots:
         merged.merge(disk.scan_usage(path))
@@ -73,7 +73,7 @@ def test_equivalent_path_spellings_do_not_invent_an_extra_link(tmp_path, retaine
         os.link(first, tmp_path / 'retained')
     sizes, incomplete = disk.estimate_removals([first, second, first])
     assert not incomplete
-    assert sum(sizes.values()) == (0 if retained else allocated(first))
+    assert sum(sizes.values()) == (0 if retained else _allocated(first))
 
 
 @pytest.mark.parametrize('error', [errno.EACCES, errno.EIO, errno.ENOENT])

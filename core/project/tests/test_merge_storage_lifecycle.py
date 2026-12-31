@@ -40,7 +40,7 @@ def merge_case(tmp_path, monkeypatch):
         yield project, root, runs
 
 
-def assert_no_staging(root):
+def _assert_no_staging(root):
     assert not list(root.glob(".raptor-merge-*"))
 
 
@@ -67,7 +67,7 @@ def test_complete_run_is_published_before_source_cleanup(merge_case, monkeypatch
     assert not any(path.exists() for path in runs)
     assert str(final.resolve()) in pin._frozen_pins
     assert all(".raptor-merge-" not in path for path in pin._frozen_pins)
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("phase", ["copy", "metadata", "publication"])
@@ -126,7 +126,7 @@ def test_failure_reclaims_unpublished_artifacts(merge_case, monkeypatch, capsys,
     assert set(root.iterdir()) == set(runs)
     assert all((run / (run.name + ".txt")).is_file() for run in runs)
     assert pin._frozen_pins == {}
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("kind", ["file", "directory", "populated", "symlink", "dangling", "fifo"])
@@ -155,7 +155,7 @@ def test_publication_preserves_existing_destination(merge_case, kind, capsys):
     assert outside.read_text() == "retain"
     assert all(run.is_dir() for run in runs)
     assert pin._frozen_pins == {}
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("timing", ["confirm", "copy", "cleanup"])
@@ -194,7 +194,7 @@ def test_replaced_sources_survive_cleanup(merge_case, monkeypatch, capsys, timin
     assert not runs[1].exists()
     assert "source directory changed" in capsys.readouterr().out
     assert (root / "scan-merged" / ".raptor-run.json").is_file()
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("kind", ["outside", "root", "symlink"])
@@ -218,7 +218,7 @@ def test_invalid_source_cannot_be_merged_or_deleted(merge_case, monkeypatch, cap
     assert "merge refused" in capsys.readouterr().out
     assert (outside / "keep").read_text() == "retain"
     assert all(run.exists() for run in runs)
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("timing", ["pin", "size"])
@@ -242,7 +242,7 @@ def test_missing_merged_output_preserves_sources(merge_case, monkeypatch, capsys
     assert all(run.exists() for run in runs)
     assert "source runs preserved" in capsys.readouterr().out
     assert (retired / "findings.json").is_file()
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 def test_failed_source_cleanup_does_not_skip_remaining_sources(merge_case, monkeypatch, capsys):
@@ -260,7 +260,7 @@ def test_failed_source_cleanup_does_not_skip_remaining_sources(merge_case, monke
     assert runs[0].exists() and not runs[1].exists()
     assert "failed to delete" in capsys.readouterr().out
     assert (root / "scan-merged" / "findings.json").is_file()
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 def test_hardened_cleanup_reclaims_restricted_source_directories(merge_case, monkeypatch):
@@ -284,7 +284,7 @@ def test_hardened_cleanup_reclaims_restricted_source_directories(merge_case, mon
         for child in restricted:
             if child.exists():
                 child.chmod(0o700)
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 def test_late_live_run_is_retained_without_blocking_other_cleanup(merge_case, monkeypatch, capsys):
@@ -300,7 +300,7 @@ def test_late_live_run_is_retained_without_blocking_other_cleanup(merge_case, mo
     cli._do_merge(project, "all", yes=True)
     assert runs[0].exists() and not runs[1].exists()
     assert "resumed while merging" in capsys.readouterr().out
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit])
@@ -318,7 +318,7 @@ def test_cancellation_after_publication_preserves_complete_output(merge_case, mo
     assert (root / "scan-merged" / ".raptor-run.json").is_file()
     assert (root / "scan-merged" / "scan-old.txt").is_file()
     assert pin._frozen_pins == {}
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit])
@@ -334,7 +334,7 @@ def test_cancellation_during_source_removal_retains_remaining_sources(merge_case
     assert attempted == [runs[0]]
     assert all(run.is_dir() for run in runs)
     assert (root / "scan-merged" / "findings.json").is_file()
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 def test_pin_failure_keeps_complete_output_and_sources(merge_case, monkeypatch, capsys):
@@ -346,7 +346,7 @@ def test_pin_failure_keeps_complete_output_and_sources(merge_case, monkeypatch, 
     assert all(run.is_dir() for run in runs)
     assert (root / "scan-merged" / ".raptor-run.json").is_file()
     assert "pin failed" in capsys.readouterr().out
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 def test_failed_group_does_not_block_other_merges(merge_case, monkeypatch):
@@ -370,7 +370,7 @@ def test_failed_group_does_not_block_other_merges(merge_case, monkeypatch):
     assert not any(run.exists() for run in other)
     assert not (root / "scan-merged").exists()
     assert (root / "other-merged" / ".raptor-run.json").is_file()
-    assert_no_staging(root)
+    _assert_no_staging(root)
 
 
 def test_retained_output_path_is_terminal_escaped(merge_case, monkeypatch, capsys):
@@ -384,4 +384,4 @@ def test_retained_output_path_is_terminal_escaped(merge_case, monkeypatch, capsy
     assert "pin failed" in output and "merged output left at" in output
     assert "\x1b" not in output
     assert all(run.exists() for run in runs)
-    assert_no_staging(root)
+    _assert_no_staging(root)

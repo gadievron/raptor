@@ -49,7 +49,7 @@ def private_roots(tmp_path, monkeypatch, _owned_tempfile_namespace):
         monkeypatch.delenv(key, raising=False)
 
 
-def candidates(tmp_path, kind):
+def _candidates(tmp_path, kind):
     now = time.time()
     paths = []
     for name, age in (("young", 0), ("old", 90 * 86400)):
@@ -88,7 +88,7 @@ def candidates(tmp_path, kind):
 def test_invalid_retention_uses_default_or_keeps_opt_in_disabled(
     tmp_path, monkeypatch, kind, raw
 ):
-    young, old = candidates(tmp_path, kind)
+    young, old = _candidates(tmp_path, kind)
     variable = {
         "tmp": "RAPTOR_TMP_REAP_MAX_AGE_H",
         "runs": "RAPTOR_RUN_REAP_MAX_AGE_D",
@@ -111,7 +111,7 @@ def test_invalid_retention_uses_default_or_keeps_opt_in_disabled(
 @pytest.mark.parametrize("kind", ["tmp", "runs", "logs"])
 @pytest.mark.parametrize("clock", [float("nan"), float("inf"), -float("inf")])
 def test_invalid_clock_never_deletes_candidates(tmp_path, monkeypatch, kind, clock):
-    young, old = candidates(tmp_path, kind)
+    young, old = _candidates(tmp_path, kind)
     monkeypatch.setenv("RAPTOR_LOG_REAP_MAX_AGE_D", "30")
     if kind == "tmp":
         removed = tmp_reaper.reap_stale_tmp(now=clock)
@@ -156,7 +156,7 @@ def test_invalid_inode_threshold_keeps_default_pressure_warning(
 @pytest.mark.parametrize("kind", ["tmp", "runs", "logs"])
 @pytest.mark.parametrize("raw", ["0", "-1", "-1e308"])
 def test_finite_disable_values_still_keep_all_data(tmp_path, monkeypatch, kind, raw):
-    young, old = candidates(tmp_path, kind)
+    young, old = _candidates(tmp_path, kind)
     variable = {
         "tmp": "RAPTOR_TMP_REAP_MAX_AGE_H",
         "runs": "RAPTOR_RUN_REAP_MAX_AGE_D",

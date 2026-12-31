@@ -77,7 +77,7 @@ def marker(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['close_calls'].count(state['fd']) == 1
     with pytest.raises(OSError) as raised:
         os.fstat(state['fd'])
@@ -104,7 +104,7 @@ def test_marker_setup_never_retries_consumed_descriptor(marker, error_type, raw_
     if marker['replacement'] is not None:
         assert os.pread(marker['replacement'], 64, 0) == b'owned marker guard'
     assert os.pread(marker['guard'], 64, 0) == b'owned marker guard'
-    assert_retired(marker)
+    _assert_retired(marker)
 
 
 @pytest.mark.parametrize('error_type', [OSError, ValueError, KeyboardInterrupt, SystemExit])
@@ -114,7 +114,7 @@ def test_marker_read_retains_primary_over_cleanup_failures(marker, error_type):
     marker['stream_close_error'] = OSError('stream close failed')
     marker['raw_close_error'] = KeyboardInterrupt('raw close consumed')
     expect_primary(marker, primary)
-    assert_retired(marker)
+    _assert_retired(marker)
 
 
 @pytest.mark.parametrize('kind', ['fifo', 'oversized'])
@@ -127,19 +127,19 @@ def test_marker_pre_adoption_refusal_keeps_best_effort_close(marker, kind):
     marker['raw_close_error'] = OSError('raw close consumed')
     assert ownership._owner_pid(marker['path']) is None
     assert marker['wrappers'] == 0
-    assert_retired(marker)
+    _assert_retired(marker)
 
 
 def test_native_valid_marker_returns_current_pid(marker):
     assert ownership._owner_pid(marker['path']) == os.getpid()
-    assert_retired(marker)
+    _assert_retired(marker)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_marker_fresh_close_error_refuses_pid(marker, stage):
     marker[stage + '_close_error'] = OSError('close consumed')
     assert ownership._owner_pid(marker['path']) is None
-    assert_retired(marker)
+    _assert_retired(marker)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
@@ -149,11 +149,11 @@ def test_marker_fresh_close_cancellation_still_propagates(marker, stage):
     with pytest.raises(KeyboardInterrupt) as raised:
         ownership._owner_pid(marker['path'])
     assert raised.value is failure
-    assert_retired(marker)
+    _assert_retired(marker)
 
 
 @pytest.mark.parametrize('body', [b'not-json', b'[]'], ids=['malformed', 'non-object'])
 def test_native_invalid_marker_stays_refused(marker, body):
     marker['path'].write_bytes(body)
     assert ownership._owner_pid(marker['path']) is None
-    assert_retired(marker)
+    _assert_retired(marker)

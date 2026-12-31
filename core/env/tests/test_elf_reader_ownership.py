@@ -52,7 +52,7 @@ def reader(tmp_path, monkeypatch):
                 io.BufferedReader.close(stream)
 
 
-def assert_retired(reader):
+def _assert_retired(reader):
     assert reader.reads == [4]
     assert reader.closes == len(reader.opened) == 1
     assert all(stream.closed for stream in reader.opened + reader.wrappers)
@@ -67,7 +67,7 @@ def test_primary_read_failure_survives_consumed_close(reader, primary, cleanup):
     with pytest.raises(primary) as caught:
         reader.run()
     assert caught.value is reader.primary
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('cleanup', [None, OSError, KeyboardInterrupt])
@@ -80,7 +80,7 @@ def test_handled_read_oserror_keeps_fresh_cleanup_policy(reader, cleanup):
         assert caught.value is reader.cleanup
     else:
         assert reader.run() == {}
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt])
@@ -92,12 +92,12 @@ def test_fresh_close_failure_keeps_existing_policy(reader, cleanup):
         with pytest.raises(KeyboardInterrupt) as caught:
             reader.run()
         assert caught.value is reader.cleanup
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_native_header_admitted_without_executing_input(reader):
     assert reader.run() == {'app': reader.path}
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_non_elf_skip_keeps_fresh_cleanup_cancellation(reader):
@@ -107,4 +107,4 @@ def test_non_elf_skip_keeps_fresh_cleanup_cancellation(reader):
     with pytest.raises(KeyboardInterrupt) as caught:
         reader.run()
     assert caught.value is reader.cleanup
-    assert_retired(reader)
+    _assert_retired(reader)

@@ -60,7 +60,7 @@ def rollback(tmp_path, monkeypatch):
         handler.close()
 
 
-def assert_rolled_back(state):
+def _assert_rolled_back(state):
     assert state.attempts == ['second', 'first']
     assert not any(path.exists() for path in state.paths)
     assert not state.product.artifacts and not state.product.checksums
@@ -75,7 +75,7 @@ def test_diagnostic_failure_does_not_stop_native_rollback(rollback, primary_type
     with pytest.raises(primary_type) as caught:
         rollback.run(primary)
     assert caught.value is primary
-    assert_rolled_back(rollback)
+    _assert_rolled_back(rollback)
     assert len(rollback.diagnostics) == 1
     record = rollback.diagnostics[0]
     assert record.exc_info[1] is rollback.unlink_error
@@ -88,7 +88,7 @@ def test_successful_warning_keeps_native_rollback_policy(rollback):
     with pytest.raises(RuntimeError) as caught:
         rollback.run(primary)
     assert caught.value is primary
-    assert_rolled_back(rollback)
+    _assert_rolled_back(rollback)
     assert len(rollback.diagnostics) == 1
 
 
@@ -112,7 +112,7 @@ def test_error_without_cleanup_fault_retires_all_receipts(rollback):
     with pytest.raises(KeyboardInterrupt) as caught:
         rollback.run(primary)
     assert caught.value is primary
-    assert_rolled_back(rollback)
+    _assert_rolled_back(rollback)
     assert rollback.diagnostics == []
 
 

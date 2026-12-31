@@ -66,7 +66,7 @@ def cleanup(tmp_path, monkeypatch):
         handler.close()
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.calls == ['tagged', 'dangling']
     assert not any(path.exists() for path in state.paths)
 
@@ -81,7 +81,7 @@ def test_diagnostic_refusal_does_not_skip_second_cleanup(cleanup, primary_type, 
     with pytest.raises(type(expected)) as caught:
         cleanup.run(primary)
     assert caught.value is expected
-    assert_retired(cleanup)
+    _assert_retired(cleanup)
     assert len(cleanup.diagnostics) == 1
     assert cleanup.diagnostics[0].exc_info[1] is cleanup.first_error
     assert cleanup.diagnostics[0].args == ('owned-cleanup-scope',)
@@ -93,7 +93,7 @@ def test_two_fresh_cleanup_errors_keep_first_identity(cleanup):
     with pytest.raises(OSError) as caught:
         cleanup.run(None)
     assert caught.value is cleanup.first_error
-    assert_retired(cleanup)
+    _assert_retired(cleanup)
     assert [r.exc_info[1] for r in cleanup.diagnostics] == [cleanup.first_error, cleanup.second_error]
 
 
@@ -105,7 +105,7 @@ def test_body_error_survives_two_cleanup_and_diagnostic_errors(cleanup):
     with pytest.raises(KeyboardInterrupt) as caught:
         cleanup.run(primary)
     assert caught.value is primary
-    assert_retired(cleanup)
+    _assert_retired(cleanup)
     assert len(cleanup.diagnostics) == 2
 
 
@@ -114,13 +114,13 @@ def test_only_second_cleanup_error_is_visible(cleanup):
     with pytest.raises(SystemExit) as caught:
         cleanup.run(None)
     assert caught.value is cleanup.second_error
-    assert_retired(cleanup)
+    _assert_retired(cleanup)
     assert len(cleanup.diagnostics) == 1
 
 
 def test_healthy_callbacks_complete_without_diagnostics(cleanup):
     cleanup.run(None)
-    assert_retired(cleanup)
+    _assert_retired(cleanup)
     assert cleanup.diagnostics == []
 
 
@@ -129,5 +129,5 @@ def test_body_error_survives_healthy_cleanup(cleanup):
     with pytest.raises(ValueError) as caught:
         cleanup.run(primary)
     assert caught.value is primary
-    assert_retired(cleanup)
+    _assert_retired(cleanup)
     assert cleanup.diagnostics == []

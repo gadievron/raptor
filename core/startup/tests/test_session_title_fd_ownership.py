@@ -77,7 +77,7 @@ def read_legacy(state):
     return policy._legacy_state(state['directory'], state['path'].name)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['closes'] == 1 and not state['live']
 
 
@@ -87,7 +87,7 @@ def test_native_directory_privacy_refusal_survives_close(legacy):
     with pytest.raises(PermissionError, match='directory must be private'):
         read_legacy(legacy)
     assert not legacy['reads'] and legacy['decodes'] == 0
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 @pytest.mark.parametrize('primary_type', [OSError, MemoryError, KeyboardInterrupt, SystemExit])
@@ -99,7 +99,7 @@ def test_native_parent_metadata_primary_survives_close(legacy, primary_type):
         read_legacy(legacy)
     assert raised.value is primary
     assert legacy['decodes'] == 0
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 @pytest.mark.parametrize('kind', ['symlink', 'fifo', 'oversized'])
@@ -119,7 +119,7 @@ def test_native_child_refusal_survives_parent_close(legacy, tmp_path, kind):
         read_legacy(legacy)
     assert raised.value is legacy['read_primary']
     assert legacy['decodes'] == 0
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 @pytest.mark.parametrize('cleanup_type', [OSError, KeyboardInterrupt, SystemExit])
@@ -130,7 +130,7 @@ def test_fresh_parent_close_error_refuses_before_decode(legacy, cleanup_type):
         read_legacy(legacy)
     assert raised.value is failure
     assert len(legacy['reads']) == 1 and legacy['decodes'] == 0
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 @pytest.mark.parametrize('cleanup_type', [None, OSError, KeyboardInterrupt])
@@ -145,7 +145,7 @@ def test_missing_child_retains_fresh_parent_close_policy(legacy, cleanup_type):
             read_legacy(legacy)
         assert raised.value is failure
     assert legacy['decodes'] == 0
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 @pytest.mark.parametrize('close_fails', [False, True])
@@ -161,7 +161,7 @@ def test_file_privacy_check_remains_after_parent_close(legacy, close_fails):
         with pytest.raises(PermissionError, match='file must be private'):
             read_legacy(legacy)
     assert legacy['decodes'] == 0
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 def test_native_private_state_retains_pin_cap_and_shape(legacy):
@@ -170,7 +170,7 @@ def test_native_private_state_retains_pin_cap_and_shape(legacy):
     args, kwargs = legacy['reads'][0]
     assert args[1] == 4096
     assert kwargs == {'follow_symlinks': False, 'dir_fd': legacy['fd']}
-    assert_retired(legacy)
+    _assert_retired(legacy)
 
 
 def test_missing_legacy_parent_remains_absent(legacy):

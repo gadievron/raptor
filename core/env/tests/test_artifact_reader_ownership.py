@@ -53,7 +53,7 @@ def reader(request, tmp_path):
                 io.BufferedReader.close(stream)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.closes == len(state.opened) == 1
     assert all(stream.closed for stream in state.opened + state.wrappers)
     assert state.path.read_bytes() == state.payload
@@ -67,7 +67,7 @@ def test_unhandled_read_error_survives_consumed_close(reader, primary, cleanup):
     with pytest.raises(primary) as caught:
         reader.run()
     assert caught.value is reader.primary
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('cleanup', [None, KeyboardInterrupt])
@@ -84,7 +84,7 @@ def test_read_oserror_retains_required_or_optional_policy(reader, cleanup):
         assert caught.value is reader.cleanup
     else:
         assert reader.run() is None
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt])
@@ -96,7 +96,7 @@ def test_fresh_close_failure_retains_existing_policy(reader, cleanup):
         with pytest.raises(cleanup) as caught:
             reader.run()
         assert caught.value is reader.cleanup
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_healthy_reader_keeps_chunking_and_result(reader):
@@ -107,7 +107,7 @@ def test_healthy_reader_keeps_chunking_and_result(reader):
     else:
         assert result == reader.payload[:64]
         assert reader.reads == [64]
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_missing_input_preserves_open_error_policy(reader):

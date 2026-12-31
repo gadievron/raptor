@@ -10,7 +10,7 @@ from core.run import tmp_ownership, tmp_reaper
 from core.testing.module_bindings import patch_module_attribute
 
 
-def aged_tree(root, now):
+def _aged_tree(root, now):
     hidden = root / 'nested'
     hidden.mkdir(parents=True)
     leaf = hidden / 'output'
@@ -50,7 +50,7 @@ def activity_fault(monkeypatch, phase, failure, root, leaf, reached):
 def test_activity_errors_retain_an_unjudgeable_tree(tmp_path, monkeypatch, phase, error):
     now = time.time()
     root = tmp_path / 'candidate'
-    _, leaf = aged_tree(root, now)
+    _, leaf = _aged_tree(root, now)
     reached = []
     failure = OSError(error, 'owned activity probe failure')
     activity_fault(monkeypatch, phase, failure, root, leaf, reached)
@@ -64,7 +64,7 @@ def test_activity_errors_retain_an_unjudgeable_tree(tmp_path, monkeypatch, phase
 def test_activity_probe_does_not_swallow_cancellation(tmp_path, monkeypatch, phase, failure_type):
     now = time.time()
     root = tmp_path / 'candidate'
-    _, leaf = aged_tree(root, now)
+    _, leaf = _aged_tree(root, now)
     failure = failure_type('cancelled activity probe')
     reached = []
     activity_fault(monkeypatch, phase, failure, root, leaf, reached)
@@ -77,7 +77,7 @@ def test_activity_probe_does_not_swallow_cancellation(tmp_path, monkeypatch, pha
 def test_readable_activity_and_processed_entry_budget_remain_meaningful(tmp_path, monkeypatch):
     now = time.time()
     root = tmp_path / 'candidate'
-    _, leaf = aged_tree(root, now)
+    _, leaf = _aged_tree(root, now)
     assert not tmp_reaper._recent_activity(root, now, 3600)
     os.utime(leaf, (now, now))
     assert tmp_reaper._recent_activity(root, now, 3600)
@@ -90,8 +90,8 @@ def test_readable_activity_and_processed_entry_budget_remain_meaningful(tmp_path
 def test_unreadable_subtree_is_retained_while_old_readable_sibling_reaps(tmp_path, monkeypatch, sweep):
     now = time.time()
     blocked, stale = tmp_path / 'raptor-llm-blocked', tmp_path / 'raptor-llm-stale'
-    hidden, fresh = aged_tree(blocked, now)
-    aged_tree(stale, now)
+    hidden, fresh = _aged_tree(blocked, now)
+    _aged_tree(stale, now)
     os.utime(fresh, (now, now))
     removals = []
     original = tmp_reaper.rmtree_hardened

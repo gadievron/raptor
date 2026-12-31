@@ -22,7 +22,7 @@ def sweep_root(tmp_path, monkeypatch):
     return tmp_path
 
 
-def directory(root, suffix, pid=DEAD):
+def _directory(root, suffix, pid=DEAD):
     path = root / (PREFIX + suffix)
     path.mkdir()
     if pid is not None:
@@ -36,7 +36,7 @@ def directory(root, suffix, pid=DEAD):
 @pytest.mark.parametrize("prefix", ["", ".", "..", "/", "../", "a/", "a\\", " ", "raptor", "ab", "--", None, 123, "r\x00-", "ré-"],
                          ids=["empty", "dot", "parent", "root", "traversal", "slash", "backslash", "space", "undelimited", "short", "ambiguous", "none", "integer", "nul", "unicode"])
 def test_invalid_prefix_never_selects_any_directory(sweep_root, prefix):
-    candidate = directory(sweep_root, "old", pid=None)
+    candidate = _directory(sweep_root, "old", pid=None)
     assert owner.sweep_dead_owner_dirs(prefix) == []
     assert candidate.is_dir()
 
@@ -44,7 +44,7 @@ def test_invalid_prefix_never_selects_any_directory(sweep_root, prefix):
 @pytest.mark.parametrize("age", [float("nan"), float("inf"), float("-inf"), -1, 0, True, None, "old"],
                          ids=["nan", "infinite", "negative-infinite", "negative", "zero", "boolean", "none", "text"])
 def test_invalid_grace_permits_no_deletion(sweep_root, age):
-    candidate = directory(sweep_root, "old", pid=None)
+    candidate = _directory(sweep_root, "old", pid=None)
     assert owner.sweep_dead_owner_dirs(PREFIX, legacy_max_age_s=age) == []
     assert candidate.is_dir()
 
@@ -58,7 +58,7 @@ def test_exact_prefix_name_is_not_a_minted_workspace(sweep_root):
 
 
 def test_shared_namespace_refusal_keeps_marked_directories(sweep_root, monkeypatch):
-    candidate = directory(sweep_root, "marked")
+    candidate = _directory(sweep_root, "marked")
     monkeypatch.setattr(owner, "_pid_alive", tmp_reaper._pid_alive)
     monkeypatch.setattr(tmp_reaper, "_in_child_pid_ns", lambda: True)
     def no_signal(*args):
@@ -69,15 +69,15 @@ def test_shared_namespace_refusal_keeps_marked_directories(sweep_root, monkeypat
 
 
 def test_overflowing_pid_does_not_abort_remaining_cleanup(sweep_root, monkeypatch):
-    unknown = directory(sweep_root, "unknown", pid=2**200)
-    reclaim = directory(sweep_root, "legacy", pid=None)
+    unknown = _directory(sweep_root, "unknown", pid=2**200)
+    reclaim = _directory(sweep_root, "legacy", pid=None)
     monkeypatch.setattr(owner, "_pid_alive", tmp_reaper._pid_alive)
     assert owner.sweep_dead_owner_dirs(PREFIX) == [reclaim]
     assert unknown.exists() and not reclaim.exists()
 
 
 def test_init_pid_is_retained_without_a_signal_probe(sweep_root, monkeypatch):
-    candidate = directory(sweep_root, "init", pid=1)
+    candidate = _directory(sweep_root, "init", pid=1)
     monkeypatch.setattr(owner, "_pid_alive", tmp_reaper._pid_alive)
     def no_signal(*args):
         pytest.fail("init must be retained without a signal probe")
@@ -89,7 +89,7 @@ def test_init_pid_is_retained_without_a_signal_probe(sweep_root, monkeypatch):
 @pytest.mark.parametrize("change", ["new-owner", "stamp-legacy", "refresh-legacy", "owner-disappears", "reused-pid"])
 def test_changed_ownership_or_activity_survives_final_check(sweep_root, monkeypatch, change):
     legacy = change in ("stamp-legacy", "refresh-legacy")
-    candidate = directory(sweep_root, "candidate", pid=None if legacy else DEAD)
+    candidate = _directory(sweep_root, "candidate", pid=None if legacy else DEAD)
     marker = candidate / owner.OWNER_MARKER_NAME
     probes = []
     def in_use(path, cwds):
@@ -112,7 +112,7 @@ def test_changed_ownership_or_activity_survives_final_check(sweep_root, monkeypa
 
 @pytest.mark.parametrize("recent", [False, True], ids=["stale-leaf", "active-leaf"])
 def test_legacy_workspace_checks_internal_activity(sweep_root, recent):
-    candidate = directory(sweep_root, "legacy", pid=None)
+    candidate = _directory(sweep_root, "legacy", pid=None)
     child = candidate / "objects"
     child.mkdir()
     leaf = child / "data"
@@ -129,9 +129,9 @@ def test_legacy_workspace_checks_internal_activity(sweep_root, recent):
 
 @pytest.mark.parametrize("phase", ["probe", "remove", "verify"])
 def test_one_directory_error_does_not_lose_other_receipts(sweep_root, monkeypatch, phase):
-    first = directory(sweep_root, "first")
-    blocked = directory(sweep_root, "blocked")
-    last = directory(sweep_root, "last")
+    first = _directory(sweep_root, "first")
+    blocked = _directory(sweep_root, "blocked")
+    last = _directory(sweep_root, "last")
     if phase == "probe":
         def in_use(path, cwds):
             if path == blocked:
@@ -158,14 +158,14 @@ def test_one_directory_error_does_not_lose_other_receipts(sweep_root, monkeypatc
 
 
 def test_false_removal_result_does_not_report_success(sweep_root, monkeypatch):
-    candidate = directory(sweep_root, "blocked")
+    candidate = _directory(sweep_root, "blocked")
     monkeypatch.setattr(owner, "rmtree_hardened", lambda path: False)
     assert owner.sweep_dead_owner_dirs(PREFIX) == []
     assert candidate.exists()
 
 
 def test_dangling_replacement_is_not_reported_as_removed(sweep_root, monkeypatch):
-    candidate = directory(sweep_root, "candidate")
+    candidate = _directory(sweep_root, "candidate")
     def remove(path):
         path.rename(sweep_root / "retired")
         path.symlink_to("missing")
@@ -177,7 +177,7 @@ def test_dangling_replacement_is_not_reported_as_removed(sweep_root, monkeypatch
 
 @pytest.mark.parametrize("change", ["directory", "symlink"])
 def test_replaced_candidate_is_not_removed(sweep_root, monkeypatch, change):
-    candidate = directory(sweep_root, "candidate")
+    candidate = _directory(sweep_root, "candidate")
     borrowed = sweep_root / "borrowed"
     borrowed.mkdir()
     (borrowed / "keep").write_text("retain")
@@ -196,7 +196,7 @@ def test_replaced_candidate_is_not_removed(sweep_root, monkeypatch, change):
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit])
 def test_cancellation_is_not_swallowed(sweep_root, monkeypatch, error):
-    candidate = directory(sweep_root, "candidate")
+    candidate = _directory(sweep_root, "candidate")
     def in_use(*a):
         raise error("cancel")
     monkeypatch.setattr(owner, "_dir_in_use", in_use)
