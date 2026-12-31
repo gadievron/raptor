@@ -307,8 +307,9 @@ A capability probe runs before every campaign, checking for:
 - AFL++ -- `afl-fuzz`, `afl-clang-fast` (or `afl-clang-lto`, `afl-gcc`),
   `afl-showmap`, `afl-cmin`, `afl-tmin`.
 - AFL++ version (extracted from `afl-fuzz --help`).
-- AFL++ shared memory (macOS only) -- tests whether shmget() works.  If it
-  fails, run `sudo afl-system-config`.
+- AFL++ shared memory -- tests whether shmget() works.  On macOS, run
+  `sudo afl-system-config`.  On Linux, RAPTOR's debug sandbox blocks
+  System V shared memory; the runtime detects this and reports it.
 
 **Compiler and sanitiser support:**
 
@@ -316,6 +317,16 @@ A capability probe runs before every campaign, checking for:
 - AddressSanitizer (`-fsanitize=address`).
 - UndefinedBehaviorSanitizer (`-fsanitize=undefined`).
 - MemorySanitizer (`-fsanitize=memory`).
+
+**System configuration:**
+
+- **core_pattern:** On Linux, if `/proc/sys/kernel/core_pattern` pipes
+  to an external handler (apport, systemd-coredump, abrt), the handler
+  delays process termination past AFL's per-execution timeout, causing
+  AFL to misclassify genuine crashes as hangs.  RAPTOR detects this
+  automatically and raises the per-execution timeout to 5 000 ms.  For
+  best results, set a plain core pattern before fuzzing:
+  `sudo sh -c 'echo core > /proc/sys/kernel/core_pattern'`
 
 **Coverage tools:**
 

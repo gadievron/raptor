@@ -118,6 +118,13 @@ _MAX_SHOWMAP_MAP_BYTES = 16 * 1024 * 1024
 _MAX_STATS_BYTES = 1024 * 1024
 _SHOWMAP_CONSOLE_TAIL_BYTES = 64 * 1024
 
+# When core_pattern pipes to an external handler (apport, systemd-
+# coredump, abrt), the handler delays process termination past a low
+# per-execution timeout, causing AFL to misclassify crashes as hangs.
+# 5 000 ms gives the handler time to finish while remaining fast
+# enough for practical fuzzing.
+_PIPED_CORE_TIMEOUT_FLOOR_MS = 5000
+
 # Aggregate campaign-scratch ceiling (MiB). The sandbox's RLIMIT_FSIZE
 # bounds each FILE the fuzzed target writes, not the TREE: AFL queue
 # entries, crash/corpus files and tool temp files are many separate
@@ -844,7 +851,7 @@ class AFLRunner:
             logger.info("✓ Binary appears to be AFL-instrumented")
         else:
             logger.warning("⚠ Binary does not appear to be AFL-instrumented")
-            logger.warning("  Consider recompiling with afl-gcc/afl-clang for better results")
+            logger.warning("  Consider recompiling with afl-clang-fast (or afl-gcc) for better results")
             logger.warning("  Falling back to a binary-only mode (QEMU/FRIDA)")
 
         return is_instrumented
@@ -917,14 +924,19 @@ class AFLRunner:
         )
         return chosen
 
+    _core_pattern_piped: bool = False
+
     def _check_afl_compatibility(self) -> None:
         """Check if the system is compatible with AFL++."""
         import platform
-        
+
+        if platform.system() == "Linux":
+            self._check_core_pattern()
+
         # Check if we're on macOS
         if platform.system() == "Darwin":
             logger.info("macOS detected - checking AFL compatibility...")
-            
+
             # Try to run afl-fuzz with a simple help command to check shared memory
             try:
                 result = _run_trusted(
@@ -933,7 +945,7 @@ class AFLRunner:
                     text=True,
                     timeout=10
                 )
-                
+
                 # If afl-fuzz --help fails with shmget error, the system needs configuration
                 if "shmget" in result.stderr or "No space left on device" in result.stderr:
                     logger.error("✗ AFL shared memory configuration issue detected!")
@@ -944,7 +956,7 @@ class AFLRunner:
                     logger.error("   Alternative: Use pre-compiled binaries without AFL instrumentation")
                     msg = "AFL shared memory not configured on macOS"
                     raise RuntimeError(msg)
-                    
+
             except subprocess.TimeoutExpired:
                 logger.warning("AFL --help command timed out")
             except FileNotFoundError:
@@ -953,6 +965,32 @@ class AFLRunner:
                 raise RuntimeError(msg) from None
             except Exception as e:  # noqa: BLE001 — advisory pre-flight check only
                 logger.warning("AFL compatibility check failed: %s", e)
+
+    def _check_core_pattern(self) -> None:
+        """Detect piped core_pattern that causes crash misclassification.
+
+        When /proc/sys/kernel/core_pattern starts with '|' (apport,
+        systemd-coredump, abrt), the external handler delays process
+        termination past AFL's per-execution timeout.  AFL then
+        classifies genuine crashes as hangs and writes them to hangs/
+        instead of crashes/.  The workaround is a higher -t timeout
+        so the handler finishes before AFL gives up.
+        """
+        try:
+            pattern = Path("/proc/sys/kernel/core_pattern").read_text().strip()
+        except OSError:
+            return
+        if pattern.startswith("|"):
+            self._core_pattern_piped = True
+            handler = pattern.split()[0].lstrip("|").rsplit("/", 1)[-1]
+            logger.warning(
+                "⚠ core_pattern pipes to %s — AFL may classify crashes "
+                "as hangs if the per-execution timeout is too low.  "
+                "RAPTOR raises the timeout floor to %dms automatically.  "
+                "To fix permanently: "
+                "sudo sh -c 'echo core > /proc/sys/kernel/core_pattern'",
+                handler, _PIPED_CORE_TIMEOUT_FLOOR_MS,
+            )
 
     def check_binary_sanitizers(self) -> bool:
         """Check if binary is compiled with sanitizers like ASAN.
@@ -1068,14 +1106,14 @@ class AFLRunner:
         print("2. Sanitizers (for detecting more bugs)")
         print()
         print("Example commands:")
-        print("  # For C/C++ with AFL-gcc:")
-        print("  AFL_CC=afl-gcc AFL_CXX=afl-g++ CC=afl-gcc CXX=afl-g++ \\")
+        print("  # For C/C++ with AFL++ (recommended):")
+        print("  CC=afl-clang-fast CXX=afl-clang-fast++ \\")
         print("  CFLAGS='-fsanitize=address -fsanitize=undefined' \\")
         print("  CXXFLAGS='-fsanitize=address -fsanitize=undefined' \\")
         print("  make clean && make")
         print()
-        print("  # For C/C++ with AFL-clang:")
-        print("  AFL_CC=afl-clang AFL_CXX=afl-clang++ CC=afl-clang CXX=afl-clang++ \\")
+        print("  # For C/C++ with AFL-gcc (legacy fallback):")
+        print("  CC=afl-gcc CXX=afl-g++ \\")
         print("  CFLAGS='-fsanitize=address -fsanitize=undefined' \\")
         print("  CXXFLAGS='-fsanitize=address -fsanitize=undefined' \\")
         print("  make clean && make")
@@ -1119,6 +1157,14 @@ class AFLRunner:
 
         # Pre-flight check for AFL compatibility
         self._check_afl_compatibility()
+
+        if self._core_pattern_piped and timeout_ms < _PIPED_CORE_TIMEOUT_FLOOR_MS:
+            logger.warning(
+                "Raising per-execution timeout from %dms to %dms "
+                "(piped core_pattern detected)",
+                timeout_ms, _PIPED_CORE_TIMEOUT_FLOOR_MS,
+            )
+            timeout_ms = _PIPED_CORE_TIMEOUT_FLOOR_MS
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1191,14 +1237,14 @@ class AFLRunner:
                 logger.info("Starting AFL instance: %s", instance_name)
                 logger.debug("Command: %s", ' '.join(cmd))
 
-                # AFL refuses to run if the host's core_pattern pipes cores (apport,
-                # systemd-coredump) or the CPU governor is not 'performance'. Both
-                # are the default on modern Linux desktops, and both are outside
-                # RAPTOR's control — asking the operator to tune them for every
-                # fuzzing run is not realistic. Setting these env vars tells AFL
-                # to tolerate both: we lose a small amount of speed and the
-                # guarantee that external cores are captured (AFL still writes its
-                # own crash artefacts under crashes/).
+                # AFL_SKIP_CPUFREQ: AFL warns when the CPU governor is
+                # not 'performance' — the default on modern desktops.
+                # AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES: suppresses the
+                # piped-core_pattern startup error.  The actual crash-
+                # detection fix is the timeout floor applied above in
+                # run_fuzzing — without it, the core handler delays
+                # process death past the timeout and AFL misclassifies
+                # crashes as hangs.
                 # Use get_safe_env() as the base, NOT os.environ.copy().
                 # Pre-fix the AFL subprocess inherited the operator's
                 # FULL environment including any RAPTOR-internal vars
