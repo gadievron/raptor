@@ -12,6 +12,7 @@
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_integration.py": "e3e98a4128fb296ade327e627d5eb0e913521cdbd2db1f0ab43261d70ed958d9",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py": "a8a0a240e86b0dbce91bbe5bbff1189a0d27200ed37b062459af7a25c5a8df41",
     ".devcontainer/test_devcontainer.py": "00c05a56b81f19a6fe0bd9890c0bee220f3c2954d70dd69e48770c6cc0f2ab62",
+    ".github/evals/conftest.py": "08a04b4243cdd152df2397db2544c6789612c4ad8eddbaa9da9ebff68b47deeb",
     ".github/scripts/ast_census.py": "8c53e7c6bcb2bf709becd7261842727f8351a3087ef4f070b287571bd12c3b43",
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
     ".github/scripts/check_env_docs.py": "511864d3af04ba54ec1678965bf012955a9475f1f466e0fb5c5255ddb1166824",
