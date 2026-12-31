@@ -7,7 +7,7 @@ from core.recall import flip_gate as gate
 from core.recall.score import LABEL_CLASS
 
 
-def owned_pair():
+def _owned_pair():
     baseline = {
         "label_class": LABEL_CLASS, "manifest": "owned", "language": "c",
         "profile": "agentic", "pinned_sha": "a" * 40,
@@ -30,7 +30,7 @@ def no_report_load(monkeypatch):
 @pytest.mark.parametrize("side", ["baseline", "candidate"])
 @pytest.mark.parametrize("field", ["expected_total", "found_total"])
 def test_boolean_counts_are_refused(side, field):
-    base, cand = owned_pair()
+    base, cand = _owned_pair()
     report = (base if side == "baseline" else cand)["owned"]
     report[field] = bool(report[field])
     before = deepcopy((base, cand))
@@ -40,7 +40,7 @@ def test_boolean_counts_are_refused(side, field):
 
 
 def test_real_integer_counts_keep_successful_uplift():
-    base, cand = owned_pair()
+    base, cand = _owned_pair()
     before = deepcopy((base, cand))
     assert gate.evaluate_flip_gate(base, cand)["passed"]
     assert (base, cand) == before
@@ -48,7 +48,7 @@ def test_real_integer_counts_keep_successful_uplift():
 
 @pytest.mark.parametrize("field", ["expected_total", "found_total"])
 def test_malformed_integer_shaped_reports_reach_refusal(field):
-    base, _ = owned_pair()
+    base, _ = _owned_pair()
     report = base["owned"]
     report[field] = bool(report[field])
     # Keep recognizable malformed reports in directory comparisons so the

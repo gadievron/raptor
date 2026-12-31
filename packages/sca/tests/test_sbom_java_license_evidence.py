@@ -10,11 +10,11 @@ import pytest
 from packages.sca import sbom_java_license_evidence as module
 
 
-def sha(data):
+def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def archive(
+def _archive(
     classes=None,
     *,
     creator="17.0.6 (Debian)",
@@ -47,10 +47,10 @@ def archive(
 @pytest.fixture
 def evidence(monkeypatch):
     rule = deepcopy(module._rules()[0])
-    data = archive()
-    rule["classes"] = {"gnu/gettext/Example.class": sha(b"class bytes")}
-    rule["copyright_sha256"] = sha(b"copyright and source grant")
-    rule["common_licenses"] = {"GPL-3": sha(b"complete GPL terms")}
+    data = _archive()
+    rule["classes"] = {"gnu/gettext/Example.class": _sha(b"class bytes")}
+    rule["copyright_sha256"] = _sha(b"copyright and source grant")
+    rule["common_licenses"] = {"GPL-3": _sha(b"complete GPL terms")}
     monkeypatch.setattr(module, "_rules", lambda: [rule])
     path, origin, blob = (
         "/usr/share/java/gettext.jar",
@@ -71,7 +71,7 @@ def evidence(monkeypatch):
         "path": path,
         "catalogue_layer_diff_id": origin,
         "layer_blob_digest": blob,
-        "sha256": sha(data),
+        "sha256": _sha(data),
         "size": len(data),
         "method": "verified_image_layer",
     }
@@ -86,14 +86,14 @@ def evidence(monkeypatch):
                 "path": path,
                 "catalogue_layer_diff_id": origin,
                 "layer_blob_digest": blob,
-                "sha256": sha(payload),
+                "sha256": _sha(payload),
                 "size": len(payload),
                 "content_kind": "notice_candidate",
-                "notice_file": "notices/sha256/" + sha(payload),
+                "notice_file": "notices/sha256/" + _sha(payload),
                 "visibility": "catalogue_location",
             }
         )
-        blobs[sha(payload)] = payload
+        blobs[_sha(payload)] = payload
     context = {
         "owner_package_id": "owner",
         "owner_name": "gettext",
@@ -105,7 +105,7 @@ def evidence(monkeypatch):
                 "catalogue_layer_diff_id": origin,
                 "layer_blob_digest": blob,
                 "verification": "verified_image_bytes_match_inventory_checksum",
-                "captured_sha256": sha(data),
+                "captured_sha256": _sha(data),
             }
         ],
     }
@@ -119,7 +119,7 @@ def test_recovery_retains_specific_source_grant_identity_and_notices(evidence):
     assert declaration["basis"] == "reviewed_java_class_payload"
     assert declaration["identity"] == next(iter(evidence[2].values()))[0]
     assert declaration["class_sha256"] == {
-        "gnu/gettext/Example.class": sha(b"class bytes")
+        "gnu/gettext/Example.class": _sha(b"class bytes")
     }
     assert declaration["original_catalogue_licenses"] == []
     assert len(notices) == 2
@@ -134,9 +134,9 @@ def test_version_and_packaging_metadata_changes_reuse_identical_classes(evidence
     context["owner_version"] = "0.22-1"
     key = next(iter(verified))
     measurement = verified[key][0]
-    data = archive(creator="17.0.19 (Debian)")
-    verified[key] = (dict(measurement, sha256=sha(data), size=len(data)), data)
-    context["matched_locations"][0]["captured_sha256"] = sha(data)
+    data = _archive(creator="17.0.19 (Debian)")
+    verified[key] = (dict(measurement, sha256=_sha(data), size=len(data)), data)
+    context["matched_locations"][0]["captured_sha256"] = _sha(data)
     assert (
         module.recover_java_license(artifact, package, verified, native, rows, blobs)[
             0
@@ -209,7 +209,7 @@ def test_unbound_identity_or_notice_evidence_stays_unresolved(evidence, change):
     elif change == "copyright":
         blobs[rows[0]["sha256"]] = b"changed grant"
     elif change == "common-text":
-        rows[1]["sha256"] = sha(b"changed")
+        rows[1]["sha256"] = _sha(b"changed")
         blobs[rows[1]["sha256"]] = b"changed"
     elif change == "missing-common":
         rows.pop()
@@ -238,15 +238,15 @@ def test_review_does_not_replace_existing_or_non_grant_claims(evidence, claims):
 @pytest.mark.parametrize(
     "data",
     [
-        archive({"gnu/gettext/Example.class": b"changed"}),
-        archive({"gnu/gettext/Example.class": b"class bytes", "Other.class": b"extra"}),
-        archive({"gnu/gettext/Other.class": b"class bytes"}),
-        archive(extra_manifest="Class-Path: external.jar\r\n"),
-        archive(extra_manifest="Created-By: duplicate\r\n"),
-        archive(creator="unreviewed vendor"),
-        archive(comment=b"custom terms"),
-        b"MZ" + archive(),
-        archive() + b"trailing payload",
+        _archive({"gnu/gettext/Example.class": b"changed"}),
+        _archive({"gnu/gettext/Example.class": b"class bytes", "Other.class": b"extra"}),
+        _archive({"gnu/gettext/Other.class": b"class bytes"}),
+        _archive(extra_manifest="Class-Path: external.jar\r\n"),
+        _archive(extra_manifest="Created-By: duplicate\r\n"),
+        _archive(creator="unreviewed vendor"),
+        _archive(comment=b"custom terms"),
+        b"MZ" + _archive(),
+        _archive() + b"trailing payload",
         b"not a jar",
     ],
     ids=[
@@ -259,10 +259,10 @@ def test_changed_payload_or_unreviewed_manifest_stays_unresolved(evidence, data)
     artifact, package, verified, native, rows, blobs = evidence
     key = next(iter(verified))
     measurement = verified[key][0]
-    verified[key] = (dict(measurement, sha256=sha(data), size=len(data)), data)
+    verified[key] = (dict(measurement, sha256=_sha(data), size=len(data)), data)
     package["distro_owner_context"]["checksum_matched_notices"][0]["matched_locations"][
         0
-    ]["captured_sha256"] = sha(data)
+    ]["captured_sha256"] = _sha(data)
     assert (
         module.recover_java_license(artifact, package, verified, native, rows, blobs)
         is None
@@ -270,12 +270,12 @@ def test_changed_payload_or_unreviewed_manifest_stays_unresolved(evidence, data)
 
 
 def test_duplicate_class_members_and_oversize_archives_are_refused():
-    assert module._class_hashes(archive(duplicate=True)) is None
+    assert module._class_hashes(_archive(duplicate=True)) is None
     assert (
-        module._class_hashes(archive({"Example.class": b"x" * (32 * 1024 + 1)})) is None
+        module._class_hashes(_archive({"Example.class": b"x" * (32 * 1024 + 1)})) is None
     )
     assert (
-        module._class_hashes(archive({"Example.class": b"x" * module.MAX_JAR_BYTES}))
+        module._class_hashes(_archive({"Example.class": b"x" * module.MAX_JAR_BYTES}))
         is None
     )
 

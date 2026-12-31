@@ -6,7 +6,7 @@ import pytest
 from core.recall.verify_enforced import verify_enforced_paths
 
 
-def write_records(tmp_path, lines):
+def _write_records(tmp_path, lines):
     path = tmp_path / "owned.jsonl"
     records = [{"file_path": "owned.c", "line": line,
                 "verdict": "sanitizer_dominated", "reason": str(i)}
@@ -18,7 +18,7 @@ def write_records(tmp_path, lines):
 @pytest.mark.parametrize("line", ["unknown", [1], {"line": 1}, 1.5])
 @pytest.mark.parametrize("file_level", [False, True])
 def test_unplaced_records_sort_without_losing_raw_values(tmp_path, line, file_level):
-    path = write_records(tmp_path, [line, None])
+    path = _write_records(tmp_path, [line, None])
     before = path.read_bytes()
     entry = {"id": "owned", "file": "owned.c", "cwe": "CWE-79",
              "line_start": None if file_level else 100, "line_end": None}
@@ -32,7 +32,7 @@ def test_unplaced_records_sort_without_losing_raw_values(tmp_path, line, file_le
 
 
 def test_actual_integer_lines_keep_numeric_order(tmp_path):
-    path = write_records(tmp_path, [103, 101, 102])
+    path = _write_records(tmp_path, [103, 101, 102])
     entry = {"id": "owned", "file": "owned.c", "line_start": 100, "line_end": 110}
     result = verify_enforced_paths(path, [entry], line_drift=0)
     assert [r["record_line"] for r in result["reviews"]] == [101, 102, 103]

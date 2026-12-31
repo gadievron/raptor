@@ -33,7 +33,7 @@ def layout(request, tmp_path):
     return SimpleNamespace(root=root, target=target, payload=payload, other=other, kind=kind)
 
 
-def prune(layout, policy, dry_run):
+def _prune(layout, policy, dry_run):
     return budget.prune_cache(
         layout.root, max_age_days=30 if policy == 'age' else 36500,
         stress_max_age_days=7 if policy == 'age' else 36500,
@@ -68,7 +68,7 @@ def test_changed_units_are_retained_and_other_units_continue(layout, monkeypatch
                 (layout.target / 'keep').write_bytes(b'latest')
         return units
     monkeypatch.setattr(budget, '_units', changed)
-    result = prune(layout, policy, dry_run)
+    result = _prune(layout, policy, dry_run)
     assert result.errors >= 1
     assert result.files_removed == 1 and result.bytes_freed == 6
     assert layout.other.exists() == dry_run
@@ -89,7 +89,7 @@ def test_incomplete_whole_directory_scan_never_authorizes_removal(layout, monkey
         if path == layout.target:
             result.errors += 1
     monkeypatch.setattr(budget, '_walk', incomplete)
-    result = prune(layout, policy, dry_run)
+    result = _prune(layout, policy, dry_run)
     assert result.errors >= 1 and result.files_removed == 1
     assert layout.payload.read_bytes() == b'cached'
     assert layout.other.exists() == dry_run
@@ -111,7 +111,7 @@ def test_whole_directory_generation_digest_detects_preserved_aggregate_usage(lay
             staged.replace(layout.payload)
         return units
     monkeypatch.setattr(budget, '_units', changed)
-    result = prune(layout, 'size', False)
+    result = _prune(layout, 'size', False)
     assert result.errors >= 1 and layout.target.exists()
     assert not layout.other.exists()
 
@@ -125,7 +125,7 @@ def test_post_removal_dangling_replacement_is_not_reported_as_freed(layout, monk
             path.symlink_to('missing-replacement')
         return result
     monkeypatch.setattr(budget, 'rmtree_hardened', replace)
-    result = prune(layout, 'size', False)
+    result = _prune(layout, 'size', False)
     assert layout.target.is_symlink()
     assert result.errors >= 1 and result.files_removed == 1
     assert result.bytes_remaining == 6
