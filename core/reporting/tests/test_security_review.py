@@ -12,7 +12,7 @@ from core.reporting.renderers import render_document
 from core.reporting.writer import load_committed_report, publish_report, regenerate
 
 
-def sample():
+def _sample():
     context = ReportContext("scan", "fixture", state="completed")
     return context, build_document(context)
 
@@ -20,7 +20,7 @@ def sample():
 @pytest.mark.parametrize("label", ["x] ![unexpected image", "x\\] ![unexpected image", "[nested] ![image"])
 def test_link_label_cannot_turn_link_into_an_autofetch_image(label):
     MarkdownIt = pytest.importorskip("markdown_it").MarkdownIt
-    _, document = sample()
+    _, document = _sample()
     document.blocks = [Block("paragraph", inline=[Inline("link", label, "https://example.invalid/reference")])]
     rendered = render_document(document).content.decode()
     html = MarkdownIt().render(rendered)
@@ -35,7 +35,7 @@ def test_link_label_cannot_turn_link_into_an_autofetch_image(label):
 ])
 def test_separately_sanitised_fragments_cannot_compose_autofetch_markup(body, parts):
     MarkdownIt = pytest.importorskip("markdown_it").MarkdownIt
-    _, document = sample()
+    _, document = _sample()
     document.blocks = [Block("paragraph", text=body, inline=parts)]
     html = MarkdownIt().render(render_document(document).content.decode())
     assert "<img" not in html
@@ -43,7 +43,7 @@ def test_separately_sanitised_fragments_cannot_compose_autofetch_markup(body, pa
 
 @pytest.mark.parametrize("key", ["key\x00with\x1bcontrols", "key\ud800", "key\ufffe", 'key\"/><script>'])
 def test_xml_keys_and_values_remain_parseable_inert_data(key):
-    _, document = sample()
+    _, document = _sample()
     document.metadata[key] = key
     document.extensions[key] = {key: key}
     root = ElementTree.fromstring(render_document(document, "xml").content)
@@ -53,7 +53,7 @@ def test_xml_keys_and_values_remain_parseable_inert_data(key):
 
 @pytest.mark.parametrize("filename", ["manifest.json", "report-context.json", "report-document.json", "summary.json", "reporting-input.json", "findings-import.json"])
 def test_payload_filename_overrides_cannot_replace_persistence_even_with_external_mirror(tmp_path, filename):
-    context, document = sample()
+    context, document = _sample()
     directory = tmp_path / "run"
     external = tmp_path / "external.json"
     options = ReportOptions(formats=("json",), filenames=(("json", filename),), output=external)
@@ -64,7 +64,7 @@ def test_payload_filename_overrides_cannot_replace_persistence_even_with_externa
 
 @pytest.mark.parametrize("filename", ["reporting-input.json", "findings-import.json"])
 def test_publication_and_regeneration_preserve_lineage_state(tmp_path, filename):
-    context, document = sample()
+    context, document = _sample()
     publish_report(context, document, tmp_path)
     protected = tmp_path / filename
     protected.write_bytes(b"existing lineage state")
@@ -76,7 +76,7 @@ def test_publication_and_regeneration_preserve_lineage_state(tmp_path, filename)
 
 
 def test_destination_alias_cannot_bypass_reserved_state_guard(tmp_path):
-    context, document = sample()
+    context, document = _sample()
     protected = tmp_path / "reporting-input.json"
     protected.write_bytes(b"retained")
     alias = tmp_path / "innocuous.json"
@@ -87,7 +87,7 @@ def test_destination_alias_cannot_bypass_reserved_state_guard(tmp_path):
 
 
 def test_implicit_manifest_cannot_follow_a_symlink(tmp_path):
-    context, document = sample()
+    context, document = _sample()
     publish_report(context, document, tmp_path)
     pointer = tmp_path / "reporting-manifest.json"
     external = tmp_path / "other.json"
@@ -99,7 +99,7 @@ def test_implicit_manifest_cannot_follow_a_symlink(tmp_path):
 
 @pytest.mark.parametrize("name", ["reporting-manifest.json", "generation-manifest"])
 def test_deep_json_manifest_is_a_typed_refusal(tmp_path, name):
-    context, document = sample()
+    context, document = _sample()
     published = publish_report(context, document, tmp_path)
     target = tmp_path / "reporting-manifest.json" if name == "reporting-manifest.json" else tmp_path / ".reporting" / published.generation / "manifest.json"
     target.write_text("[" * 2000 + "0" + "]" * 2000)
@@ -139,7 +139,7 @@ def test_malformed_identity_fields_are_typed_refusals(field, value):
     'flowchart LR\nA["&#60;img src=/private-image&#62;"]',
 ])
 def test_unsupported_mermaid_configuration_and_resources_use_text_fallback(source):
-    _, document = sample()
+    _, document = _sample()
     document.blocks = [Block("diagram", text="Recorded graph", extensions={"mermaid": source})]
     rendered = render_document(document)
     assert b"```mermaid" not in rendered.content
@@ -171,7 +171,7 @@ def test_format_diagnostics_are_sanitised_at_terminal_boundary(tmp_path, monkeyp
         content = original(document, format)
         return RenderedReport(content.content, ("fixture\x1b[31m\nFORGED",))
     monkeypatch.setattr("core.reporting.writer.render_document", render)
-    context, document = sample()
+    context, document = _sample()
     complete_reporting(context, tmp_path, document=document, stream=sys.stdout)
     text = capsys.readouterr().out
     assert "\x1b" not in text and "\\x1b" in text and "\nFORGED" not in text
@@ -187,7 +187,7 @@ def test_accounting_quick_view_is_bounded():
 
 def test_reporting_generation_reader_refuses_intermediate_directory_swap(tmp_path, monkeypatch):
     import core.reporting.writer as writer
-    context, document = sample()
+    context, document = _sample()
     publish_report(context, document, tmp_path)
     external = tmp_path / "outside"
     external.mkdir()
@@ -219,7 +219,7 @@ def test_publication_refuses_reporting_directory_swap_after_preflight(tmp_path, 
             (directory / ".reporting").symlink_to(outside, target_is_directory=True)
         return result
     monkeypatch.setattr(writer, "_owned_dir", swap)
-    context, document = sample()
+    context, document = _sample()
     with pytest.raises(OSError):
         publish_report(context, document, directory)
     assert not list(outside.iterdir())
@@ -237,7 +237,7 @@ def test_absolute_mirror_inside_relative_output_keeps_the_output_root_anchor(tmp
             observed.append(kwargs.get("root"))
         return original(path, content, **kwargs)
     monkeypatch.setattr(writer, "write_bytes_atomically", observe)
-    context, document = sample()
+    context, document = _sample()
     publish_report(context, document, Path("run"), options=ReportOptions(output=mirror))
     assert observed == [tmp_path / "run"]
 
@@ -248,7 +248,7 @@ def test_unexpected_renderer_failure_cannot_abort_other_formats(tmp_path, monkey
     def fail(document):
         raise RuntimeError("fixture\x1b[31m\nFORGED")
     monkeypatch.setitem(renderers._RENDERERS, "failure", renderers.Renderer("failure", ".fail", "application/test", fail))
-    context, document = sample()
+    context, document = _sample()
     result = complete_reporting(context, tmp_path, document=document, options=ReportOptions(formats=("failure", "json")))
     assert result.publication.committed
     assert result.publication.failed_formats == ["failure"]

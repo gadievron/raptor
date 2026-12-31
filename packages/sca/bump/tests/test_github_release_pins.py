@@ -155,7 +155,7 @@ def test_multiple_tools_update_without_losing_siblings(pins):
     assert all(t['version'] == 'v1.3.0' for t in load_pins(path.read_text())['tools'].values())
 
 
-def prefixed_release(release, tag):
+def _prefixed_release(release, tag):
     result = deepcopy(release)
     old_tag = result['tag_name']
     result['tag_name'] = tag
@@ -164,7 +164,7 @@ def prefixed_release(release, tag):
     return result
 
 
-def stream_pins(pins):
+def _stream_pins(pins):
     root, path, release = pins
     data = load_pins(path.read_text())
     data['tools']['linter']['release_tag_prefix'] = 'engine-v'
@@ -185,16 +185,16 @@ class Pages:
 
 
 def test_prefixed_stream_filters_other_releases_and_paginates(pins):
-    root, path, release = stream_pins(pins)
-    action = prefixed_release(release, 'v99.0.0')
-    draft = prefixed_release(release, 'engine-v9.0.0')
+    root, path, release = _stream_pins(pins)
+    action = _prefixed_release(release, 'v99.0.0')
+    draft = _prefixed_release(release, 'engine-v9.0.0')
     draft['draft'] = True
-    prerelease = prefixed_release(release, 'engine-v8.0.0')
+    prerelease = _prefixed_release(release, 'engine-v8.0.0')
     prerelease['prerelease'] = True
-    http = Pages({1: [action] * 97 + [draft, prerelease, prefixed_release(release, 'engine-v1.9.0')],
-                  2: [prefixed_release(release, 'engine-v1.10.0'),
-                      prefixed_release(release, 'other-engine-v99.0.0'),
-                      prefixed_release(release, 'engine-v2.0.0-rc1')]})
+    http = Pages({1: [action] * 97 + [draft, prerelease, _prefixed_release(release, 'engine-v1.9.0')],
+                  2: [_prefixed_release(release, 'engine-v1.10.0'),
+                      _prefixed_release(release, 'other-engine-v99.0.0'),
+                      _prefixed_release(release, 'engine-v2.0.0-rc1')]})
     report = run_bump(root, http=http, apply=True, policy=BumpPolicy())
     assert len(http.calls) == 2
     assert report.results[0].rewrite_result.applied
@@ -209,18 +209,18 @@ def test_prefixed_stream_filters_other_releases_and_paginates(pins):
     ('engine-v1.4.0', Thresholds(block_on_minor_skew=2)),
 ])
 def test_prefixed_stream_still_obeys_version_policy(pins, target, thresholds):
-    root, path, release = stream_pins(pins)
+    root, path, release = _stream_pins(pins)
     before = path.read_text()
-    report = run_bump(root, http=Pages({1: [prefixed_release(release, target)]}),
+    report = run_bump(root, http=Pages({1: [_prefixed_release(release, target)]}),
                       apply=True, policy=BumpPolicy(thresholds=thresholds))
     assert report.results[0].verdict_label == 'Block'
     assert path.read_text() == before
 
 
 def test_prefix_scan_bound_refuses_partial_answer(pins):
-    root, path, release = stream_pins(pins)
+    root, path, release = _stream_pins(pins)
     before = path.read_text()
-    http = Pages({page: [prefixed_release(release, 'engine-v1.3.0')] * 100 for page in range(1, 11)})
+    http = Pages({page: [_prefixed_release(release, 'engine-v1.3.0')] * 100 for page in range(1, 11)})
     report = run_bump(root, http=http, apply=True, policy=BumpPolicy())
     assert len(http.calls) == 10 and not report.candidates
     assert 'search bound' in report.skipped[0][2]
@@ -230,7 +230,7 @@ def test_prefix_scan_bound_refuses_partial_answer(pins):
 @pytest.mark.parametrize('releases', [[], [{'tag_name': 'v99.0.0', 'draft': False, 'prerelease': False}],
                                        {'not': 'a list'}])
 def test_prefix_missing_or_invalid_listing_leaves_pins_unchanged(pins, releases):
-    root, path, _ = stream_pins(pins)
+    root, path, _ = _stream_pins(pins)
     before = path.read_text()
     report = run_bump(root, http=Pages({1: releases}), apply=True, policy=BumpPolicy())
     assert not report.candidates and report.skipped
@@ -239,7 +239,7 @@ def test_prefix_missing_or_invalid_listing_leaves_pins_unchanged(pins, releases)
 
 @pytest.mark.parametrize('prefix', ['', None, True, '../', 'unrelated-', 'engine-v\n'])
 def test_invalid_or_mismatched_prefix_is_rejected(pins, prefix):
-    root, path, release = stream_pins(pins)
+    root, path, release = _stream_pins(pins)
     data = json.loads(path.read_text())
     data['tools']['linter']['release_tag_prefix'] = prefix
     text = json.dumps(data)
@@ -251,8 +251,8 @@ def test_invalid_or_mismatched_prefix_is_rejected(pins, prefix):
 
 
 def test_release_stream_cannot_change_between_plan_and_apply(pins):
-    root, path, release = stream_pins(pins)
-    report = run_bump(root, http=Pages({1: [prefixed_release(release, 'engine-v1.3.0')]}), policy=BumpPolicy())
+    root, path, release = _stream_pins(pins)
+    report = run_bump(root, http=Pages({1: [_prefixed_release(release, 'engine-v1.3.0')]}), policy=BumpPolicy())
     cand = report.candidates[0]
     before = path.read_text()
     cand.extra['new_tool']['release_tag_prefix'] = 'engine-'

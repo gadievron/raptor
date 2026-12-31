@@ -61,7 +61,7 @@ def case(monkeypatch, tmp_path):
             atomic.rmtree_hardened(root)
 
 
-def assert_reclaimed(case, owned):
+def _assert_reclaimed(case, owned):
     assert all(not p.exists() for p in case.staging)
     assert all(str(p) not in scratch._keepalive_paths for p in case.staging)
     if owned:
@@ -93,7 +93,7 @@ def test_partial_writes_are_private_and_retryable(case, monkeypatch, owned, erro
         with pytest.raises(error_type) as caught:
             case.run(owned)
         assert caught.value is error
-    assert_reclaimed(case, owned)
+    _assert_reclaimed(case, owned)
     monkeypatch.setattr(extraction, "write_new_bytes", real_write)
     result = case.run(owned)
     assert result is not None
@@ -181,7 +181,7 @@ def test_real_writer_closes_descriptors_and_handles_short_writes(case, monkeypat
         assert caught.value.errno == errno.EBADF
     assert all(not p.exists() for p in case.staging)
     if mode != "short":
-        assert_reclaimed(case, owned)
+        _assert_reclaimed(case, owned)
 
 
 @pytest.mark.parametrize("error_type", [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -206,7 +206,7 @@ def test_default_root_cleanup_preserves_write_failure(case, monkeypatch, error_t
         with pytest.raises(error_type) as caught:
             case.run(True)
         assert caught.value is primary
-    assert_reclaimed(case, True)
+    _assert_reclaimed(case, True)
 
 
 @pytest.mark.parametrize("shape", ["reusable", "invalid"])
