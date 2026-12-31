@@ -456,6 +456,17 @@ class TestDocsComparison:
         assert self._run(det, root, ["--root", str(root)]) == (0 if message is None else 1)
         assert message is None or message in capsys.readouterr().out
 
+    @pytest.mark.parametrize("page", ["environment.md", "environment-internals.md"])
+    def test_either_page_documents_a_variable(self, det, tmp_path, page):
+        root = _tree(tmp_path, {
+            "docs/environment.md": "# Environment\n",
+            f"docs/{page}": "| Variable |\n|---|\n| `RAPTOR_A` | x |\n",
+            "core/a.py": "import os\na = os.environ.get('RAPTOR_A')\n",
+            "core/config/__init__.py": "",
+            "core/startup/operator_settings.py": 'SETTINGS: dict = {"RAPTOR_A": 1}\n',
+        })
+        assert self._run(det, root, ["--root", str(root)]) == 0
+
     @pytest.mark.slow
     def test_repo_tree_is_clean(self, det):
         """The checked-in tree itself must pass (docs complete).

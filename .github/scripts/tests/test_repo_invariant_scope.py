@@ -56,6 +56,7 @@ def write(repo, name):
 @pytest.mark.parametrize('name, env, redos', [
     ('README.md', False, False), ('docs/architecture.md', False, False),
     ('LICENSE', False, False), ('docs/environment.md', True, False),
+    ('docs/environment-internals.md', True, False),
     ('core/reader.py', True, True), ('entry.py', True, True),
     ('core/tests/test_reader.py', True, False),
     ('packages/x/fixtures/reader.py', True, False),

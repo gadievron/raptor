@@ -2,8 +2,8 @@
 
 Extracts every environment variable the
 tree reads or writes and compares the result against the documented
-set in ``docs/environment.md`` — the regression class where a new
-operator knob ships without documentation, or documentation describes
+set in ``docs/environment.md`` and ``docs/environment-internals.md`` —
+the regression class where a new operator knob ships without documentation, or documentation describes
 a variable that no longer exists in code.
 
 Extraction (the mechanical inventory)
@@ -947,6 +947,8 @@ def classify(name: str, occs: list[Occurrence]) -> str:
 # --- docs parsing ------------------------------------------------------------
 
 DOC_PATH = "docs/environment.md"
+# Variables for developers and tests, and those RAPTOR sets itself.
+DEVELOPER_DOC_PATH = "docs/environment-internals.md"
 _DOC_ROW = re.compile(r"^\|([^|]*)\|")
 _DOC_HEADING = re.compile(r"^#{2,4}\s+(.*)")
 _DOC_TOKEN = re.compile(r"`([A-Za-z_][A-Za-z0-9_*]*)`")
@@ -959,7 +961,7 @@ def documented_vars(root: Path, inventory: Inventory | None = None) -> tuple[set
     appears in the first cell of a markdown table row or in a
     ##/###/#### heading (multiple tokens per cell/heading allowed;
     ``FOO_*`` documents a prefix family). Any backticked token
-    elsewhere in the page counts as *mentioned* — enough to silence
+    elsewhere in the pages counts as *mentioned* — enough to silence
     the warn-only classes (internal / external-standard), but not to
     satisfy the operator-documentation requirement.
 
@@ -967,14 +969,15 @@ def documented_vars(root: Path, inventory: Inventory | None = None) -> tuple[set
     the JSON registry. Reuse those inventory entries rather than requiring
     a documentation row per broker or silencing arbitrary API-key variables.
     """
-    path = root / DOC_PATH
     names: set[str] = set()
     prefixes: set[str] = set()
     mentioned: set[str] = set()
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return names, prefixes, mentioned
+    text = ""
+    for page in (DOC_PATH, DEVELOPER_DOC_PATH):
+        try:
+            text += (root / page).read_text(encoding="utf-8", errors="replace") + "\n"
+        except OSError:
+            continue
     for line in text.splitlines():
         line = line.strip()
         m = _DOC_ROW.match(line)
@@ -1129,7 +1132,7 @@ def main() -> int:
                 failures.append(
                     f"undocumented operator-facing variable: {name} "
                     f"(first seen {occ.file}:{occ.line}) — add it to "
-                    f"{DOC_PATH}"
+                    f"{DOC_PATH} or {DEVELOPER_DOC_PATH}"
                 )
         elif (cls in ("internal", "external-standard")
                 and name not in mentioned):
@@ -1146,7 +1149,7 @@ def main() -> int:
             continue  # documented member of a declared prefix family
         failures.append(
             f"documented variable no longer exists in code: {name} — "
-            f"remove or fix its entry in {DOC_PATH}"
+            f"remove or fix its entry in {DOC_PATH} or {DEVELOPER_DOC_PATH}"
         )
     for p in sorted(doc_prefixes):
         if p in inv.prefixes:
@@ -1155,7 +1158,7 @@ def main() -> int:
             continue
         failures.append(
             f"documented prefix family has no members in code: {p}* — "
-            f"remove or fix its entry in {DOC_PATH}"
+            f"remove or fix its entry in {DOC_PATH} or {DEVELOPER_DOC_PATH}"
         )
 
     failures += settings_failures(args.root, inv, doc_names)
@@ -1173,7 +1176,8 @@ def main() -> int:
             print(f"[env-docs] FAIL {f}")
         print(
             f"[env-docs] {len(failures)} finding(s). Operator-facing "
-            f"variables must be documented in {DOC_PATH} and listed in "
+            f"variables must be documented in {DOC_PATH} or "
+            f"{DEVELOPER_DOC_PATH} and listed in "
             f"{SETTINGS_FILE}; stale entries must be removed.",
         )
         return 1

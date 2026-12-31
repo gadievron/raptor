@@ -86,6 +86,8 @@ A setting documented in the [environment reference](environment.md) also needs
 an entry in `core/startup/operator_settings.py`, which decides whether the
 programs that RAPTOR starts get it. The check of that page fails without one.
 
+[Environment variables for developers](environment-internals.md) lists internal and test variables.
+
 ## Working on the development version
 
 End-user [installation instructions](installation.md) use the stable RAPTOR

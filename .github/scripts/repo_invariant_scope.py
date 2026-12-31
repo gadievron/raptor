@@ -41,7 +41,7 @@ def plan(repo: Path, changed: list[str] | None) -> dict[str, bool]:
         pipeline_run |= root_python
         env_run |= (
             root_python
-            or name in {"docs/environment.md", "core/llm/model_brokers/registry.json"}
+            or name in {"docs/environment.md", "docs/environment-internals.md", "core/llm/model_brokers/registry.json"}
             or (any(path.is_relative_to(root) for root in env_roots) and (not path.suffix or env_docs.source_kind(repo / path) is not None))
         )
         # Canonical JSON opts into dev scripts. Use the shared base exclusions,

@@ -134,7 +134,7 @@ The catalogue below preserves each command's maturity status. See the
 | [Security](security.md) | RAPTOR's own security model |
 | [Threat Model](threat-model.md) | Per-project threat model feature |
 | [Configuration](configuration.md) | tuning.json, sandbox calibration |
-| [Environment Variables](environment.md) | Operator knobs, credentials, routing family, proxy behavior, internal plumbing |
+| [Environment Variables](environment.md) | Operator knobs, credentials, routing family, proxy behavior |
 | [Installation](installation.md) | Manual and container setup, launcher behavior, VS Code |
 | [Installation Protection](installation-protection.md) | `--protect-install` mode: read-only installation and launch-control metadata for the session |
 | [Temporary Files](temporary-files.md) | Temporary-file lifetime, base-directory selection, and cleanup |
@@ -142,6 +142,7 @@ The catalogue below preserves each command's maturity status. See the
 | [Troubleshooting](troubleshooting.md) | Common failures and fixes by subsystem |
 | [Python CLI](python-cli.md) | Direct `raptor.py` usage for CI and scripting |
 
-Working on RAPTOR itself? [developers.md](developers.md) is the
-developer-facing entry point; every other page here documents the
-operator surface.
+## For developers
+
+- [Developer guide](developers.md)
+- [Environment variables for developers](environment-internals.md)
