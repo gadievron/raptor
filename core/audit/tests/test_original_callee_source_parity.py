@@ -13,6 +13,7 @@ import pytest
 
 from core.audit import orchestrator as orch, original_callee_continuation as callee
 from core.audit import ordinary_primary_publication as g, primary_review_input as primary
+from core.audit.listed_source import CHANGED_DURING_AUDIT
 from core.audit.llm_review import make_review_fn, REVIEW_SCHEMA
 from core.audit.run_lock import acquire_run_lock
 from core.audit.tests.test_original_ordinary_source_producer import SOURCE_ONLY_REVIEW_SCHEMA
@@ -34,7 +35,7 @@ from core.testing.audit_shutdown import isolated_audit_shutdown
     'withdraw-default-mixed-boundary','history-copy-ready-receipt-after-WAL',
     'history-reactivate-after-delegate-after-WAL','history-replace-map-after-delegate-after-WAL','history-joint-worker-after-WAL'])
 def test_original_crossfile_callee_scalar_and_bounded_rounds(
-        tmp_path,monkeypatch,sdk_clients,scenario):
+        tmp_path,monkeypatch,sdk_clients,caplog,scenario):
     joint_worker=scenario=='history-joint-worker-after-WAL'
     post_WAL_control=scenario.endswith('-after-WAL') and scenario.startswith('history-')
     if post_WAL_control:scenario=scenario.removesuffix('-after-WAL')
@@ -637,9 +638,13 @@ def test_original_crossfile_callee_scalar_and_bounded_rounds(
             else:
                 assert seen.get('history_runtime_fault')==history_runtime_fault
                 assert seen.get('history_poison_held_through_real_close') is True
-            assert seen.get('strict_refusal') in ('original_ordinary_G_completion_or_publication_unavailable',
+            refusal,=[record.exc_info[1] for record in caplog.records if record.exc_info
+                and record.getMessage()=='the audit stopped after source files changed']
+            assert type(refusal) is primary.SourceFoundationUnavailable
+            assert str(refusal) in ('original_ordinary_G_completion_or_publication_unavailable',
                 'original_ordinary_G_durable_commit_unavailable')
-            assert result is None
+            # The audit ends as one whose source changed. It keeps no replacement.
+            assert result.terminated_by==CHANGED_DURING_AUDIT
         else:
             assert 'strict_refusal' not in seen and result is not None
             assert result.reviewed==2 and result.errors==0

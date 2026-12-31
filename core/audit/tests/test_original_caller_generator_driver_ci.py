@@ -13,6 +13,7 @@ from core.audit import ordinary_primary_publication as g
 from core.audit import original_caller_panel_continuation as caller
 from core.audit import original_study_failure_data as failure
 from core.audit.primary_review_input import SourceFoundationUnavailable
+from core.audit.tests import _targeted_frame_observer as targeted
 from core.audit.tests.test_original_caller_panel_continuation_sdk import (
     test_actual_original_caller_panel_keeps_reservation_and_both_histories as exercise,
 )
@@ -51,7 +52,12 @@ def chain(monkeypatch, injection):
             hooks[id(callback)] = callback, observe
         assert hooks[id(callback)][0] is callback
         return hooks[id(callback)][1]
+    def unavailable(_observer):
+        raise targeted.AllThreadMonitoringUnavailable('the chained callback needs every frame')
     with monkeypatch.context() as owned:
+        # The targeted observer sees only its own functions. Without it the
+        # exercise installs the profile callback that is chained here.
+        owned.setattr(targeted.TargetedFrameObserver, 'start', unavailable)
         owned.setattr(sys, 'setprofile', lambda callback: system(rewrite(callback)))
         owned.setattr(threading, 'setprofile', lambda callback: threads(rewrite(callback)))
         try:
