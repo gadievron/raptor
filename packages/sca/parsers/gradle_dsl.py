@@ -143,6 +143,93 @@ _PLUGIN_ACCESSOR_RE = re.compile(
 )
 
 
+_SCRIPT_TOKEN = re.compile(r"""//[^\r\n]*|/\*|["'{}]""")
+_GROOVY_TOKEN = re.compile(r"""\$/|[=~(,]\s*/(?![*/])|""" + _SCRIPT_TOKEN.pattern)
+_BLOCK_MARKER = re.compile(r"/\*|\*/")
+_BLOCK_END = re.compile(r"\*/")
+
+
+def _without_comments(text: str, *, kotlin: bool) -> str:
+    """Replace comments with whitespace before matching any declaration form."""
+    if "//" not in text and "/*" not in text:
+        return text
+
+    block_marker = _BLOCK_MARKER if kotlin else _BLOCK_END
+    script_token = _SCRIPT_TOKEN if kotlin else _GROOVY_TOKEN
+    parts: list[str] = []
+    start = pos = 0
+    # Each template expression suspends its string until the matching
+    # brace. Keep nested strings and lambda braces on the same stack.
+    stack: list[str] = []
+    while pos < len(text):
+        if stack and stack[-1] != "}":
+            quote = stack[-1]
+            if text.startswith(quote, pos):
+                stack.pop()
+                pos += len(quote)
+            elif quote[0] != "'" and text.startswith("${", pos):
+                stack.append("}")
+                pos += 2
+            elif quote == "/$":
+                # Dollar slashy literals escape a dollar or slash with $.
+                pos += 2 if text.startswith(("$$", "$/"), pos) else 1
+            elif quote == "/":
+                pos += 2 if text.startswith("\\/", pos) else 1
+            elif text[pos] == "\\" and not (kotlin and len(quote) == 3):
+                pos += 2
+            else:
+                if len(quote) == 1 and text[pos] in "\r\n":
+                    stack.pop()
+                pos += 1
+            continue
+        match = script_token.search(text, pos)
+        if match is None:
+            break
+        token = match.group()
+        pos = match.end()
+        if token == "$/":
+            stack.append("/$")
+            continue
+        if token[0] in "=~(,":
+            stack.append("/")
+            continue
+        if token in ("{", "}"):
+            if stack:
+                if token == "{":
+                    stack.append("}")
+                else:
+                    stack.pop()
+            continue
+        if token == "/*":
+            depth = 1
+            while depth:
+                marker = block_marker.search(text, pos)
+                if marker is None:
+                    pos = len(text)
+                    break
+                pos = marker.end()
+                if marker.group() == "*/":
+                    depth -= 1
+                else:
+                    depth += 1
+        elif not token.startswith("//"):
+            # Kotlin triple-quoted strings are raw. Groovy also allows
+            # triple single quotes and honours escapes in both forms.
+            triple = (not kotlin or token == '"') and text.startswith(token * 2, pos)
+            if triple:
+                token *= 3
+                pos += 2
+            stack.append(token)
+            continue
+
+        parts.append(text[start:match.start()])
+        parts.append(" " * (pos - match.start()))
+        start = pos
+
+    parts.append(text[start:])
+    return "".join(parts)
+
+
 @register(filenames=[
     "build.gradle", "build.gradle.kts",
     # Settings scripts are classified by discovery; routing them here
@@ -158,6 +245,7 @@ def parse(path: Path) -> list[Dependency]:
         # ``read_bounded`` already logged the underlying reason.
         return []
 
+    text = _without_comments(text, kotlin=path.suffix == ".kts")
     out: list[Dependency] = []
     seen: set = set()
 
