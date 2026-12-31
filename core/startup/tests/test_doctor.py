@@ -417,6 +417,9 @@ class TestInternalSafety:
         out = capsys.readouterr().out
         assert "doctor internal error" in out
         assert "simulated check explosion" in out
+        assert "The checks stopped early. Run 'raptor doctor' again." in out
+        assert "remove any private details" in out
+        assert "Summary: 1 failure(s), 0 warning(s), 0 passed." in out
 
 
 # ---------------------------------------------------------------------------

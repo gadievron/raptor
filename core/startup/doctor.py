@@ -622,7 +622,10 @@ def main(argv: list[str] | None = None) -> int:
         safe_msg = escape_nonprintable(f"{type(e).__name__}: {e}")
         print(
             f"RAPTOR doctor\n=============\n\n"
-            f"FAILURES:\n  ✗ doctor internal error: {safe_msg}\n\n"
+            f"FAILURES:\n  ✗ doctor internal error: {safe_msg}\n"
+            "    The checks stopped early. Run 'raptor doctor' again.\n"
+            "    If the error persists, remove any private details from "
+            "the message before reporting it.\n\n"
             f"Summary: 1 failure(s), 0 warning(s), 0 passed.",
         )
         return 1
