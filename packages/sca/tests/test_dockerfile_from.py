@@ -180,6 +180,24 @@ def test_extract_skips_intra_stage_reuse():
     assert images == ["debian:11"]
 
 
+def test_extract_alias_applies_only_to_later_stages():
+    src = (
+        "# base image\n"
+        "FROM sample AS sample\n"
+        "FROM sample AS build\n"
+        "FROM build\n"
+        "FROM runtime:1\n"
+    )
+    assert extract_from_lines(src) == [
+        FromEntry(image="sample", stage_name="sample", line=2),
+        FromEntry(image="runtime:1", stage_name=None, line=5),
+    ]
+
+
+def test_extract_skips_reuse_of_scratch_stage():
+    assert extract_from_lines("FROM scratch AS empty\nFROM empty\n") == []
+
+
 def test_extract_no_from_returns_empty():
     """A Dockerfile-shaped file with no FROM (e.g. a fragment
     being included via a frontend) shouldn't crash."""

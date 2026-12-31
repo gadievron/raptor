@@ -228,29 +228,17 @@ def extract_from_lines(dockerfile_text: str) -> list[FromEntry]:
     for inst in instructions:
         if inst.directive != "FROM":
             continue
-        # Multi-stage AS-name — track for cross-stage filtering and
-        # carry through on FromEntry.
+        image = _extract_image_token(inst.args)
+        if image is not None and image != "scratch" and image not in stage_names:
+            out.append(FromEntry(
+                image=image,
+                stage_name=inst.stage_name,
+                line=inst.line,
+            ))
+        # Only later FROM instructions can reuse this stage, even when
+        # it starts from scratch or another stage.
         if inst.stage_name:
             stage_names.add(inst.stage_name)
-        # The args are the post-FROM token list. ``--platform=linux/amd64``
-        # is a frontend flag we strip; the image ref is the first
-        # non-flag token.
-        image = _extract_image_token(inst.args)
-        if image is None:
-            continue
-        if image == "scratch":
-            continue
-        if image in stage_names:
-            # FROM referencing an earlier AS-name — intra-Dockerfile
-            # reuse, no registry pull. The packages from the
-            # referenced stage are already covered when we scanned
-            # that stage's own FROM.
-            continue
-        out.append(FromEntry(
-            image=image,
-            stage_name=inst.stage_name,
-            line=inst.line,
-        ))
     return out
 
 
