@@ -68,7 +68,7 @@ class TestDictRows:
 
 
 @contextmanager
-def split_work():
+def _split_work():
     if sys.getprofile() is not None:
         pytest.skip("profiling hook already owned")
     sizes = []
@@ -93,7 +93,7 @@ def split_work():
 ])
 def test_early_close_does_not_split_the_large_tail(newline):
     source = newline.join(["```json", '  {"ok": 1}', "``` trailing text", "tail" * 20000])
-    with split_work() as sizes:
+    with _split_work() as sizes:
         assert strip_json_fences(source) == '{"ok": 1}'
     assert sizes and max(sizes) < len(source)
 
@@ -115,7 +115,7 @@ def test_closing_marker_across_prefix_edge_keeps_exact_body(offset):
 
 def test_adjacent_close_keeps_an_empty_body_without_splitting_tail():
     source = "```json\n```\n" + "tail" * 20000
-    with split_work() as sizes:
+    with _split_work() as sizes:
         assert strip_json_fences(source) == ""
     assert sizes and max(sizes) < len(source)
 
