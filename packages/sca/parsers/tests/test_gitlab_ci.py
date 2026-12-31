@@ -104,6 +104,32 @@ test:
     assert images == {"python", "mysql"}
 
 
+def test_service_images_deduplicated_within_each_context(tmp_path):
+    p = _write(tmp_path, """\
+default:
+  services:
+    - redis:7
+    - name: redis:7
+      alias: cache
+    - postgres:16
+
+test:
+  services:
+    - name: redis:7
+      alias: local-cache
+    - redis:7
+    - mysql:8
+""")
+    deps = parse(p)
+    assert len(deps) == 4
+    assert {(d.source_extra["context"], d.source_extra["image_ref"]) for d in deps} == {
+        ("default services", "redis:7"),
+        ("default services", "postgres:16"),
+        ("job test services", "redis:7"),
+        ("job test services", "mysql:8"),
+    }
+
+
 def test_reserved_keys_not_treated_as_jobs(tmp_path):
     """Top-level ``variables:`` / ``stages:`` / ``cache:`` aren't
     jobs and don't have meaningful image fields."""

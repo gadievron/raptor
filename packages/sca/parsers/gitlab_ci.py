@@ -1,43 +1,18 @@
 """GitLab CI parser — ``.gitlab-ci.yml`` / ``.gitlab-ci.yaml``.
 
-GitLab CI declares jobs that run in containers. The container
-image is specified via top-level or per-job ``image:`` and
-``services:``:
+The parser reads ``image`` and ``services`` declarations at the top level,
+in ``default`` and in job mappings, including hidden jobs. An image or
+service entry can be a string or a mapping with a ``name`` field.
 
-    image: python:3.11
+Each distinct pair of image reference and declaration context produces
+one OCI dependency. For example, repeated references to ``redis:7`` in
+``default.services`` produce one row. The same reference in ``test.services``
+produces a separate row. The dependency records the reference and context
+in ``source_extra`` and has ``source_kind="gitlab_ci"``.
 
-    services:
-      - postgres:16-alpine
-
-    test:
-      image: ghcr.io/myorg/test-runner:v2
-      services:
-        - redis:7
-
-This parser walks both shapes:
-
-  * Top-level ``image:`` — applies to every job that doesn't
-    override.
-  * Top-level ``services:`` — array of service-container refs
-    (each entry is either a string ``image_ref`` or a dict
-    ``{name: image_ref, alias: ...}``).
-  * Per-job ``<job>.image:`` — overrides the top-level for that
-    job.
-  * Per-job ``<job>.services:`` — appended to the top-level set.
-
-Each unique image ref emits one Dependency with ``ecosystem="OCI"``,
-``source_kind="gitlab_ci"``. Same SBOM-visibility-only treatment
-as ``compose.py`` — CVE matching against the OS packages inside
-each image is the deferred B9-fetcher unification work.
-
-What we don't cover:
-
-  * ``include:`` references (sub-component pins to other GitLab
-    CI configs) — comparable to GHA's ``uses:``. Could be a
-    follow-up parser; less standardised than GHA.
-  * ``trigger:`` (downstream pipeline triggers) — not a dep.
-  * GitLab Runner version pins — runner config is operator-side,
-    not in the YAML.
+The inventory covers image references declared in this file. It excludes
+included files, downstream pipelines, runner configuration and packages
+inside images.
 """
 
 from __future__ import annotations
