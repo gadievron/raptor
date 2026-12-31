@@ -71,9 +71,9 @@ runs:
           # also skipped the update for version 1).
           $updated = $false
           foreach ($attempt in 1..10) {
+            if ($attempt -gt 1) { Start-Sleep -Seconds 15 }
             & wsl.exe --update
             if ($LASTEXITCODE -eq 0) { $updated = $true; break }
-            Start-Sleep -Seconds 15
           }
           if (-not $updated) { throw 'wsl --update failed after 10 attempts' }
           $deadline = (Get-Date).AddMinutes(5)
