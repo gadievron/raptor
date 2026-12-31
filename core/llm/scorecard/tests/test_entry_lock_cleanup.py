@@ -88,7 +88,7 @@ def saved(tmp_path, monkeypatch):
         assert path.read_bytes() == payload
 
 
-def retired(saved):
+def _retired(saved):
     assert saved.reads == [(-1, saved.payload.decode())] and saved.lock_checks == 1
     assert saved.closes == 1 and all(stream.closed for stream in saved.streams + saved.locks)
     assert len(saved.contexts) == 1
@@ -106,7 +106,7 @@ def test_public_read_error_survives_consumed_entry_lock_close(saved, primary, cl
     with pytest.raises(primary) as caught:
         saved.run()
     assert caught.value is saved.primary
-    retired(saved)
+    _retired(saved)
     assert saved.contexts[0].lock_fh is None
 
 
@@ -116,12 +116,12 @@ def test_successful_entry_fresh_lock_close_failure_remains_visible(saved, cleanu
     with pytest.raises(cleanup) as caught:
         saved.run()
     assert caught.value is saved.cleanup
-    retired(saved)
+    _retired(saved)
 
 
 def test_healthy_public_read_keeps_empty_scorecard(saved):
     assert saved.run() == []
-    retired(saved)
+    _retired(saved)
 
 
 def test_handled_missing_read_keeps_fresh_lock_close_failure_visible(saved):
@@ -130,4 +130,4 @@ def test_handled_missing_read_keeps_fresh_lock_close_failure_visible(saved):
     with pytest.raises(MemoryError) as caught:
         saved.run()
     assert caught.value is saved.cleanup
-    retired(saved)
+    _retired(saved)

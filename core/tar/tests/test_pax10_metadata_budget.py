@@ -8,7 +8,7 @@ from core.tar import extract
 from core.testing.module_bindings import patch_module_attribute
 
 
-def pax10_archive():
+def _pax10_archive():
     output = io.BytesIO()
     data = b"1\n0\n1\n".ljust(512, b"\0") + b"x"
     info = tarfile.TarInfo("stored")
@@ -25,7 +25,7 @@ def pax10_archive():
 
 
 def test_pax10_map_consumes_aggregate_budget(monkeypatch):
-    raw = pax10_archive()
+    raw = _pax10_archive()
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as native:
         member, = native.getmembers()
         assert member.issparse() and member.name == "hole" and member.size == 1
@@ -90,7 +90,7 @@ def test_pax10_source_restored_at_budget_boundary(monkeypatch, budget):
 
         return Observed
 
-    raw = pax10_archive()
+    raw = _pax10_archive()
     patch_module_attribute(monkeypatch, extract, "io", "BytesIO", Trace)
     monkeypatch.setattr(extract, "_budgeted_tarinfo", factory)
     if budget == 1025:
@@ -106,7 +106,7 @@ def test_pax10_source_restored_at_budget_boundary(monkeypatch, budget):
 
 @pytest.mark.parametrize("failure", [OSError, KeyboardInterrupt])
 def test_pax10_restores_source_after_actual_map_read(monkeypatch, failure):
-    raw = pax10_archive()
+    raw = _pax10_archive()
     calls = []
     records = []
     error = failure("after owned map read")

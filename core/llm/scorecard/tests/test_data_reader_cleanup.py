@@ -81,7 +81,7 @@ def saved(tmp_path, monkeypatch):
         assert not list(tmp_path.glob('*.corrupt'))
 
 
-def retired(saved):
+def _retired(saved):
     assert saved.reads == [(-1, saved.payload.decode())]
     assert saved.closes == saved.lock_checks == 1 and all(stream.closed for stream in saved.streams)
     assert len(saved.locks) == 1 and saved.locks[0].closed
@@ -99,7 +99,7 @@ def test_public_stats_data_read_error_survives_consumed_close(saved, primary, cl
     with pytest.raises(primary) as caught:
         saved.run()
     assert caught.value is saved.primary
-    retired(saved)
+    _retired(saved)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt, MemoryError])
@@ -108,12 +108,12 @@ def test_public_stats_fresh_data_close_error_remains_visible(saved, cleanup):
     with pytest.raises(cleanup) as caught:
         saved.run()
     assert caught.value is saved.cleanup
-    retired(saved)
+    _retired(saved)
 
 
 def test_public_stats_whitespace_remains_empty_without_integrity_or_write(saved):
     assert saved.run() == []
-    retired(saved)
+    _retired(saved)
 
 
 def test_public_stats_missing_data_still_reads_empty(saved):
@@ -127,4 +127,4 @@ def test_public_stats_handled_missing_read_does_not_become_cleanup_cancellation(
     saved.primary = FileNotFoundError('after actual data read')
     saved.cleanup = KeyboardInterrupt('after consumed data close')
     assert saved.run() == []
-    retired(saved)
+    _retired(saved)
