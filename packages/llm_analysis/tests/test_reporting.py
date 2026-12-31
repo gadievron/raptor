@@ -155,6 +155,7 @@ def test_real_main_return_paths_export_only_the_selected_snapshot(tmp_path, path
     from types import ModuleType
     from packages.llm_analysis import agent
     from packages.llm_analysis.cli import build_parser
+    from packages.llm_analysis.orchestrator import apply_run_limits
 
     root = tmp_path / "run"
     root.mkdir()
@@ -191,6 +192,7 @@ def test_real_main_return_paths_export_only_the_selected_snapshot(tmp_path, path
     trust.resolve_dynamic_validation = lambda *a, **k: False
     orchestration = ModuleType("owned_orchestration")
     orchestration.build_llm_config_from_flags = lambda **kwargs: {"owned": True}
+    orchestration.apply_run_limits = apply_run_limits
     def dispatch(**kwargs):
         calls.append(("orchestrate", kwargs))
         return {} if path == "skipped" else orchestrated

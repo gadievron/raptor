@@ -4946,8 +4946,15 @@ def main() -> int:
         # The specs that earlier runs learned guide the data flow checks.
         from core.iris.api import prepare_for_run as prepare_learned_specs
         prepare_learned_specs(out_dir, None)
+    from packages.llm_analysis.orchestrator import apply_run_limits
+    limited = None
+    if not prep_only and any(value is not None for value in (
+            args.max_cost_usd, args.max_seconds, args.max_calls, args.max_tokens)):
+        limited = LLMConfig()
+        apply_run_limits(limited, args)
     agent = AutonomousSecurityAgentV2(
         repo_path, out_dir,
+        llm_config=limited,
         prep_only=prep_only,
         synthesise_checkers=not args.no_checker_synthesis,
         refine_checkers=not args.no_checker_refinement,
@@ -5036,6 +5043,7 @@ def main() -> int:
                 exploit=args.exploit_model,
             )
             if llm_config:
+                apply_run_limits(llm_config, args)
                 result = orchestrate(
                     prep_report_path=prep_report_path,
                     repo_path=repo_path,

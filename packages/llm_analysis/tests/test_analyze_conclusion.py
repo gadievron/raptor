@@ -250,3 +250,14 @@ def test_the_real_command_tells_that_the_model_cannot_be_reached(tmp_path, optio
         assert "for mistral-large-latest." in done.stdout
     assert "What to do: Check the network connection" in done.stdout
     assert "weakened" not in done.stdout + done.stderr
+
+
+def test_the_limits_of_the_model_calls_are_used(analyze, monkeypatch):
+    used = []
+    set_limits = orchestrator.apply_run_limits
+    monkeypatch.setattr(orchestrator, "apply_run_limits",
+                        lambda config, args: (set_limits(config, args), used.append(config)))
+    analyze([_ANSWER], "--max-cost-usd", "2.5", "--max-calls", "3", lines=(1,))
+    [config] = used
+    assert (config.max_cost_per_scan, config.max_calls_per_scan) == (2.5, 3)
+    assert not hasattr(config, "max_seconds_per_scan")

@@ -5905,6 +5905,11 @@ def main() -> int:
         # Phase 3 preps data; Phase 4 handles LLM work (unless --sequential)
         if (llm_env.claude_code or llm_env.external_llm) and not args.sequential:
             analysis_cmd.append("--prep-only")
+        else:
+            for option in ("--max-cost-usd", "--max-seconds", "--max-calls", "--max-tokens"):
+                value = getattr(args, option[2:].replace("-", "_"))
+                if value is not None:
+                    analysis_cmd += [option, str(value)]
 
         prepared = steps.run("The preparation of the findings", lambda: run_command_streaming(
             analysis_cmd, "Preparing findings for analysis",
@@ -5997,6 +6002,7 @@ def main() -> int:
 
         if analysis_report and analysis_report.exists():
             from packages.llm_analysis.orchestrator import (
+                apply_run_limits,
                 build_llm_config_from_flags,
                 orchestrate,
             )
@@ -6009,16 +6015,8 @@ def main() -> int:
                 exploit=getattr(args, "exploit_model", None),
                 auto_detect=llm_env.external_llm,
             )
-            if llm_config and getattr(args, "max_cost_usd", None) is not None:
-                llm_config.max_cost_per_scan = args.max_cost_usd
-            # Non-dollar governor caps (off unless set). Independent of
-            # the USD cap so they bound free/local runs too.
-            if llm_config and getattr(args, "max_seconds", None) is not None:
-                llm_config.max_seconds_per_scan = args.max_seconds
-            if llm_config and getattr(args, "max_calls", None) is not None:
-                llm_config.max_calls_per_scan = args.max_calls
-            if llm_config and getattr(args, "max_tokens", None) is not None:
-                llm_config.max_tokens_per_scan = args.max_tokens
+            if llm_config:
+                apply_run_limits(llm_config, args)
             # Dataflow validation is on by default when CodeQL ran;
             # `--no-validate-dataflow` opts out entirely. `--deep-validate`
             # opts into LLM-backed Tier 2/3 on top of the always-free Tier 1.

@@ -47,6 +47,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Inventory checklist.json for function "
              "metadata lookup",
     )
+    ap.add_argument("--max-cost-usd", type=float, help="Limit the cost of the model calls in USD (default 10)")
+    ap.add_argument("--max-seconds", type=float, help="Start no more model calls after this many seconds")
+    ap.add_argument("--max-calls", type=int, help="Limit the number of model calls")
+    ap.add_argument("--max-tokens", type=int, help="Limit the tokens of all model calls together, input and output")
     ap.add_argument(
         "--no-journal",
         action="store_true",

@@ -469,6 +469,14 @@ def _finalize_results_for_emit(results: list) -> None:
                 f["status"] = derive_status(f)
 
 
+def apply_run_limits(llm_config: Any, args: Any) -> None:
+    """Set the limits for cost, time, calls and tokens that the user gave."""
+    for option in ("max_cost_usd", "max_seconds", "max_calls", "max_tokens"):
+        value = getattr(args, option, None)
+        if value is not None:
+            setattr(llm_config, option.removesuffix("_usd") + "_per_scan", value)
+
+
 def build_llm_config_from_flags(
     *,
     models: list[str] | None = None,

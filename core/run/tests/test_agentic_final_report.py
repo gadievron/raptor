@@ -168,6 +168,20 @@ def test_the_limit_of_findings_reaches_both_parts_of_the_analysis(tmp_path, monk
 
 
 @_whole_command
+@pytest.mark.parametrize("sequential", [False, True])
+def test_the_limits_of_the_model_calls_reach_the_sequential_analysis(tmp_path, monkeypatch, capsys, sequential):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    limits = ["--max-cost-usd", "2.5", "--max-seconds", "60.0", "--max-calls", "3", "--max-tokens", "900"]
+    record = {}
+    _whole_run(tmp_path, monkeypatch, capsys, 1, "--no-joern-scan", *limits,
+               *["--sequential"] * sequential, record=record)
+    command = record["command"]
+    assert ("--prep-only" in command) != sequential
+    given = [command[command.index(name) + 1] if name in command else None for name in limits[::2]]
+    assert given == (limits[1::2] if sequential else [None] * 4)
+
+
+@_whole_command
 def test_the_spending_limit_reaches_the_first_and_the_last_pass(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     limits = {}

@@ -221,7 +221,7 @@ patches.
 | `--trust-repo` | Trust the repository (skip untrusted-repo sanitisation) |
 | `--no-trust-repo` | Keep strict trust checks, overriding `--trust-repo` and the project's `config` trust marker |
 | `--max-cost-usd <usd>` | LLM budget cap for the run (default $10) |
-| `--max-seconds <n>` | Start no more model calls for the analysis of findings after this many seconds. Useful with local models, whose calls cost nothing and so never reach `--max-cost-usd`. Off by default. This limit and the next two need a configured model. They do not apply with `--sequential`, or to the gap audit |
+| `--max-seconds <n>` | Start no more model calls for the analysis of findings after this many seconds. Useful with local models, whose calls cost nothing and so never reach `--max-cost-usd`. Off by default. This limit and the next two need a configured model. They do not apply to the gap audit |
 | `--max-calls <n>` | Limit the number of model calls for the analysis of findings. Off by default |
 | `--max-tokens <n>` | Limit the tokens of these calls together, input and output. Off by default |
 | `--context-expansion` | With `--sequential`: ask again about an uncertain finding, once, with more of the surrounding code. Each repeat is an extra model call |
@@ -565,6 +565,8 @@ Analyse existing SARIF findings with LLM without re-scanning.
 | `--no-verified-exemplars` | Skip verified exemplar generation |
 | `--prep-only` | Prepare context only, do not analyse |
 | `--max-parallel <n>` | Maximum parallel analysis workers |
+| `--max-cost-usd <usd>` | LLM budget cap (default $10) |
+| `--max-seconds <n>` / `--max-calls <n>` / `--max-tokens <n>` | Limit the time, the number or the tokens of the model calls. Off by default |
 | `--model <model>` | LLM model (repeatable) |
 | `--consensus <model>` | Consensus model |
 | `--judge <model>` | Judge model |
