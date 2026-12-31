@@ -38,9 +38,6 @@ optional = false
 
 
 def test_modern_lockfile_no_category(tmp_path: Path) -> None:
-    """Poetry >=1.5 drops ``category``; we default to main, high confidence
-    on the version itself but the join with pyproject.toml is what restores
-    group info."""
     body = """\
 [[package]]
 name = "rich"
@@ -51,6 +48,39 @@ optional = false
     assert len(deps) == 1
     assert deps[0].scope == "main"
     assert deps[0].pin_style is PinStyle.EXACT
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected_scope"),
+    [
+        ('groups = ["dev"]', "dev"),
+        ('groups = ["docs", "test"]', "dev"),
+        ('groups = ["main"]', "main"),
+        ('groups = ["dev", "main"]', "main"),
+        ('groups = ["test", " Main "]', "main"),
+        ('groups = []', "main"),
+        ('groups = "dev"', "main"),
+        ('groups = ["dev", 1]', "main"),
+        ('groups = ["docs", "  "]', "main"),
+        ('category = "dev"\ngroups = ["main"]', "dev"),
+        ('category = "main"\ngroups = ["dev"]', "main"),
+    ],
+)
+def test_package_scope(tmp_path: Path, metadata: str, expected_scope: str) -> None:
+    body = f"""[[package]]
+name = "Foo_Bar"
+version = "1.2.3"
+{metadata}
+"""
+    (dep,) = parse(_write(tmp_path, body))
+    assert dep.scope == expected_scope
+    assert dep.name == "foo-bar"
+    assert dep.version == "1.2.3"
+    assert dep.purl == "pkg:pypi/foo-bar@1.2.3"
+    assert dep.direct is False
+    assert dep.is_lockfile is True
+    assert dep.pin_style is PinStyle.EXACT
+    assert dep.parser_confidence.level == "high"
 
 
 def test_git_source(tmp_path: Path) -> None:

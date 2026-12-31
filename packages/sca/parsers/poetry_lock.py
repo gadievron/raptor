@@ -1,13 +1,14 @@
 """poetry.lock parser — Poetry's lockfile (TOML).
 
-Schema (Poetry 1.x):
+Package fields across Poetry lockfile versions:
 
     [[package]]
     name        = "django"
     version     = "4.2.7"
     optional    = false
     python-versions = ">=3.8"
-    category    = "main"     # present in <1.5; absent in 1.5+
+    category    = "main"     # legacy
+    groups      = ["main"]   # newer lockfiles
 
     [package.source]
     type       = "git" | "url" | "directory" | "file" | "legacy"
@@ -16,13 +17,12 @@ Schema (Poetry 1.x):
     resolved_reference = "<sha>"
 
     [metadata]
-    lock-version = "2.0"
+    lock-version = "2.1"
 
-Scope inference:
-- Poetry <1.5: ``category`` is "main" or "dev" — used directly.
-- Poetry >=1.5: ``category`` is gone; the lockfile no longer tracks
-  groups. We default to "main" with parser_confidence medium and let
-  the manifest+lockfile join restore the group later.
+Legacy ``category`` takes precedence. Otherwise, packages belonging only
+to named non-main groups use dev scope, matching the manifest reader.
+Missing or malformed groups and any membership in main yield main scope.
+Version confidence depends on the pin and source.
 
 Direct vs transitive cannot be derived from poetry.lock alone — every
 package is listed flat. We record ``direct=False`` and let the join
@@ -143,15 +143,16 @@ def _build_dep(pkg: dict[str, Any], path: Path) -> Dependency | None:
 
 
 def _infer_scope(pkg: dict[str, Any]) -> str:
-    """Map Poetry's category (when present) onto our scope buckets."""
-    cat = pkg.get("category")
-    if isinstance(cat, str):
-        if cat == "dev":
-            return "dev"
+    if "category" in pkg:
+        return "dev" if pkg["category"] == "dev" else "main"
+
+    groups = pkg.get("groups")
+    if not isinstance(groups, list) or not groups:
         return "main"
-    # Poetry >=1.5 dropped the category field; without it, default to
-    # main with reduced confidence — see _confidence().
-    return "main"
+    for group in groups:
+        if not isinstance(group, str) or group.strip().lower() in ("", "main"):
+            return "main"
+    return "dev"
 
 
 def _confidence(
