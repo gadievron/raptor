@@ -215,15 +215,17 @@ def _deserialise(data: dict[str, Any]) -> ResolverResult | None:
         return None
     lockfile_b64 = data.get("proposed_lockfile_b64")
     lockfile: bytes | None = None
-    if isinstance(lockfile_b64, str):
+    if lockfile_b64 is not None:
+        if not isinstance(lockfile_b64, str):
+            return None
         try:
-            lockfile = base64.b64decode(lockfile_b64.encode("ascii"))
+            lockfile = base64.b64decode(lockfile_b64, validate=True)
         except (ValueError, TypeError):
             return None
     error = data.get("error")
     raw = data.get("raw_output", "")
     name = data.get("lockfile_name")
-    unresolved = data.get("unresolved") or []
+    unresolved = data.get("unresolved", [])
     if not (isinstance(unresolved, list)
             and all(isinstance(entry, str) for entry in unresolved)):
         return None
@@ -237,6 +239,22 @@ def _deserialise(data: dict[str, Any]) -> ResolverResult | None:
         lockfile_name=name if isinstance(name, str) else None,
         unresolved=tuple(unresolved),
     )
+
+
+def _read_cached_result(
+    resolver: Resolver, cache, key: str, ttl_seconds: int,
+) -> ResolverResult | None:
+    data = cache.get(key, ttl_seconds=ttl_seconds)
+    if data is None:
+        return None
+    result = _deserialise(data)
+    if result is not None and result.success and result.ecosystem == resolver.ecosystem:
+        return result
+    logger.warning(
+        "sca.resolvers.cache: ignoring invalid cached result for %s/%s, retrying resolution",
+        resolver.ecosystem, type(resolver).__name__,
+    )
+    return None
 
 
 def cached_dry_run(
@@ -268,15 +286,13 @@ def cached_dry_run(
         return resolver.dry_run(project_dir, timeout=timeout)
 
     key = _cache_key(resolver, hsh)
-    cached = cache.get(key, ttl_seconds=ttl_seconds)
-    if isinstance(cached, dict):
-        result = _deserialise(cached)
-        if result is not None:
-            logger.debug(
-                "sca.resolvers.cache: hit %s/%s",
-                resolver.ecosystem, type(resolver).__name__,
-            )
-            return result
+    result = _read_cached_result(resolver, cache, key, ttl_seconds)
+    if result is not None:
+        logger.debug(
+            "sca.resolvers.cache: hit %s/%s",
+            resolver.ecosystem, type(resolver).__name__,
+        )
+        return result
 
     result = resolver.dry_run(project_dir, timeout=timeout)
     if not result.success:
@@ -335,12 +351,10 @@ def cached_dry_run_batch(
             miss_dirs.append(project_dir)
             continue
         key = _cache_key(resolver, hsh)
-        raw = cache.get(key, ttl_seconds=ttl_seconds)
-        if isinstance(raw, dict):
-            result = _deserialise(raw)
-            if result is not None:
-                cached_results[idx] = result
-                continue
+        result = _read_cached_result(resolver, cache, key, ttl_seconds)
+        if result is not None:
+            cached_results[idx] = result
+            continue
         probe_hashes[idx] = hsh
         miss_indices.append(idx)
         miss_dirs.append(project_dir)

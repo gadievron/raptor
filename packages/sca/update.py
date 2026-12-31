@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
+from ._atomic import atomic_write_bytes
 from ._md import code_cell, neutralize_inline
 from .naming import pep503_name
 from .parsers._npm_alias import split_npm_alias
@@ -390,9 +391,12 @@ def _validate_one_ecosystem(
     if result.proposed_lockfile is not None:
         lockfile_dest = out_dir / f"cascade-{eco.lower()}.lock"
         try:
-            lockfile_dest.write_bytes(result.proposed_lockfile)
-        except OSError:
-            pass
+            atomic_write_bytes(lockfile_dest, result.proposed_lockfile)
+        except OSError as exc:
+            logger.warning(
+                "sca.update: could not save %s. Check output permissions and disk space: %s",
+                lockfile_dest.name, exc,
+            )
     return row
 
 
