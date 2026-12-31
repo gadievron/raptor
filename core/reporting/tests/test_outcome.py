@@ -142,3 +142,9 @@ def test_the_column_stays_with_the_finding():
     rows = merge_findings(scanned)
     assert [finding["finding_id"] for finding in in_place_order(rows)] == ["early", "late"]
     assert [finding.get("end_column") for finding in rows] == [25, None]
+
+
+def test_a_reached_limit_of_the_model_calls_is_no_connection_problem():
+    [gap] = analysis_gaps([{"error": "resource governor: call limit reached (3 >= 3 max_calls_per_scan)."}])
+    assert "a limit for the model calls" in gap.what
+    assert "--max-calls" in gap.next_step and "can be reached" not in gap.next_step

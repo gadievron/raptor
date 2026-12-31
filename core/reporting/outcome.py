@@ -322,12 +322,16 @@ def _analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None,
     never_sent = len(open_rows) - len(capped) - len(unanswered)
     if failed:
         budget = [row for row in failed if "exceeded" in str(row["error"]) and "udget" in str(row["error"])]
+        stopped = [row for row in failed if "resource governor:" in str(row["error"])]
         blocked = [row for row in failed if row.get("error_type") == "blocked"]
         source = [row for row in failed if row.get("error_type") == "source"]
-        calls = [row for row in failed if not any(row is known for known in (*budget, *blocked, *source))]
+        calls = [row for row in failed if not any(row is known for known in (*budget, *stopped, *blocked, *source))]
         if budget:
             gaps.append(Gap(f"{_of(len(budget), total)} not analysed: the spending limit of this run was reached.",
                             "Raise --max-cost-usd (or the limit you set) and run the command again."))
+        if stopped:
+            gaps.append(Gap(f"{_of(len(stopped), total)} not analysed: a limit for the model calls of this run was reached.",
+                            "Raise --max-seconds, --max-calls or --max-tokens and run the command again."))
         if blocked:
             gaps.append(Gap(f"{_of(len(blocked), total)} not analysed: the content filter of the model refused.",
                             "Try another model with --model."))
