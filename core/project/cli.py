@@ -1910,6 +1910,10 @@ def main() -> None:
     except (ValueError, FileExistsError, FileNotFoundError, PermissionError,
             NotADirectoryError, IsADirectoryError, OpLockContention) as e:
         try:
+            if isinstance(e, OpLockContention):
+                # The message already says to retry or to pass --wait.
+                print(sanitise_for_terminal(f"Error: {e}", max_len=512), file=sys.stderr)
+                sys.exit(1)
             hint = f"help {args.subcommand}"
             if str(e).startswith("Project '") and ("not found" in str(e) or "already exists" in str(e)):
                 hint = "list"
@@ -2566,7 +2570,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
 
     name = args.name or _get_active_project()
     if not name:
-        print(_missing_project())
+        print(_problem("No project specified and no active project.", "threat-model init <name>"))
         return
     project = mgr.load(name)
     if not project:
