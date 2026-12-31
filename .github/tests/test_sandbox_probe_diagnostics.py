@@ -24,11 +24,12 @@ def test_probe_retention_is_absent_by_default(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("name", ["core.sandbox.probes", "raptor.core.sandbox.probes"])
-def test_probe_records_keep_only_safe_decision_labels(monkeypatch, tmp_path, caplog, name):
+def test_probe_records_keep_only_safe_decision_labels(monkeypatch, tmp_path, caplog, name, request):
     prefix = tmp_path / "probe"
     monkeypatch.setenv("RAPTOR_CI_SANDBOX_PROBE_LOG", str(prefix))
     logger = logging.getLogger(name)
     old_level = logger.level
+    request.addfinalizer(lambda: logger.setLevel(old_level))
     logger.setLevel(logging.WARNING)
     original_filters = list(logger.filters)
     root_level = logging.getLogger().level
@@ -53,7 +54,6 @@ def test_probe_records_keep_only_safe_decision_labels(monkeypatch, tmp_path, cap
         close()
         assert logger.level == logging.WARNING
         assert logger.filters == original_filters
-        logger.setLevel(old_level)
 
 
 def test_exception_records_never_render_exception_payload(monkeypatch, tmp_path):
