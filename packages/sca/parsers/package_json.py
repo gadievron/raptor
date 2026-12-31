@@ -219,7 +219,7 @@ def _load(path: Path) -> dict[str, object] | None:
         return None
 
     try:
-        data = _json.loads(text)
+        data = _json.loads(text.removeprefix("\ufeff"))
     except (_json.JSONDecodeError, *PARSE_ESCAPE_ERRORS) as e:  # type: ignore[misc]  # hostile-input escape classes
         logger.warning(
             "sca.parsers.package_json: JSON parse failed for %s: %s", path, e

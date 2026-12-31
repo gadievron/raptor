@@ -58,7 +58,7 @@ def parse(path: Path) -> list[Dependency]:
         # (oversize, unreadable, symlink escape, non-regular file).
         return []
     try:
-        data = _json.loads(text)
+        data = _json.loads(text.removeprefix("\ufeff"))
     except (_json.JSONDecodeError, *PARSE_ESCAPE_ERRORS) as e:  # type: ignore[misc]  # hostile-input escape classes
         logger.warning(
             "sca.parsers.package_lock: JSON parse failed for %s: %s", path, e
