@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from packages.sca.models import PinStyle
+import pytest
+
+from packages.sca.models import Confidence, PinStyle
 from packages.sca.parsers.poetry_lock import parse
 
 
@@ -66,6 +68,41 @@ resolved_reference = "deadbeef"
     deps = parse(_write(tmp_path, body))
     assert deps[0].pin_style is PinStyle.GIT
     assert deps[0].version == "deadbeef"
+
+
+@pytest.mark.parametrize(
+    ("references", "expected"),
+    [
+        ('reference = "main"', "main"),
+        ('resolved_reference = ""\nreference = "main"', "main"),
+        ('resolved_reference = "  "\nreference = "main"', "main"),
+        ('resolved_reference = 42\nreference = "main"', "main"),
+        ('resolved_reference = ["bad"]\nreference = "main"', "main"),
+        ('reference = ""', "1.2.3"),
+        ('reference = "  "', "1.2.3"),
+        ('reference = true', "1.2.3"),
+        ("", "1.2.3"),
+    ],
+)
+def test_git_reference_fallback(tmp_path: Path, references: str, expected: str) -> None:
+    path = _write(tmp_path, f"""\
+[[package]]
+name = "fork"
+version = "1.2.3"
+category = "dev"
+
+[package.source]
+type = "git"
+{references}
+""")
+    dep, = parse(path)
+    assert dep.version == expected
+    assert dep.purl == f"pkg:pypi/fork@{expected}"
+    assert dep.pin_style is PinStyle.GIT
+    assert dep.declared_in == path
+    assert dep.is_lockfile and not dep.direct
+    assert dep.scope == "dev"
+    assert dep.parser_confidence == Confidence("medium", reason="poetry.lock git source")
 
 
 def test_directory_source(tmp_path: Path) -> None:

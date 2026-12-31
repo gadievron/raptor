@@ -106,24 +106,23 @@ def _build_dep(pkg: dict[str, Any], path: Path) -> Dependency | None:
 
     source = pkg.get("source") if isinstance(pkg.get("source"), dict) else None
     pin_style: PinStyle
-    version: str | None
+    version: str | None = version_text if isinstance(version_text, str) else None
     confidence_reason: str
 
     if source and source.get("type") == "git":
         pin_style = PinStyle.GIT
         # Prefer the resolved (post-fetch) commit if Poetry recorded it;
         # fall back to the operator-supplied reference.
-        ref = source.get("resolved_reference") or source.get("reference")
-        version = ref if isinstance(ref, str) else (
-            version_text if isinstance(version_text, str) else None
-        )
+        for key in ("resolved_reference", "reference"):
+            ref = source.get(key)
+            if isinstance(ref, str) and ref.strip():
+                version = ref
+                break
         confidence_reason = "poetry.lock git source"
     elif source and source.get("type") in ("file", "directory", "url"):
         pin_style = PinStyle.PATH
-        version = version_text if isinstance(version_text, str) else None
         confidence_reason = f"poetry.lock {source.get('type')} source"
     else:
-        version = version_text if isinstance(version_text, str) else None
         pin_style = PinStyle.EXACT if version else PinStyle.WILDCARD
         confidence_reason = "poetry.lock resolved entry"
 
