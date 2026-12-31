@@ -8,7 +8,7 @@ import core.llm.multi_model.tests.test_prompt_helpers as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads, produced = [], []
@@ -63,7 +63,7 @@ def test_actual_prompt_concurrency_caller_retires_every_started_worker(phase):
     worker_code = next(code for code in function.__code__.co_consts
                        if isinstance(code, CodeType) and code.co_name == 'worker')
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
-    with exercise(phase) as (invoke, threads, produced):
+    with _exercise(phase) as (invoke, threads, produced):
         if phase == 'normal':
             invoke()
         else:
