@@ -163,6 +163,7 @@ def _stream_threat_model_json(json_path: Path, project_out: Path) -> int:
                 f"Inspect {json_path} directly.",
                 file=sys.stderr,
             )
+            return 1
     return 0
 
 
@@ -338,7 +339,8 @@ class _ProjectParser(argparse.ArgumentParser):
         self.exit(2, _problem(f"Error: {message}", hint) + "\n")
 
 
-def main() -> None:
+def main() -> int:
+    """Return a process status for the launcher. Parser and lock errors can also exit directly."""
     parser = _ProjectParser(
         prog="raptor project",
         usage="raptor project <command> [args]",
@@ -846,7 +848,7 @@ def main() -> None:
 
     if not args.subcommand:
         parser.print_help()
-        return
+        return 0
 
     # Alias: "project none" → "project use none"
     if args.subcommand == "none":
@@ -883,6 +885,7 @@ def main() -> None:
                     sub.choices[args.topic].print_help()
                 else:
                     print(_problem(f"Unknown subcommand: {args.topic}", "help"))
+                    return 2
             else:
                 parser.print_help()
 
@@ -995,11 +998,11 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             project_file = mgr.projects_dir / f"{name}.json"
             if args.action == "list":
                 if not p.binaries:
@@ -1023,7 +1026,7 @@ def main() -> None:
             elif args.action == "add":
                 if not args.path:
                     print(_problem("add requires a <path> argument", f"help {args.subcommand}"))
-                    return
+                    return 1
                 resolved_path = Path(
                     _caller_relative(args.path)
                     or args.path).expanduser().resolve()
@@ -1068,14 +1071,14 @@ def main() -> None:
                         f"add: path does not exist or is not a file: "
                         f"{args.path} (resolved to {resolved_path})"
                     ))
-                    return
+                    return 1
                 except OSError as exc:
                     # Unreadable — or ELOOP from a symlink raced in
                     # behind the resolve.
                     print(_red(
                         f"add: cannot read {resolved} for content "
                         f"pinning ({exc}) — not added"))
-                    return
+                    return 1
                 # RMW under the project-file lock (re-load inside it)
                 # so a concurrent mutator's write isn't dropped.
                 from .project import project_file_lock
@@ -1083,7 +1086,7 @@ def main() -> None:
                     p = mgr.load(name)  # type: ignore[assignment]
                     if not p:
                         print(_missing_project(name))
-                        return
+                        return 1
                     if resolved in p.binaries:
                         if p.binary_witnesses.get(resolved) == digest:
                             print(f"Already present: {resolved}")
@@ -1105,16 +1108,17 @@ def main() -> None:
             elif args.action == "remove":
                 if not args.path:
                     print(_problem("remove requires a <path> argument", f"help {args.subcommand}"))
-                    return
+                    return 1
                 resolved = str(Path(args.path).resolve())
                 from .project import project_file_lock
                 with project_file_lock(project_file):
                     p = mgr.load(name)  # type: ignore[assignment]
                     if not p:
                         print(_missing_project(name))
-                        return
+                        return 1
                     if resolved not in p.binaries:
                         print(f"Not present: {resolved}")
+                        return 1
                     else:
                         p.binaries.remove(resolved)
                         p.binary_witnesses.pop(resolved, None)
@@ -1126,7 +1130,7 @@ def main() -> None:
                     p = mgr.load(name)  # type: ignore[assignment]
                     if not p:
                         print(_missing_project(name))
-                        return
+                        return 1
                     p.binaries = []
                     p.binary_witnesses = {}
                     save_json(project_file, p.to_dict())
@@ -1152,11 +1156,11 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             gproj = mgr.load(name)
             if not gproj:
                 print(_missing_project(name))
-                return
+                return 1
             project_file = mgr.projects_dir / f"{name}.json"
             if args.action == "list":
                 if not gproj.ghidra_projects:
@@ -1176,7 +1180,7 @@ def main() -> None:
             elif args.action == "add":
                 if not args.path:
                     print(_problem("add requires a <path.gpr> argument", f"help {args.subcommand}"))
-                    return
+                    return 1
                 if any(ord(c) < 0x20 or c == "\x7f" or c == "\x9b"
                        or "\u202a" <= c <= "\u202e"
                        or "\u2066" <= c <= "\u2069"
@@ -1187,7 +1191,7 @@ def main() -> None:
                     print(_red("add: control characters in the .gpr "
                                "path — refused (status/list surfaces "
                                "echo the stored path)"))
-                    return
+                    return 1
                 # _caller_relative: a relative path means "relative
                 # to the OPERATOR's shell", not the RAPTOR repo dir
                 # the launcher moved cwd to (the same D18-class rule
@@ -1204,14 +1208,14 @@ def main() -> None:
                         f"add: not an existing .gpr file: {args.path} "
                         f"(resolved to {resolved_path})"
                     ))
-                    return
+                    return 1
                 resolved = str(resolved_path)
                 from .project import project_file_lock
                 with project_file_lock(project_file):
                     gproj = mgr.load(name)
                     if not gproj:
                         print(_missing_project(name))
-                        return
+                        return 1
                     if resolved in gproj.ghidra_projects:
                         print(f"Already attached: {_strip_ctrl(resolved)}")
                     else:
@@ -1225,7 +1229,7 @@ def main() -> None:
             elif args.action == "remove":
                 if not args.path:
                     print(_problem("remove requires a <path.gpr> argument", f"help {args.subcommand}"))
-                    return
+                    return 1
                 resolved = str(Path(
                     _caller_relative(args.path)
                     or args.path).expanduser().resolve())
@@ -1234,7 +1238,7 @@ def main() -> None:
                     gproj = mgr.load(name)
                     if not gproj:
                         print(_missing_project(name))
-                        return
+                        return 1
                     # Match the raw form too (parity with library
                     # detach()): legacy or hand-edited registrations
                     # may be stored unresolved.
@@ -1242,6 +1246,7 @@ def main() -> None:
                             if g != resolved and g != str(args.path)]
                     if len(keep) == len(gproj.ghidra_projects):
                         print(f"Not attached: {_strip_ctrl(resolved)}")
+                        return 1
                     else:
                         gproj.ghidra_projects = keep
                         save_json(project_file, gproj.to_dict())
@@ -1252,17 +1257,17 @@ def main() -> None:
                     gproj = mgr.load(name)
                     if not gproj:
                         print(_missing_project(name))
-                        return
+                        return 1
                     gproj.ghidra_projects = []
                     save_json(project_file, gproj.to_dict())
                 print(_green(f"Detached all Ghidra projects for "
                              f"'{name}'"))
 
         elif args.subcommand == "graph":
-            _handle_graph(mgr, args)
+            return _handle_graph(mgr, args)
 
         elif args.subcommand == "ledger":
-            _handle_ledger(mgr, args)
+            return _handle_ledger(mgr, args)
 
         elif args.subcommand in ("trust", "untrust"):
             _handle_trust(mgr, args)
@@ -1271,7 +1276,7 @@ def main() -> None:
             _handle_settings(mgr, args)
 
         elif args.subcommand == "threat-model":
-            _handle_threat_model(mgr, args)
+            return _handle_threat_model(mgr, args)
 
         elif args.subcommand == "sessions":
             _print_sessions(mgr)
@@ -1280,7 +1285,7 @@ def main() -> None:
             projects = mgr.list_projects()
             if not projects:
                 print("No projects.")
-                return
+                return 0
             # Two layers, two markers: * = this session's binding
             # (layered resolution), > = the last-activated default
             # (raw bookmark). They can legitimately differ.
@@ -1315,11 +1320,11 @@ def main() -> None:
                 if note:
                     print(note)
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             _print_layer_header(mgr, name)
             _print_status(p)
 
@@ -1327,11 +1332,11 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             result = _print_coverage(p, detailed=args.detailed, fail_under=args.fail_under)
             if result is False:
                 sys.exit(1)
@@ -1340,45 +1345,45 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             _print_provenance(p)
 
         elif args.subcommand == "show":
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
-            _print_run_provenance(p, args.run)
+                return 1
+            return _print_run_provenance(p, args.run)
 
         elif args.subcommand == "findings":
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             _print_findings(p, detailed=args.detailed)
 
         elif args.subcommand == "annotations":
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
-            _print_annotations(
+                return 1
+            return _print_annotations(
                 p,
                 status_filter=args.status,
                 source_filter=args.source,
@@ -1422,7 +1427,7 @@ def main() -> None:
                     print("Session project: (no session — bare shell)")
                 print(f"Last-activated default: "
                       f"{sanitise_for_terminal(bookmark, max_len=120) if bookmark else '(none)'}")
-                return
+                return 0
             if args.name == "none":
                 from .sessions import bind_session, resolve_session_pid
                 if resolve_session_pid() is not None:
@@ -1431,7 +1436,7 @@ def main() -> None:
                               "bound-to-none binding — this session "
                               "still follows its previous project. "
                               "Retry 'raptor project none'.")
-                        return
+                        return 1
                     prev_default = _read_bookmark(mgr)
                     default_note = (
                         f"Last-activated default "
@@ -1453,11 +1458,11 @@ def main() -> None:
                         print(f"Cleared last-activated default: {prev}")
                     else:
                         print("No last-activated default was set.")
-                return
+                return 0
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(args.name))
-                return
+                return 1
             if p.expires_at:
                 # Operator override for machine-project auto-expiry:
                 # explicitly choosing the project makes it
@@ -1523,12 +1528,14 @@ def main() -> None:
             # repeat it.
             for _line in awareness_lines(args.name, exclude_pid=_own_pid):
                 print(f"  note: {_line}")
+            if in_session and _own_pid is None:
+                return 1
 
         elif args.subcommand == "delete":
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(args.name))
-                return
+                return 1
             if args.purge and not args.yes and p.output_path.exists():
                 # See `core/project/clean.py` for the os.walk +
                 # followlinks=False rationale; same symlink-loop /
@@ -1552,7 +1559,7 @@ def main() -> None:
                 print(f"This will delete {args.name} and its output ({size_str})")
                 if not _confirm("Proceed? [y/N] "):
                     print("Cancelled.")
-                    return
+                    return 1
             output_dir = p.output_dir
             mgr.delete(args.name, purge=args.purge,
                        force=getattr(args, "force", False))
@@ -1567,20 +1574,20 @@ def main() -> None:
             print(f"Renamed '{args.old}' → '{args.new}'")
 
         elif args.subcommand == "notes":
-            sources = bool(args.text) + bool(args.file) + bool(getattr(args, "edit", False))
+            sources = bool(args.text) + (args.file is not None) + bool(getattr(args, "edit", False))
             if sources > 1:
                 print(_problem("Specify only one of: text, --file, --edit", "help notes"))
-                return
-            if args.file:
+                return 1
+            if args.file is not None:
                 p = mgr.load(args.name)  # type: ignore[assignment]
                 if not p:
                     print(_missing_project(args.name))
-                    return
+                    return 1
                 # Preserve the final component for the symlink check.
                 path = Path(os.environ.get("RAPTOR_CALLER_DIR", ".")) / args.file
                 if not path.exists():
                     print(_problem(f"File not found: {args.file}", "help notes"))
-                    return
+                    return 1
                 # Symlink + size guard. Pre-fix path.read_text() would
                 # follow a symlink (operator points args.file at
                 # /etc/passwd or /dev/zero) and slurp the entire file
@@ -1589,22 +1596,22 @@ def main() -> None:
                 # use case is "pass a regular text file".
                 if path.is_symlink():
                     print(_problem(f"Refusing symlinked notes file: {args.file}", "help notes"))
-                    return
+                    return 1
                 try:
                     if not path.is_file():
                         print(_problem(f"Expected a regular notes file: {args.file}", "help notes"))
-                        return
+                        return 1
                     size = path.stat().st_size
                 except OSError as e:
                     print(_problem(f"Cannot stat {args.file}: {e}", "help notes"))
-                    return
+                    return 1
                 _NOTES_MAX_BYTES = 1 * 1024 * 1024
                 if size > _NOTES_MAX_BYTES:
                     print(_problem(
                         f"Notes file exceeds {_NOTES_MAX_BYTES}-byte cap "
                         f"(got {size}). Trim before passing.", "help notes"
                     ))
-                    return
+                    return 1
                 try:
                     notes = path.read_text(encoding="utf-8")
                 except UnicodeDecodeError as exc:
@@ -1614,13 +1621,13 @@ def main() -> None:
             elif getattr(args, "edit", False):
                 if not os.isatty(0):
                     print("--edit requires an interactive terminal. Use --file or pass text directly.")
-                    return
+                    return 1
                 import shlex
                 import subprocess
                 p = mgr.load(args.name)  # type: ignore[assignment]
                 if not p:
                     print(_missing_project(args.name))
-                    return
+                    return 1
                 editor = os.environ.get("EDITOR", os.environ.get("VISUAL", "vi"))
                 # Validate $EDITOR / $VISUAL: must resolve to an
                 # executable file. Pre-fix `shlex.split(editor)`
@@ -1666,7 +1673,7 @@ def main() -> None:
                         "nano/emacs/code/subl/atom) and try again.",
                         file=sys.stderr,
                     )
-                    return
+                    return 1
                 bad_args = [a for a in editor_argv[1:]
                             if a not in _SAFE_EDITOR_ARGS]
                 if bad_args:
@@ -1678,7 +1685,7 @@ def main() -> None:
                         "vim's -c execute arbitrary commands).",
                         file=sys.stderr,
                     )
-                    return
+                    return 1
                 with temporary_text(p.notes or "", prefix="raptor-notes-", suffix=".md",
                                     strict_cleanup=False) as notes_path:
                     tf_path = str(notes_path)
@@ -1690,7 +1697,7 @@ def main() -> None:
                     result = subprocess.run(editor_argv + [tf_path], check=False)
                     if result.returncode != 0:
                         print(_problem("Editor exited with error. Notes unchanged.", "help notes"))
-                        return
+                        return 1
                     new_notes = Path(tf_path).read_text(encoding="utf-8").strip()
                     mgr.update_notes(args.name, new_notes)
                     print("Notes updated.")
@@ -1709,6 +1716,7 @@ def main() -> None:
                           if p.notes else "(no notes)")
                 else:
                     print(_missing_project(args.name))
+                    return 1
 
         elif args.subcommand == "add":
             added = mgr.add_directory(args.name,
@@ -1721,6 +1729,7 @@ def main() -> None:
             else:
                 print(f"No new runs added (already present, target mismatch, "
                       f"or none found in {args.directory})")
+                return 1
 
         elif args.subcommand == "adopt":
             target = _caller_relative(args.target)
@@ -1735,7 +1744,7 @@ def main() -> None:
                 if not target:
                     print(_problem("No project by that name, no --target, and no run "
                                    "records a target — pass --target explicitly.", "help adopt"))
-                    return
+                    return 1
             existed_before = mgr.load(args.name) is not None
             total = 0
             for candidate in args.runs:
@@ -1767,6 +1776,7 @@ def main() -> None:
             else:
                 print("No runs adopted (already present, target mismatch, "
                       "or no run directories found)")
+                return 1
 
         elif args.subcommand == "remove":
             mgr.remove_run(args.name, args.run, to_path=args.to,
@@ -1777,11 +1787,11 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             _do_correlate(p, json_out=args.json_out)
 
         elif args.subcommand == "diff":
@@ -1789,15 +1799,15 @@ def main() -> None:
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(args.name))
-                return
+                return 1
             dir1 = p.output_path / args.run1
             dir2 = p.output_path / args.run2
-            if not dir1.exists():
+            if not dir1.is_dir():
                 print(_problem(f"Run not found: {args.run1}", "help show"))
-                return
-            if not dir2.exists():
+                return 1
+            if not dir2.is_dir():
                 print(_problem(f"Run not found: {args.run2}", "help show"))
-                return
+                return 1
             result = diff_runs(dir1, dir2)
             print(f"Diff: {args.run1} (baseline) → {args.run2}")
             _print_diff(result)
@@ -1807,19 +1817,19 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             dir1 = p.output_path / args.run_a
             dir2 = p.output_path / args.run_b
-            if not dir1.exists():
+            if not dir1.is_dir():
                 print(_problem(f"Run not found: {args.run_a}", "help annotations-diff"))
-                return
-            if not dir2.exists():
+                return 1
+            if not dir2.is_dir():
                 print(_problem(f"Run not found: {args.run_b}", "help annotations-diff"))
-                return
+                return 1
             result = diff_annotations(dir1, dir2)
             print(format_diff(result), end="")
 
@@ -1827,11 +1837,11 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
+                return 1
             from .report import generate_project_report
             from core.reporting.options import options_from_args
             stats = generate_project_report(p, report_options=options_from_args(args), baseline=args.baseline, stream=sys.stdout)
@@ -1851,7 +1861,7 @@ def main() -> None:
             p = mgr.load(args.name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(args.name))
-                return
+                return 1
             p.sweep_stale_runs(keep_latest=True)
             project_json = mgr.projects_dir / f"{args.name}.json"
             result = export_project(p.output_path, Path(args.path),
@@ -1889,23 +1899,24 @@ def main() -> None:
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
-            _do_clean(p, args.keep, args.dry_run, args.yes, dedup=args.dedup)
+                return 1
+            return _do_clean(p, args.keep, args.dry_run, args.yes, dedup=args.dedup)
 
         elif args.subcommand == "merge":
             name = args.name or _get_active_project()
             if not name:
                 print(_missing_project())
-                return
+                return 1
             p = mgr.load(name)  # type: ignore[assignment]
             if not p:
                 print(_missing_project(name))
-                return
-            _do_merge(p, args.type, args.yes)
+                return 1
+            return _do_merge(p, args.type, args.yes)
+        return 0
 
     except (ValueError, FileExistsError, FileNotFoundError, PermissionError,
             NotADirectoryError, IsADirectoryError, OpLockContention) as e:
@@ -2231,16 +2242,16 @@ def _resolve_project_or_exit(mgr, name):
     return name, p
 
 
-def _handle_graph(mgr, args: argparse.Namespace) -> None:
+def _handle_graph(mgr, args: argparse.Namespace) -> int:
     """Manage the persistent /understand graph store for a project."""
     name = args.name or _get_active_project()
     if not name:
         print(_missing_project())
-        return
+        return 1
     p = mgr.load(name)
     if not p:
         print(_missing_project(name))
-        return
+        return 1
 
     from core.understand_graph import graph_path_for_run
     graph_path = graph_path_for_run(Path(p.output_dir))
@@ -2248,7 +2259,7 @@ def _handle_graph(mgr, args: argparse.Namespace) -> None:
     if args.action == "status":
         if not graph_path.exists():
             print(f"Project '{name}': no graph store.")
-            return
+            return 0
         from core.understand_graph import graph_summary
         info = graph_summary(graph_path)
         size = graph_path.stat().st_size
@@ -2281,14 +2292,14 @@ def _handle_graph(mgr, args: argparse.Namespace) -> None:
     elif args.action == "stats":
         if not graph_path.exists():
             print(f"Project '{name}': no graph store.")
-            return
+            return 0
         from core.understand_graph import graph_summary
         info = graph_summary(graph_path)
         nodes = info.get("nodes", {})
         edges = info.get("edges", {})
         if not nodes and not edges:
             print(f"Project '{name}': graph is empty.")
-            return
+            return 0
         print(f"Graph store: {graph_path.name}")
         if nodes:
             print("\n  Node counts by type:")
@@ -2304,13 +2315,14 @@ def _handle_graph(mgr, args: argparse.Namespace) -> None:
     elif args.action == "clear":
         if not graph_path.exists():
             print(f"Project '{name}': no graph store to clear.")
-            return
+            return 0
         from core.understand_graph import remove_graph_db
         if remove_graph_db(graph_path):
             print(_green(f"Cleared graph store for '{name}'"))
         else:
             print(f"✗ Could not fully clear graph store for '{name}': "
                   f"{graph_path}", file=sys.stderr)
+            return 1
 
     elif args.action == "rebuild":
         from core.understand_graph import rebuild_graph
@@ -2325,9 +2337,11 @@ def _handle_graph(mgr, args: argparse.Namespace) -> None:
                 f"{total_nodes} nodes, {total_edges} edges"))
         else:
             print(f"No artefacts found to rebuild from in '{name}'.")
+            return 1
+    return 0
 
 
-def _handle_ledger(mgr, args: argparse.Namespace) -> None:
+def _handle_ledger(mgr, args: argparse.Namespace) -> int:
     """Engagement artifact ledger verbs (build / status / show).
 
     Rendering discipline: every target-derived value the ledger holds
@@ -2344,11 +2358,11 @@ def _handle_ledger(mgr, args: argparse.Namespace) -> None:
     name = args.name or _get_active_project()
     if not name:
         print(_missing_project())
-        return
+        return 1
     p = mgr.load(name)
     if not p:
         print(_missing_project(name))
-        return
+        return 1
 
     from core.engagement.ledger import (
         LedgerCaps,
@@ -2365,7 +2379,7 @@ def _handle_ledger(mgr, args: argparse.Namespace) -> None:
             print(_red(
                 f"Project target is not a directory: "
                 f"{sanitise_for_terminal(str(target), max_len=200)}"))
-            return
+            return 1
         for flag, value in (
             ("--max-archive-children", args.max_archive_children),
             ("--max-archive-bytes", args.max_archive_bytes),
@@ -2373,7 +2387,7 @@ def _handle_ledger(mgr, args: argparse.Namespace) -> None:
         ):
             if value is not None and value < 0:
                 print(_red(f"{flag} must be >= 0 (got {value})"))
-                return
+                return 1
         defaults = LedgerCaps()
         caps = LedgerCaps(
             max_archive_children=(
@@ -2401,24 +2415,24 @@ def _handle_ledger(mgr, args: argparse.Namespace) -> None:
         if residuals:
             print(f"  {len(residuals)} residual(s) — "
                   "see `raptor project ledger status`")
-        return
+        return 0
 
     ledger = load_ledger(output_dir)
     if ledger is None:
         print(f"Project '{name}': no ledger. "
               "Run `raptor project ledger build` first.")
-        return
+        return 1 if args.action == "show" else 0
 
     if args.action == "status":
         for line in render_status_lines(ledger, output_dir):
             print(line)
-        return
+        return 0
 
     if args.action == "show":
         if not args.artifact:
             print(_red("Usage: raptor project ledger show "
                        "<artifact-id> [<name>]"))
-            return
+            return 1
         matches = [
             row for row in ledger.get("rows") or []
             if row.get("artifact_id") == args.artifact
@@ -2433,12 +2447,13 @@ def _handle_ledger(mgr, args: argparse.Namespace) -> None:
             print(_red(
                 "No artifact matches "
                 f"{sanitise_for_terminal(args.artifact, max_len=120)}"))
-            return
+            return 1
         for i, row in enumerate(matches):
             if i:
                 print()
             for line in render_artifact_lines(row):
                 print(line)
+    return 0
 
 
 def _handle_trust(mgr, args: argparse.Namespace) -> None:
@@ -2544,7 +2559,7 @@ def _handle_settings(mgr, args: argparse.Namespace) -> None:
     print(_green(f"Set {key} on '{name}'"))
 
 
-def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
+def _handle_threat_model(mgr, args: argparse.Namespace) -> int:
     """Create, show, export, or resync a project's threat-model artefact."""
     from core.json import load_json
     from core.threat_model import (
@@ -2566,16 +2581,16 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             args.action = "show"
         else:
             print(_problem(f"Unknown threat-model action: {args.action}", "help threat-model"))
-            return
+            return 1
 
     name = args.name or _get_active_project()
     if not name:
         print(_problem("No project specified and no active project.", "threat-model init <name>"))
-        return
+        return 1
     project = mgr.load(name)
     if not project:
         print(_missing_project(name))
-        return
+        return 1
 
     # Path-containment defence: ``project.threat_model_path`` is
     # read from ``~/.raptor/projects/<name>.json`` which is
@@ -2601,7 +2616,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             context_map = load_json(Path(args.from_context_map))
             if not isinstance(context_map, dict):
                 print(_red(f"Not a context-map JSON object: {args.from_context_map}"))
-                return
+                return 1
         model = from_context_map(project, context_map) if context_map else blank_for_project(project)
         save_model(model, json_path, markdown_path)
         mgr.update_threat_model_stamp(
@@ -2611,13 +2626,13 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
         print(f"  markdown: {markdown_path}")
         if model.focus_areas:
             print(f"  focus areas: {len(model.focus_areas)}")
-        return
+        return 0
 
     model = load_model(json_path)  # type: ignore[assignment]
     if not model:
         print(_yellow(f"Project '{name}' has no threat model yet."))
         print(f"Run: raptor project threat-model init {name}")
-        return
+        return 0 if args.action == "show" and not args.json_out else 1
 
     if args.action in ("add", "remove"):
         from core.threat_model import _MAX_LIST_ENTRIES, _clip_str
@@ -2644,11 +2659,11 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
         if not field or not value:
             print(_red(f"Usage: raptor project threat-model {args.action} --field <field> --value <text>"))
             print(f"  Mutable fields: {', '.join(sorted(_MUTABLE_LIST_FIELDS))}")
-            return
+            return 1
         if field not in _MUTABLE_LIST_FIELDS:
             print(_red(f"Field '{field}' is not a mutable list field."))
             print(f"  Mutable fields: {', '.join(sorted(_MUTABLE_LIST_FIELDS))}")
-            return
+            return 1
         try:
             load_mtime = json_path.stat().st_mtime
         except OSError:
@@ -2658,17 +2673,17 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             sanitised = _clip_str(value)
             if sanitised in current:
                 print(_yellow(f"'{sanitised}' already in {field}."))
-                return
+                return 0
             if len(current) >= _MAX_LIST_ENTRIES:
                 print(_red(f"Field {field} already has {_MAX_LIST_ENTRIES} entries (cap reached)."))
-                return
+                return 1
             current.append(sanitised)
             print(_green(f"Added to {field}: {sanitised}"))
         else:
             sanitised = _clip_str(value)
             if sanitised not in current:
                 print(_yellow(f"'{sanitised}' not found in {field}."))
-                return
+                return 1
             current.remove(sanitised)
             print(_green(f"Removed from {field}: {sanitised}"))
         model.updated_at = datetime.now(timezone.utc).isoformat()
@@ -2676,10 +2691,10 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             save_model(model, json_path, markdown_path, expected_mtime=load_mtime)
         except RuntimeError as e:
             print(_red(f"Save refused (concurrent writer?): {e}"))
-            return
+            return 1
         mgr.update_threat_model_stamp(name, updated_at=model.updated_at)
         print(f"  {field}: {len(current)} entries")
-        return
+        return 0
 
     if args.action == "sync":
         # Atomic like save_model's markdown leg: the rename replaces —
@@ -2690,20 +2705,20 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
         mgr.update_threat_model_stamp(
             name, updated_at=datetime.now(timezone.utc).isoformat())
         print(_green(f"Threat model markdown synced: {markdown_path}"))
-        return
+        return 0
 
     if args.action == "export":
         print(render_markdown(model), end="")
-        return
+        return 0
 
     if args.action == "lint":
         issues = lint_model(model)
         if args.json_out:
             _emit_json_payload({"issues": issues})
-            return
+            return 0
         if not issues:
             print(_green("Threat model lint: no issues found."))
-            return
+            return 0
         errors = len([i for i in issues if i.get("severity") == "error"])
         warnings = len([i for i in issues if i.get("severity") == "warning"])
         info = len([i for i in issues if i.get("severity") == "info"])
@@ -2720,20 +2735,20 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
                     message=sanitise_for_terminal(str(issue.get("message", "")), max_len=500),
                 )
             )
-        return
+        return 0
 
     if args.action == "diff":
         if not args.context_map:
             print(_red("diff needs --context-map <path>"))
-            return
+            return 1
         context_map = load_json(Path(args.context_map))
         if not isinstance(context_map, dict):
             print(_red(f"Not a context-map JSON object: {args.context_map}"))
-            return
+            return 1
         drift = diff_context_map(model, context_map)
         if args.json_out:
             _emit_json_payload(drift)
-            return
+            return 0
         print(f"Threat model drift: {'yes' if drift.get('is_drifted') else 'no'}")
         for key in (
             "new_entry_points",
@@ -2749,7 +2764,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
                 # (LLM-refreshed) — terminal lane, escape at print
                 # like the adjacent lint action.
                 print(f"    - {sanitise_for_terminal(str(value), max_len=300)}")
-        return
+        return 0
 
     if args.action == "report":
         from core.reporting.options import options_from_args
@@ -2760,7 +2775,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             context_map = load_json(Path(args.context_map))
             if not isinstance(context_map, dict):
                 print(_red(f"Not a context-map JSON object: {args.context_map}"))
-                return
+                return 1
         lint = lint_model(model)
         drift = diff_context_map(model, context_map) if context_map else None  # type: ignore[assignment]
         protected = {json_path.resolve(), markdown_path.resolve()}
@@ -2769,7 +2784,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
         if ((not args.json_out and options.enabled and report_path.resolve() in protected)
                 or (options.output is not None and options.output.resolve() in protected)):
             print(_red("Threat-model report destination would overwrite an input artifact"))
-            return
+            return 1
         from core.threat_model.reporting import complete_project_threat_model_report
         if args.json_out:
             _emit_json_payload({
@@ -2779,7 +2794,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             })
             complete_project_threat_model_report(args, model, lint=lint, drift=drift, json_path=json_path,
                                                 markdown_path=markdown_path, report_path=report_path)
-            return
+            return 0
         if options.enabled:
             save_report(model, report_path, lint=lint, drift=drift)
             print(_green(f"Threat model report written: {report_path}"))
@@ -2793,7 +2808,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
             print(f"  drift: {'yes' if drift.get('is_drifted') else 'no'}")
         complete_project_threat_model_report(args, model, lint=lint, drift=drift, json_path=json_path,
                                             markdown_path=markdown_path, report_path=report_path)
-        return
+        return 0
 
     if args.json_out:
         # Stream the on-disk threat-model JSON to stdout. See
@@ -2803,8 +2818,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
         # (sinks are limited to print/log) without degrading the
         # operator-visible contract of ``--json``.
         project_out = Path(project.output_dir).resolve()
-        _stream_threat_model_json(json_path, project_out)
-        return
+        return _stream_threat_model_json(json_path, project_out)
 
     print(f"Project: {project.name}")
     print(f"Threat model: {json_path}")
@@ -2817,6 +2831,7 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
     print(f"Evidence: {len(model.evidence)}")
     for item in model.focus_areas[:8]:
         print(f"  - {item}")
+    return 0
 
 
 def _print_disk_usage(project):
@@ -2995,7 +3010,7 @@ def _print_provenance(project) -> None:
     print(format_provenance_rollup(aggregate_provenance(metadatas)))
 
 
-def _print_run_provenance(project, run_query) -> None:
+def _print_run_provenance(project, run_query) -> int:
     """Print one run's provenance detail. ``run_query`` matches a run dir by
     exact name, else by unique substring."""
     from core.run import load_run_metadata
@@ -3007,12 +3022,12 @@ def _print_run_provenance(project, run_query) -> None:
     matches = exact or [d for d in runs if run_query in d.name]
     if not matches:
         print(_problem(f"No run matching '{run_query}' in project '{project.name}'.", "help show"))
-        return
+        return 1
     if len(matches) > 1:
         print(f"Ambiguous '{run_query}' — matches {len(matches)} runs:")
         for d in matches:
             print(f"  {sanitise_for_terminal(d.name, max_len=120)}")
-        return
+        return 1
 
     d = matches[0]
     raw_meta = load_run_metadata(d)
@@ -3032,6 +3047,7 @@ def _print_run_provenance(project, run_query) -> None:
         print(f"  Not complete: {sanitise_for_terminal(str(missing), max_len=600)}")
     block = format_manifest_block(meta.get("manifest"))
     print(block or "  (no provenance manifest)")
+    return 0
 
 
 def _print_coverage(project, detailed: bool=False, fail_under=None):
@@ -3411,7 +3427,7 @@ def _parse_since(spec: str):
 def _print_annotations(
     project, status_filter=None, source_filter=None, file_filter=None,
     cwe_filter=None, rule_id_filter=None, grep=None, since=None,
-) -> None:
+) -> int:
     """List annotations across all runs in the project.
 
     Walks every run dir's ``annotations/`` subdir plus the project's
@@ -3423,6 +3439,12 @@ def _print_annotations(
     from core.annotations import iter_all_annotations
 
     from .findings_utils import safe_run_mtime
+
+    cutoff = _parse_since(since) if since is not None else None
+    if since is not None and cutoff is None:
+        print(f"raptor: bad --since value {since!r}; expected "
+              f"e.g. ``7d`` / ``24h`` / ``30m``")
+        return 1
 
     # Candidate annotation roots: one per run dir + the project root.
     roots = []
@@ -3441,7 +3463,7 @@ def _print_annotations(
         roots.append((float("inf"), project_ann))
     if not roots:
         print("No annotations.")
-        return
+        return 0
 
     # Sort by mtime (oldest first) so later writes overwrite earlier
     # in the dedup map.
@@ -3477,12 +3499,7 @@ def _print_annotations(
                 needle in str(v).lower() for v in a.metadata.values()
             )
         pairs = [(a, r) for (a, r) in pairs if _matches(a)]
-    if since:
-        cutoff = _parse_since(since)
-        if cutoff is None:
-            print(f"raptor: bad --since value {since!r}; expected "
-                  f"e.g. ``7d`` / ``24h`` / ``30m``")
-            return
+    if cutoff is not None:
         from core.annotations import annotation_path
         kept = []
         for a, r in pairs:
@@ -3498,7 +3515,7 @@ def _print_annotations(
     anns.sort(key=lambda a: (a.file, a.function))
     if not anns:
         print("No annotations match the filter.")
-        return
+        return 0
 
     print(f"{len(anns)} annotation(s):")
     # File/function/status/source come from annotation .md files that
@@ -3525,6 +3542,7 @@ def _print_annotations(
     for file_c, fn_c, status, source, snippet in rows:
         print(f"  {file_c:<{file_w}}  {fn_c:<{fn_w}}  "
               f"{status:<14}  {source:<5}  {snippet}")
+    return 0
 
 
 def _print_diff(result) -> None:
@@ -3700,7 +3718,7 @@ def _print_interrupted_clean(plan):
         print('Cleanup stopped. Inspect the remaining directories before retrying.')
 
 
-def _do_clean(project, keep, dry_run, yes, dedup: bool=False) -> None:
+def _do_clean(project, keep, dry_run, yes, dedup: bool=False) -> int:
     """Clean old runs from a project. With ``dedup``, the deletion set is the
     coverage-aware lossless subset (runs fully subsumed by a survivor) rather
     than recency-based ``--keep N``."""
@@ -3733,7 +3751,7 @@ def _do_clean(project, keep, dry_run, yes, dedup: bool=False) -> None:
 
     if not plan["deleted"] and not sources_plan["deleted"]:
         print("No redundant runs to dedup." if dedup else "Nothing to clean.")
-        return
+        return 0
 
     # Per-type breakdown
     for cmd_type, info in plan["by_type"].items():
@@ -3771,11 +3789,11 @@ def _do_clean(project, keep, dry_run, yes, dedup: bool=False) -> None:
 
     if dry_run:
         print("\n(dry run — no changes)")
-        return
+        return 0
 
     if not yes and not _confirm("\nProceed? [y/N] "):
         print("Cancelled.")
-        return
+        return 1
 
     # Revalidate retention/dedup policy after the unbounded confirm wait.
     # Eligibility can only shrink the confirmed set, never add a new victim.
@@ -3829,6 +3847,7 @@ def _do_clean(project, keep, dry_run, yes, dedup: bool=False) -> None:
             f"swept ({sources_plan['freed_bytes'] / 1024 / 1024:.1f}MB)")
     print(f"Done. {len(plan['deleted'])} runs deleted "
           f"({freed_mb:.1f}MB freed){swept_note}")
+    return 0
 
 
 def _classify_clean_coverage(project, plan):
@@ -3881,7 +3900,7 @@ def _apply_clean_coverage(project, plan, consequences) -> None:
         print(_red(f"  (coverage snapshot skipped: {sanitise_for_terminal(str(e), max_len=300)})"))
 
 
-def _do_merge(project, merge_type, yes) -> None:
+def _do_merge(project, merge_type, yes) -> int:
     """Publish complete merged runs before reclaiming unchanged sources."""
     from datetime import datetime, timezone
 
@@ -3917,6 +3936,7 @@ def _do_merge(project, merge_type, yes) -> None:
         or "\x00" in k
         or len(k) > 64
     }
+    failed = bool(unsafe) if merge_type == "all" else merge_type in unsafe
     for k in sorted(unsafe):
         shown = sanitise_for_terminal(k, max_len=120)
         print(f"  refusing to merge group with unsafe command type "
@@ -3949,7 +3969,7 @@ def _do_merge(project, merge_type, yes) -> None:
 
     if not mergeable:
         print("Nothing to merge.")
-        return
+        return int(failed)
 
     # Pin the actual source directories before confirmation/copying. A
     # replacement under the same name must never become a cleanup victim.
@@ -3967,9 +3987,10 @@ def _do_merge(project, merge_type, yes) -> None:
         if not valid:
             print(f"  {sanitise_for_terminal(cmd_type, max_len=120)}: "
                   "merge refused — source is not a direct run directory")
+            failed = True
             del mergeable[cmd_type]
     if not mergeable:
-        return
+        return 1
 
     # Show plan
     for cmd_type, dirs in mergeable.items():
@@ -3978,7 +3999,7 @@ def _do_merge(project, merge_type, yes) -> None:
 
     if not yes and not _confirm("\nProceed? [y/N] "):
         print("Cancelled.")
-        return
+        return 1
 
     groups = mergeable
 
@@ -4016,6 +4037,7 @@ def _do_merge(project, merge_type, yes) -> None:
             phase = "pin"
             freeze_run_pin(merged_dir, project.name, "merged")
         except Exception as e:  # noqa: BLE001 — abort delete, keep sources
+            failed = True
             print(f"  {shown_type}: {phase} failed — {sanitise_for_terminal(str(e), max_len=300)}")
             if published:
                 print(f"  {shown_type}: source runs PRESERVED (merged output left at "
@@ -4034,6 +4056,7 @@ def _do_merge(project, merge_type, yes) -> None:
         failed_deletes = []
         for d in dirs:
             if merged_identity is None or _directory_identity(merged_dir) != merged_identity:
+                failed = True
                 print(f"  {shown_type}: skipped delete — merged output changed; source runs preserved")
                 break
             path = Path(d)
@@ -4052,6 +4075,8 @@ def _do_merge(project, merge_type, yes) -> None:
             elif plan.get("skipped_changed"):
                 print(f"  {shown_type}: skipped delete (source directory changed): "
                       f"{sanitise_for_terminal(path.name, max_len=120)}")
+        if failed_deletes:
+            failed = True
         for msg in failed_deletes:
             print(f"  {shown_type}: warning — failed to delete {msg}")
 
@@ -4066,3 +4091,4 @@ def _do_merge(project, merge_type, yes) -> None:
                 f"{stats['unique_findings']} findings ({vuln_count} vulns)"
             )
         print(f"  {shown_type}: merged {stats['runs_merged']} runs ({findings_label})")
+    return int(failed)

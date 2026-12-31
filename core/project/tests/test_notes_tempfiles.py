@@ -79,7 +79,7 @@ def test_native_editor_notes_lifecycle(tmp_path, monkeypatch, mode):
                 cli.main()
             assert not marker.exists()
         else:
-            cli.main()
+            assert cli.main() == int(mode == "nonzero")
             assert marker.read_text() == "ran"
         expected = "edited café" if mode in {"success", "cleanup-error"} else "café initial"
         assert manager.load("demo").notes == expected

@@ -29,7 +29,7 @@ def project_setup(tmp_path, monkeypatch):
 
 def _run(monkeypatch, *flags):
     monkeypatch.setattr(sys, "argv", ["raptor-project", "threat-model", "report", "fixture", *flags])
-    cli.main()
+    return cli.main()
 
 
 @pytest.mark.parametrize("flags,exported,native_written,machine", [
@@ -90,7 +90,7 @@ def test_report_controls_rejected_for_mutation_before_registry_access(tmp_path, 
 def test_explicit_export_cannot_replace_canonical_model(project_setup, monkeypatch, capsys):
     _, json_path, _ = project_setup
     before = json_path.read_bytes()
-    _run(monkeypatch, "--report-format", "json", "--report-output", str(json_path))
+    assert _run(monkeypatch, "--report-format", "json", "--report-output", str(json_path)) == 1
     assert "overwrite an input artifact" in capsys.readouterr().out
     assert json_path.read_bytes() == before
     assert not json_path.with_name("threat-model-report.md").exists()
@@ -101,7 +101,7 @@ def test_legacy_report_cannot_overwrite_context_map_input(project_setup, monkeyp
     context_map = json_path.with_name("threat-model-report.md")
     save_json(context_map, {"entry_points": [], "trust_boundaries": [], "unchecked_flows": []})
     before = context_map.read_bytes()
-    _run(monkeypatch, "--context-map", str(context_map))
+    assert _run(monkeypatch, "--context-map", str(context_map)) == 1
     assert "overwrite an input artifact" in capsys.readouterr().out
     assert context_map.read_bytes() == before
 

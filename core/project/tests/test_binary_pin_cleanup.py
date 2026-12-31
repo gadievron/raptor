@@ -110,7 +110,7 @@ def test_public_binary_add_preserves_read_cancellation(pin, primary, cleanup):
 def test_public_binary_add_fresh_close_policy(pin, cleanup, capsys):
     pin.cleanup = cleanup("after consumed close")
     if cleanup is OSError:
-        pin.run()
+        assert pin.run() == 1
         assert "not added" in capsys.readouterr().out
     else:
         with pytest.raises(SystemExit) as caught:

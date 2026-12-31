@@ -436,7 +436,7 @@ class TestConfirmPrompt(unittest.TestCase):
             buf = io.StringIO()
             with patch("core.project.cli.input", create=True, side_effect=EOFError), \
                     contextlib.redirect_stdout(buf):
-                _do_merge(project, "scan", yes=False)
+                self.assertEqual(_do_merge(project, "scan", yes=False), 1)
             self.assertIn("Cancelled", buf.getvalue())
             # Nothing merged, nothing deleted.
             self.assertTrue((out / "scan-1").exists())
@@ -484,7 +484,7 @@ class TestEditorGuard(unittest.TestCase):
     allowlist alone still executed EDITOR='vim -c ":!cmd"' — vim runs
     the -c argument as a command."""
 
-    def _run_notes_edit(self, editor):
+    def _run_notes_edit(self, editor, code=0):
         buf = io.StringIO()
         with scoped_function_imports(
             _os_fault_consumer, ("main",), {"subprocess": subprocess},
@@ -499,12 +499,17 @@ class TestEditorGuard(unittest.TestCase):
                 instance.load.return_value = type("P", (), {"notes": ""})()
                 with patch("sys.argv",
                            ["raptor-project", "notes", "test", "--edit"]):
-                    _os_fault_consumer.main()
+                    run_mock.return_value.returncode = 0
+                    self.assertEqual(_os_fault_consumer.main(), code)
         return buf.getvalue(), run_mock
 
     def test_editor_command_argument_refused(self):
-        out, run_mock = self._run_notes_edit('vim -c ":!touch pwned"')
+        out, run_mock = self._run_notes_edit('vim -c ":!touch pwned"', code=1)
         self.assertIn("Refusing to launch editor", out)
+        run_mock.assert_not_called()
+
+    def test_unknown_editor_refused(self):
+        _, run_mock = self._run_notes_edit("missing-editor", code=1)
         run_mock.assert_not_called()
 
     def test_bare_editor_and_wait_flag_still_launch(self):
@@ -726,7 +731,7 @@ class TestMergeDotPrefixAndLengthGate(unittest.TestCase):
             self._run(out, "scan-2", command)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                _do_merge(project, "all", yes=True)
+                self.assertEqual(_do_merge(project, "all", yes=True), 1)
             return (buf.getvalue(), (out / "scan-1").exists(),
                     (out / "scan-2").exists())
 

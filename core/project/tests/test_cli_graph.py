@@ -72,7 +72,7 @@ class GraphCliTest(unittest.TestCase):
                 contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
             try:
-                main()
+                code = main()
             except SystemExit as e:
                 code = e.code if isinstance(e.code, int) else 1
         return code, out.getvalue(), err.getvalue()
@@ -155,7 +155,7 @@ class GraphCliTest(unittest.TestCase):
 
     def test_rebuild_empty_project(self):
         code, out, _ = self._run("graph", "rebuild")
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertIn("No artefacts found", out)
 
     # ------------------------------------------------------------------

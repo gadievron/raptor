@@ -190,8 +190,7 @@ def test_show_ambiguous_match_list_escapes_run_names(tmp_path, capsys):
     from core.project.cli import _print_run_provenance
     d1 = _hostile_run_dir(tmp_path, name=f"scan_{HOSTILE}1")
     d2 = _hostile_run_dir(tmp_path, name=f"scan_{HOSTILE}2")
-    _print_run_provenance(_FakeProject(tmp_path, runs=[d1, d2]),
-                          "scan_")
+    assert _print_run_provenance(_FakeProject(tmp_path, runs=[d1, d2]), "scan_") == 1
     out = capsys.readouterr().out
     assert "Ambiguous" in out
     for raw in RAW:

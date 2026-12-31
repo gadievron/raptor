@@ -289,7 +289,7 @@ def test_dry_run_and_declined_confirmation_do_not_snapshot_or_delete(
     monkeypatch.setattr(
         cli, "_apply_clean_coverage", lambda p, plan, c: snapshots.append(plan)
     )
-    cli._do_clean(project, keep=1, dry_run=dry_run, yes=False)
+    assert cli._do_clean(project, keep=1, dry_run=dry_run, yes=False) == int(not dry_run)
     assert old.exists()
     assert snapshots == []
 

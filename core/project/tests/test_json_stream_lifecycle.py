@@ -92,7 +92,7 @@ def test_project_json_nonregular_refusal_stays_structured(document, monkeypatch,
 def test_project_json_retains_byte_cap_and_truncation_disclosure(document, monkeypatch, capsys):
     path, root = document
     monkeypatch.setattr(cli, "_JSON_OUT_BYTE_CAP", 4)
-    assert cli._stream_threat_model_json(path, root) == 0
+    assert cli._stream_threat_model_json(path, root) == 1
     captured = capsys.readouterr()
     assert captured.out == path.read_bytes()[:4].decode()
     assert "output truncated" in captured.err

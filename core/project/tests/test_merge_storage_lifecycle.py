@@ -62,7 +62,7 @@ def test_complete_run_is_published_before_source_cleanup(merge_case, monkeypatch
         return original(path)
 
     monkeypatch.setattr(clean, "rmtree_hardened", remove)
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 0
     assert removed == runs
     assert not any(path.exists() for path in runs)
     assert str(final.resolve()) in pin._frozen_pins
@@ -116,7 +116,7 @@ def test_failure_reclaims_unpublished_artifacts(merge_case, monkeypatch, capsys,
 
         monkeypatch.setattr(atomic_fs, "publish_new_directory", publish)
     if issubclass(error, Exception):
-        cli._do_merge(project, "all", yes=True)
+        assert cli._do_merge(project, "all", yes=True) == 1
         assert "preserved" in capsys.readouterr().out.lower()
     else:
         with pytest.raises(error, match="fault"):
@@ -149,7 +149,7 @@ def test_publication_preserves_existing_destination(merge_case, kind, capsys):
     else:
         final.write_text("retain")
     identity = final.lstat().st_ino
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 1
     assert "publication failed" in capsys.readouterr().out
     assert final.lstat().st_ino == identity
     assert outside.read_text() == "retain"
@@ -214,7 +214,7 @@ def test_invalid_source_cannot_be_merged_or_deleted(merge_case, monkeypatch, cap
     def no_copy(*a, **kw):
         pytest.fail("invalid source reached copying")
     monkeypatch.setattr(merge, "merge_runs", no_copy)
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 1
     assert "merge refused" in capsys.readouterr().out
     assert (outside / "keep").read_text() == "retain"
     assert all(run.exists() for run in runs)
@@ -238,7 +238,7 @@ def test_missing_merged_output_preserves_sources(merge_case, monkeypatch, capsys
                 final.rename(retired)
             return result
         monkeypatch.setattr(clean, "_run_inventory", size)
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 1
     assert all(run.exists() for run in runs)
     assert "source runs preserved" in capsys.readouterr().out
     assert (retired / "findings.json").is_file()
@@ -255,7 +255,7 @@ def test_failed_source_cleanup_does_not_skip_remaining_sources(merge_case, monke
             return False
         return original(path)
     monkeypatch.setattr(clean, "rmtree_hardened", remove)
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 1
     assert attempted == runs
     assert runs[0].exists() and not runs[1].exists()
     assert "failed to delete" in capsys.readouterr().out
@@ -342,7 +342,7 @@ def test_pin_failure_keeps_complete_output_and_sources(merge_case, monkeypatch, 
     def freeze(*a):
         raise OSError("pin failed")
     monkeypatch.setattr(pin, "freeze_run_pin", freeze)
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 1
     assert all(run.is_dir() for run in runs)
     assert (root / "scan-merged" / ".raptor-run.json").is_file()
     assert "pin failed" in capsys.readouterr().out
@@ -365,7 +365,7 @@ def test_failed_group_does_not_block_other_merges(merge_case, monkeypatch):
             raise OSError("first group")
         return result
     monkeypatch.setattr(merge, "merge_runs", copy)
-    cli._do_merge(project, "all", yes=True)
+    assert cli._do_merge(project, "all", yes=True) == 1
     assert all(run.exists() for run in runs)
     assert not any(run.exists() for run in other)
     assert not (root / "scan-merged").exists()

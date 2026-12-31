@@ -1198,6 +1198,12 @@ clears the shared default.
 | `unset` | Remove a setting |
 | `get` | Print one setting's bare value (exit 1 when unset — script-friendly) |
 
+For scripts, `raptor project` exits with 0 on success, including an empty
+list or a project created with a warning about an unavailable target.
+A failed operation exits with 1, for example when the named project or
+notes file is missing. An unknown command or a missing required argument
+exits with 2.
+
 > **Risk of data loss.** RAPTOR refuses to delete a project with active runs, with or
 > without `--purge`. `--yes` skips only the purge confirmation. `--force` overrides
 > only the active run check and can leave runs without a project or delete their

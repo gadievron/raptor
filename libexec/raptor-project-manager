@@ -33,7 +33,7 @@ from core.project.cli import main  # noqa: E402
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except KeyboardInterrupt:
         sys.exit(130)
     except Exception as e:

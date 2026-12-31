@@ -768,7 +768,7 @@ class UseCommandAwarenessTest(unittest.TestCase):
                 contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
             try:
-                main()
+                code = main()
             except SystemExit as e:
                 code = e.code if isinstance(e.code, int) else 1
         return code, out.getvalue(), err.getvalue()
@@ -825,7 +825,7 @@ class UseCommandAwarenessTest(unittest.TestCase):
         (self.projects_dir / ".active").unlink(missing_ok=True)
         self._write_legacy_binding("proj..legacy")
         code, out, _ = self._run("status")
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertIn("legacy project 'proj..legacy'", out)
         self.assertIn("No project specified", out)
 
@@ -1217,7 +1217,7 @@ class SessionsSubcommandTest(unittest.TestCase):
                 contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
             try:
-                main()
+                code = main()
             except SystemExit as e:
                 code = e.code if isinstance(e.code, int) else 1
         return code, out.getvalue(), err.getvalue()
