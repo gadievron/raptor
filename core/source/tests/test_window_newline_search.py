@@ -7,14 +7,14 @@ from core.source.contained import read_text_capped
 from core.source.lines import split_lines
 
 
-def legacy_offset(chunk, count, offset):
+def _legacy_offset(chunk, count, offset):
     newline = b'\n' if isinstance(chunk, bytes) else '\n'
     for _ in range(count):
         offset = chunk.index(newline, offset) + 1
     return offset
 
 
-def outcome(function, *args):
+def _outcome(function, *args):
     try:
         return function(*args)
     except ValueError as exc:
@@ -29,7 +29,7 @@ def test_nth_newline_offsets_and_errors_match_legacy(kind, count, offset):
     if kind == 'bytes':
         chunk = chunk.encode()
     helper = windows._after_newlines if kind == 'bytes' else windows._after_text_newlines
-    assert outcome(helper, chunk, count, offset) == outcome(legacy_offset, chunk, count, offset)
+    assert _outcome(helper, chunk, count, offset) == _outcome(_legacy_offset, chunk, count, offset)
 
 
 @pytest.mark.parametrize('kind', ['bytes', 'text'])
@@ -39,7 +39,7 @@ def test_uneven_newline_positions_and_nonzero_offsets(kind, count):
     if kind == 'bytes':
         chunk = chunk.encode()
     helper = windows._after_newlines if kind == 'bytes' else windows._after_text_newlines
-    assert outcome(helper, chunk, count, 79) == outcome(legacy_offset, chunk, count, 79)
+    assert _outcome(helper, chunk, count, 79) == _outcome(_legacy_offset, chunk, count, 79)
 
 
 @pytest.mark.parametrize('kind', ['bytes', 'text'])
