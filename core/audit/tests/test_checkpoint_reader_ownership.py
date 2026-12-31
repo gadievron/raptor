@@ -99,7 +99,7 @@ def reader(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['closes'] == 1 and not state['live']
 
 
@@ -109,7 +109,7 @@ def test_metadata_io_failure_retires_fd_before_invalidation(reader):
     if reader['live']:
         info = os.fstat(reader['fd'])
         assert (info.st_dev, info.st_ino) == reader['identity']
-    assert_retired(reader)
+    _assert_retired(reader)
     assert reader['invalidate_closes'] == [1]
     assert reader['reasons'] == ['read failed: OSError']
     assert not reader['owner']._loaded and not reader['owner']._persisted
@@ -125,7 +125,7 @@ def test_metadata_cancellation_keeps_primary_after_close_fault(reader, primary_t
         reader['owner']._load()
     assert raised.value is primary
     assert not reader['reasons']
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('primary_type', [OSError, KeyboardInterrupt, SystemExit])
@@ -139,7 +139,7 @@ def test_stream_setup_failure_still_retires_raw_descriptor(reader, primary_type)
         with pytest.raises(primary_type) as raised:
             reader['owner']._load()
         assert raised.value is primary
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('primary_type', [OSError, KeyboardInterrupt, SystemExit])
@@ -155,7 +155,7 @@ def test_read_error_survives_both_cleanup_faults(reader, primary_type):
         with pytest.raises(primary_type) as raised:
             reader['owner']._load()
         assert raised.value is primary
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('phase', ['stream_close_error', 'raw_close_error'])
@@ -170,7 +170,7 @@ def test_fresh_close_failure_stops_before_authentication(reader, phase, failure_
         with pytest.raises(failure_type) as raised:
             reader['owner']._load()
         assert raised.value is failure
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 @pytest.mark.parametrize('kind', ['fifo', 'oversized'])
@@ -194,7 +194,7 @@ def test_pre_adoption_refusal_keeps_explicit_close_policy(reader, kind, close_ty
                                        'not a regular file' if kind == 'fifo' else
                                        '1025 bytes exceeds the 1024-byte load bound')
     assert reader['wrappers'] == 0
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_healthy_intake_closes_before_disabled_authentication(reader):
@@ -205,7 +205,7 @@ def test_healthy_intake_closes_before_disabled_authentication(reader):
     assert args == (str(reader['path']), os.O_RDONLY | os.O_NOFOLLOW |
                     getattr(os, 'O_CLOEXEC', 0) | getattr(os, 'O_NONBLOCK', 0))
     assert kwargs == {}
-    assert_retired(reader)
+    _assert_retired(reader)
 
 
 def test_missing_checkpoint_remains_absent(reader):

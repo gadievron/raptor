@@ -36,7 +36,7 @@ def connections(monkeypatch):
             sqlite3.Connection.close(connection)
 
 
-def paths(tmp_path):
+def _paths(tmp_path):
     root, out = tmp_path / 'source', tmp_path / 'output'
     root.mkdir()
     out.mkdir()
@@ -44,7 +44,7 @@ def paths(tmp_path):
 
 
 def test_native_schema_failure_closes_unreturned_connection(tmp_path, connections):
-    root, out = paths(tmp_path)
+    root, out = _paths(tmp_path)
     path = out / ('cross-entry-catalogue-' + catalogue.digest(str(root.resolve()))[:16] + '.sqlite')
     with closing(sqlite3.connect(path)) as seed:
         seed.execute('CREATE TABLE terms(term TEXT)')
@@ -61,7 +61,7 @@ def test_native_schema_failure_closes_unreturned_connection(tmp_path, connection
 
 @pytest.mark.parametrize('error_type', [RuntimeError, KeyboardInterrupt, SystemExit])
 def test_setup_error_survives_consumed_close_failure(tmp_path, connections, monkeypatch, error_type):
-    root, out = paths(tmp_path)
+    root, out = _paths(tmp_path)
     primary = error_type('schema setup')
     close_error = OSError('close diagnostic')
     class Connection(sqlite3.Connection):
@@ -90,7 +90,7 @@ def test_setup_error_survives_consumed_close_failure(tmp_path, connections, monk
 
 
 def test_successful_constructor_transfers_live_connection(tmp_path, connections):
-    root, out = paths(tmp_path)
+    root, out = _paths(tmp_path)
     with closing(catalogue.Catalogue(root, out)) as value:
         assert value.db is connections[0]
         assert value.db.close_calls == 0
