@@ -72,14 +72,32 @@ class Run:
                 sorted(item.name for item in self.out.glob("review-journal*")))
 
 
+@pytest.fixture(scope="module")
+def recorded(tmp_path_factory):
+    """One real review. It only counts in its own folder and with its own key."""
+    return tmp_path_factory.mktemp("recorded")
+
+
 @pytest.fixture
-def run(sdk_clients, tmp_path):  # noqa: F811
-    with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, _ctx, bundle):
-        with publication._original_ordinary_g_candidate(config, runtime):
-            outcome, *_ = invoke_actual_processor(runtime, config, bundle)
-            assert outcome.status == "clean"
-    value = Run(config.out_dir)
-    assert journal.load_entries_checked(config.out_dir, fresh=True).complete
+def run(sdk_clients, recorded):  # noqa: F811
+    out, kept, keys = (recorded / name for name in ("run", "kept", "keys"))
+    data_home = os.environ["XDG_DATA_HOME"]  # A new folder for each test.
+    if kept.exists():
+        for item in out.iterdir():
+            shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
+        shutil.copytree(kept, out, dirs_exist_ok=True)
+        shutil.copytree(keys, data_home, dirs_exist_ok=True)
+    else:
+        with original_native_case(sdk_clients, recorded, token_cap=30000) as (
+                runtime, config, _ctx, bundle):
+            with publication._original_ordinary_g_candidate(config, runtime):
+                outcome, *_ = invoke_actual_processor(runtime, config, bundle)
+                assert outcome.status == "clean"
+        assert config.out_dir == out
+        shutil.copytree(out, kept)
+        shutil.copytree(data_home, keys)
+    value = Run(out)
+    assert journal.load_entries_checked(out, fresh=True).complete
     return value
 
 
