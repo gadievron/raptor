@@ -8,6 +8,7 @@ from math import ceil
 import os
 from pathlib import Path
 from statistics import median
+import signal
 import subprocess
 import sys
 from threading import Event
@@ -180,7 +181,7 @@ def pytest_addoption(parser):
     parser.addoption("--nightly-file-digest")
 
 
-def _run_file(path, digest, directory, options, environment, started):
+def _run_file(path, digest, directory, options, environment, started, stopping):
     directory.mkdir()
     report = directory / "result.xml"
     env = dict(environment, RAPTOR_PYTEST_GUARD_REPORT=str(directory / "guards.json"))
@@ -194,7 +195,10 @@ def _run_file(path, digest, directory, options, environment, started):
     ) as result:
         (directory / "started").touch()
         started.set()
-        result.wait()
+        if result.wait() in (pytest.ExitCode.INTERRUPTED, -signal.SIGINT, -signal.SIGTERM):
+            # The watchdog signals the whole group. Give the controller time to
+            # notice, so that this worker does not start another file.
+            stopping.wait(5)
     suites = ET.parse(report).findall("testsuite")
     if not any(suite.find("testcase") is not None for suite in suites):
         raise ValueError(f"No test cases in {report}")
@@ -242,35 +246,43 @@ def pytest_runtestloop(session):
     environment = os.environ.copy()
 
     started = Event()
+    stopping = Event()
 
     def run(index, path):
         try:
+            if stopping.is_set():
+                raise OSError("not started because the run is being stopped")
             progress.record("start", path)
-            return _run_file(path, digests[path], work / str(index), options, environment, started)
+            return _run_file(path, digests[path], work / str(index), options, environment, started, stopping)
         finally:
             started.set()  # release the queue even if the first launch failed
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        pending = {pool.submit(run, 0, files[0]): files[0]}
-        started.wait()  # launch the longest file before the other worker
-        pending.update({pool.submit(run, i, path): path for i, path in enumerate(files[1:], 1)})
-        for future in as_completed(pending):
-            path = pending[future]
-            try:
-                code, suites = future.result()
-                reports.extend(suites)
-            except (OSError, ValueError, ET.ParseError) as error:
-                complete = False
-                print(f"{path}: {error}", file=sys.stderr)
-                code = 1
-            if code:
-                session.testsfailed += 1
-                progress.record("report", path, when="call", outcome="failed")
-                print(f"Failed nightly file: {path}", file=sys.stderr)
-                if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-                    with open(summary, "a", encoding="utf-8") as stream:
-                        print(f"- Failed nightly file `{path}`", file=stream)
-            progress.record("finish", path)
+        try:
+            pending = {pool.submit(run, 0, files[0]): files[0]}
+            started.wait()  # launch the longest file before the other worker
+            pending.update({pool.submit(run, i, path): path for i, path in enumerate(files[1:], 1)})
+            for future in as_completed(pending):
+                path = pending[future]
+                try:
+                    code, suites = future.result()
+                    reports.extend(suites)
+                except (OSError, ValueError, ET.ParseError) as error:
+                    complete = False
+                    print(f"{path}: {error}", file=sys.stderr)
+                    code = 1
+                if code:
+                    session.testsfailed += 1
+                    progress.record("report", path, when="call", outcome="failed")
+                    print(f"Failed nightly file: {path}", file=sys.stderr)
+                    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                        with open(summary, "a", encoding="utf-8") as stream:
+                            print(f"- Failed nightly file `{path}`", file=stream)
+                progress.record("finish", path)
+        except BaseException:
+            stopping.set()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     if complete:
         config.stash[_REPORTS] = reports
     return True

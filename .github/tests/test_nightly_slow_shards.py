@@ -107,7 +107,7 @@ def test_separate_interpreters_preserve_failures_skips_and_summary(tmp_path):
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux runner process state")
 def test_watchdog_timeout_stops_both_files(tmp_path, scheduler):
-    result = _invoke(tmp_path, "    time.sleep(20)\n", 4, 30)
+    result = _invoke(tmp_path, "    time.sleep(30)\n", 6, 30)
     assert result.returncode == 124, result
     active = json.loads((tmp_path / "diag.json").read_text())["active_at_deadline"]
     assert {row["nodeid"] for row in active} == {"test_00.py", "test_10.py"}
