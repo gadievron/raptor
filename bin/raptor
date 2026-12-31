@@ -550,7 +550,8 @@ Options:
   -h, --help         Show this help
 
 Projects:
-  raptor project create <name>         Create a new project
+  raptor project create <name> --target <path>
+                                       Create a new project
   raptor project list                  Show all projects
   raptor project status [<name>]       Show project summary
   raptor project findings [<name>]     Show merged findings
