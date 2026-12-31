@@ -27,7 +27,7 @@ def view():
     return private
 
 
-def reference(view, doc):
+def _reference(view, doc):
     text = view._json.dumps_canonical({k: v for k, v in doc.items() if k != view.FRAME_TOKEN_KEY})
     return view.hashlib.sha256(text.encode('utf-8')).hexdigest()
 
@@ -43,7 +43,7 @@ def test_threshold_routes_through_shared_native_encoder(view, size):
         return range(*args)
 
     view._hash._RANGE_IMPL = offsets
-    assert view.frame_digest({}) == reference(view, {})
+    assert view.frame_digest({}) == _reference(view, {})
     eligible = (size >= view._hash._MIN_CHARS
                 and view._hash._NATIVE_SHA256 is not None
                 and view.hashlib.sha256 is view._hash._NATIVE_SHA256)
@@ -54,7 +54,7 @@ def test_threshold_routes_through_shared_native_encoder(view, size):
 def test_whole_string_encoding_and_error_identity(view, text):
     view._json.dumps_canonical = lambda doc: text
     try:
-        expected = reference(view, {})
+        expected = _reference(view, {})
     except UnicodeEncodeError as error:
         with pytest.raises(UnicodeEncodeError) as caught:
             view.frame_digest({})
@@ -106,7 +106,7 @@ def test_temporary_constructor_lookup_and_release_order(view):
 
     view.hashlib = Provider('owned')
     view._json.dumps_canonical = lambda doc: 'a' * 300000
-    expected = reference(view, {})
+    expected = _reference(view, {})
     baseline = list(events)
     events.clear()
     assert view.frame_digest({}) == expected
@@ -119,7 +119,7 @@ def test_large_frame_token_domain_slot_and_tamper_refusals(view):
     view._load_verify_key = lambda: key
     doc = {'files': [{'path': f'src/f{i}.c', 'items': [{'name': f'f{i}', 'line': 1}]}
                      for i in range(5000)]}
-    assert view.frame_digest(doc) == reference(view, doc)
+    assert view.frame_digest(doc) == _reference(view, doc)
     token = view.mint_frame(doc, 'owned-slot', view.FORM_SINGLE)
     stamped = {**doc, view.FRAME_TOKEN_KEY: token}
     assert view.frame_digest(stamped) == view.frame_digest(doc)

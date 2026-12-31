@@ -52,7 +52,7 @@ def held(tmp_path):
             assert state.closes == 1 and path.read_bytes() == payload
 
 
-def restored_and_borrowed(held):
+def _restored_and_borrowed(held):
     assert held.reads == [(22, held.payload)] and held.restores == 1
     assert held.stream.tell() == held.original
     assert not held.stream.closed and not held.native.closed and held.closes == 0
@@ -68,7 +68,7 @@ def test_public_borrowed_read_error_survives_actual_restore_failure(held, primar
     with pytest.raises(primary) as caught:
         held.run()
     assert caught.value is held.primary
-    restored_and_borrowed(held)
+    _restored_and_borrowed(held)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt, MemoryError])
@@ -77,13 +77,13 @@ def test_public_fresh_restore_failure_remains_visible(held, cleanup):
     with pytest.raises(cleanup) as caught:
         held.run()
     assert caught.value is held.cleanup
-    restored_and_borrowed(held)
+    _restored_and_borrowed(held)
 
 
 def test_public_handled_read_error_still_returns_unknown(held):
     held.primary = OSError('ordinary native read failure')
     assert held.run() is None
-    restored_and_borrowed(held)
+    _restored_and_borrowed(held)
 
 
 def test_public_handled_read_error_does_not_hide_fresh_restore_failure(held):
@@ -92,9 +92,9 @@ def test_public_handled_read_error_does_not_hide_fresh_restore_failure(held):
     with pytest.raises(MemoryError) as caught:
         held.run()
     assert caught.value is held.cleanup
-    restored_and_borrowed(held)
+    _restored_and_borrowed(held)
 
 
 def test_public_healthy_borrowed_empty_zip_restores_position(held):
     assert held.run() == eocd.EocdSummary(0, 0)
-    restored_and_borrowed(held)
+    _restored_and_borrowed(held)

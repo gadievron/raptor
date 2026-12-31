@@ -24,7 +24,7 @@ from core.http.urllib_backend import UrllibClient, _HostCircuitBreaker
 from core.testing.module_bindings import patch_module_attribute
 
 
-def reader(body=b"content", *, status=200, headers=None):
+def _reader(body=b"content", *, status=200, headers=None):
     response = urllib3.response.HTTPResponse(
         body=io.BytesIO(body), status=status, headers=headers or {}, preload_content=False,
     )
@@ -43,7 +43,7 @@ def reader(body=b"content", *, status=200, headers=None):
     ("retries", -1), ("retries", True), ("retries", 0.5),
 ])
 def test_invalid_limits_fail_before_transport(stream, key, value):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     with pytest.raises(ValueError):
         if stream:
             client.stream_bytes("https://fixture.example/a", **{key: value})
@@ -55,7 +55,7 @@ def test_invalid_limits_fail_before_transport(stream, key, value):
 @pytest.mark.parametrize("stream", [False, True])
 def test_zero_byte_cap_accepts_only_empty_bodies(stream):
     for body in (b"", b"a"):
-        client, _, _ = reader(body)
+        client, _, _ = _reader(body)
         def get():
             return b"".join(client.stream_bytes("https://fixture.example/a", max_bytes=0)) if stream else client.get_bytes("https://fixture.example/a", max_bytes=0)
         if body:
@@ -68,14 +68,14 @@ def test_zero_byte_cap_accepts_only_empty_bodies(stream):
 @pytest.mark.parametrize("stream", [False, True])
 def test_gzip_is_decoded_exactly_once(stream):
     inner = gzip.compress(b"an application gzip file")
-    client, _, _ = reader(gzip.compress(inner), headers={"Content-Encoding": "gzip"})
+    client, _, _ = _reader(gzip.compress(inner), headers={"Content-Encoding": "gzip"})
     actual = b"".join(client.stream_bytes("https://fixture.example/a")) if stream else client.get_bytes("https://fixture.example/a")
     assert actual == inner
 
 
 @pytest.mark.parametrize("stream", [False, True])
 def test_decoded_bytes_are_subject_to_cap(stream):
-    client, _, actual = reader(gzip.compress(b"a" * 65), headers={"Content-Encoding": "gzip"})
+    client, _, actual = _reader(gzip.compress(b"a" * 65), headers={"Content-Encoding": "gzip"})
     with pytest.raises(SizeLimitExceeded):
         if stream:
             list(client.stream_bytes("https://fixture.example/a", max_bytes=64))
@@ -86,7 +86,7 @@ def test_decoded_bytes_are_subject_to_cap(stream):
 
 @pytest.mark.parametrize("stream", [False, True])
 def test_deadline_includes_header_time_and_closes_response(stream, monkeypatch):
-    client, pool, actual = reader()
+    client, pool, actual = _reader()
     clock = [100.0]
     patch_module_attribute(monkeypatch, backend, "time", "monotonic", lambda: clock[0])
     def headers(*args, **kwargs):
@@ -102,14 +102,14 @@ def test_deadline_includes_header_time_and_closes_response(stream, monkeypatch):
 
 
 def test_retry_attempt_timeout_is_clipped_to_remaining_budget(monkeypatch):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     client.get_bytes("https://fixture.example/a", timeout=30, total_timeout=1)
     assert 0 < pool.request.call_args.kwargs["timeout"].total <= 1
 
 
 @pytest.mark.parametrize("url", [None, b"https://fixture.example", "", "\nhttps://fixture.example", "https://fixture.example/a\t", "https://fixture.example:0", "https:///missing?token=fixture-secret"])
 def test_bad_urls_refused_without_echoing_query_values(url):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     with pytest.raises(HttpError) as error:
         client.get_bytes(url)
     assert "fixture-secret" not in str(error.value)
@@ -118,7 +118,7 @@ def test_bad_urls_refused_without_echoing_query_values(url):
 
 @pytest.mark.parametrize("stream", [False, True])
 def test_transport_error_traceback_does_not_repeat_credentials(stream):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     pool.request.side_effect = urllib3.exceptions.ProtocolError(
         "failed https://fixture.example/a?access_token=fixture-secret"
     )
@@ -165,7 +165,7 @@ def test_concurrent_lazy_proxy_pool_creation_is_owned_once(monkeypatch):
         time.sleep(0.01)
         return pool
     monkeypatch.setattr(backend, "_new_proxy_manager", make)
-    client, direct, _ = reader()
+    client, direct, _ = _reader()
     client._proxy_map = {"https": "http://proxy.invalid:3128"}
     with ThreadPoolExecutor(max_workers=8) as workers:
         actual = list(workers.map(client._pool_for, ["https://fixture.example/a"] * 8))
@@ -177,7 +177,7 @@ def test_concurrent_lazy_proxy_pool_creation_is_owned_once(monkeypatch):
 
 
 def test_closing_shared_scheme_proxy_pool_clears_once():
-    client, direct, _ = reader()
+    client, direct, _ = _reader()
     proxy = Mock(spec=urllib3.ProxyManager)
     client._proxy_pools = {"http": proxy, "https": proxy}
     client.close()
@@ -307,7 +307,7 @@ def test_buffered_response_chunk_size_is_validated(size):
     {"Accept": "one", "accept": "two"}, {"Accept": None}, "not-a-mapping",
 ])
 def test_bad_request_headers_are_refused_before_transport(stream, headers):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     with pytest.raises(HttpError) as error:
         if stream:
             client.stream_bytes("https://fixture.example/a", headers=headers)
@@ -328,7 +328,7 @@ def test_request_header_overrides_are_case_insensitive_and_owned():
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("character", ["\u0100", "\U0001f512", "\ud800"], ids=["bmp", "emoji", "surrogate"])
 def test_unencodable_request_headers_fail_before_transport(stream, character):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     supplied = {"Authorization": "fixture-private-value-" + character}
     with pytest.raises(HttpError, match="header") as error:
         if stream:
@@ -341,7 +341,7 @@ def test_unencodable_request_headers_fail_before_transport(stream, character):
 
 @pytest.mark.parametrize("stream", [False, True])
 def test_latin1_request_header_values_reach_transport_unchanged(stream):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     supplied = {"X-Fixture": "caf\u00e9"}
     if stream:
         assert b"".join(client.stream_bytes("https://fixture.example/a", headers=supplied)) == b"content"
@@ -360,7 +360,7 @@ def test_error_reason_is_redacted_and_escaped(stream, kind):
         "terminal": "Denied\x1b[31m",
         "bidi": "Denied\u202e",
     }
-    client, pool, actual = reader(b"fixture", status=403)
+    client, pool, actual = _reader(b"fixture", status=403)
     actual.reason = reasons[kind]
     with pytest.raises(HttpError) as error:
         if stream:
@@ -378,7 +378,7 @@ def test_error_reason_is_redacted_and_escaped(stream, kind):
 
 @pytest.mark.parametrize("stream", [False, True])
 def test_plain_error_reason_and_body_remain_readable(stream):
-    client, _, actual = reader(b"fixture body", status=403)
+    client, _, actual = _reader(b"fixture body", status=403)
     actual.reason = "Fixture forbidden"
     with pytest.raises(HttpError) as error:
         if stream:
@@ -392,14 +392,14 @@ def test_plain_error_reason_and_body_remain_readable(stream):
 
 @pytest.mark.parametrize("method", ["", "GET\n", "GET bad", None])
 def test_invalid_methods_are_refused_before_transport(method):
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     with pytest.raises(HttpError, match="method"):
         client.request(method, "https://fixture.example/a")
     pool.request.assert_not_called()
 
 
 def test_permanent_urllib_header_errors_are_not_retried():
-    client, pool, _ = reader()
+    client, pool, _ = _reader()
     pool.request.side_effect = urllib3.exceptions.InvalidHeader("fixture invalid header")
     with pytest.raises(HttpError):
         client.get_bytes("https://fixture.example/a")

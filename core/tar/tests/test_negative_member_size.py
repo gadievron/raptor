@@ -24,7 +24,7 @@ def archive_bytes(archive_format, *, negative=True, payload_size=4096):
     return output.getvalue()
 
 
-def source_for(raw, mode):
+def _source_for(raw, mode):
     if mode == "r|gz":
         raw = gzip.compress(raw)
     if mode.startswith("r|"):
@@ -41,7 +41,7 @@ def test_negative_directory_cannot_credit_selected_payload(archive_format, mode)
     delivered = {}
     with pytest.raises(TarReadError, match="negative.*size"):
         extract_files_from_tar(
-            source_for(raw, mode), selector=lambda member: member.name,
+            _source_for(raw, mode), selector=lambda member: member.name,
             mode=mode, max_total_bytes=2048,
             sink=lambda key, data: delivered.update({key: data}),
         )
@@ -59,7 +59,7 @@ def test_negative_size_is_corruption_even_without_byte_cap():
 def test_positive_size_still_exceeds_budget(mode):
     raw = archive_bytes(tarfile.GNU_FORMAT, negative=False)
     with pytest.raises(TarTotalBytesExceeded):
-        extract_files_from_tar(source_for(raw, mode), selector=lambda member: member.name,
+        extract_files_from_tar(_source_for(raw, mode), selector=lambda member: member.name,
                                mode=mode, max_total_bytes=2048)
 
 
@@ -67,6 +67,6 @@ def test_positive_size_still_exceeds_budget(mode):
 def test_exact_positive_budget_keeps_selected_bytes(mode):
     raw = archive_bytes(tarfile.GNU_FORMAT, negative=False)
     assert extract_files_from_tar(
-        source_for(raw, mode), selector=lambda member: member.name,
+        _source_for(raw, mode), selector=lambda member: member.name,
         mode=mode, max_total_bytes=4100,
     ) == {"first": b"safe", "payload": b"x" * 4096}

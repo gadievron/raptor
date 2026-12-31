@@ -28,7 +28,7 @@ class ParserBoundary(Exception):
     pass
 
 
-def exercise(case, deny, tmp_path, expected_closed):
+def _exercise(case, deny, tmp_path, expected_closed):
     source = Path(__file__).resolve().parents[3] / "core/oci/tests/test_sbom.py"
     text = source.read_text()
     nodes = {
@@ -180,4 +180,4 @@ def exercise(case, deny, tmp_path, expected_closed):
 @pytest.mark.parametrize("case", CASES)
 @pytest.mark.parametrize("deny", [False, True], ids=["normal-setup", "sql-refusal"])
 def test_standalone_rpm_setup_closes_before_unlink(case, deny, tmp_path):
-    exercise(case, deny, tmp_path, True)
+    _exercise(case, deny, tmp_path, True)

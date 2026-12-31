@@ -24,7 +24,7 @@ def sparse_bytes(*, stored_size=4096, logical_size=0, extent=None):
     return bytes(header) + b"x" * stored_size + b"\0" * 1024
 
 
-def source_for(raw, mode):
+def _source_for(raw, mode):
     assert len(raw) <= 8192
     if mode == "r|gz":
         raw = gzip.compress(raw)
@@ -49,7 +49,7 @@ def test_stored_sparse_span_cannot_bypass_aggregate_budget(mode):
         member, = native.getmembers()
         assert member.issparse() and member.size == 0 and native.offset >= 4608
     with pytest.raises(TarTotalBytesExceeded):
-        extract_files_from_tar(source_for(raw, mode), selector=lambda member: member.name,
+        extract_files_from_tar(_source_for(raw, mode), selector=lambda member: member.name,
                                mode=mode, max_total_bytes=1024)
 
 
@@ -74,7 +74,7 @@ def test_sparse_stored_accounting_does_not_add_integrity_refusal():
 def test_valid_sparse_holes_keep_logical_budget_and_bytes(mode):
     raw = sparse_bytes(stored_size=1024, logical_size=8192, extent=(4096, 1024))
     assert extract_files_from_tar(
-        source_for(raw, mode), selector=lambda member: member.name, mode=mode,
+        _source_for(raw, mode), selector=lambda member: member.name, mode=mode,
         max_total_bytes=8192,
     ) == {"hole": b"\0" * 4096 + b"x" * 1024 + b"\0" * 3072}
 

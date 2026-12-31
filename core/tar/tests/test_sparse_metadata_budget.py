@@ -80,7 +80,7 @@ def restored(monkeypatch):
     return records
 
 
-def assert_restored(records):
+def _assert_restored(records):
     assert len(records) == 1
     original, restored_source, was_closed = records[0]
     assert original is restored_source and not was_closed and not original.closed
@@ -100,7 +100,7 @@ def test_sparse_extension_chain_is_charged_before_native_reads(reads, restored):
     # The ordinary member header is separate; at most two 512-byte extension
     # blocks may be consumed before rejecting the third against this budget.
     assert sum(count for _, count in reads) <= 1536
-    assert_restored(restored)
+    _assert_restored(restored)
 
 
 def test_exact_sparse_metadata_budget_keeps_native_member(reads, restored):
@@ -108,7 +108,7 @@ def test_exact_sparse_metadata_budget_keeps_native_member(reads, restored):
         sparse_archive(), selector=lambda member: member.name,
         mode="r:", max_total_bytes=1536,
     ) == {"hole": b""}
-    assert_restored(restored)
+    _assert_restored(restored)
 
 
 def test_sparse_metadata_opt_out_keeps_native_member(reads):
@@ -131,7 +131,7 @@ def test_sparse_source_identity_restored_after_native_failure(reads, restored, r
         assert caught.value.__cause__ is read_failure["error"]
     else:
         assert caught.value is read_failure["error"]
-    assert_restored(restored)
+    _assert_restored(restored)
 
 
 @pytest.mark.parametrize("archive_format", [tarfile.GNU_FORMAT, tarfile.PAX_FORMAT])

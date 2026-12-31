@@ -57,7 +57,7 @@ def archive(tmp_path, monkeypatch):
             assert path.read_bytes() == payload
 
 
-def retired(archive):
+def _retired(archive):
     assert archive.reads == [(22, archive.payload)]
     assert archive.closes == 1 and all(stream.closed for stream in archive.streams)
     with pytest.raises(OSError) as caught:
@@ -73,7 +73,7 @@ def test_public_path_read_error_survives_consumed_close(archive, primary, cleanu
     with pytest.raises(primary) as caught:
         archive.run()
     assert caught.value is archive.primary
-    retired(archive)
+    _retired(archive)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt, MemoryError])
@@ -85,19 +85,19 @@ def test_public_path_fresh_close_keeps_policy(archive, cleanup):
         with pytest.raises(cleanup) as caught:
             archive.run()
         assert caught.value is archive.cleanup
-    retired(archive)
+    _retired(archive)
 
 
 def test_public_path_read_oserror_remains_unknown(archive):
     archive.primary = OSError('after native EOCD read')
     archive.cleanup = KeyboardInterrupt('after consumed EOCD close')
     assert archive.run() is None
-    retired(archive)
+    _retired(archive)
 
 
 def test_public_path_healthy_empty_zip_matches_bytes(archive):
     assert archive.run() == eocd.peek_eocd(archive.payload) == eocd.EocdSummary(0, 0)
-    retired(archive)
+    _retired(archive)
 
 
 def test_public_path_missing_zip_remains_unknown(archive):

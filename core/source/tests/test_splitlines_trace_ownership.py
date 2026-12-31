@@ -9,7 +9,7 @@ from core.source.tests import test_splitlines_prefix as native
 from core.testing.module_views import module_function_view
 
 
-def case_view(**bindings):
+def _case_view(**bindings):
     view = module_function_view(native, bindings=bindings)
     assert view.test_large_unused_tail_is_not_split_or_copied.__code__ is native.test_large_unused_tail_is_not_split_or_copied.__code__
     return view
@@ -32,7 +32,7 @@ def test_start_fault_retires_owned_trace(after, error):
         raise failure
 
     trace.start = start
-    view = case_view(tracemalloc=trace)
+    view = _case_view(tracemalloc=trace)
     try:
         with pytest.raises(error) as caught:
             view.test_large_unused_tail_is_not_split_or_copied()
@@ -58,7 +58,7 @@ def test_splitter_boundary_fault_retires_owned_trace(error):
         entered.append(True)
         raise failure
 
-    view = case_view(splitlines_prefix=fail)
+    view = _case_view(splitlines_prefix=fail)
     try:
         with pytest.raises(error) as caught:
             view.test_large_unused_tail_is_not_split_or_copied()

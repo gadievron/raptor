@@ -155,7 +155,7 @@ def test_successful_swap_reclaims_restricted_retired_tree(cache, mode, big):
         assert list(cache.glob(".checklist-stale-*")) == []
 
 
-def ages(monkeypatch, values):
+def _ages(monkeypatch, values):
     stat, lstat = Path.stat, Path.lstat
 
     def altered(original):
@@ -177,7 +177,7 @@ def test_fresh_entries_do_not_starve_old_retired_trees(cache, monkeypatch):
     for path in fresh + [old]:
         path.mkdir()
     now = time.time()
-    ages(monkeypatch, {**{path: now for path in fresh}, old: now - 7200})
+    _ages(monkeypatch, {**{path: now for path in fresh}, old: now - 7200})
     iterdir = Path.iterdir
     monkeypatch.setattr(
         Path,
@@ -205,7 +205,7 @@ def test_sweep_reclaims_old_owned_entries_without_following_links(
         orphan.symlink_to(
             outside if kind == "symlink" else cache / "absent", target_is_directory=True
         )
-    ages(monkeypatch, {orphan: time.time() - 7200})
+    _ages(monkeypatch, {orphan: time.time() - 7200})
     inv._sweep_retired_dirs(cache)
     assert not os.path.lexists(orphan)
     assert (outside / "payload").read_text() == "keep"
@@ -217,7 +217,7 @@ def test_failed_reclaims_do_not_consume_successful_removal_quota(cache, monkeypa
     entries = [cache / f".checklist-tmp-{i:02d}" for i in range(19)]
     for path in entries:
         path.mkdir()
-    ages(monkeypatch, {path: time.time() - 7200 for path in entries})
+    _ages(monkeypatch, {path: time.time() - 7200 for path in entries})
     remove = atomic_fs.rmtree_hardened
     monkeypatch.setattr(
         atomic_fs,
@@ -349,7 +349,7 @@ def test_retired_sweep_is_bounded_to_sixteen_successes(cache, monkeypatch):
     for path in paths:
         path.mkdir()
     old = time.time() - 7200
-    ages(monkeypatch, {path: old for path in paths})
+    _ages(monkeypatch, {path: old for path in paths})
     inv._sweep_retired_dirs(cache)
     assert sum(not path.exists() for path in paths) == 16
     assert all(path.exists() for path in paths[16:])
@@ -360,7 +360,7 @@ def test_unreadable_retired_entry_does_not_abort_other_reclaims(cache, monkeypat
     good = cache / ".checklist-tmp-good"
     bad.mkdir()
     good.mkdir()
-    ages(monkeypatch, {bad: time.time() - 7200, good: time.time() - 7200})
+    _ages(monkeypatch, {bad: time.time() - 7200, good: time.time() - 7200})
     lstat = Path.lstat
 
     def fail(path, *args, **kwargs):

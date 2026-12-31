@@ -9,13 +9,13 @@ SHA = "a" * 64
 LAYER = "layer"
 
 
-def entry(path, sha=SHA, layer=LAYER):
+def _entry(path, sha=SHA, layer=LAYER):
     return {"location": {"path": path, "layerID": layer}, "metadata": {"type": "RegularFile"},
             "digests": [{"algorithm": "sha256", "value": sha}]}
 
 
-def fixture():
-    native = {"files": [entry("/usr/local/bin/git"), entry("/different/location/alias")]}
+def _fixture():
+    native = {"files": [_entry("/usr/local/bin/git"), _entry("/different/location/alias")]}
     candidates = [{"path": "/different/location/alias", "layer_id": LAYER}]
     identities = [{"name": "git", "version": "2.56.0", "anchor_path": "/usr/local/bin/git",
                    "sha256": SHA, "layer_id": LAYER, "evidence_path": "/doc/NOTICE-PROVENANCE.json",
@@ -24,7 +24,7 @@ def fixture():
 
 
 def test_identical_alias_matches_by_bytes_independently_of_filename():
-    native, candidates, identities = fixture()
+    native, candidates, identities = _fixture()
     resolved, pending = match_native_identities(native, candidates, identities)
     assert not pending and len(resolved) == 1
     assert resolved[0]["identity"]["name"] == "git"
@@ -36,7 +36,7 @@ def test_identical_alias_matches_by_bytes_independently_of_filename():
                                     "ambiguous_identity", "duplicate_anchor", "no_hash", "no_source_digest",
                                     "symlink_cycle", "missing_link_target", "non_regular_alias"])
 def test_unverified_or_ambiguous_identity_never_hides_candidate(change):
-    native, candidates, identities = fixture()
+    native, candidates, identities = _fixture()
     if change == "changed_alias":
         native["files"][1]["digests"][0]["value"] = "c" * 64
     elif change == "changed_anchor":
@@ -65,8 +65,8 @@ def test_unverified_or_ambiguous_identity_never_hides_candidate(change):
 
 
 def test_primary_symlink_is_resolved_only_using_same_layer_catalogue():
-    native, candidates, identities = fixture()
-    native["files"].append(entry("/usr/local/bin/git-real"))
+    native, candidates, identities = _fixture()
+    native["files"].append(_entry("/usr/local/bin/git-real"))
     native["files"][0]["metadata"] = {"type": "SymbolicLink", "linkDestination": "git-real"}
     resolved, pending = match_native_identities(native, candidates, identities)
     assert not pending
@@ -75,10 +75,10 @@ def test_primary_symlink_is_resolved_only_using_same_layer_catalogue():
     assert not match_native_identities(native, candidates, identities)[0]
 
 
-def declaration_fixture():
-    native, candidates, identities = fixture()
+def _declaration_fixture():
+    native, candidates, identities = _fixture()
     native["files"][1]["digests"][0]["value"] = "e" * 64
-    native["files"].extend([entry("/usr/lib/python/Makefile", "c" * 64), entry("/usr/include/python/patchlevel.h", "d" * 64)])
+    native["files"].extend([_entry("/usr/lib/python/Makefile", "c" * 64), _entry("/usr/include/python/patchlevel.h", "d" * 64)])
     identities[0]["name"] = "cpython"
     identities[0]["installed_metadata"] = [{"image_path": "/usr/lib/python/Makefile", "sha256": "c" * 64},
                                             {"image_path": "/usr/include/python/patchlevel.h", "sha256": "d" * 64}]
@@ -89,7 +89,7 @@ def declaration_fixture():
 
 def test_build_declarations_are_separate_from_native_alias_proofs():
     from core.oci.file_ownership import match_native_declarations
-    native, candidates, identities = declaration_fixture()
+    native, candidates, identities = _declaration_fixture()
     assert not match_native_identities(native, candidates, identities)[0]
     resolved, pending = match_native_declarations(native, candidates, identities)
     assert not pending and resolved[0]["evidence_kind"] == "installed_build_declaration"
@@ -98,7 +98,7 @@ def test_build_declarations_are_separate_from_native_alias_proofs():
 @pytest.mark.parametrize("change", ["payload", "metadata", "missing_metadata", "layer", "unknown_basis", "ambiguous"])
 def test_build_claims_fail_closed_on_changed_or_incomplete_evidence(change):
     from core.oci.file_ownership import match_native_declarations
-    native, candidates, identities = declaration_fixture()
+    native, candidates, identities = _declaration_fixture()
     if change == "payload":
         native["files"][1]["digests"][0]["value"] = "f" * 64
     elif change == "metadata":
@@ -119,7 +119,7 @@ def test_build_claims_fail_closed_on_changed_or_incomplete_evidence(change):
 
 def test_version_signatures_require_retained_release_target_definition():
     from core.oci.file_ownership import match_native_declarations
-    native, candidates, identities = declaration_fixture()
+    native, candidates, identities = _declaration_fixture()
     claim = identities[0]["declared_files"][0]
     claim.update(basis="git_release_target_and_elf_version", metadata_sha256=[])
     assert not match_native_declarations(native, candidates, identities)[0]

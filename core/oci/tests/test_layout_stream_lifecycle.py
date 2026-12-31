@@ -13,7 +13,7 @@ from core.source import streams
 from core.testing.module_bindings import patch_module_attribute
 
 
-def assert_gone(records):
+def _assert_gone(records):
     for fd, _ in records:
         with pytest.raises(OSError) as caught:
             os.fstat(fd)
@@ -105,7 +105,7 @@ def test_layer_setup_and_read_errors_release_all_owned_handles(layer_case, stage
     with pytest.raises(error_type) as caught:
         list(owned.invoke())
     assert caught.value is error
-    assert_gone(owned.records)
+    _assert_gone(owned.records)
 
 
 @pytest.mark.parametrize("stage", ["wrap", "read"])
@@ -121,7 +121,7 @@ def test_layer_primary_error_survives_directory_cleanup(
     assert caught.value is error
     assert len(owned.records) == 4 and len(owned.closed) == 3
     assert len(set(owned.closed)) == 3
-    assert_gone(owned.records)
+    _assert_gone(owned.records)
 
 
 @pytest.mark.parametrize("finish", ["eof", "close", "throw"])
@@ -143,7 +143,7 @@ def test_layer_stream_roundtrip_and_early_close_release_all_handles(layer_case, 
                     iterator.throw(error)
                 assert caught.value is error
         assert len(owned.records) == 4 and len(owned.closed) == 3
-        assert_gone(owned.records)
+        _assert_gone(owned.records)
     finally:
         iterator.close()
 
@@ -159,6 +159,6 @@ def test_explicit_iterator_close_reports_cleanup_failure_after_all_attempts(laye
             iterator.close()
         assert caught.value is error
         assert len(owned.closed) == 3 and len(set(owned.closed)) == 3
-        assert_gone(owned.records)
+        _assert_gone(owned.records)
     finally:
         iterator.close()

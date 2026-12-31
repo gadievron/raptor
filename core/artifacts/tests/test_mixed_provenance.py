@@ -6,13 +6,13 @@ import pytest
 from core.artifacts import provenance
 
 
-def trusted(generator="mechanical"):
+def _trusted(generator="mechanical"):
     return provenance.stamp_provenance({}, generator, untrusted=False, schema_validated=True)
 
 
 @pytest.mark.parametrize("unstamped", [None, "unstamped text", 7, False])
 def test_unstamped_scalar_prevents_trusted_aggregate(unstamped):
-    data = [trusted(), unstamped]
+    data = [_trusted(), unstamped]
     before = copy.deepcopy(data)
     view = provenance.provenance_of(data)
     assert view["untrusted"] is True
@@ -23,7 +23,7 @@ def test_unstamped_scalar_prevents_trusted_aggregate(unstamped):
 
 
 def test_dictionary_only_trust_view_is_unchanged():
-    assert provenance.provenance_of([trusted(), trusted()]) == {
+    assert provenance.provenance_of([_trusted(), _trusted()]) == {
         "generator": "mechanical", "untrusted": False,
         "schema_validated": True, "legacy": False,
     }

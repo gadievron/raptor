@@ -47,7 +47,7 @@ def staged_checklist(request, tmp_path, monkeypatch):
     return state, invoke, roots, tmp_path
 
 
-def reclaimed(roots):
+def _reclaimed(roots):
     assert len(roots) == 1 and not roots[0].exists()
     assert not scratch._keepalive_paths
 
@@ -62,7 +62,7 @@ def test_checklist_staging_lifetimes(staged_checklist, error_type):
         assert caught.value is state["error"]
     else:
         invoke()
-    reclaimed(roots)
+    _reclaimed(roots)
     assert inventory.read_checklist(output)["revision"] == ("old" if error_type else "new")
 
 
@@ -84,7 +84,7 @@ def test_checklist_cleanup_preserves_original_error(staged_checklist, monkeypatc
         invoke()
     assert caught.value is state["error"]
     assert calls == roots
-    reclaimed(roots)
+    _reclaimed(roots)
     assert inventory.read_checklist(output)["revision"] == "old"
 
 
@@ -101,5 +101,5 @@ def test_checklist_cleanup_oserror_keeps_committed_result(staged_checklist, monk
     monkeypatch.setattr(scratch, "rmtree_hardened", cleanup)
     invoke()
     assert calls == roots
-    reclaimed(roots)
+    _reclaimed(roots)
     assert inventory.read_checklist(output)["revision"] == "new"

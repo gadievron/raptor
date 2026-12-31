@@ -9,7 +9,7 @@ from core.source import gated
 from core.testing.module_bindings import patch_module_attribute
 
 
-def read_with(reader, path, policy=None):
+def _read_with(reader, path, policy=None):
     if reader == "open":
         with gated.open_regular_gated(path, stat_validator=policy) as stream:
             return stream.read()
@@ -38,7 +38,7 @@ def test_policy_uses_single_fstat_and_the_same_opened_inode(tmp_path, monkeypatc
         path.rename(tmp_path / "original")
         path.write_bytes(b"replacement")
 
-    actual = read_with(reader, path, policy)
+    actual = _read_with(reader, path, policy)
     assert actual == ("original" if reader == "text" else b"original")
     assert len(snapshots) == 1
 
@@ -48,7 +48,7 @@ def test_default_has_no_implicit_private_file_policy(tmp_path, reader):
     path = tmp_path / "public"
     path.write_bytes(b"readable")
     path.chmod(0o666)
-    assert read_with(reader, path) == ("readable" if reader == "text" else b"readable")
+    assert _read_with(reader, path) == ("readable" if reader == "text" else b"readable")
 
 
 @pytest.mark.parametrize("primary_type", [ValueError, OSError, KeyboardInterrupt, SystemExit, MemoryError])

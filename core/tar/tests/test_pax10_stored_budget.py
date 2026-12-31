@@ -37,7 +37,7 @@ def archive(*, stored=4096, logical=1, outer=(), maps=1, global_fields=None,
     return raw
 
 
-def chunks(raw):
+def _chunks(raw):
     counts = []
     for start in range(0, len(raw), 256):
         part = raw[start:start + 256]
@@ -47,7 +47,7 @@ def chunks(raw):
 
 
 def run(raw, budget, **kwargs):
-    return extract.extract_files_from_tar(chunks(raw), mode='r|', max_total_bytes=budget,
+    return extract.extract_files_from_tar(_chunks(raw), mode='r|', max_total_bytes=budget,
                                           selector=kwargs.pop('selector', lambda m: m.name), **kwargs)
 
 
