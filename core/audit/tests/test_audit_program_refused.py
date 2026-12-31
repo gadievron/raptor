@@ -1,4 +1,5 @@
 """An audit of a compiled program is refused before it starts."""
+import logging
 from pathlib import Path
 import runpy
 import sys
@@ -42,8 +43,16 @@ def test_a_resume(tmp_path, capsys):
     assert "cannot continue the audit" in _refused(capsys)
 
 
+@pytest.fixture
+def log_threshold():
+    """The script turns off INFO messages for its whole process."""
+    before = logging.root.manager.disable
+    yield
+    logging.disable(before)
+
+
 @pytest.mark.parametrize("extra", [[], ["--local"], ["--model", "any"]])
-def test_the_mode_check_refuses_before_any_run(tmp_path, capsys, monkeypatch, extra):
+def test_the_mode_check_refuses_before_any_run(tmp_path, capsys, monkeypatch, log_threshold, extra):
     program, folder = tmp_path / "app", tmp_path / "src"
     program.write_bytes(b"\x7fELF" + b"\0" * 60)
     folder.mkdir()
