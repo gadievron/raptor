@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slow_partition: [main, sandboxed-programs, caller-panel]
+        slow_partition: [main, main-2, main-3, main-4, main-5, main-6, sandboxed-programs, caller-panel]
     # Playwright 1.60.0 has no Ubuntu 26 dependency/browser support.
     # Keep the native browser lane on its supported LTS image.
     runs-on: ubuntu-24.04
@@ -363,28 +363,28 @@ jobs:
           RAPTOR_MAX_SESSION_SECONDS: '2700'
           SLOW_PARTITION: ${{ matrix.slow_partition }}
         run: |
+          set -euo pipefail
           source $VENV_PATH/bin/activate
           # .github test dirs included for their slow-marked
           # whole-repo import-graph classes (excluded from ci-lint's
           # bounded PR job by the default addopts marker filter).
           # The Semgrep engine directory is owned by semgrep-regressions;
           # core/package Semgrep consumers continue to run in this job.
-          # Keep shared module fixtures on one worker and retain seeded
-          # module ordering. Use two workers on the existing runner;
-          # no extra toolchain installs. Mixed slow/integration cases belong
-          # to the integration phase so they execute once per nightly.
+          # Seed each isolated file. The two dedicated partitions keep
+          # their existing loadfile scheduling and marker selection.
           export RAPTOR_PYTEST_GUARD_ATTEMPT="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
           export RAPTOR_PYTEST_GUARD_REPORT="$RUNNER_TEMP/slow-guards.json"
           case "$SLOW_PARTITION" in
-            main)
+            main|main-2|main-3|main-4|main-5|main-6)
+              export PYTHONPATH="$PWD/.github/scripts${PYTHONPATH:+:$PYTHONPATH}"
           python .github/scripts/pytest_session_watchdog.py \
             --budget-seconds "$RAPTOR_MAX_SESSION_SECONDS" \
             --progress "$RUNNER_TEMP/slow-progress.jsonl" \
             --diagnostic-prefix "$RUNNER_TEMP/slow-watchdog" -- \
-            python -m pytest -p core.testing.pytest_progress -n 2 --dist loadfile --no-loadscope-reorder -m "slow and not integration" core packages engine .github/tests .github/scripts/tests \
+            python -m pytest -p core.testing.pytest_progress -p nightly_slow_shards -m "slow and not integration" core packages engine .github/tests .github/scripts/tests \
             --ignore=engine/semgrep/tests \
             --deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration --ignore=packages/codeql/tests/test_pack_dependency_resolution.py --ignore=core/audit/tests/test_original_caller_panel_continuation_sdk.py --ignore=core/sandbox --ignore=packages/exploit_feasibility -q --durations=25 \
-            --junitxml="$RUNNER_TEMP/slow.xml"
+            --junitxml="$RUNNER_TEMP/slow-collection.xml"
               ;;
             sandboxed-programs)
           python .github/scripts/pytest_session_watchdog.py \
@@ -408,6 +408,46 @@ jobs:
               ;;
             *) echo "Unknown slow partition" >&2; exit 2 ;;
           esac
+
+      - name: Check GitHub API connectivity on the integration runner
+        if: ${{ !cancelled() && matrix.slow_partition == 'main' && (steps.slow_tests.outcome == 'success' || steps.slow_tests.outcome == 'failure') }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          set -o pipefail
+          timeout 5 getent ahosts api.github.com || echo "Resolution failed"
+          grep -iwF api.github.com /etc/hosts || true
+          grep -E '^[[:space:]]*nameserver[[:space:]]' /etc/resolv.conf || true
+          sudo -n ss -H -ltnp 'src 127.0.0.2 and sport = :443' \
+            | grep -oE '"[^"]+"' || true
+          if timeout 8 python3 -I - <<'PY' 2>/dev/null
+          import ipaddress
+          import socket
+          import ssl
+          import subprocess
+
+          host = "api.github.com"
+          answers = subprocess.check_output(
+              ["dig", "+short", "+tries=1", "+time=2", "@1.1.1.1", host, "A"],
+              text=True, timeout=3,
+          )
+          for line in answers.splitlines():
+              try:
+                  address = ipaddress.IPv4Address(line)
+              except ValueError:
+                  continue
+              if address.is_global and not address.is_multicast:
+                  with socket.create_connection((str(address), 443), timeout=2) as raw:
+                      with ssl.create_default_context().wrap_socket(raw, server_hostname=host):
+                          break
+          else:
+              raise SystemExit(1)
+          PY
+          then
+            echo "Verified TLS handshake succeeded"
+          else
+            echo "Verified TLS handshake failed"
+          fi
 
       - name: Run integration tests (retry failed cases once)
         id: integration_tests
@@ -509,6 +549,8 @@ jobs:
           name: nightly-slow-integration-results-${{ matrix.slow_partition }}
           path: |
             ${{ runner.temp }}/slow.xml
+            ${{ runner.temp }}/slow-plan.json
+            ${{ runner.temp }}/slow-files/*/guards.json
             ${{ runner.temp }}/slow-guards.json
             ${{ runner.temp }}/slow-progress.jsonl
             ${{ runner.temp }}/slow-watchdog.json
@@ -539,6 +581,31 @@ jobs:
         with:
           name: nightly-slow-integration-results-main
           path: ${{ runner.temp }}/slow-reports/main
+      - name: Download main-2 slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-main-2
+          path: ${{ runner.temp }}/slow-reports/main-2
+      - name: Download main-3 slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-main-3
+          path: ${{ runner.temp }}/slow-reports/main-3
+      - name: Download main-4 slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-main-4
+          path: ${{ runner.temp }}/slow-reports/main-4
+      - name: Download main-5 slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-main-5
+          path: ${{ runner.temp }}/slow-reports/main-5
+      - name: Download main-6 slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-main-6
+          path: ${{ runner.temp }}/slow-reports/main-6
       - name: Download sandboxed-programs slow report
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -549,11 +616,23 @@ jobs:
         with:
           name: nightly-slow-integration-results-caller-panel
           path: ${{ runner.temp }}/slow-reports/caller-panel
+      - name: Require identical file assignments and case selections
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/slow-reports"
+          for partition in main-2 main-3 main-4 main-5 main-6; do
+            cmp main/slow-plan.json "$partition/slow-plan.json"
+          done
       - name: Check complete slow-lane skip count
         run: |
           python3 .github/scripts/check_skip_budget.py \
             --lane nightly-slow --full \
             --junit-xml "$RUNNER_TEMP/slow-reports/main/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/main-2/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/main-3/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/main-4/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/main-5/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/main-6/slow.xml" \
             --junit-xml "$RUNNER_TEMP/slow-reports/sandboxed-programs/slow.xml" \
             --junit-xml "$RUNNER_TEMP/slow-reports/caller-panel/slow.xml"
 

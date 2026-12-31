@@ -24,6 +24,7 @@
     ".github/scripts/corpus_label_scope.py": "cb6dff502a9c41fbf08cf9d0bd7f3dd67ad11cadf366f730502a6284932e6d9a",
     ".github/scripts/dockerhub_scope.py": "ffeaa6afb59cbbc5a3975af92476278ec7af51448570219532a48761d49fa074",
     ".github/scripts/junit_durations.py": "d3d6c9e8ca8b5c5a1fddf4d13c61e2ead3d4f6ef14919f211640c2d1b99d3321",
+    ".github/scripts/nightly_slow_shards.py": "70fa28fe0f7bc2e02dba93f9c0f7c4030ae14245744158f1aa8c7a36b565d44d",
     ".github/scripts/preflight_scope.py": "0f2b43b0d6038270957a8791713cf3ef2cc2328d840a6f4b40f33eb66dc97205",
     ".github/scripts/prepare_sbom.py": "8641b72b402627da862bf9bcc7ecb7b0e5093cb6a0297108bedf506a8d4daae2",
     ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
@@ -69,6 +70,7 @@
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "cb4bfe401c52f8fbbeb0a58cdaf6ce1ead3bd1e0a2a2e47742a4b5d4d527353c",
     ".github/tests/test_metadata_capacity_process_isolation.py": "54ee423ccace699a3e7e8d9ae2bf2f4510c6235e3f853b9d4ed8f7d3f910ebf2",
+    ".github/tests/test_nightly_slow_shards.py": "ac50a0f0ab73504813b1edc8a6256751bff45a11176733219afd3f7871873d91",
     ".github/tests/test_orchestration_owner_process_isolation.py": "4e8a3d668205bf1e44d1eda9b0991dbaa28d18dc4d6824d7bd4232bc94b594b4",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
     ".github/tests/test_original_route_process_isolation.py": "cc7f48b02280abdee26f7327467bcbc84921ea661aaac3338103a52bef5bd1cb",
@@ -1085,6 +1087,24 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "For a push with a known published label, compare that label with the current input fingerprint. Build if the fingerprint differs or cannot be calculated."
+    },
+    {
+      "index": 7582,
+      "path": ".github/scripts/nightly_slow_shards.py",
+      "scope": "_run_file",
+      "signature": "6376c1bb43eebfe5120e322e84dcc8fd6db6a45da14835a21370729e6e135193",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run pytest for one selected file in the watchdog process group with its own cache, guard report and JUnit output."
+    },
+    {
+      "index": 7583,
+      "path": ".github/scripts/nightly_slow_shards.py",
+      "scope": "pytest_runtestloop.run",
+      "signature": "409e9be1a755856a82b4b019b4942e2b21528b2de65ade3f69bfd554591df975",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Record a file start before running it in one of two concurrent pytest processes under the session watchdog."
     },
     {
       "index": 6594,
@@ -6422,6 +6442,60 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that an unrelated fast test batch leaves the loader permission step unselected, with no calls or reports."
+    },
+    {
+      "index": 7584,
+      "path": ".github/tests/test_nightly_slow_shards.py",
+      "scope": "_script",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load a repository CI script by path to check the file assignment or read synthetic skip counts."
+    },
+    {
+      "index": 7585,
+      "path": ".github/tests/test_nightly_slow_shards.py",
+      "scope": "_invoke",
+      "signature": "e8f5641e7a098b4dd12bbf1bb3ca56b69db0c49995af5f15cd867e3bb9a7df06",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real watchdog with synthetic pytest files in a private temporary directory and a bounded outer timeout."
+    },
+    {
+      "index": 7586,
+      "path": ".github/tests/test_nightly_slow_shards.py",
+      "scope": "test_matrix_covers_each_file_once_regardless_of_shuffle",
+      "signature": "8d2ac8f70457ee8cf2f73084ce788c8f7ee1266575ff958db2364d30152be34f",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load a repository CI script by path to check the file assignment or read synthetic skip counts."
+    },
+    {
+      "index": 7587,
+      "path": ".github/tests/test_nightly_slow_shards.py",
+      "scope": "test_separate_interpreters_preserve_failures_skips_and_summary",
+      "signature": "7aec69e9a4681a10b8ac260a3f84bff03b1857105284df9bd9dbf5ae9b5e74eb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run two small pytest files in isolated interpreters to check failure attribution and skip accounting."
+    },
+    {
+      "index": 7588,
+      "path": ".github/tests/test_nightly_slow_shards.py",
+      "scope": "test_separate_interpreters_preserve_failures_skips_and_summary",
+      "signature": "48b2ed782f5972ab70904afb1742075d61fe3c71809770af5502f68602aa5678",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load a repository CI script by path to check the file assignment or read synthetic skip counts."
+    },
+    {
+      "index": 7589,
+      "path": ".github/tests/test_nightly_slow_shards.py",
+      "scope": "test_watchdog_timeout_stops_both_files",
+      "signature": "578a381c63aa61b69e5a1341fd4d08e162c62e618da63549d5694105579d26e1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Exercise deadline cleanup with two sleeping pytest processes and verify both have stopped."
     },
     {
       "index": 6524,

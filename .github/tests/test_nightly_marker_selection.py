@@ -1,5 +1,7 @@
 """Nightly slow and integration phases partition their shared test universe."""
 
+import re
+
 import pytest
 from pathlib import Path
 import shlex
@@ -42,6 +44,10 @@ def _commands(step_id):
                                          "python .github/scripts/pytest_session_watchdog.py ")):
             continue
         tokens = shlex.split(line, comments=True)
+        if step_id == "slow_tests":
+            assert tokens[:2] == ["python", ".github/scripts/pytest_session_watchdog.py"]
+            assert tokens[tokens.index("--budget-seconds") + 1] == "$RAPTOR_MAX_SESSION_SECONDS"
+            assert "core.testing.pytest_progress" in tokens
         if tokens[:2] == ["python", ".github/scripts/pytest_session_watchdog.py"]:
             assert "--" in tokens, "watchdog must separate its child command"
             tokens = tokens[tokens.index("--") + 1:]
@@ -124,20 +130,37 @@ def test_slow_partition_runtime_and_single_aggregate_budget_contract():
     text = (ROOT / ".github/workflows/nightly.yml").read_text()
     slow = text.split("  slow-integration:\n", 1)[1].split("\n  slow-skip-budget:", 1)[0]
     assert "fail-fast: false" in slow
-    assert "slow_partition: [main, sandboxed-programs, caller-panel]" in slow
+    job = _YAML.load_mapping(text)["jobs"]["slow-integration"]
+    partitions = job["strategy"]["matrix"]["slow_partition"]
+    assert partitions[-2:] == ["sandboxed-programs", "caller-panel"]
+    assert len(partitions) == len(set(partitions))
+    assert partitions[0] == "main" and len(partitions) > 3
+    assert "|".join(partitions[:-2]) + ")" in slow
+    assert slow.count("-p nightly_slow_shards") == 1
+    assert slow.count("-n 2 --dist loadfile --no-loadscope-reorder") == 2
+    assert "RAPTOR_RANDOMISE_TESTS: ${{ github.run_id }}" in slow
     assert "RAPTOR_MAX_SESSION_SECONDS: '2700'" in slow
     assert 'case "$SLOW_PARTITION" in' in slow
     assert '*) echo "Unknown slow partition" >&2; exit 2 ;;' in slow
-    assert slow.count("matrix.slow_partition == 'main'") == 2
+    owners = [step for step in job["steps"] if "matrix.slow_partition" in step.get("if", "")]
+    diagnostic, integration, budget = owners
+    assert all("matrix.slow_partition == 'main'" in step["if"] for step in owners)
+    assert diagnostic["continue-on-error"] == "true" and diagnostic["timeout-minutes"] == "1"
+    assert "GITHUB_TOKEN" not in str(diagnostic)
+    assert integration["id"] == "integration_tests"
+    assert "--lane nightly-integration --full" in budget["run"]
     assert "nightly-slow-integration-results-${{ matrix.slow_partition }}" in slow
     assert "slow-guards.json" in slow
     aggregate = text.split("  slow-skip-budget:\n", 1)[1].split("\n  java-query-regressions:", 1)[0]
     assert "needs: slow-integration" in aggregate
     assert "always() && !cancelled() && needs.slow-integration.result != 'skipped'" in aggregate
     assert '--lane nightly-slow --full' in aggregate
-    assert aggregate.count('--junit-xml ') == 3
-    assert 'slow-reports/main/slow.xml' in aggregate
-    assert 'slow-reports/sandboxed-programs/slow.xml' in aggregate
-    assert 'slow-reports/caller-panel/slow.xml' in aggregate
+    assert aggregate.count('--junit-xml ') == len(partitions)
+    assert re.findall(r'--junit-xml "\$RUNNER_TEMP/slow-reports/([^/]+)/slow.xml"', aggregate) == partitions
+    for name in partitions:
+        assert (f'name: nightly-slow-integration-results-{name}\n'
+                f'          path: ${{{{ runner.temp }}}}/slow-reports/{name}\n') in aggregate
+    assert "for partition in " + " ".join(partitions[1:-2]) + "; do" in aggregate
+    assert 'cmp main/slow-plan.json "$partition/slow-plan.json"' in aggregate
     assert 'pytest_retry_reports.py merge' not in aggregate
 
