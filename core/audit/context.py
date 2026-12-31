@@ -705,6 +705,11 @@ def assemble_context(
                 file_path, function_name, exc_info=True,
             )
 
+    if inventory and isinstance(inventory, dict):
+        bp = inventory.get("binary_protections")
+        if isinstance(bp, dict):
+            ctx["binary_protections"] = bp
+
     _defend_assembled_context(ctx, file_path, function_name)
 
     return ctx
@@ -3158,6 +3163,35 @@ def format_context_for_prompt(
     binary_callee_block = render_binary_callee_assessment_context(ctx.get("binary_callee_assessment_context"), ctx)
     if binary_callee_block:
         sections.append(PromptSection("binary_callee_assessment_context", binary_callee_block, 1))
+
+    bp = ctx.get("binary_protections")
+    if isinstance(bp, dict) and bp:
+        from packages.llm_analysis.prompts.analysis import _format_binary_protections
+        prot_block = _format_binary_protections(bp)
+        if prot_block:
+            sections.append(PromptSection("binary_protections", prot_block, 2))
+
+    edges = (ctx.get("metadata") or {}).get("binary_oracle_edges")
+    if isinstance(edges, list) and edges:
+        from core.security.log_sanitisation import escape_nonprintable
+        callers = []
+        for edge in edges[:10]:
+            if isinstance(edge, dict):
+                caller = edge.get("caller")
+                if isinstance(caller, str) and caller:
+                    callers.append(escape_nonprintable(caller[:200]))
+        if callers:
+            suffix = ""
+            if len(edges) > 10:
+                suffix = f" (+{len(edges) - 10} more)"
+            edge_text = (
+                "## Binary call edges\n\n"
+                f"Callers found in the compiled program: {', '.join(callers)}{suffix}\n\n"
+                "These are link-time facts from the binary — they confirm "
+                "that the named callers dispatch to this function at the "
+                "machine level."
+            )
+            sections.append(PromptSection("binary_oracle_edges", edge_text, 2))
 
     from .disagreement_review_context import render_disagreement_context
     disagreement_block = render_disagreement_context(

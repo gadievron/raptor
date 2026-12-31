@@ -291,7 +291,7 @@ build information. Missing tools reduce coverage; they do not clear a concern.
 | Compiler analyzers | Compiler-detected memory, resource, and control-flow problems |
 | Joern | Dataflow and call relationships |
 | Test witnesses | Observed behavior of a specific test, when execution is authorized |
-| Binary analysis | Machine-code corroboration and supported binary checks |
+| Binary analysis | Machine-code corroboration and supported binary checks; when a compiled binary is associated with the target, the model receives its build-time protections (RELRO, PIE, NX, canary, FORTIFY) and cross-reference call edges as INFORM-tier context |
 
 Additional checks look for inconsistent caller contracts, lifecycle errors,
 lock misuse, resource bounds, and protocol-state violations. Historical fixes

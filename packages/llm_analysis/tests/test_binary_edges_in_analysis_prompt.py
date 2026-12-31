@@ -82,6 +82,32 @@ class TestBinaryCallEdges:
         })
         assert out.startswith("Reachability:")
 
+    def test_hostile_caller_control_chars_escaped_in_envelope(self):
+        """Control characters in a caller name are escaped by the
+        UntrustedBlock envelope, not by the renderer itself.  Pin that
+        the final prompt text carries no raw ESC byte."""
+        from packages.llm_analysis.prompts.analysis import (
+            build_analysis_prompt_bundle,
+        )
+        bundle = build_analysis_prompt_bundle(
+            rule_id="test/rule",
+            level="warning",
+            message="msg",
+            file_path="x.c",
+            start_line=1,
+            end_line=1,
+            code="int f(void){return 0;}",
+            metadata={
+                "binary_oracle_edges": [
+                    {"caller": "fn\x1b[31mEVIL\x1b[0m",
+                     "binary_path": "/tmp/app"},
+                ],
+            },
+        )
+        rendered = "\n".join(m.content for m in bundle.messages)
+        assert "\x1b" not in rendered
+        assert "EVIL" in rendered
+
     def test_edges_in_full_metadata(self):
         from packages.llm_analysis.prompts.analysis import (
             _format_metadata_for_block,
