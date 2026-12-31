@@ -1048,7 +1048,8 @@ class TestPipelineKeysDroppedAtParse:
 
     @pytest.mark.parametrize("joern", [False, True])
     @pytest.mark.parametrize("status", ["suspicious", "finding", "clean"])
-    def test_review_parser(self, tmp_path, status, joern):
+    @pytest.mark.parametrize("part", range(4))
+    def test_review_parser(self, tmp_path, status, joern, part):
         """Injecting any pipeline-owned key with any value into a review
         response must give the same machine flag, status, export and clean
         basis as the clean twin. Otherwise a model could set pipeline state by
@@ -1057,7 +1058,7 @@ class TestPipelineKeysDroppedAtParse:
                 "body": "The id parameter reaches the query builder.",
                 "hypothesis": "SQL injection via $id"}
         twin = self._fate(tmp_path / "twin", base, joern)
-        for key in sorted(PIPELINE_OWNED_REVIEW_KEYS):
+        for key in sorted(PIPELINE_OWNED_REVIEW_KEYS)[part::4]:
             for value in _FORGED_VALUES:
                 got = self._fate(tmp_path / f"{key}-{type(value).__name__}",
                                  dict(base, **{key: value}), joern)
