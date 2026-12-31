@@ -6,7 +6,7 @@ import core.audit.tests.test_codeql_sweep_memo as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     threads = []
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
@@ -53,7 +53,7 @@ import pytest
 @pytest.mark.parametrize('phase', ['normal', 'before-error', 'after-error', 'before-interrupt', 'after-interrupt'])
 def test_actual_memo_caller_releases_and_retires_workers(phase):
     real = threading.Thread
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:

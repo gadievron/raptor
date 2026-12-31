@@ -94,7 +94,7 @@ FAULTS = [
 ]
 
 
-def native_fixture(module_name, path, namespace):
+def _native_fixture(module_name, path, namespace):
     module = import_module(module_name)
     fixture = module
     for part in path.split("."):
@@ -132,8 +132,8 @@ def native_fixture(module_name, path, namespace):
 
 
 @contextmanager
-def fixture_scope(spec, namespace):
-    original, function = native_fixture(spec[0], spec[1], namespace)
+def _fixture_scope(spec, namespace):
+    original, function = _native_fixture(spec[0], spec[1], namespace)
     with pytest.MonkeyPatch.context() as patch:
         parameters = inspect.signature(original).parameters
         args = {}
@@ -142,7 +142,7 @@ def fixture_scope(spec, namespace):
         if "monkeypatch" in parameters:
             args["monkeypatch"] = patch
         if "_owned_wsl_namespace" in parameters:
-            # native_fixture already routes WSL bindings/imports to this view.
+            # _native_fixture already routes WSL bindings/imports to this view.
             args["_owned_wsl_namespace"] = namespace
         result = function(**args)
         if not inspect.isgenerator(result):
@@ -162,7 +162,7 @@ def fixture_scope(spec, namespace):
             result.close()
 
 
-def assert_same(namespace, originals):
+def _assert_same(namespace, originals):
     assert vars(namespace).keys() == originals.keys(), (
         "fixture changed attribute presence"
     )
@@ -184,7 +184,7 @@ def test_native_fixture_restores_borrowed_values(index, borrowed, interrupt):
     namespace = SimpleNamespace(**originals)
 
     def run():
-        with fixture_scope(spec, namespace):
+        with _fixture_scope(spec, namespace):
             assert all(
                 getattr(namespace, name) is value for name, value in defaults.items()
             ), "fixture did not provide its private baseline"
@@ -198,7 +198,7 @@ def test_native_fixture_restores_borrowed_values(index, borrowed, interrupt):
             run()
     else:
         run()
-    assert_same(namespace, originals)
+    _assert_same(namespace, originals)
 
 
 @pytest.mark.parametrize("index", range(10, 13))
@@ -208,7 +208,7 @@ def test_attempt_fixture_restores_missing_attribute(index, interrupt):
     originals = dict(vars(namespace))
 
     def run():
-        with fixture_scope(SPECS[index], namespace):
+        with _fixture_scope(SPECS[index], namespace):
             assert namespace.response_started is False
             namespace.response_started = True
             if interrupt:
@@ -219,7 +219,7 @@ def test_attempt_fixture_restores_missing_attribute(index, interrupt):
             run()
     else:
         run()
-    assert_same(namespace, originals)
+    _assert_same(namespace, originals)
 
 
 @pytest.mark.parametrize("index,field", FAULTS)
@@ -245,12 +245,12 @@ def test_partial_fixture_setup_unwinds_every_pin(index, field, error):
     namespace = Namespace(**originals)
     armed = True
     with pytest.raises(error) as caught:
-        with fixture_scope(spec, namespace):
+        with _fixture_scope(spec, namespace):
             pytest.fail(
                 "fixture skipped a baseline field instead of reaching the injected failure"
             )
     assert caught.value is failure
-    assert_same(namespace, originals)
+    _assert_same(namespace, originals)
 
 
 @pytest.mark.parametrize("original", [False, True])

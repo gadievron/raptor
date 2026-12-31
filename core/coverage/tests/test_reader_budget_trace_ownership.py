@@ -14,7 +14,7 @@ CASES = sorted(native._MEMORY_CASES)
 
 
 @contextmanager
-def caller_trace(frames=25):
+def _caller_trace(frames=25):
     assert not tracemalloc.is_tracing(), "companion requires its own caller trace"
     try:
         tracemalloc.start(frames)
@@ -36,7 +36,7 @@ def caller_trace(frames=25):
 @pytest.mark.parametrize("owner,method", CASES)
 @pytest.mark.parametrize("frames", [1, 25])
 def test_actual_memory_method_preserves_borrowed_trace(owner, method, frames, tmp_path):
-    with caller_trace(frames):
+    with _caller_trace(frames):
         getattr(getattr(native, owner)(), method)(tmp_path)
 
 
@@ -44,7 +44,7 @@ def test_actual_memory_method_preserves_borrowed_trace(owner, method, frames, tm
 def test_child_failure_preserves_trace_and_native_refusal(owner, method, tmp_path):
     refused = tmp_path / "owned"
     refused.write_text("not a directory")
-    with caller_trace():
+    with _caller_trace():
         with pytest.raises(AssertionError, match="NotADirectoryError"):
             getattr(getattr(native, owner)(), method)(refused)
 
@@ -65,7 +65,7 @@ def test_managed_runner_fault_preserves_primary_and_trace(after, error, tmp_path
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(native, "_run_memory_process", run)
-        with caller_trace():
+        with _caller_trace():
             with pytest.raises(error) as caught:
                 native.TestVerifiedOutcomesTrail().test_oversize_trail_loads_as_empty(tmp_path)
             assert caught.value is failure
@@ -116,7 +116,7 @@ def test_owned_measurement_failure_retires_trace(error):
 
 
 def test_direct_peak_rejects_borrowed_trace_without_consuming_it():
-    with caller_trace():
+    with _caller_trace():
         with pytest.raises(AssertionError, match="owned trace"):
             native._peak(lambda: None)
 
@@ -139,7 +139,7 @@ def test_caller_trace_acquisition_failure_retires_its_trace(after, error):
     trace.start = start
     view = module_function_view(
         sys.modules[__name__],
-        bindings={"tracemalloc": trace, "_owned_trace": caller_trace.__wrapped__},
+        bindings={"tracemalloc": trace, "_owned_trace": _caller_trace.__wrapped__},
     )
     try:
         with pytest.raises(error) as caught:
