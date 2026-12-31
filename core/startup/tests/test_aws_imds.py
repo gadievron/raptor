@@ -129,6 +129,8 @@ class TestDisabledVsImdsChain:
         assert "scanner" in out[0]
         assert _IMDS_DISABLED_ENV in out[0]
         assert "fail" in out[0]
+        assert "sign-in may fail for this profile" in out[0]
+        assert "before changing metadata access" in out[0]
 
     @pytest.mark.parametrize("value", ["true", "TRUE", "1", "yes", "On"])
     def test_truthy_spellings(self, home, value):
@@ -198,6 +200,8 @@ class TestProxyVsImdsChain:
         assert "HTTPS_PROXY" in out[0]
         # Points at RAPTOR's own automatic exclusion for its children.
         assert "egress" in out[0]
+        assert "Include 169.254.169.254 in NO_PROXY for those tools" in out[0]
+        assert "proxy.example" not in out[0]
 
     def test_no_proxy_exclusion_silences(self, home):
         _write_config(home, IMDS_PROFILE)
@@ -255,6 +259,9 @@ class TestOptionalHygieneSuggestion:
         assert _IMDS_DISABLED_ENV in out[0]
         # The breaks-instance-role-setups caveat is inline.
         assert "Ec2InstanceMetadata" in out[0]
+        assert "prevent unnecessary metadata requests" in out[0]
+        assert "Do not do this if any profile uses an EC2 instance role" in out[0]
+        assert "fake-creds" not in out[0]
 
     def test_unproxied_non_imds_chain_is_silent(self, home):
         _write_config(home, PROCESS_PROFILE)
@@ -348,6 +355,18 @@ class TestDegradation:
         out = aws_imds_advisories(env)
         assert len(out) == 1
         assert "unable to determine" in out[0]
+        assert "Check the permissions and format of ~/.aws/config" in out[0]
+        assert str(home) not in out[0]
+
+    def test_invalid_custom_config_keeps_path_private(self, home):
+        path = home / "private-config"
+        path.write_text("invalid dummy content", encoding="utf-8")
+        out = aws_imds_advisories(_env(home, AWS_CONFIG_FILE=str(path)))
+        assert len(out) == 1
+        assert "the file named by AWS_CONFIG_FILE" in out[0]
+        assert "run 'raptor doctor' again" in out[0]
+        assert "private-config" not in out[0]
+        assert "invalid dummy content" not in out[0]
 
     def test_unparseable_config_without_aws_vars_is_silent(self, home):
         # Gate opens via the config file's existence, but with no

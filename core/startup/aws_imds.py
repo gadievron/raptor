@@ -254,7 +254,11 @@ def _classify_chain(env: Mapping[str, str]) -> tuple[str, str, str]:
     if config_path.is_file():
         parsed = _parse_config(config_path)
         if parsed is None:
-            return "unparseable", profile, str(config_path)
+            source = (
+                "the file named by AWS_CONFIG_FILE"
+                if env.get("AWS_CONFIG_FILE") else "~/.aws/config"
+            )
+            return "unparseable", profile, source
         sections = parsed
 
     status, detail = _walk_profile(sections, profile, set())
@@ -308,9 +312,10 @@ def _advisories(env: Mapping[str, str]) -> list[str]:
     if status == "unparseable":
         if any(k.startswith("AWS_") for k in env):
             return [
-                f"AWS credential chain: unable to determine — {detail} "
-                f"is unreadable or unparseable; skipping the IMDS "
-                f"interaction checks"
+                "AWS credential chain: unable to determine whether you need "
+                "EC2 instance metadata (IMDS). Doctor could not read or parse "
+                "the AWS configuration. Check the permissions and format of "
+                f"{detail}, then run 'raptor doctor' again."
             ]
         return []
     if status == "unknown":
@@ -324,33 +329,28 @@ def _advisories(env: Mapping[str, str]) -> list[str]:
     if status == "imds":
         if disabled:
             out.append(
-                f"AWS profile '{profile}' depends on EC2 IMDS for "
-                f"credentials ({detail}), but {_IMDS_DISABLED_ENV} is "
-                f"set — AWS credential resolution on this host will "
-                f"fail. Unset {_IMDS_DISABLED_ENV} or move the profile "
-                f"to a non-IMDS credential source."
+                f"AWS profile '{profile}' relies on EC2 instance metadata "
+                f"(IMDS) for credentials ({detail}). {_IMDS_DISABLED_ENV} "
+                "is set, so sign-in may fail for this profile. Check with "
+                "your administrator before changing metadata access."
             )
         elif proxies and not _imds_excluded_from_proxy(env):
             out.append(
-                f"AWS profile '{profile}' depends on EC2 IMDS for "
-                f"credentials ({detail}) and a proxy is configured "
-                f"({', '.join(proxies)}) without a NO_PROXY entry for "
-                f"{_IMDS_IP} — IMDS calls may route to the proxy and "
-                f"hang or be denied. RAPTOR's own subprocesses get the "
-                f"exclusion automatically (core/llm/egress.py NO_PROXY "
-                f"augmentation); the operator shell and other tools do "
-                f"not — add {_IMDS_IP} to NO_PROXY there."
+                f"AWS profile '{profile}' uses EC2 instance metadata (IMDS) "
+                f"for credentials ({detail}). Requests from other tools may "
+                f"reach the proxy ({', '.join(proxies)}) and time out or be "
+                f"refused. Include {_IMDS_IP} in NO_PROXY for those tools. "
+                "RAPTOR's egress rules already exclude this address for "
+                "programs it starts."
             )
     elif not disabled_raw and proxies:
         out.append(
-            f"optional: proxied environment and the AWS credential "
-            f"chain does not depend on EC2 IMDS ({detail}) — "
-            f"setting {_IMDS_DISABLED_ENV}=true stops AWS SDKs "
-            f"probing {_IMDS_IP} through the proxy. Probe-noise "
-            f"hygiene only; do NOT set it on hosts whose "
-            f"credentials come from an instance role "
-            f"(credential_source = Ec2InstanceMetadata) — it "
-            f"breaks them."
+            "optional: AWS can get credentials without EC2 instance "
+            f"metadata (IMDS) here ({detail}). To prevent unnecessary "
+            f"metadata requests to {_IMDS_IP} through the proxy, set "
+            f"{_IMDS_DISABLED_ENV}=true. Do not do this if any profile "
+            "uses an EC2 instance role (Ec2InstanceMetadata). It could "
+            "lose access to its credentials."
         )
     return out
 
