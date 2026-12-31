@@ -18,7 +18,9 @@ def _observe(tmp_path, scenario):
     targets = []
     images = {}
     namespaces = {}
-    reads = {}
+    opened = {}
+    closed = []
+    scrubbed = []
 
     class Thread:
         def __init__(self, *, target):
@@ -30,14 +32,16 @@ def _observe(tmp_path, scenario):
         def join(self):
             assert stop.is_set()
 
-    def readlink(path):
-        if path == "/proc/self/ns/user":
-            return "user:[host]"
-        pid = path.split("/")[2]
-        index = reads.get(pid, 0)
-        reads[pid] = index + 1
-        pair = namespaces[pid]
-        return pair[min(index, len(pair) - 1)]
+    def open_namespace(path, _flags):
+        fd = 100 + len(opened)
+        opened[fd] = namespaces[path.split("/")[2]][0]
+        return fd
+
+    def sleep(_seconds):
+        if scenario == "late-scrub" and images["101"] != scrubbed[0]:
+            images["101"] = scrubbed[0]  # The next sample finds the values gone.
+        else:
+            stop.set()
 
     def open_image(path, mode):
         assert mode == "rb"
@@ -58,20 +62,21 @@ def _observe(tmp_path, scenario):
             )
             return b"\0".join(entries) + b"\0"
 
-        images["101"] = image(scenario == "payload-leak")
-        namespaces["101"] = ("user:[payload]", "user:[payload]")
+        images["101"] = image(scenario in {"payload-leak", "late-scrub"})
+        scrubbed.append(image(False))
+        namespaces["101"] = (1, 1)
         if scenario == "sibling":
             images["102"] = image(True)
-            namespaces["102"] = ("user:[sibling]", "user:[sibling]")
+            namespaces["102"] = (2, 2)
         elif scenario in {"transition", "payload-transition"}:
             images["102"] = image(True)
             namespaces["102"] = (
-                ("user:[payload]", "user:[sibling]")
+                (1, 2)
                 if scenario == "payload-transition"
-                else ("user:[host]", "user:[payload]")
+                else (3, 1)
             )
         (tmp_path / "credential-payload-userns").write_text(
-            "user:[payload]\n", encoding="utf-8",
+            "user:[1]\n", encoding="utf-8",
         )
         assert len(targets) == 1
         targets[0]()
@@ -81,19 +86,25 @@ def _observe(tmp_path, scenario):
         "os": module_function_view(os, bindings={
             "getpid": lambda: 999,
             "listdir": lambda path: list(images),
-            "readlink": readlink,
+            "open": open_namespace,
+            "fstat": lambda fd: SimpleNamespace(st_ino=opened[fd]),
+            "stat": lambda path: SimpleNamespace(st_ino=namespaces[path.split("/")[2]][1]),
+            "close": closed.append,
         }),
         "threading": module_function_view(threading, bindings={
             "Thread": Thread,
             "Event": lambda: stop,
         }),
         "time": module_function_view(time, bindings={
-            "sleep": lambda seconds: stop.set(),
+            "sleep": sleep,
         }),
         "open": open_image,
         "_drive_run_in_subprocess": driver,
     })
-    private.test_agent_credentials_scrubbed_from_chain_environ(tmp_path)
+    try:
+        private.test_agent_credentials_scrubbed_from_chain_environ(tmp_path)
+    finally:
+        assert sorted(closed) == sorted(opened)
 
 
 @pytest.mark.parametrize(
@@ -103,9 +114,10 @@ def test_observer_accepts_only_stable_payload_namespace(tmp_path, scenario):
     _observe(tmp_path, scenario)
 
 
-def test_observer_still_rejects_payload_credentials(tmp_path):
+@pytest.mark.parametrize("scenario", ["payload-leak", "late-scrub"])
+def test_observer_still_rejects_payload_credentials(tmp_path, scenario):
     with pytest.raises(AssertionError) as caught:
-        _observe(tmp_path, "payload-leak")
+        _observe(tmp_path, scenario)
     message = str(caught.value)
     for name in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN",
                  "ANTHROPIC_CUSTOM_HEADERS", "GITHUB_TOKEN"):

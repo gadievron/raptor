@@ -581,7 +581,7 @@
     "core/sandbox/tests/test_fork_safe_warn.py": "2e042124b0e201cc50b8bd3aeed712e88eb4216e7223a5df8674b0e45724ad39",
     "core/sandbox/tests/test_fork_safe_warn_sites.py": "6a3e89f49804616f32c89fc33ef6695b78f20f1e20cd5936ea4a615babfef0bf",
     "core/sandbox/tests/test_fork_warning_filter.py": "dafcf4c59c8170e85dc65f49bda2dfb34b7a97f4746995f5fe43708d934df28c",
-    "core/sandbox/tests/test_fresh_procfs_contract.py": "efd7f992aef37c1656f31710098622ffe714ef0298a35b022fb8839ecac1ded7",
+    "core/sandbox/tests/test_fresh_procfs_contract.py": "ef6fef4973d867d445b3640436a6b9351b2096e326776619630f3d563fedb0be",
     "core/sandbox/tests/test_helper_contracts.py": "3b913b2e63f31c5957e81e63ca2a4d46c0826639d6e26cfeaf215d481197d0ae",
     "core/sandbox/tests/test_host_response_reliability.py": "90ea3f674153adfda518ce06b1cca8aac720681a362b265ac5ffa3fc2a88ab18",
     "core/sandbox/tests/test_host_startup_cleanup.py": "aafcab09f34f0ed7d39623afac1ffcd087d1f41b8898949c03fc313108fac0fb",

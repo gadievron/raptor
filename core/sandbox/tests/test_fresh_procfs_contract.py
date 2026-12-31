@@ -279,6 +279,64 @@ def test_untrusted_cannot_read_spawn_chain_credentials(tmp_path):
         "spawn-chain process's environ image")
 
 
+def _run_watched(beacon, secrets, run):
+    """The result of *run*, with the environ images and leaks seen meanwhile.
+
+    Samples each process that carries the beacon and notes its user namespace.
+    A namespace with such a process is held open until the end, or the kernel
+    could give its number to a later one. A leak is never forgotten, even when
+    the process changes or ends.
+    """
+    marker = beacon.encode() + b"=1"
+    wanted = {name: f"{name}={value}".encode() for name, value in secrets.items()}
+    held: dict[int, int] = {}
+    images: dict[tuple[str, str], bytes] = {}
+    leaks: set[tuple[str, str, str]] = set()
+    stop = threading.Event()
+
+    def sample(pid: str) -> None:
+        path = f"/proc/{pid}/ns/user"
+        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC)
+        try:
+            number = os.fstat(fd).st_ino
+            with open(f"/proc/{pid}/environ", "rb") as f:
+                image = f.read()
+            if marker not in image or os.stat(path).st_ino != number:
+                # Another program, or the process changed its namespace between
+                # the reads: this image and this number never belonged together.
+                return
+            if number not in held:
+                held[number], fd = fd, -1
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        namespace = f"user:[{number}]"
+        images[namespace, pid] = image
+        leaks.update((namespace, pid, name) for name, entry in wanted.items() if entry in image)
+
+    def watch() -> None:
+        me = str(os.getpid())
+        while not stop.is_set():
+            for pid in os.listdir("/proc"):
+                if pid.isdigit() and pid != me:
+                    try:
+                        sample(pid)
+                    except OSError:
+                        continue
+            time.sleep(0.005)
+
+    thread = threading.Thread(target=watch)
+    thread.start()
+    try:
+        result = run()
+    finally:
+        stop.set()
+        thread.join()
+        for fd in held.values():
+            os.close(fd)
+    return result, images, leaks
+
+
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_spawn_chain_environ_image_is_scrubbed(tmp_path):
@@ -301,66 +359,30 @@ def test_spawn_chain_environ_image_is_scrubbed(tmp_path):
     runs BEFORE the spawn child's unshare so the child never enters
     the foreign userns with live credential values.
 
-    Each watcher sample re-reads ns/user after reading environ and is
-    discarded on mismatch — a pre-unshare (unscrubbed) environ image
-    must never be paired with a post-unshare namespace id."""
+    See ``_run_watched`` for how an image is paired with its namespace."""
     import uuid
     beacon = f"SBX_CHAIN_SCRUB_BEACON_{uuid.uuid4().hex[:8].upper()}"
     decoy = _decoy_value()
     ns_marker = tmp_path / "payload-userns"
-    seen: dict[str, tuple[str, bytes]] = {}
-    stop = threading.Event()
-
-    def watcher() -> None:
-        me = str(os.getpid())
-        while not stop.is_set():
-            for pid in os.listdir("/proc"):
-                if not pid.isdigit() or pid == me:
-                    continue
-                try:
-                    ns_before = os.readlink(f"/proc/{pid}/ns/user")
-                    with open(f"/proc/{pid}/environ", "rb") as f:
-                        img = f.read()
-                    ns_after = os.readlink(f"/proc/{pid}/ns/user")
-                except OSError:
-                    continue
-                if ns_before != ns_after:
-                    # The pid unshared between the two reads: this
-                    # environ and this userns id never coexisted.
-                    continue
-                if beacon.encode() + b"=1" in img:
-                    # Keep the LAST snapshot per pid — the scrub runs
-                    # moments after fork+unshare.
-                    seen[pid] = (ns_before, img)
-            time.sleep(0.005)
-
-    t = threading.Thread(target=watcher)
-    t.start()
-    try:
-        r = _drive_run_in_subprocess(
-            tmp_path, beacon,
-            f"readlink /proc/self/ns/user > {ns_marker}; sleep 1.5",
-            decoy_value=decoy, timeout=150)
-    finally:
-        stop.set()
-        t.join()
+    r, images, leaks_seen = _run_watched(beacon, {"RAPTOR_SESSION_TOKEN": decoy}, lambda: _drive_run_in_subprocess(
+        tmp_path, beacon,
+        f"readlink /proc/self/ns/user > {ns_marker}; sleep 1.5",
+        decoy_value=decoy, timeout=150))
     if "RC=0" not in r.stdout:
         pytest.skip(f"sandbox unavailable: {r.stdout} {r.stderr[-300:]}")
     payload_userns = (ns_marker.read_text(encoding="utf-8").strip()
                       if ns_marker.exists() else "")
     if not payload_userns:
         pytest.skip("payload did not report its user namespace")
-    reachable = {pid: img for pid, (ns, img) in seen.items()
-                 if ns == payload_userns}
+    reachable = [image for (namespace, _pid), image in images.items() if namespace == payload_userns]
     if not reachable:
         pytest.skip("no target-userns chain process observed")
-    leaky = sorted(pid for pid, img in reachable.items()
-                   if b"RAPTOR_SESSION_TOKEN=" + decoy.encode() in img)
+    leaky = sorted(pid for namespace, pid, _name in leaks_seen if namespace == payload_userns)
     assert not leaky, (
         f"spawn-chain forks readable from inside the sandbox still "
         f"publish the session credential: {leaky}")
-    for img in reachable.values():
-        assert b"RAPTOR_SESSION_TOKEN=" in img, (
+    for image in reachable:
+        assert b"RAPTOR_SESSION_TOKEN=" in image, (
             "scrub should empty the value, not remove the name")
 
 
@@ -1488,38 +1510,10 @@ def test_agent_credentials_scrubbed_from_chain_environ(tmp_path):
                      "GITHUB_TOKEN")
     }
     ns_marker = tmp_path / "credential-payload-userns"
-    seen: dict[str, tuple[str, bytes]] = {}
-    stop = threading.Event()
-
-    def watcher() -> None:
-        me = str(os.getpid())
-        while not stop.is_set():
-            for pid in os.listdir("/proc"):
-                if not pid.isdigit() or pid == me:
-                    continue
-                try:
-                    ns_before = os.readlink(f"/proc/{pid}/ns/user")
-                    with open(f"/proc/{pid}/environ", "rb") as f:
-                        img = f.read()
-                    ns_after = os.readlink(f"/proc/{pid}/ns/user")
-                except OSError:
-                    continue
-                if ns_before != ns_after:
-                    continue
-                if beacon.encode() + b"=1" in img:
-                    seen[pid] = (ns_before, img)
-            time.sleep(0.005)
-
-    t = threading.Thread(target=watcher)
-    t.start()
-    try:
-        r = _drive_run_in_subprocess(
-            tmp_path, beacon,
-            f"readlink /proc/self/ns/user > {ns_marker}; sleep 1.5",
-            timeout=150, extra_env=decoys)
-    finally:
-        stop.set()
-        t.join()
+    r, images, leaks_seen = _run_watched(beacon, decoys, lambda: _drive_run_in_subprocess(
+        tmp_path, beacon,
+        f"readlink /proc/self/ns/user > {ns_marker}; sleep 1.5",
+        timeout=150, extra_env=decoys))
     if "RC=0" not in r.stdout:
         pytest.skip(f"sandbox unavailable: {r.stdout} {r.stderr[-300:]}")
     # Match the session-token watcher above: sibling capability-probe
@@ -1528,19 +1522,14 @@ def test_agent_credentials_scrubbed_from_chain_environ(tmp_path):
                       if ns_marker.exists() else "")
     if not payload_userns:
         pytest.skip("payload did not report its user namespace")
-    reachable = {pid: img for pid, (ns, img) in seen.items()
-                 if ns == payload_userns}
+    reachable = [image for (namespace, _pid), image in images.items() if namespace == payload_userns]
     if not reachable:
         pytest.skip("no target-userns chain process observed")
-    leaks = sorted(
-        f"{pid}:{name}"
-        for pid, img in reachable.items()
-        for name, value in decoys.items()
-        if f"{name}={value}".encode() in img)
+    leaks = sorted(f"{pid}:{name}" for namespace, pid, name in leaks_seen if namespace == payload_userns)
     assert not leaks, (
         f"spawn-chain forks readable from inside the sandbox still "
         f"publish agent credentials: {leaks}")
-    for img in reachable.values():
+    for image in reachable:
         for name in decoys:
-            assert f"{name}=".encode() in img, (
+            assert f"{name}=".encode() in image, (
                 "scrub should empty the value, not remove the name")
