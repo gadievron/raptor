@@ -90,6 +90,35 @@ spec:
     assert "initContainers" in init.source_extra["context"]
 
 
+def test_pod_shared_image_preserves_each_container_source(tmp_path):
+    p = _write(tmp_path, """\
+apiVersion: v1
+kind: Pod
+metadata: {name: worker}
+spec:
+  containers: [{name: main, image: example/worker:1.2.3}]
+  initContainers: [{name: setup, image: example/worker:1.2.3}]
+  ephemeralContainers: [{name: debug, image: example/worker:1.2.3}]
+""")
+    deps = parse(p)
+    assert len(deps) == 3
+    assert {
+        (d.source_extra["context"], d.source_extra["container"]) for d in deps
+    } == {
+        ("Pod/worker containers", "main"),
+        ("Pod/worker initContainers", "setup"),
+        ("Pod/worker ephemeralContainers", "debug"),
+    }
+    for d in deps:
+        assert d.ecosystem == "OCI"
+        assert d.name == "example/worker"
+        assert d.version == "1.2.3"
+        assert d.purl == "pkg:oci/example/worker@1.2.3"
+        assert d.source_kind == "k8s"
+        assert d.declared_in == p
+        assert d.source_extra["image_ref"] == "example/worker:1.2.3"
+
+
 def test_statefulset_extracted(tmp_path):
     p = _write(tmp_path, """\
 apiVersion: apps/v1
