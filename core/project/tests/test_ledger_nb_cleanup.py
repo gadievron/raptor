@@ -101,7 +101,7 @@ def orphan(tmp_path, monkeypatch):
                 native_close(state.fd)
 
 
-def retired(state, count=1):
+def _retired(state, count=1):
     with pytest.raises(OSError) as caught:
         os.fstat(state.fd)
     assert caught.value.errno == errno.EBADF
@@ -114,7 +114,7 @@ def test_public_orphan_sweep_retires_interrupted_acquisition(orphan):
         orphan.run()
     assert caught.value is orphan.acquisition
     assert orphan.sidecar.exists()
-    retired(orphan)
+    _retired(orphan)
 
 
 def test_public_orphan_sweep_retires_after_unlock_interruption(orphan):
@@ -123,7 +123,7 @@ def test_public_orphan_sweep_retires_after_unlock_interruption(orphan):
         orphan.run()
     assert caught.value is orphan.unlock
     assert not orphan.sidecar.exists()
-    retired(orphan)
+    _retired(orphan)
 
 
 def test_public_orphan_body_primary_survives_unlock_failure(orphan):
@@ -132,19 +132,19 @@ def test_public_orphan_body_primary_survives_unlock_failure(orphan):
     with pytest.raises(KeyboardInterrupt) as caught:
         orphan.run()
     assert caught.value is orphan.body
-    retired(orphan)
+    _retired(orphan)
 
 
 def test_public_healthy_orphan_sweep_retires_lock(orphan):
     assert orphan.run() == {}
     assert not orphan.sidecar.exists() and orphan.unlocked == 1
-    retired(orphan)
+    _retired(orphan)
 
 
 def test_public_unlock_oserror_keeps_suppression(orphan):
     orphan.unlock = OSError('after native unlock')
     assert orphan.run() == {}
-    retired(orphan)
+    _retired(orphan)
 
 
 def test_public_acquire_oserror_keeps_retry(orphan):
@@ -152,14 +152,14 @@ def test_public_acquire_oserror_keeps_retry(orphan):
     orphan.acquisition_once = True
     assert orphan.run() == {}
     assert orphan.attempts == 2
-    retired(orphan, 2)
+    _retired(orphan, 2)
 
 
 def test_public_inode_change_retries_on_current_sidecar(orphan):
     orphan.swap = True
     assert orphan.run() == {}
     assert orphan.identities[0] != orphan.identities[1]
-    retired(orphan, 2)
+    _retired(orphan, 2)
 
 
 def test_public_true_contention_keeps_attempt_limit_and_sidecar(orphan):
@@ -187,7 +187,7 @@ def test_public_fresh_consumed_close_failure_keeps_policy(orphan, error_type):
         with pytest.raises(MemoryError) as caught:
             orphan.run()
         assert caught.value is orphan.close_error
-    retired(orphan)
+    _retired(orphan)
 
 
 def test_public_body_primary_survives_both_cleanup_failures(orphan):
@@ -197,4 +197,4 @@ def test_public_body_primary_survives_both_cleanup_failures(orphan):
     with pytest.raises(SystemExit) as caught:
         orphan.run()
     assert caught.value is orphan.body
-    retired(orphan)
+    _retired(orphan)
