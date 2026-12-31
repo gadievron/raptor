@@ -50,6 +50,7 @@
     ".github/scripts/sandbox_wrapper_tests.py": "62b6476d35234a8a8e117c3e07383bd35743d13e4a0d99433ebf55b4a5693ea9",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
+    ".github/scripts/tests/test_check_doc_links.py": "2f18d96c46a3211bcdd004c7c41d7eb56496212a05c5e137486ca7076ccc4b2a",
     ".github/scripts/tests/test_check_launch_contracts.py": "b2cb5dce7e916cdc7c1250a45c37a31185e70ee276f6ade49cc69453033020a6",
     ".github/scripts/tests/test_check_skip_budget.py": "0d32cac72c2a85737cb8bea246a02556ca754b13a1fa02804f138f2270dc1885",
     ".github/scripts/tests/test_ci_changed_files.py": "dcc83224be0cfa2f27936dac63d6460dbf9e4e8a9aacb3e61ec585195a09a632",
@@ -2775,6 +2776,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Use the requested Git diff to select affected tests, comparing with HEAD by default."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_doc_links.py",
+      "scope": "",
+      "signature": "1bc356927ca34c82a73dd68f8265b9f32b60c846a122f5a856d8b5025856e4ce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the link checker as a Python module so that the tests can call it on small sample folders."
     },
     {
       "path": ".github/scripts/tests/test_skip_diagnostics.py",
