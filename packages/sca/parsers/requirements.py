@@ -279,7 +279,12 @@ def _logical_lines(text: str) -> list[str]:
     out: list[str] = []
     buf: list[str] = []
     for raw in text.splitlines():
-        if raw.endswith("\\"):
+        if _COMMENT_LINE_RE.match(raw):
+            # Like pip, end any continuation here and keep the comment
+            # separate from the preceding token, even without a space.
+            if buf:
+                buf.append(" ")
+        elif raw.endswith("\\"):
             buf.append(raw[:-1])
             continue
         buf.append(raw)
