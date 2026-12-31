@@ -247,6 +247,7 @@ def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selectio
     assert step.get('continue-on-error') == 'true'
     source_env = step.get('env', {})
     assert isinstance(source_env, dict)
+    assert source_env.get("FULL_TIMING_EVENT") == "schedule"
     assert source_env.get('GH_TOKEN') == '${{ github.token }}'
     assert source_env.get('REPO') == '${{ github.repository }}'
     assert source_env.get('SELECTED_MATRIX_FILE') == '${{ steps.scope.outputs.python_matrix_file }}'
@@ -409,3 +410,109 @@ def test_scoper_cli_help_keeps_cold_start_imports_working(tmp_path, script):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "usage:" in result.stdout.lower()
 
+
+
+def _session(directory, wall, costs):
+    directory.mkdir(parents=True, exist_ok=True)
+    cases = "".join(
+        f'<testcase classname="core.tests.{module}" name="test_case" time="{seconds}"/>'
+        for module, seconds in costs.items()
+    )
+    (directory / "results.xml").write_text(f'<testsuite time="{wall}">{cases}</testsuite>')
+
+
+def test_backfill_keeps_newest_observation_and_stops_when_covered(tmp_path, monkeypatch, selected):
+    downloads = []
+    monkeypatch.setenv("FULL_TIMING_EVENT", "schedule")
+
+    def gh(*args, **kwargs):
+        if args[0] == "api":
+            assert "branch=main&status=success" in args[-1]
+            if "event=push" in args[-1]:
+                return json.dumps({"workflow_runs": [{"id": 3}]})
+            assert "event=schedule" in args[-1]
+            return json.dumps({"workflow_runs": [{"id": 2}, {"id": 1}]})
+        downloads.append(args[2])
+        directory = Path(args[args.index("--dir") + 1])
+        if args[2] == "3":
+            _session(directory, 3, {"test_one": 12})
+        else:
+            _session(directory, 10, {"test_one": 24, "test_two": 16})
+        return ""
+
+    monkeypatch.setattr(timings, "_gh", gh)
+    costs = timings.download_timings("owned/repo", tmp_path, selected)
+    assert costs == {str(selected[0]): 12, str(selected[1]): 16}
+    assert costs.parallel == {str(selected[0]): 3, str(selected[1]): 4}
+    assert downloads == ["3", "2"]
+
+
+def test_budget_preserves_partial_observations(tmp_path, monkeypatch, selected):
+    clock = [0]
+
+    def gh(*args, timeout):
+        if args[0] == "api":
+            clock[0] += 14
+            return json.dumps({"workflow_runs": [{"id": n} for n in (3, 2, 1)]})
+        assert clock[0] + timeout < 60
+        clock[0] += timeout
+        if args[2] == "3":
+            report(Path(args[args.index("--dir") + 1]))
+            return ""
+        assert args[2] == "2"
+        raise subprocess.TimeoutExpired(args, timeout)
+
+    monkeypatch.setattr(timings, "_gh", gh)
+    with patch.object(timings, "time") as timer:
+        timer.monotonic.side_effect = lambda: clock[0]
+        assert timings.download_timings("owned/repo", tmp_path, selected) == {str(selected[0]): 2.5}
+
+
+@pytest.mark.parametrize("coverage", [200, 80])
+def test_eight_batches_charge_shared_session_once(tmp_path, monkeypatch, selected, coverage):
+    files = [Path(f"core/tests/test_{i:03}.py") for i in range(200)]
+    for path in files:
+        path.touch()
+    _, output = configure(tmp_path, monkeypatch, files)
+    pair = tuple(map(str, files[:2]))
+
+    def gh(*args, **kwargs):
+        if args[0] == "api":
+            return json.dumps({"workflow_runs": [{"id": 123}]})
+        directory = Path(args[args.index("--dir") + 1])
+        assert all(pattern in args for pattern in timings.ISOLATED)
+        _session(directory / "pytest-fast-1", coverage, {p.stem: 4 for p in files[:coverage]})
+        for batch in (1, 2):
+            _session(directory / f"pytest-pristine-entry-{batch}", 20, {p.stem: 1 for p in files[:2]})
+        fresh = directory / "pytest-key-fresh-2"
+        for index in range(2):
+            _session(fresh, 5, {files[2].stem: 0.1})
+            (fresh / "results.xml").rename(fresh / f"pytest-key-fresh-{index}.xml")
+        return ""
+
+    monkeypatch.setattr(timings, "_gh", gh)
+    with patch.object(timings, "batch_matrix", wraps=scope.batch_matrix) as place:
+        assert timings.main() == 0
+    weights = place.call_args.kwargs["durations"]
+    rows = json.loads(output.read_text().removeprefix("python_matrix="))
+    assert len(rows) == 8 and all(row["files"] for row in rows)
+    assert Counter(f for row in rows for f in row["files"].split()) == Counter(map(str, files))
+    if coverage == len(files):
+        assert weights[pair[0]] == 22
+        assert pair[1] not in weights
+        assert weights[str(files[2])] == 11
+        assert sum(bool(set(row["files"].split()).intersection(pair)) for row in rows) == 1
+    else:
+        raw = {str(path): 4 for path in files[:coverage]}
+        assert weights == raw
+        assert rows == scope.batch_matrix(files, durations=raw)
+
+
+def test_overlapping_trigger_observations_keep_original_placement():
+    files = [Path(f"core/tests/test_{i}.py") for i in range(200)]
+    costs = timings.Timings()
+    costs.update({str(f): 4.0 for f in files})
+    costs.parallel.update({str(f): 1.0 for f in files})
+    costs.groups[tuple(map(str, files[:2]))] = 60
+    costs.groups[tuple(map(str, files[1:3]))] = 50
+    assert timings._place(files, costs) == scope.batch_matrix(files, durations=dict(costs))

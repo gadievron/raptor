@@ -178,7 +178,8 @@ jobs:
           SCA_FILES: ${{ steps.scope.outputs.sca_files }}
 
       # Optional timings may rebalance selected files, never widen or drop them.
-      # Prefer recent successful main shards; retain nightly/count-based fallbacks.
+      # Backfill gaps from recent successful main reports. Use pytest session
+      # wall times for parallel and isolated runs, retaining nightly/count fallbacks.
       # Stop optional lookups after 60s; use their output only on actual success.
       - id: durations
         if: steps.scope.outputs.python == 'true'
@@ -186,6 +187,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          FULL_TIMING_EVENT: schedule
           SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}
         run: timeout --signal=TERM --kill-after=5 60 python3 .github/scripts/ci_test_timings.py
 

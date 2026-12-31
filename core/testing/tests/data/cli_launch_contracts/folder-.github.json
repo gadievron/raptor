@@ -15,7 +15,7 @@
     ".github/scripts/ci_change_scope.py": "0dfadd78899763386506b73743df20cb1fe00e350cb43b9215d390a1015810c3",
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_push_base.py": "5888eee1f5f188f84ea1e8a77673a3bce45b929d1c3dfda8a6151e9ee9be86ab",
-    ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
+    ".github/scripts/ci_test_timings.py": "41d96fbdd6971ffb27252aaa42306ea9f6657d128ab164f48d2896d45610c57c",
     ".github/scripts/ci_tool_requirement.py": "b78cd649cd86a2f7eb1fcf1b1123d58163330c3fcbab0fbc5468d697dd1943cd",
     ".github/scripts/ci_workflow_yaml.py": "f80ffbbcb49bbc6e1445c83185bfc72ebcf4d35e0ab61e615ab42197895c4257",
     ".github/scripts/codeql_scope.py": "da429a77dc33555f47ec961646d4cf7c3de9039658e70ac662d822ff6e645e35",
@@ -56,7 +56,7 @@
     ".github/tests/test_changed_files_step.py": "41b249e4f4b41af995943436d03a8c484b4fd89a951f63ad8c88e43cdeee7ab8",
     ".github/tests/test_check_report_writer_closure.py": "469b21b96c22a4ee1612e51476384c6f5b1182aced2d0310b8e2c4dc080443e3",
     ".github/tests/test_check_tracked_file_census.py": "5053dd4ae647e22babcfdeceb5e6d848e4d7f79523ec448ccf5b0477ae3801bb",
-    ".github/tests/test_ci_test_timings.py": "17833255299eb0e12b3521a23aea72ef3f53044610a8b4a764f41abd6f48db18",
+    ".github/tests/test_ci_test_timings.py": "5fd5543dfb60f098e774bd7b0669e4dc7c1375c6666dbd10ec258cec9c9d4dc5",
     ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
     ".github/tests/test_contact_gate_tiers.py": "89eba1b50a8b53615adfe30a425e8e9a3388a281e5434c446bd2c34228830e49",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
@@ -516,19 +516,19 @@
       "index": 6454,
       "path": ".github/scripts/ci_test_timings.py",
       "scope": "download_timings",
-      "signature": "1b81e49817f8fecc61542c1f140386cb57562bce46057cd3ee02818fc044a2cc",
+      "signature": "15c15d45a071d33581f91cfd9a687e176a0e75a9a507e1f36758265f47e46f55",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Give each timing report download 30 seconds and try another run if it fails or has no timings for the selected files."
+      "purpose": "Download matching timing reports, including isolated sessions for fast runs. Limit each download to 30 seconds or the remaining lookup budget, whichever is shorter."
     },
     {
       "index": 6455,
       "path": ".github/scripts/ci_test_timings.py",
       "scope": "download_timings",
-      "signature": "c7e277704f4900e4bf3f9e755f2f6544093e207f0b2e49cf77740ec0028a74d9",
+      "signature": "cac7084799a2cf57a61c8904b2b1758d94147b3631f1b31d812cfb79e8974e0e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Look for up to three recent successful pushes to main, then the latest successful shuffled nightly run, as sources of test timings."
+      "purpose": "List recent successful pushes to main and, when enabled, scheduled runs to fill timing gaps. Check the shuffled nightly run if no timings were found."
     },
     {
       "index": 6456,
@@ -537,7 +537,7 @@
       "signature": "cba685a2c386aeba855c8fadb38bf4945533b0d3105305107bf2bbf3b4060911",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Find the first report set with timings for any selected file before recalculating the workflow's test groups."
+      "purpose": "Collect recent timings for the selected files before recalculating the workflow's test groups."
     },
     {
       "index": 86,
@@ -4840,6 +4840,33 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Require an interruption while reading timing data to reach the caller instead of being treated as missing timings."
+    },
+    {
+      "index": 7590,
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_backfill_keeps_newest_observation_and_stops_when_covered",
+      "signature": "766abee7ea7defe90483cdb48b3e31e498ccc1c4f587fc6cebdcea68af9291ed",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Simulate push and scheduled reports to check that backfill keeps newer timings and stops when coverage is complete."
+    },
+    {
+      "index": 7591,
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_budget_preserves_partial_observations",
+      "signature": "766abee7ea7defe90483cdb48b3e31e498ccc1c4f587fc6cebdcea68af9291ed",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Use a fake clock and GitHub CLI to check that a download timeout preserves earlier observations."
+    },
+    {
+      "index": 7592,
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_eight_batches_charge_shared_session_once",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Use synthetic reports and a simulated GitHub CLI to check shared session costs and fallback placement across eight batches."
     },
     {
       "index": 365,
