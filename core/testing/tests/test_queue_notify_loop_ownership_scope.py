@@ -6,7 +6,7 @@ import core.audit.tests.test_study_consumer as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads, loops = [], []
@@ -74,7 +74,7 @@ import pytest
 def test_actual_notify_caller_retires_before_loop_close(phase):
     real = threading.Thread
     factory = native.asyncio.new_event_loop
-    with exercise(phase) as (invoke, threads, loops):
+    with _exercise(phase) as (invoke, threads, loops):
         if phase == 'normal':
             invoke()
         else:
