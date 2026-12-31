@@ -8,7 +8,7 @@ import core.audit.tests.test_immediate_verify as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -60,7 +60,7 @@ def test_actual_counter_caller_retires_started_workers_without_losing_cap(phase)
     worker_code = next(code for code in function.__code__.co_consts
                        if isinstance(code, CodeType) and code.co_name == 'worker')
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:
