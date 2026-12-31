@@ -1087,48 +1087,65 @@ setup.
 
 ### /project
 
-Named workspaces that corral analysis runs into a shared directory.
+A project groups runs in one output directory. In a shell, use
+`raptor project` in place of `/project`. To get started in the current folder,
+run `raptor project create my-project --target .`. Quote paths containing spaces.
+If the target is missing or unreadable, check its saved path with
+`raptor project status my-project`.
+
+Use up to 64 ASCII letters, digits, hyphens, underscores and dots. Start project
+names with a letter or digit. Spaces, consecutive dots and a final dot are
+invalid. Run `raptor project list` to check names.
 
 ```
-/project create <name> --target <path> [-d <description>] [--output-dir <dir>] [--binary <path> ...] [--require-target-type <kind>]
+/project create <name> --target <path> [-d <description>] [--output-dir <dir>] [--binary <path>]... [--require-target-type <kind>] [--wait]
 /project list
 /project status [<name>]
-/project use [<name>]
+/project use [<name>|none]
 /project sessions
 /project none
 /project delete <name> [--purge] [--yes] [--force]
-/project rename <old> <new>
-/project notes <name> [<text>] [--file <path>]
-/project add <name> <dir> [--target <path>]
+/project rename <old> <new> [--force]
+/project notes <name> [<text> | --file <path> | --edit]
+/project add <name> <dir> [--target <path>] [--output-dir <dir>]
 /project adopt <name> <run-or-directory>... [--target <path>]
-/project remove <name> <run> --to <path>
-/project report [<name>]
+/project remove <name> <run> --to <path> [--force]
+/project report [<name>] [--baseline <path>] [--report-format <format>]... [--report-output <path>] [--no-report]
 /project diff <name> <run1> <run2>
 /project merge [<name>] [--type <type>] [--yes]
 /project findings [<name>] [--detailed]
 /project coverage [<name>] [--detailed] [--fail-under <pct>]
-/project correlate [<name>]
+/project correlate [<name>] [--json]
 /project provenance [<name>]
-/project show <run>
-/project threat-model <action> [args]
+/project show <run> [<name>]
+/project threat-model [<action>] [<name>] [--field <field>] [--value <text>] [--from-context-map <path>] [--context-map <path>] [--json]
 /project graph <status|stats|clear|rebuild> [<name>]
-/project ledger <build|status|show> [<artifact>] [<name>]
-/project annotations [<name>]
-/project annotations-diff <run-a> <run-b>
-/project clean [<name>] [--keep <n>] [--dedup] [--dry-run] [--yes]
+/project ledger <build|status|show> [<artifact>] [<name>] [--max-archive-children <n>] [--max-archive-bytes <n>] [--max-archive-depth <n>] [--no-expand]
+/project annotations [<name>] [--status <status>] [--source <source>] [--file <path>] [--cwe <id>] [--rule-id <id>] [--grep <text>] [--since <duration>]
+/project annotations-diff <run-a> <run-b> [--name <name>]
+/project clean [<name>] [--keep <n>] [--dedup] [--dry-run] [--yes] [--wait]
 /project export <name> <path> [--force]
 /project import <path> [--force] [--sha256 <hash>]
-/project binary add <path>
-/project binary list
-/project binary remove <path>
-/project binary clear
-/project trust [<marker>]
-/project untrust <marker>
-/project set [<key> <value>]
-/project unset <key>
-/project get <key>
+/project binary add <path> [<name>] [--wait]
+/project binary list [<name>] [--wait]
+/project binary remove <path> [<name>] [--wait]
+/project binary clear [<name>] [--wait]
+/project ghidra <add|remove> <path.gpr> [<name>] [--wait]
+/project ghidra <list|clear> [<name>] [--wait]
+/project trust [<marker>] [<name>] [--wait]
+/project untrust <marker> [<name>] [--wait]
+/project set [<key> <value>] [<name>] [--wait]
+/project unset <key> [<name>] [--wait]
+/project get <key> [<name>]
 /project help [<subcommand>]
 ```
+
+Use `--edit` for notes only in an interactive terminal. For `--file`, supply a
+regular UTF-8 file up to 1 MiB. Symbolic links are refused.
+
+Both `report` and `threat-model report` accept `--report-format` and
+`--report-output`. Use `--no-report` alone to omit report files. Run
+`raptor project help report` for format and output options.
 
 Run `/project use` without a name to check this session’s project and the
 shared default for new sessions. In `/project list`, `*` marks the active
@@ -1147,7 +1164,7 @@ clears the shared default.
 | `status` | Show project status and run history |
 | `use` | Bind this session to a project and update the last-activated default |
 | `sessions` | Show live sessions and their project bindings |
-| `none` | Clear this session's project (the default is untouched) |
+| `none` | Clear this session's project or, outside a session, the shared default |
 | `delete` | Remove the project from the registry and keep its output by default. `--purge` asks for confirmation before deleting an existing output directory. |
 | `rename` | Rename a project (a name-derived default output dir moves with it; custom dirs never move; existing/claimed destination refused; `--force` past live runs keeps the old path, warning) |
 | `notes` | View or set project notes (inline text or `--file`) |
@@ -1170,13 +1187,14 @@ clears the shared default.
 | `clean` | Delete old runs (`--keep <n>` retains the N most recent, `--dry-run` previews) |
 | `export` | Export project to a portable archive (`--force` overwrites) |
 | `import` | Restore a project from a ZIP file. Use `--sha256 <hash>` to check the file before restoring. See the warning below before using `--force`. |
+| `ghidra` | Add, remove, list or clear attached Ghidra projects |
 | `binary add` | Persist a debug binary path for the active project |
 | `binary list` | List persisted binaries |
 | `binary remove` | Remove a persisted binary |
 | `binary clear` | Clear all persisted binaries |
 | `trust` | List trust assertions (markers + persisted binaries count), or set a marker (`config`/`build`/`dynamic`) |
 | `untrust` | Remove a trust marker |
-| `set` | List settings, or set a registry key (`description`, `notes`, `threat-model`, `target-kind`, `build-command[.<lang>]`, `sandbox-floor`, `journal-checkpoint`) |
+| `set` | List settings, or set a registry key (`description`, `notes`, `threat-model`, `target-kind`, `build-command[.<lang>]`, `sandbox-floor`, `journal-checkpoint`, `target-provenance`, `user-agent`, `ua-tag`) |
 | `unset` | Remove a setting |
 | `get` | Print one setting's bare value (exit 1 when unset — script-friendly) |
 
