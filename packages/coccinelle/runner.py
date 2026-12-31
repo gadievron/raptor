@@ -2242,7 +2242,7 @@ def _parse_errors(stderr: str) -> list[str]:
         line = line.strip()
         if unnamed and line.startswith(_IN_FILE):
             name = line.removeprefix(_IN_FILE).removesuffix(_MORE_INFO)
-            errors[-1] += f" in {escape_nonprintable(name)[:500]}"
+            errors[-1] += f" in {sanitise_for_terminal(name, max_len=500)}"
             unnamed = False
             continue
         unnamed = line == "parse error"
@@ -2260,7 +2260,7 @@ def _parse_errors(stderr: str) -> list[str]:
         if any(p in low for p in _ERROR_PATTERNS):
             errors.append(escape_nonprintable(line))
         elif line.startswith(_LEFT_OUT):
-            errors.append(f"{_NOT_EXAMINED}{escape_nonprintable(line)[:500]}")
+            errors.append(f"{_NOT_EXAMINED}{sanitise_for_terminal(line, max_len=500)}")
     return errors
 
 
@@ -2278,7 +2278,7 @@ def _hidden_by_name(
     hidden = {name for name in files if "\n" in name.removeprefix(above)} - matched
     if not hidden:
         return hidden, ""
-    names = ", ".join(escape_nonprintable(name)[:300] for name in sorted(hidden)[:3])
+    names = ", ".join(sanitise_for_terminal(name, max_len=300) for name in sorted(hidden)[:3])
     more = f" and {len(hidden) - 3} more" if len(hidden) > 3 else ""
     return hidden, f"file not examined: line break in its name: {names}{more}"
 
