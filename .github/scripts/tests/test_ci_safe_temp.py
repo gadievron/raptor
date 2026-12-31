@@ -1,4 +1,5 @@
 """Finite Linux CI temporary-placement controls; no key or native backend use."""
+from functools import cache
 from pathlib import Path
 import sys
 from unittest import mock
@@ -8,6 +9,7 @@ import pytest
 
 
 # Free-standing controls never enter the original root-creation class.
+@cache
 def _parent_provider_source():
     import yaml
     action = Path(__file__).resolve().parents[2] / 'actions/ci-safe-temp/action.yml'

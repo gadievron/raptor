@@ -1,41 +1,29 @@
-"""Exercise the real workflow comment script against a paginated fake API."""
+"""Check how the SCA process tests locate the comment script."""
 from __future__ import annotations
 
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
+from core.testing.module_registry import fresh_module_tree
 
-_original_sys_path = sys.path
-try:
-    sys.path = [str(REPO / ".github/scripts"), *_original_sys_path]
-    import ci_workflow_yaml as workflow_source
+_expected = Path(__file__).resolve().with_name(
+    "test_check_report_writer_closure.py"
+)
+with (
+    fresh_module_tree("test_check_report_writer_closure"),
+    patch.object(sys, "path", [str(_expected.parent), *sys.path]),
+):
+    import test_check_report_writer_closure as _process_cases
 
-    _expected_reader = (REPO / ".github/scripts/ci_workflow_yaml.py").resolve()
-    if (workflow_source.__file__ is None
-            or Path(workflow_source.__file__).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml resolved outside the repository")
-    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
-            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
-
-
-def _comment_script(workflow):
-    try:
-        scopes = workflow_source.step_scopes(workflow)
-    except workflow_source.SourceError as exc:
-        raise AssertionError('unsupported workflow source') from exc
-    owners = [step for steps in scopes for step in steps if step.get('id') == 'comment']
-    assert len(owners) == 1, 'expected one comment step'
-    script = owners[0].get('run')
-    assert isinstance(script, str) and script.strip(), 'comment step has no literal script'
-    return script
-
-
+_spec = _process_cases.__spec__
+if (_process_cases.__file__ is None
+        or Path(_process_cases.__file__).resolve() != _expected
+        or _spec is None or _spec.loader is None or _spec.origin is None
+        or Path(_spec.origin).resolve() != _expected):
+    raise ImportError("SCA process tests belong to a different tree")
 
 
 @pytest.mark.parametrize('layout', ['original', 'renamed', 'quoted', 'inserted-step', 'inline-script'])
@@ -52,7 +40,7 @@ def test_comment_script_uses_step_identity_not_neighbor_labels(layout):
     elif layout == 'inline-script':
         owner = owner.replace('run: |\n          ' + script, 'run: ' + script)
     workflow = 'jobs:\n  owned:\n    steps:\n' + owner + '      - name: Upload debug logs\n        uses: actions/upload-artifact@owned\n'
-    assert _comment_script(workflow).strip() == script
+    assert _process_cases._comment_script(workflow).strip() == script
 
 
 @pytest.mark.parametrize('fault', ['duplicate-owner', 'missing-owner', 'missing-script'])
@@ -66,4 +54,4 @@ def test_comment_script_refuses_ambiguous_or_missing_owner(fault):
         owner = owner.replace('        run: |\n          echo owned-source-only\n', '')
     workflow = 'jobs:\n  owned:\n    steps:\n' + owner + '      - name: Upload debug logs\n        uses: actions/upload-artifact@owned\n'
     with pytest.raises(AssertionError):
-        _comment_script(workflow)
+        _process_cases._comment_script(workflow)
