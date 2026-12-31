@@ -413,20 +413,23 @@ def _supported_failed_context(snapshot):
         'triage_token_budget', 'spec_infer_request', 'is_prior_audit_annotation', 'depth', 'review_depth',
         'model', 'timeout_s', 'prompt_budget_event', 'cross_entry_rendered', 'language_reference_delivery',
         'source_study_delivery', 'caller_context_delivery', 'type_constraints'}
-    # The original context producer always supplies this four-field loss
-    # disclosure. Preserve it as closed replay DATA, never completeness/proof.
+    # assemble_context always supplies this record of what the call graph could
+    # not resolve. Preserve it as closed replay DATA, never completeness/proof.
     if 'call_graph_quality' in snapshot:
         quality = dict.get(snapshot, 'call_graph_quality')
+        flags = ('caller_query_failed', 'callee_query_failed', 'uncertain_callers', 'callee_method_dispatch')
+        lists = ('caller_unresolved_files', 'callee_unresolved_files', 'uncertain_callee_mentions')
         if (type(quality) is not dict
                 or any(type(key) is not str for key in dict.keys(quality))
-                or set(quality) != {'caller_unresolved_files', 'callee_unresolved_files',
-                                    'caller_query_failed', 'callee_query_failed'}
-                or type(dict.get(quality, 'caller_query_failed')) is not bool
-                or type(dict.get(quality, 'callee_query_failed')) is not bool):
+                or set(quality) != {*flags, *lists, 'uncertain_callee_mentions_omitted'}
+                or any(type(dict.get(quality, key)) is not bool for key in flags)):
             return False
-        for key in ('caller_unresolved_files', 'callee_unresolved_files'):
-            paths = dict.get(quality, key)
-            if type(paths) is not list or any(type(path) is not str for path in paths):
+        omitted = dict.get(quality, 'uncertain_callee_mentions_omitted')
+        if type(omitted) is not int or omitted < 0:
+            return False
+        for key in lists:
+            values = dict.get(quality, key)
+            if type(values) is not list or any(type(value) is not str for value in values):
                 return False
     # Current original enrichment stores this captured rendered advisory pair.
     # It is replay DATA, never a tool result, applicability, or dependency grant.

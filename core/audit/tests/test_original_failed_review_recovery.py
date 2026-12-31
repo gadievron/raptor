@@ -1034,11 +1034,21 @@ def test_original_early_failed_facade_namespace_refuses_before_G_epoch(
                 dict.clear(namespace);dict.update(namespace,restoration)
 
 
+def _graph_quality(tmp_path):
+    """The record as the audit makes it, so that a new field is noticed here."""
+    from core.audit.context import assemble_context
+    (tmp_path / 'unit.py').write_text('def caller(value):\n    return value\n')
+    return assemble_context(target_path=tmp_path, file_path='unit.py', function_name='caller',
+                            line_start=1, line_end=2)['call_graph_quality']
+
+
 @pytest.mark.parametrize('loss', [False, True])
-def test_original_failed_context_retains_original_graph_quality_loss_DATA(loss):
-    quality = {'caller_unresolved_files': ['unknown.c'] if loss else [],
-               'callee_unresolved_files': ['dependency.c'] if loss else [],
-               'caller_query_failed': loss, 'callee_query_failed': False}
+def test_original_failed_context_retains_original_graph_quality_loss_DATA(tmp_path, loss):
+    quality = _graph_quality(tmp_path)
+    if loss:
+        quality.update(caller_unresolved_files=['unknown.c'], callee_unresolved_files=['dependency.c'],
+                       caller_query_failed=True, uncertain_callers=True, callee_method_dispatch=True,
+                       uncertain_callee_mentions=['self.run'], uncertain_callee_mentions_omitted=3)
     context = {'source': 'original source DATA', 'call_graph_quality': quality}
     closed, pin = recovery._context_snapshot(context)
     assert recovery._supported_failed_context(closed) is True
@@ -1050,10 +1060,10 @@ def test_original_failed_context_retains_original_graph_quality_loss_DATA(loss):
     assert recovery._supported_failed_context(closed) is False
 
 
-@pytest.mark.parametrize('fault', ['missing', 'extra', 'nonbool', 'nonlist', 'foreignpath'])
-def test_original_failed_graph_quality_role_rejects_malformed_disclosures(fault):
-    quality = {'caller_unresolved_files': [], 'callee_unresolved_files': [],
-               'caller_query_failed': False, 'callee_query_failed': False}
+@pytest.mark.parametrize('fault', ['missing', 'extra', 'nonbool', 'nonlist', 'foreignpath',
+                                   'negative', 'nonint', 'foreignmention'])
+def test_original_failed_graph_quality_role_rejects_malformed_disclosures(tmp_path, fault):
+    quality = _graph_quality(tmp_path)
     if fault == 'missing':
         del quality['caller_query_failed']
     elif fault == 'extra':
@@ -1062,6 +1072,12 @@ def test_original_failed_graph_quality_role_rejects_malformed_disclosures(fault)
         quality['callee_query_failed'] = 0
     elif fault == 'nonlist':
         quality['caller_unresolved_files'] = ()
+    elif fault == 'negative':
+        quality['uncertain_callee_mentions_omitted'] = -1
+    elif fault == 'nonint':
+        quality['uncertain_callee_mentions_omitted'] = False
+    elif fault == 'foreignmention':
+        quality['uncertain_callee_mentions'] = [1]
     else:
         quality['caller_unresolved_files'] = [False]
     closed, _ = recovery._context_snapshot({'call_graph_quality': quality})
