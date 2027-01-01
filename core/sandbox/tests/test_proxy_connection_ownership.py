@@ -62,7 +62,7 @@ async def sockets():
         await server.wait_closed()
 
 
-def addresses(families=(socket.AF_INET6, socket.AF_INET)):
+def _addresses(families=(socket.AF_INET6, socket.AF_INET)):
     return [(family, socket.SOCK_STREAM, 0, "", (ip, 443))
             for family, ip in zip(families, ("2606:2800:220:1::", "93.184.216.34"))]
 
@@ -93,7 +93,7 @@ def test_race_retires_loser_before_returning_one_live_winner(proxy, winner_famil
                             raise
                 return pairs[family][:2]
             with mock_module_attribute(proxy_mod, "asyncio", "open_connection", connect):
-                result = await proxy._happy_eyeballs_connect(addresses(), 443)
+                result = await proxy._happy_eyeballs_connect(_addresses(), 443)
             winner = pairs[winner_family][1]
             loser = pairs[socket.AF_INET if winner_family == socket.AF_INET6 else socket.AF_INET6][1]
             assert result[1] is winner and not winner.is_closing()
@@ -115,7 +115,7 @@ def test_simultaneous_success_closes_every_unselected_stream(proxy):
                 await ready.wait()
                 return pairs[family][:2]
             with mock_module_attribute(proxy_mod, "asyncio", "open_connection", connect):
-                _, winner, _ = await proxy._happy_eyeballs_connect(addresses(), 443)
+                _, winner, _ = await proxy._happy_eyeballs_connect(_addresses(), 443)
             assert sum(not pair[1].is_closing() for pair in pairs.values()) == 1
             assert not winner.is_closing()
     run(proxy, scenario())
@@ -150,7 +150,7 @@ def test_parent_cancellation_closes_all_untransferred_results(proxy, monkeypatch
             if cancel_phase == "delay":
                 monkeypatch.setattr(proxy_mod, "_HAPPY_EYEBALLS_DELAY", 60)
             with mock_module_attribute(proxy_mod, "asyncio", "open_connection", connect):
-                task = asyncio.create_task(proxy._happy_eyeballs_connect(addresses(), 443))
+                task = asyncio.create_task(proxy._happy_eyeballs_connect(_addresses(), 443))
                 await asyncio.wait_for(entered.wait(), 2)
                 if cancel_phase == "retirement":
                     await asyncio.wait_for(retiring.wait(), 2)
@@ -172,7 +172,7 @@ def test_single_family_success_keeps_transferred_writer_open(proxy, family):
             async def connect(**kwargs):
                 return pair[:2]
             with mock_module_attribute(proxy_mod, "asyncio", "open_connection", connect):
-                result = await proxy._happy_eyeballs_connect(addresses((family,)), 443)
+                result = await proxy._happy_eyeballs_connect(_addresses((family,)), 443)
             assert result[1] is pair[1] and not pair[1].is_closing()
     run(proxy, scenario())
 
@@ -268,7 +268,7 @@ def test_transferred_stream_remains_owned_by_enclosing_tunnel(proxy):
             async def connect(**kwargs):
                 return pair[:2]
             with mock_module_attribute(proxy_mod, "asyncio", "open_connection", connect):
-                await proxy._happy_eyeballs_connect(addresses((socket.AF_INET,)), 443, owner=owner)
+                await proxy._happy_eyeballs_connect(_addresses((socket.AF_INET,)), 443, owner=owner)
             assert pair[1] in proxy._upstream_writers and not pair[1].is_closing()
             owner.close()
             assert pair[1].is_closing() and not proxy._upstream_writers
@@ -325,7 +325,7 @@ def test_handoff_to_closed_tunnel_scope_disposes_the_winner(proxy, family):
                 return pair[:2]
             with mock_module_attribute(proxy_mod, "asyncio", "open_connection", connect):
                 with pytest.raises(asyncio.CancelledError):
-                    await proxy._happy_eyeballs_connect(addresses((family,)), 443, owner=owner)
+                    await proxy._happy_eyeballs_connect(_addresses((family,)), 443, owner=owner)
             assert pair[1].is_closing() and not proxy._upstream_writers
     run(proxy, scenario())
 
@@ -333,7 +333,7 @@ def test_handoff_to_closed_tunnel_scope_disposes_the_winner(proxy, family):
 @pytest.mark.parametrize("blocked_family", [socket.AF_INET, socket.AF_INET6], ids=["v4", "v6"])
 def test_all_failed_race_preserves_the_policy_denial(proxy, blocked_family):
     async def scenario():
-        rows = addresses()
+        rows = _addresses()
         index = 0 if blocked_family == socket.AF_INET6 else 1
         blocked = "::1" if blocked_family == socket.AF_INET6 else "10.0.0.1"
         rows[index] = (blocked_family, socket.SOCK_STREAM, 0, "", (blocked, 443))
