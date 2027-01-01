@@ -16,15 +16,15 @@ from packages.sca.sbom_inventory.verification import read_plan, verify_plan
 from packages.sca.sbom_inventory.tests.test_plan import finding, inventory, StubHttp
 
 
-def saved_plan(inv=None, rows=None):
+def _saved_plan(inv=None, rows=None):
     return build_plan(inv or inventory(), [_finding(row) for row in (rows if rows is not None else [finding()])], "b" * 64)
 
 
-def current(version="2.0", *, id="new", purl=None):
+def _current(version="2.0", *, id="new", purl=None):
     return Inventory("test", "c" * 64, records=[Record(id, "x", version, "library", purl=purl or "pkg:npm/x@" + version)])
 
 
-def coverage_for(inv, *, unavailable=False):
+def _coverage_for(inv, *, unavailable=False):
     from packages.sca.distro import advisory_dependency
     _, deps = inventory_plans(inv)
     result = {}
@@ -38,11 +38,11 @@ def coverage_for(inv, *, unavailable=False):
 
 
 def verify(inv=None, rows=(), *, before=None, coverage=None, errors=()):
-    inv = inv or current()
-    baseline = deepcopy(before or saved_plan())
+    inv = inv or _current()
+    baseline = deepcopy(before or _saved_plan())
     baseline["packages"] = [PackagePlan(**row) if isinstance(row, dict) else row for row in baseline["packages"]]
     return verify_plan(baseline, "d" * 64, inv, [_finding(row) for row in rows], "e" * 64,
-                       coverage=coverage_for(inv) if coverage is None else coverage, coverage_errors=errors)
+                       coverage=_coverage_for(inv) if coverage is None else coverage, coverage_errors=errors)
 
 
 def test_target_and_resolved_advisory_require_positive_current_coverage():
@@ -56,14 +56,14 @@ def test_target_and_resolved_advisory_require_positive_current_coverage():
 
 
 def test_failed_coverage_empty_findings_are_not_clear():
-    inv = current()
-    report = verify(inv, coverage=coverage_for(inv, unavailable=True))
+    inv = _current()
+    report = verify(inv, coverage=_coverage_for(inv, unavailable=True))
     assert report["exit_code"] == 2 and report["summary"]["uncovered_package_groups"] == 1
     assert not report["advisories"]["resolved"]
 
 
 def test_unchanged_target_and_remaining_advisory_need_attention():
-    report = verify(current("1.0"), [finding()])
+    report = verify(_current("1.0"), [finding()])
     assert report["exit_code"] == 1 and report["packages"][0]["status"] == "target_not_met"
     assert report["advisories"]["remaining"] and not report["advisories"]["resolved"]
 
@@ -91,7 +91,7 @@ def test_missing_package_is_not_evidence_of_file_removal():
 
 
 def test_mixed_current_versions_are_partial_not_successful():
-    inv = current()
+    inv = _current()
     inv.records.append(Record("old-copy", "x", "1.0", "library", purl="pkg:npm/x@1.0"))
     report = verify(inv)
     assert report["exit_code"] == 1 and report["packages"][0]["status"] == "partially_met"
@@ -100,7 +100,7 @@ def test_mixed_current_versions_are_partial_not_successful():
 def test_ambiguous_multi_version_baselines_remain_unknown():
     inv = inventory(Record("other", "x", "1.5", "library", purl="pkg:npm/x@1.5"))
     rows = [finding(), finding(version="1.5", purl="pkg:npm/x@1.5")]
-    report = verify(before=saved_plan(inv, rows))
+    report = verify(before=_saved_plan(inv, rows))
     assert report["exit_code"] == 2 and all(row["status"] == "ambiguous" for row in report["packages"])
 
 
@@ -114,7 +114,7 @@ def test_current_scan_gaps_and_unmatched_findings_are_visible():
 
 def test_read_plan_refuses_bad_formats_and_duplicate_occurrences(tmp_path):
     path = tmp_path / "plan.json"
-    report = saved_plan()
+    report = _saved_plan()
     path.write_text(json.dumps(report))
     parsed, _ = read_plan(path)
     assert parsed["packages"][0].proposed_version == "2.0"
@@ -132,7 +132,7 @@ def test_coverage_receipts_bind_both_outputs_and_record_missing_data(tmp_path):
     sbom.write_text("{}")
     findings.write_text("[]")
     path = tmp_path / "advisory-coverage.json"
-    _, deps = inventory_plans(current())
+    _, deps = inventory_plans(_current())
     client = OsvClient(StubHttp({}, {}), JsonCache(root=tmp_path / "cache"))
     results = client.query_batch(list(deps.values()))
     write_coverage(path, list(deps.values()), client, results, {"sbom.cdx.json": sbom, "findings.json": findings})
@@ -151,7 +151,7 @@ def test_source_target_uses_source_version_and_keeps_binary_version_distinct():
     raw = finding(ecosystem="Ubuntu:22.04:LTS", name="libsample-bin", version="1.0-9", purl=old_purl,
                   fixed_version="1.0-2", advisory_package={"ecosystem": "Ubuntu:22.04:LTS", "name": "sample", "version": "1.0-1"},
                   all_advisories=[{"id": "USN-test", "fixed_versions": ["1.0-2"]}])
-    report = verify(current("1.0-10", purl=new_purl), before=saved_plan(old, [raw]))
+    report = verify(_current("1.0-10", purl=new_purl), before=_saved_plan(old, [raw]))
     assert report["exit_code"] == 0
     outcome = report["packages"][0]
     assert outcome["target_scope"] == "source_package" and outcome["status"] == "target_met"
@@ -166,7 +166,7 @@ def test_cli_missing_coverage_reports_unknown_and_exports_without_mutating_input
         raise AssertionError("verification is offline")
     monkeypatch.setattr(sca, "default_client", no_network)
     path = tmp_path / "plan.json"
-    path.write_text(json.dumps(saved_plan()))
+    path.write_text(json.dumps(_saved_plan()))
     cdx["components"][0].update(name="x", version="2.0", purl="pkg:npm/x@2.0")
     source = write_json(cdx)
     findings = tmp_path / "findings.json"
@@ -183,9 +183,9 @@ def test_cli_missing_coverage_reports_unknown_and_exports_without_mutating_input
 
 def test_stable_occurrence_ids_disambiguate_multiple_versions():
     old = inventory(Record("other", "x", "1.5", "library", purl="pkg:npm/x@1.5"))
-    after = current("2.0", id="one")
+    after = _current("2.0", id="one")
     after.records.append(Record("other", "x", "3.0", "library", purl="pkg:npm/x@3.0"))
-    report = verify(after, before=saved_plan(old, [finding(), finding(version="1.5", purl="pkg:npm/x@1.5")]))
+    report = verify(after, before=_saved_plan(old, [finding(), finding(version="1.5", purl="pkg:npm/x@1.5")]))
     assert report["exit_code"] == 0 and report["summary"]["targets_met"] == 2
 
 
@@ -237,7 +237,7 @@ def test_real_scan_plan_rebuild_verify_loop_is_offline_and_hash_bound(cdx, write
 
 
 def test_unmatched_baseline_findings_prevent_a_verified_claim():
-    before = saved_plan()
+    before = _saved_plan()
     before["unmatched_findings"] = [{"finding_id": "other", "reason": "baseline identity not matched"}]
     report = verify(before=before)
     assert report["exit_code"] == 2 and report["summary"]["unmatched_findings"] == 1
@@ -261,14 +261,14 @@ def test_binary_version_without_declared_source_is_not_source_fix_proof():
     # Both inventories use the same package/source name. Without explicit
     # source coordinates, treating the binary version as the source would
     # otherwise satisfy the comparison by accident.
-    rebuilt = current("1.0-10", purl="pkg:deb/ubuntu/x@1.0-10?distro=ubuntu-22.04")
+    rebuilt = _current("1.0-10", purl="pkg:deb/ubuntu/x@1.0-10?distro=ubuntu-22.04")
     from packages.sca.sbom_inventory.verification import _target
     from packages.sca.sbom_inventory.plan_inputs import inventory_plans
-    baseline = PackagePlan(**saved_plan(old, [raw])["packages"][0])
+    baseline = PackagePlan(**_saved_plan(old, [raw])["packages"][0])
     groups, dependencies = inventory_plans(rebuilt)
     target = _target(baseline, list(enumerate(groups)), dependencies, ambiguous=False)
     assert target["status"] == "unavailable"
-    report = verify(rebuilt, before=saved_plan(old, [raw]))
+    report = verify(rebuilt, before=_saved_plan(old, [raw]))
     assert report["exit_code"] == 2 and not report["advisories"]["resolved"]
 
 
@@ -278,7 +278,7 @@ def test_ambiguous_groups_are_recorded_once_without_cartesian_expansion(planned)
         Record("old-" + str(i), "x", "1." + str(i), "library", purl="pkg:npm/x@1." + str(i)) for i in range(4)])
     after = Inventory("test", "c" * 64, records=[
         Record("new-" + str(i), "x", "2." + str(i), "library", purl="pkg:npm/x@2." + str(i)) for i in range(5)])
-    before = saved_plan(old, [finding(version=row.version, purl=row.purl) for row in old.records])
+    before = _saved_plan(old, [finding(version=row.version, purl=row.purl) for row in old.records])
     if not planned:
         for row in before["packages"]:
             row["proposed_version"] = None
@@ -296,7 +296,7 @@ def test_coalesced_occurrences_are_not_repeated_for_each_baseline_version():
         Record("copy-" + str(i), "x", "1." + str(i), "library", purl="pkg:npm/x@1." + str(i)) for i in range(3)])
     after = Inventory("test", "c" * 64, records=[
         Record(row.id, "x", "2.0", "library", purl="pkg:npm/x@2.0") for row in old.records])
-    before = saved_plan(old, [finding(version=row.version, purl=row.purl) for row in old.records])
+    before = _saved_plan(old, [finding(version=row.version, purl=row.purl) for row in old.records])
     report = verify(after, before=before)
     assert report["exit_code"] == 0
     observed = [ref for row in report["packages"] for current in row["current"] for ref in current["occurrences"]]
@@ -309,8 +309,8 @@ def test_verification_refuses_snapshot_claimed_scan_fingerprints(tmp_path, capsy
     import zipfile
     from core.json import save_json
     plan = tmp_path / "plan.json"
-    save_json(plan, saved_plan())
-    rebuilt = current()
+    save_json(plan, _saved_plan())
+    rebuilt = _current()
     document = rebuilt.to_dict()
     # A recorded source fingerprint must never substitute for hashing the
     # current scan document. Snapshot records can differ from their source.
