@@ -15,11 +15,11 @@ EXTRACTORS = (
 )
 
 
-def source_text(body="int value = 42;\n"):
+def _source_text(body="int value = 42;\n"):
     return "/*\n" + "padding\v\f\x85\u2028\r text\n" * 2000 + "*/\n" + body
 
 
-def require_c(source):
+def _require_c(source):
     tree, _ = dim._parse_source_cached("app.c", source)
     if tree is None:
         pytest.skip("C grammar unavailable")
@@ -27,7 +27,7 @@ def require_c(source):
 
 
 @contextmanager
-def source_splits(source):
+def _source_splits(source):
     # Observe the real canonical splitter: replacing it would deliberately
     # select adapter behavior. Own the thread-local profiling hook briefly.
     previous = sys.getprofile()
@@ -49,10 +49,10 @@ def source_splits(source):
 
 @pytest.mark.parametrize("name,factory", EXTRACTORS)
 def test_no_retained_sites_need_no_source_splits(name, factory):
-    source = source_text()
-    require_c(source)
+    source = _source_text()
+    _require_c(source)
     records = factory()
-    with source_splits(source) as calls:
+    with _source_splits(source) as calls:
         getattr(dim, name)("app.c", source, records)
     assert records == factory()
     assert calls == []
@@ -60,10 +60,10 @@ def test_no_retained_sites_need_no_source_splits(name, factory):
 
 @pytest.mark.parametrize("name,factory", EXTRACTORS)
 def test_retained_sites_share_one_canonical_snapshot(name, factory):
-    source = source_text("int owner(void) {\n    use(value);\n    use(value);\n}\n")
-    require_c(source)
+    source = _source_text("int owner(void) {\n    use(value);\n    use(value);\n}\n")
+    _require_c(source)
     records = factory()
-    with source_splits(source) as calls:
+    with _source_splits(source) as calls:
         getattr(dim, name)("app.c", source, records)
     assert records
     assert calls == [source]
@@ -71,8 +71,8 @@ def test_retained_sites_share_one_canonical_snapshot(name, factory):
 
 @pytest.mark.parametrize("name,factory", EXTRACTORS)
 def test_replaced_splitter_keeps_eager_order(monkeypatch, name, factory):
-    source = source_text()
-    require_c(source)
+    source = _source_text()
+    _require_c(source)
     events = []
     original_walk = dim._walk_descendants
 
@@ -99,16 +99,16 @@ def test_source_subclass_keeps_eager_split(monkeypatch, name, factory):
             seen.append(separator)
             return super().split(separator)
 
-    source = Source(source_text())
-    require_c(source)
+    source = Source(_source_text())
+    _require_c(source)
     getattr(dim, name)("app.c", source, factory())
     assert seen == ["\n"]
 
 
 @pytest.mark.parametrize("name,factory", EXTRACTORS)
 def test_snapshot_uses_splitter_captured_before_callbacks(monkeypatch, name, factory):
-    source = source_text("int owner(void) {\n    use(value);\n}\n")
-    require_c(source)
+    source = _source_text("int owner(void) {\n    use(value);\n}\n")
+    _require_c(source)
     original = dim._get_func_name
     replacements = []
 
@@ -131,18 +131,18 @@ def test_snapshot_uses_splitter_captured_before_callbacks(monkeypatch, name, fac
 
 
 def test_zero_argument_shape_calls_need_no_snippet():
-    source = source_text("int owner(void) {\n    use();\n}\n")
-    require_c(source)
+    source = _source_text("int owner(void) {\n    use();\n}\n")
+    _require_c(source)
     records = {}
-    with source_splits(source) as calls:
+    with _source_splits(source) as calls:
         dim._shape_sites_for_file("app.c", source, records)
     assert records == {}
     assert calls == []
 
 
 def test_shape_snapshot_freezes_length_provider_before_argument_callbacks(monkeypatch):
-    source = source_text("int owner(void) {\n    use(value);\n}\n")
-    tree = require_c(source)
+    source = _source_text("int owner(void) {\n    use(value);\n}\n")
+    tree = _require_c(source)
     call = next(n for n in dim._walk_descendants(tree.root_node) if n.type == "call_expression")
     argument = next(n for n in call.child_by_field_name("arguments").children if n.is_named)
 
@@ -174,7 +174,7 @@ def test_shape_snapshot_freezes_length_provider_before_argument_callbacks(monkey
     assert records[("use", 0)][0].snippet == "use(value);"
 
 
-def events_for_sink(line):
+def _events_for_sink(line):
     return {
         ("app.c", f"owner{index}"): [dim._CallEvent(
             "emit", line, False, frozenset(),
@@ -186,8 +186,8 @@ def events_for_sink(line):
 @pytest.mark.parametrize("line,expected", [(2, "é🙂\v value"), (0, None), (99999, None)])
 def test_sanitizer_exhibits_use_bounded_windows(monkeypatch, line, expected):
     source = "first\n  é🙂\v value\r\n" + "padding\n" * 4000
-    monkeypatch.setattr(dim, "_extract_call_events", lambda source: events_for_sink(line))
-    with source_splits(source) as calls:
+    monkeypatch.setattr(dim, "_extract_call_events", lambda source: _events_for_sink(line))
+    with _source_splits(source) as calls:
         result = dim.detect_sanitize_sink_deviations(
             {"app.c": source}, {"emit": {"source": "learned", "cwe": "CWE-89"}}, frozenset({"clean"}),
         )[0]
@@ -203,7 +203,7 @@ def test_sanitizer_exhibit_splitter_override_stays_authoritative(monkeypatch):
         return ["first", "replacement"]
     source = "padding\n" * 4000
     monkeypatch.setattr(dim, "split_lines", splitter)
-    monkeypatch.setattr(dim, "_extract_call_events", lambda source: events_for_sink(2))
+    monkeypatch.setattr(dim, "_extract_call_events", lambda source: _events_for_sink(2))
     result = dim.detect_sanitize_sink_deviations(
         {"app.c": source}, {"emit": {"source": "learned"}}, frozenset({"clean"}),
     )[0]
@@ -213,8 +213,8 @@ def test_sanitizer_exhibit_splitter_override_stays_authoritative(monkeypatch):
 
 @pytest.mark.parametrize("name,factory", EXTRACTORS)
 def test_invalid_splitter_result_is_not_retried(monkeypatch, name, factory):
-    source = source_text("int owner(void) {\n    use(value);\n}\n")
-    require_c(source)
+    source = _source_text("int owner(void) {\n    use(value);\n}\n")
+    _require_c(source)
     calls = []
     def split(text):
         calls.append(text)
@@ -226,8 +226,8 @@ def test_invalid_splitter_result_is_not_retried(monkeypatch, name, factory):
 
 
 def test_shape_adapter_snippet_none_is_not_recomputed(monkeypatch):
-    source = source_text("int owner(void) {\n    use(first, second);\n}\n")
-    require_c(source)
+    source = _source_text("int owner(void) {\n    use(first, second);\n}\n")
+    _require_c(source)
     calls = []
     class Line:
         def strip(self):
