@@ -38,7 +38,7 @@ def owner():
             loop_errors = []
             async def capture_errors():
                 instance._loop.set_exception_handler(lambda loop, context: loop_errors.append(context))
-            on_loop(instance, capture_errors())
+            _on_loop(instance, capture_errors())
             try:
                 yield instance, str(Path(directory) / "lane.sock")
             finally:
@@ -65,25 +65,25 @@ def monkeypatch(owner):
         yield patch
 
 
-def on_loop(instance, coroutine):
+def _on_loop(instance, coroutine):
     return asyncio.run_coroutine_threadsafe(coroutine, instance._loop).result(5)
 
 
-def barrier(instance):
+def _barrier(instance):
     async def ready():
         await asyncio.sleep(0)
-    on_loop(instance, ready())
+    _on_loop(instance, ready())
 
 
-def bind(instance, path, transport):
+def _bind(instance, path, transport):
     return instance.bind_unix(path) if transport == "unix" else instance.bind_tcp_lane()
 
 
-def close(instance, path, transport, port):
+def _close(instance, path, transport, port):
     return instance.unbind_unix(path) if transport == "unix" else instance.close_tcp_lane(port)
 
 
-def servers(instance):
+def _servers(instance):
     return [*instance._unix_servers.values(), *instance._tcp_lane_servers.values()]
 
 
@@ -100,7 +100,7 @@ def test_abandoned_completed_bind_is_rolled_back(owner, monkeypatch, transport, 
         class Delivery:
             def result(self, timeout):
                 real.result(5)
-                created.extend(servers(instance))
+                created.extend(_servers(instance))
                 raise failure
             def cancel(self):
                 return real.cancel()
@@ -109,13 +109,13 @@ def test_abandoned_completed_bind_is_rolled_back(owner, monkeypatch, transport, 
     with monkeypatch.context() as fault:
         fault.setattr(proxy_mod, "_submit_to_loop", late_result)
         with pytest.raises(failure_type) as raised:
-            bind(instance, path, transport)
+            _bind(instance, path, transport)
     assert raised.value is failure
-    barrier(instance)
+    _barrier(instance)
     assert len(created) == 1 and not created[0].is_serving()
-    assert servers(instance) == [] and not Path(path).exists()
-    port = bind(instance, path, transport)
-    close(instance, path, transport, port)
+    assert _servers(instance) == [] and not Path(path).exists()
+    port = _bind(instance, path, transport)
+    _close(instance, path, transport, port)
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
@@ -159,13 +159,13 @@ def test_late_creation_after_cancellation_cannot_publish_a_listener(owner, monke
             patch_module_attribute(fault, proxy_mod, "asyncio", name, delayed)
             fault.setattr(proxy_mod, "_submit_to_loop", forced_timeout)
             with pytest.raises(TimeoutError):
-                bind(instance, path, transport)
+                _bind(instance, path, transport)
             assert cancelled.wait(5), "abandoned creation was not cancelled"
             instance._loop.call_soon_threadsafe(gate.set)
             assert closed.wait(5), "late listener was not retired"
-            barrier(instance)
+            _barrier(instance)
         assert len(created) == 1 and not created[0].is_serving()
-        assert servers(instance) == [] and not Path(path).exists()
+        assert _servers(instance) == [] and not Path(path).exists()
     finally:
         instance._loop.call_soon_threadsafe(gate.set)
 
@@ -188,10 +188,10 @@ def test_failure_after_server_creation_retires_the_real_listener(owner, monkeypa
         patch_module_attribute(fault, proxy_mod, "asyncio", name, failing)
         expected = concurrent.futures.CancelledError if failure_type is asyncio.CancelledError else failure_type
         with pytest.raises(expected):
-            bind(instance, path, transport)
-    barrier(instance)
+            _bind(instance, path, transport)
+    _barrier(instance)
     assert len(created) == 1 and created[0].sockets == ()
-    assert servers(instance) == [] and not Path(path).exists()
+    assert _servers(instance) == [] and not Path(path).exists()
 
 
 def test_duplicate_bind_keeps_the_original_lane_and_listener(owner):
@@ -316,15 +316,15 @@ def test_chmod_failure_releases_the_bound_socket_and_path(owner, monkeypatch):
         patch_module_attribute(fault, proxy_mod, "os", "chmod", Mock(side_effect=OSError("owned chmod failure")))
         with pytest.raises(OSError, match="owned chmod"):
             instance.bind_unix(path)
-    assert not Path(path).exists() and servers(instance) == []
+    assert not Path(path).exists() and _servers(instance) == []
     instance.bind_unix(path)
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
 def test_failed_close_submission_keeps_the_registered_owner_for_retry(owner, monkeypatch, transport):
     instance, path = owner
-    port = bind(instance, path, transport)
-    server = servers(instance)[0]
+    port = _bind(instance, path, transport)
+    server = _servers(instance)[0]
     with monkeypatch.context() as fault:
         # Exercise the real submission helper's coroutine ownership separately.
         # This seam rejects before accepting ownership of the coroutine.
@@ -332,34 +332,34 @@ def test_failed_close_submission_keeps_the_registered_owner_for_retry(owner, mon
             coroutine.close()
             raise RuntimeError("owned loop rejection")
         fault.setattr(proxy_mod, "_submit_to_loop", reject)
-        close(instance, path, transport, port)
-    assert servers(instance) == [server] and server.is_serving()
-    close(instance, path, transport, port)
-    assert servers(instance) == [] and not server.is_serving()
+        _close(instance, path, transport, port)
+    assert _servers(instance) == [server] and server.is_serving()
+    _close(instance, path, transport, port)
+    assert _servers(instance) == [] and not server.is_serving()
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
 def test_close_failure_keeps_ownership_until_a_successful_retry(owner, monkeypatch, transport):
     instance, path = owner
-    port = bind(instance, path, transport)
-    server = servers(instance)[0]
+    port = _bind(instance, path, transport)
+    server = _servers(instance)[0]
     with monkeypatch.context() as fault:
         fault.setattr(server, "close", Mock(side_effect=OSError("owned close failure")))
-        close(instance, path, transport, port)
-    assert servers(instance) == [server] and server.is_serving()
-    close(instance, path, transport, port)
-    assert servers(instance) == [] and not server.is_serving()
+        _close(instance, path, transport, port)
+    assert _servers(instance) == [server] and server.is_serving()
+    _close(instance, path, transport, port)
+    assert _servers(instance) == [] and not server.is_serving()
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
 def test_lane_close_from_the_proxy_loop_does_not_block_on_itself(owner, transport):
     instance, path = owner
-    port = bind(instance, path, transport)
-    server = servers(instance)[0]
+    port = _bind(instance, path, transport)
+    server = _servers(instance)[0]
     async def closing():
-        close(instance, path, transport, port)
-        assert servers(instance) == [] and not server.is_serving()
-    on_loop(instance, closing())
+        _close(instance, path, transport, port)
+        assert _servers(instance) == [] and not server.is_serving()
+    _on_loop(instance, closing())
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
@@ -369,10 +369,10 @@ def test_blocking_bind_from_proxy_loop_is_rejected_before_scheduling(owner, monk
     monkeypatch.setattr(proxy_mod, "_PROXY_CONNECT_TIMEOUT_S", 0.01)
     async def calling():
         with pytest.raises(RuntimeError, match="proxy loop"):
-            bind(instance, path, transport)
-    on_loop(instance, calling())
-    barrier(instance)
-    assert servers(instance) == []
+            _bind(instance, path, transport)
+    _on_loop(instance, calling())
+    _barrier(instance)
+    assert _servers(instance) == []
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
@@ -388,16 +388,16 @@ def test_closed_diagnostic_stream_does_not_lose_a_successful_lane(owner, monkeyp
             raise OSError("owned closed diagnostic stream")
     with monkeypatch.context() as fault:
         fault.setattr(proxy_mod, "logger", LoggerView())
-        port = bind(instance, path, transport)
-    assert len(servers(instance)) == 1
-    close(instance, path, transport, port)
+        port = _bind(instance, path, transport)
+    assert len(_servers(instance)) == 1
+    _close(instance, path, transport, port)
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
 def test_delayed_close_keeps_ownership_until_the_loop_runs_it(owner, monkeypatch, transport):
     instance, path = owner
-    port = bind(instance, path, transport)
-    server = servers(instance)[0]
+    port = _bind(instance, path, transport)
+    server = _servers(instance)[0]
     entered, release = threading.Event(), threading.Event()
     submitted = []
     submit = proxy_mod._submit_to_loop
@@ -416,30 +416,30 @@ def test_delayed_close_keeps_ownership_until_the_loop_runs_it(owner, monkeypatch
         assert entered.wait(5)
         with monkeypatch.context() as fault:
             fault.setattr(proxy_mod, "_submit_to_loop", timeout_result)
-            close(instance, path, transport, port)
-        assert servers(instance) == [server]
+            _close(instance, path, transport, port)
+        assert _servers(instance) == [server]
     finally:
         release.set()
     for future in submitted:
         future.result(5)
-    assert servers(instance) == [] and not server.is_serving()
+    assert _servers(instance) == [] and not server.is_serving()
 
 
 @pytest.mark.parametrize("transport", ["unix", "tcp"])
 def test_partial_close_error_is_retained_until_retry_finishes_cleanup(owner, monkeypatch, transport):
     instance, path = owner
-    port = bind(instance, path, transport)
-    server = servers(instance)[0]
+    port = _bind(instance, path, transport)
+    server = _servers(instance)[0]
     original = server.close
     def close_then_fail():
         original()
         raise OSError("owned post-close failure")
     with monkeypatch.context() as fault:
         fault.setattr(server, "close", close_then_fail)
-        close(instance, path, transport, port)
-    assert servers(instance) == [server] and not server.is_serving()
-    close(instance, path, transport, port)
-    assert servers(instance) == [] and not Path(path).exists()
+        _close(instance, path, transport, port)
+    assert _servers(instance) == [server] and not server.is_serving()
+    _close(instance, path, transport, port)
+    assert _servers(instance) == [] and not Path(path).exists()
 
 
 def test_unbind_cancels_publication_of_a_pending_unix_lane(owner, monkeypatch):
@@ -469,4 +469,4 @@ def test_unbind_cancels_publication_of_a_pending_unix_lane(owner, monkeypatch):
             worker.join(5)
             assert not worker.is_alive()
     assert len(failures) == 1 and isinstance(failures[0], RuntimeError)
-    assert servers(instance) == [] and not Path(path).exists()
+    assert _servers(instance) == [] and not Path(path).exists()
