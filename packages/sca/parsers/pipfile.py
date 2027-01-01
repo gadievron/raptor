@@ -35,8 +35,8 @@ from typing import Any, TYPE_CHECKING
 
 from ..models import Confidence, Dependency, PinStyle
 from ..naming import pep503_name
-from ._base import PARSE_ESCAPE_ERRORS, build_purl, manifest_confidence
-from ._pipenv import git_selector
+from ._base import PARSE_ESCAPE_ERRORS, manifest_confidence
+from ._pipenv import git_selector, pipenv_purl
 from . import _safe_read, register
 
 if TYPE_CHECKING:
@@ -143,7 +143,7 @@ def _build_dep(
         is_lockfile=False,
         pin_style=pin_style,
         direct=True,
-        purl=build_purl("pypi", pep503_name(name), version),
+        purl=pipenv_purl(pep503_name(name), version, pin_style),
         parser_confidence=_confidence(pin_style, version),
         version_floor=floor,
         version_ceiling=ceiling,
