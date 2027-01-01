@@ -50,6 +50,28 @@ def test_inspect_adds_typed_outputs_without_changing_native_json(cdx, write_json
     assert all(block.kind != "legacy_markdown" for block in ReportDocument.from_dict(json.loads((report / "report-document.json").read_text())).blocks)
 
 
+def test_inspect_computes_full_inventory_summary_once_for_partial_selection(monkeypatch):
+    rows = [Record(str(i), f"package{i}", "1", "library") for i in range(3)]
+    inventory = Inventory("fixture", "a" * 64, records=rows)
+    summary = inventory.summary
+    calls = 0
+
+    def counted_summary():
+        nonlocal calls
+        calls += 1
+        return summary()
+
+    monkeypatch.setattr(inventory, "summary", counted_summary)
+    context, document = build_sbom_report("inspect", inventory=inventory, records=rows[:1])
+
+    assert context.extensions["raptor.result"]["summary"]["packages"] == 3
+    assert context.extensions["raptor.metrics"]["packages"] == 3
+    assert context.extensions["raptor.metrics"]["selected records"] == 1
+    totals = next(block for block in document.blocks if block.title == "Inventory totals (all supplied records)")
+    assert dict(totals.rows)["packages"] == 3
+    assert calls == 1
+
+
 @isolated_cli_logging()
 def test_stdout_only_preserves_no_write_contract(cdx, write_json, tmp_path, monkeypatch, capsys):
     source = write_json(cdx)

@@ -77,9 +77,11 @@ def inventory_capture(inventory, records):
             "captured_records": len(captured), "records": captured}
 
 
-def _inventory_blocks(inventory, records, *, limit=50, offset=0):
+def _inventory_blocks(inventory, records, *, totals=None, limit=50, offset=0):
+    if totals is None:
+        totals = inventory.summary()
     summary = {("package declarations unresolved" if key == "unresolved_declarations" else key):
-               "not assessed" if value is None else value for key, value in inventory.summary().items()}
+               "not assessed" if value is None else value for key, value in totals.items()}
     blocks = [_table("Inventory totals (all supplied records)", summary),
               Block("paragraph", text="Counts describe the supplied package/source/subject records and file totals; the table below contains the selection. Source candidates are not confirmed installed components. Notice text is not legal review."),
               Block("paragraph", text="Notice verification: " + inventory.notice_verification)]
@@ -190,8 +192,8 @@ def build_sbom_report(command, *, inventory=None, records=None, payload=None, li
             notes.append(f"{len(inventory.diagnostics) - 50} additional diagnostics remain in the native inventory")
         if payload["captured_records"] != len(records):
             notes.append(f"Optional report capture contains {payload['captured_records']} of {len(records)} selected records; use the native inventory export for the full evidence. Selection fingerprint covers every selected occurrence.")
-        blocks = _inventory_blocks(inventory, records, limit=limit, offset=offset)
-        metrics = {**{key.replace("_", " "): "not assessed" if value is None else value for key, value in inventory.summary().items()}, "selected records": len(records), "notice verification": inventory.notice_verification}
+        blocks = _inventory_blocks(inventory, records, totals=payload["summary"], limit=limit, offset=offset)
+        metrics = {**{key.replace("_", " "): "not assessed" if value is None else value for key, value in payload["summary"].items()}, "selected records": len(records), "notice verification": inventory.notice_verification}
         title = "SBOM inventory and evidence"
     else:
         notes.extend(payload.get("limitations", []))
