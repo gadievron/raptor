@@ -28,14 +28,16 @@ def statistics(inventory, records):
             group["unresolved_declarations"] += row.declaration_missing
             expressions = group["license_expressions"]
             operands = group["license_operands"]
-            values = set()
-            for claim in set(row.declarations):
-                expressions[claim] = expressions.get(claim, 0) + 1
-                values.update(claim_operands(claim))
             if not row.declarations:
                 expressions["not declared"] = expressions.get("not declared", 0) + 1
-            for value in values or {"not declared"}:
-                operands[value] = operands.get(value, 0) + 1
+                operands["not declared"] = operands.get("not declared", 0) + 1
+            else:
+                values = set()
+                for claim in set(row.declarations):
+                    expressions[claim] = expressions.get(claim, 0) + 1
+                    values.update(claim_operands(claim))
+                for value in values or {"not declared"}:
+                    operands[value] = operands.get(value, 0) + 1
             ecosystems = group["ecosystems"]
             name = ecosystem(row)
             ecosystems[name] = ecosystems.get(name, 0) + 1

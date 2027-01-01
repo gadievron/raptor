@@ -84,3 +84,25 @@ def test_mixed_scopes_counted_in_one_pass():
     for group in scopes.values():
         for key in ("license_expressions", "license_operands", "ecosystems", "notice_status"):
             assert list(group[key]) == sorted(group[key])
+
+
+def test_empty_declarations_need_no_deduplication(monkeypatch):
+    calls = []
+
+    def counted_set(*args):
+        calls.append(args)
+        return set(*args)
+
+    monkeypatch.setattr(statistics, "set", counted_set, raising=False)
+    inventory = SimpleNamespace(source_sha256="0" * 64, summary=lambda: {"total": 2})
+    rows = [
+        SimpleNamespace(scope="packages", purl="", declarations=[],
+                        notice_status="not_assessed", declaration_missing=missing)
+        for missing in (True, False)
+    ]
+    report = statistics.statistics(inventory, rows)
+    scope = report["selection_scopes"]["packages"]
+    assert scope["license_expressions"] == {"not declared": 2}
+    assert scope["license_operands"] == {"not declared": 2}
+    assert scope["unresolved_declarations"] == 1
+    assert calls == []
