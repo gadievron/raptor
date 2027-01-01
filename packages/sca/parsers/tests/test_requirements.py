@@ -27,6 +27,30 @@ def test_basic_pinned_dep(tmp_path: Path) -> None:
     assert d.parser_confidence.level == "high"
 
 
+def test_prefix_match_is_a_range(tmp_path: Path) -> None:
+    path = _write(tmp_path, "demo==1.2.*\n")
+    dep, = parse(path)
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version is None
+    assert dep.purl == "pkg:pypi/demo"
+    assert dep.declared_in == path.resolve()
+    assert (dep.version_floor, dep.version_ceiling) == (None, None)
+
+
+def test_exact_pin_takes_precedence_over_prefix(tmp_path: Path) -> None:
+    path = _write(tmp_path, "first==1.2.*,==1.2.3\nsecond==1.2.3,==1.2.*\n")
+    first, second = parse(path)
+    for dep in (first, second):
+        assert dep.pin_style is PinStyle.EXACT
+        assert dep.version == "1.2.3"
+
+
+def test_arbitrary_equality_keeps_literal_suffix(tmp_path: Path) -> None:
+    dep, = parse(_write(tmp_path, "demo===1.2.*\n"))
+    assert dep.pin_style is PinStyle.EXACT
+    assert dep.version == "1.2.*"
+
+
 def test_extras_and_markers_drop_through(tmp_path: Path) -> None:
     body = "requests[security,socks]>=2.31 ; python_version >= '3.10'\n"
     deps = parse(_write(tmp_path, body))

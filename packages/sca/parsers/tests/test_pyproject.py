@@ -37,6 +37,23 @@ dev = ["pytest>=7"]
     assert deps[("pytest", "optional")].pin_style is PinStyle.RANGE
 
 
+def test_pep621_prefix_preserves_explicit_bounds(tmp_path: Path) -> None:
+    path = _write(tmp_path, """\
+[project]
+name = "demo"
+version = "0.1.0"
+[project.optional-dependencies]
+dev = ["widget>=1.2.1,==1.2.*,<1.2.9"]
+""")
+    dep, = parse(path)
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version is None
+    assert dep.purl == "pkg:pypi/widget"
+    assert (dep.version_floor, dep.version_ceiling) == ("1.2.1", "1.2.9")
+    assert dep.declared_in == path
+    assert dep.scope == "optional"
+
+
 def test_poetry_string_and_dict_specs(tmp_path: Path) -> None:
     body = """\
 [tool.poetry.dependencies]

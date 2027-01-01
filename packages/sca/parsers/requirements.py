@@ -545,16 +545,13 @@ def _classify_specifier(
     items = list(spec)
     if not items:
         return PinStyle.WILDCARD, None
-    # An ``==`` / ``===`` clause pins the version exactly even when it
-    # sits alongside range bounds: ``>=2.0,==2.7.0,<3.0`` resolves to
-    # exactly 2.7.0. The sibling bounds are a deliberate record of the
-    # safe corridor — floor for downgrades, ceiling for upgrades — that
-    # harden preserves across runs. The *effective* version is the
-    # ``==`` operand, so classify the whole spec as EXACT.
-    exact = next(
-        (s for s in items if s.operator in ("==", "===")), None)
-    if exact is not None:
-        return PinStyle.EXACT, exact.version
+    # PEP 440 treats ==1.2.* as a prefix match and === as literal equality.
+    # A concrete pin wins even alongside a prefix or explicit bounds.
+    for item in items:
+        if item.operator == "===" or (
+            item.operator == "==" and not item.version.endswith(".*")
+        ):
+            return PinStyle.EXACT, item.version
     if len(items) == 1:
         only = items[0]
         op = only.operator
