@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.hygiene import check_lockfile_missing, evaluate
+from packages.sca.join import join
 from packages.sca.models import (
     Confidence,
     Dependency,
     Manifest,
     PinStyle,
 )
+from packages.sca.parsers.cargo import parse_lockfile, parse_manifest
 
 
 def _dep(
@@ -102,6 +106,84 @@ def test_lockfile_missing_skipped_for_ecosystems_without_expectation(
 # ---------------------------------------------------------------------------
 # lockfile_drift
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("lock_first", [False, True], ids=["manifest-first", "lock-first"])
+@pytest.mark.parametrize("requirement, resolved, expected", [
+    ("=1.2", "1.2.4+build-1", [("loose_pin", "low")]),
+    ("=1.2", "1.20.4", [("lockfile_drift", "high")]),
+    ("=1.2", "1.2.4", [("loose_pin", "low")]),
+    ("=1", "1.3.0", [("loose_pin", "low")]),
+    ("=1.2", "1.3.0", [("lockfile_drift", "high")]),
+    ("=1", "2.0.0", [("lockfile_drift", "high")]),
+    ("=1.2", "1.2.4-rc.1", [("lockfile_drift", "high")]),
+    ("=1.2.3", "1.2.3", []),
+    ("=1.2.3", "1.2.4", [("lockfile_drift", "high")]),
+    (">=1.2", "1.3.0", [("loose_pin", "low")]),
+])
+def test_cargo_requirement_after_join(
+    tmp_path: Path, requirement: str, resolved: str,
+    expected: list[tuple[str, str]], lock_first: bool,
+) -> None:
+    manifest = tmp_path / "Cargo.toml"
+    lock = tmp_path / "Cargo.lock"
+    manifest.write_text(f'[dependencies]\ndemo = "{requirement}"\n', encoding="utf-8")
+    lock.write_text(
+        f'[[package]]\nname = "demo"\nversion = "{resolved}"\n'
+        'source = "registry+https://example.invalid/index"\n',
+        encoding="utf-8",
+    )
+    manifests = [_manifest(manifest, "Cargo"), _manifest(lock, "Cargo", is_lockfile=True)]
+    declared, = parse_manifest(manifest)
+    locked, = parse_lockfile(lock)
+    rows = [locked, declared] if lock_first else [declared, locked]
+    findings = evaluate(manifests, join(rows), root=tmp_path)
+    assert [(f.kind, f.severity) for f in findings] == expected
+
+
+@pytest.mark.parametrize("versions", [("1.3.0", "1.2.4"), ("1.2.4", "1.3.0")])
+def test_cargo_partial_equality_accepts_any_matching_lock(tmp_path: Path, versions) -> None:
+    manifest = tmp_path / "Cargo.toml"
+    lock = tmp_path / "Cargo.lock"
+    manifest.write_text('[dependencies]\ndemo = "=1.2"\n', encoding="utf-8")
+    lock.write_text("".join(
+        f'[[package]]\nname = "demo"\nversion = "{v}"\n' for v in versions
+    ), encoding="utf-8")
+    rows = join([*parse_manifest(manifest), *parse_lockfile(lock)])
+    assert len(rows) == 3
+    findings = evaluate([], rows, root=tmp_path)
+    assert [(f.kind, f.severity) for f in findings] == [("loose_pin", "low")]
+
+
+@pytest.mark.parametrize("aliases", [("old", "new"), ("new", "old")])
+@pytest.mark.parametrize("versions, new_finding", [
+    (("1.2.4",), ("lockfile_drift", "high")),
+    (("1.2.4", "2.0.0"), ("loose_pin", "low")),
+])
+def test_cargo_partial_equality_aliases_after_join(
+    tmp_path: Path, aliases, versions, new_finding,
+) -> None:
+    manifest = tmp_path / "Cargo.toml"
+    lock = tmp_path / "Cargo.lock"
+    majors = {"old": "1", "new": "2"}
+    manifest.write_text("[dependencies]\n" + "".join(
+        f'{alias} = {{ package = "demo", version = "={majors[alias]}" }}\n'
+        for alias in aliases
+    ), encoding="utf-8")
+    lock.write_text("".join(
+        f'[[package]]\nname = "demo"\nversion = "{v}"\n'
+        'source = "registry+https://example.invalid/index"\n'
+        for v in versions
+    ), encoding="utf-8")
+    manifests = [_manifest(manifest, "Cargo"), _manifest(lock, "Cargo", is_lockfile=True)]
+    rows = join([*parse_manifest(manifest), *parse_lockfile(lock)])
+    findings = evaluate(manifests, rows, root=tmp_path)
+    assert len(findings) == 2
+    assert {
+        (f.dependency.source_extra or {}).get("cargo_rename"): (f.kind, f.severity)
+        for f in findings
+    } == {"old": ("loose_pin", "low"), "new": new_finding}
+    assert len({f.finding_id for f in findings}) == 2
+
 
 def test_lockfile_drift_when_exact_pin_disagrees_with_lockfile(
     tmp_path: Path,

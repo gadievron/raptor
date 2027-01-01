@@ -64,6 +64,34 @@ star = "*"
     assert deps["star"].version == "*"
 
 
+@pytest.mark.parametrize("spec, version, style", [
+    ("=1", "1", PinStyle.RANGE),
+    (" = 1.2 ", "1.2", PinStyle.RANGE),
+    ("=1.2.3", "1.2.3", PinStyle.EXACT),
+    ("=1.2.3-rc.1", "1.2.3-rc.1", PinStyle.EXACT),
+])
+def test_equality_requirements(tmp_path: Path, spec, version, style) -> None:
+    body = f"""\
+[dev-dependencies]
+plain = "{spec}"
+alias = {{ package = "real", version = "{spec}" }}
+"""
+    p = _write(tmp_path, body, "Cargo.toml")
+    deps = {d.name: d for d in parse_manifest(p)}
+    assert set(deps) == {"plain", "real"}
+    extra = {"cargo_partial_eq": True} if style is PinStyle.RANGE else {}
+    assert deps["real"].source_extra == {"cargo_rename": "alias", **extra}
+    assert deps["plain"].source_extra == (extra or None)
+    for dep in deps.values():
+        assert dep.pin_style is style
+        assert dep.version == version
+        assert dep.purl == f"pkg:cargo/{dep.name}@{version}"
+        assert dep.declared_in == p
+        assert dep.scope == "dev"
+        assert dep.direct and not dep.is_lockfile
+        assert dep.source_kind == "manifest"
+
+
 @pytest.mark.parametrize("spec, floor, ceiling", [
     (">1.2.3", "1.2.3", None),
     (" < 2.0.0-rc.1 ", None, "2.0.0-rc.1"),

@@ -9,7 +9,7 @@ grammar is semver with caret as the default — ``"1.0"`` means
   - ``"=1.2.3"``                       → EXACT
   - ``"^1.2.3"``, ``"1.2.3"``          → CARET (default)
   - ``"~1.2.3"``                       → TILDE
-  - ``">=1.2, <2.0"``                  → RANGE
+  - ``"=1"``, ``"=1.2"``, ``">=1.2, <2.0"`` → RANGE
   - ``"*"``                            → WILDCARD
   - ``{ git = "..." }``                → GIT
   - ``{ path = "..." }``               → PATH
@@ -241,6 +241,11 @@ def _build_dep(
         if isinstance(package, str) and package.strip() and package != name:
             source_extra["cargo_rename"] = name
             name = package
+    # The bare operand alone cannot distinguish =1.2 from >=1.2.
+    requirement = spec if isinstance(spec, str) else spec.get("version")
+    if (pin_style is PinStyle.RANGE and isinstance(requirement, str)
+            and requirement.lstrip().startswith("=") and "," not in requirement):
+        source_extra["cargo_partial_eq"] = True
     if is_optional:
         source_extra["cargo_optional"] = True
     if declared_features is not None:
@@ -304,6 +309,8 @@ def _classify_version_spec(spec: str) -> _VersionSpec:
     if m:
         op, ver = m.group(1), m.group(2)
         if op == "=":
+            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", ver):
+                return _VersionSpec(PinStyle.RANGE, ver)
             return _VersionSpec(PinStyle.EXACT, ver)
         if op == "^":
             return _VersionSpec(PinStyle.CARET, ver)

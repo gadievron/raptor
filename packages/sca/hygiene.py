@@ -97,9 +97,13 @@ def evaluate(
     out: list[HygieneFinding] = []
     out.extend(check_lockfile_missing(manifests_list, deps_list,
                                        root=root))
-    out.extend(check_lockfile_drift(deps_list))
+    drift = check_lockfile_drift(deps_list)
+    out.extend(drift)
+    # A confirmed mismatch takes precedence over a loose range warning.
+    mismatched = {id(f.dependency) for f in drift}
     out.extend(check_unpinned(deps_list))
-    out.extend(check_loose_pin(deps_list))
+    out.extend(f for f in check_loose_pin(deps_list)
+               if id(f.dependency) not in mismatched)
     out.extend(check_cross_manifest_inconsistency(deps_list))
     return out
 
@@ -208,42 +212,75 @@ def check_lockfile_missing(
 def check_lockfile_drift(
     deps: list[Dependency],
 ) -> list[HygieneFinding]:
-    """Manifest pins ``==X`` but lockfile resolves ``Y`` where Y != X."""
+    """Check exact pins and Cargo partial equalities against sibling locks."""
     out: list[HygieneFinding] = []
-    by_key: dict[tuple[str, Path, str], dict[str, Dependency]] = defaultdict(dict)
+    groups: dict[tuple[str, Path, str], list[Dependency]] = defaultdict(list)
     for d in deps:
         if d.source_kind == "cascade_resolver":
-            continue      # our own resolution; the project has no lockfile
-        # Group by (ecosystem, parent dir of declared file, name) so we
-        # only compare manifests + lockfiles in the same workspace.
-        ws_key = (d.ecosystem, d.declared_in.parent, d.name)
-        bucket = "lockfile" if d.is_lockfile else "manifest"
-        by_key[ws_key].setdefault(bucket, d)
+            continue
+        key = (d.ecosystem, d.declared_in.parent, d.name)
+        groups[key].append(d)
 
-    for (eco, _ws, _name), bucket in by_key.items():  # type: ignore[assignment]
-        manifest = bucket.get("manifest")  # type: ignore[attr-defined]
-        lockfile = bucket.get("lockfile")  # type: ignore[attr-defined]
-        if manifest is None or lockfile is None:
+    for rows in groups.values():
+        manifests = [row for row in rows if not row.is_lockfile]
+        locks = [row for row in rows if row.is_lockfile]
+        if not manifests or not locks:
             continue
-        if manifest.pin_style is not PinStyle.EXACT:
-            continue
-        if not manifest.version or not lockfile.version:
-            continue
-        if _versions_equal(eco, manifest.version, lockfile.version):
-            continue
-        out.append(_finding(
-            kind="lockfile_drift",
-            dep=manifest,
-            detail=(
-                f"manifest pins {manifest.version} but lockfile resolves "
-                f"{lockfile.version}"
-            ),
-            severity="high",
-            confidence=Confidence(
-                "high",
-                reason="manifest exact version differs from lockfile resolution",
-            ),
-        ))
+        manifest, lockfile = manifests[0], locks[0]
+        eco = manifest.ecosystem
+        if (manifest.pin_style is PinStyle.EXACT and manifest.version and lockfile.version
+                and not _versions_equal(eco, manifest.version, lockfile.version)):
+            out.append(_finding(
+                kind="lockfile_drift",
+                dep=manifest,
+                detail=(
+                    f"manifest pins {manifest.version} but lockfile resolves "
+                    f"{lockfile.version}"
+                ),
+                severity="high",
+                confidence=Confidence(
+                    "high",
+                    reason="manifest exact version differs from lockfile resolution",
+                ),
+            ))
+        if eco == "Cargo":
+            out.extend(_cargo_partial_drift(manifests, locks))
+    return out
+
+
+def _cargo_partial_drift(
+    manifests: list[Dependency], locks: list[Dependency],
+) -> list[HygieneFinding]:
+    """Match each Cargo alias independently against all sibling resolutions."""
+    partials = [d for d in manifests if d.pin_style is PinStyle.RANGE
+                and (d.source_extra or {}).get("cargo_partial_eq")]
+    if not partials:
+        return []
+    # Only stable releases satisfy a numeric partial equality. Index both
+    # prefix lengths once, ignoring build metadata even if it contains '-'.
+    compatible: set[str] = set()
+    for lock in locks:
+        if not lock.version:
+            return []
+        release = lock.version.partition("+")[0]
+        core, _, prerelease = release.partition("-")
+        parts = core.split(".", 2)
+        if len(parts) != 3 or not all(part.isascii() and part.isdigit() for part in parts):
+            return []
+        if not prerelease:
+            compatible.update((parts[0], f"{parts[0]}.{parts[1]}"))
+    out: list[HygieneFinding] = []
+    for manifest in partials:
+        if manifest.version and manifest.version not in compatible:
+            out.append(_finding(
+                kind="lockfile_drift",
+                dep=manifest,
+                detail=f"no locked version of {manifest.name} satisfies ={manifest.version}",
+                severity="high",
+                confidence=Confidence(
+                    "high", reason="Cargo partial equality excludes every locked version",
+                ),
+            ))
     return out
 
 
@@ -464,9 +501,14 @@ def _finding(
     severity,
     confidence: Confidence,
 ) -> HygieneFinding:
+    suffix = ""
+    if dep.ecosystem == "Cargo" and kind in ("lockfile_drift", "loose_pin"):
+        extra = dep.source_extra or {}
+        if extra.get("cargo_partial_eq") and extra.get("cargo_rename"):
+            suffix = f":{extra['cargo_rename']}"
     return HygieneFinding(
         finding_id=f"{HYGIENE_PREFIX}{kind}:{dep.ecosystem}:{dep.name}:"
-                    f"{dep.declared_in}",
+                    f"{dep.declared_in}{suffix}",
         kind=kind,
         dependency=dep,
         detail=detail,
