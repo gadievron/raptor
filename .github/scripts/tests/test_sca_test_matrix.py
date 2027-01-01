@@ -43,6 +43,12 @@ def test_many_cheap_cases_still_split(tmp_path):
     assert sca_matrix(["a.py"], _timings(tmp_path, rows)) == _groups(3)
 
 
+def test_duplicate_paths_do_not_inflate_group_count(tmp_path):
+    # Counting the same file twice would exceed the 30-second target.
+    path = _timings(tmp_path, {"a.py::test_a": 20})
+    assert sca_matrix(["a.py", "a.py"], path) == _groups(1)
+
+
 def test_unselected_slow_records_do_not_inflate_selection(tmp_path):
     path = _timings(tmp_path, {"a.py::test_a": 1, "b.py::test_b": 1000, "b.py::test_huge": 10 ** 400})
     assert sca_matrix(["a.py", "a.py"], path) == _groups(1)
