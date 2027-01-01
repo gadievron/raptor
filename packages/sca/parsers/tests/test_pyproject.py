@@ -431,3 +431,19 @@ regular = { version = "1.2+local" }
     assert deps["fork"].version is None
     assert deps["fork"].purl == "pkg:pypi/fork"
     assert deps["regular"].purl == "pkg:pypi/regular@1.2+local"
+
+
+@pytest.mark.parametrize("spec", [
+    '">=1, !=1.2, <2"',
+    '{version = ">=1, !=1.2, <2"}',
+    '[{version = ">=1, !=1.2, <2"}, {version = "3"}]',
+])
+def test_poetry_range_encoded_only_in_purl(tmp_path: Path, spec: str) -> None:
+    path = _write(tmp_path, f"[tool.poetry.group.docs.dependencies]\nFoo_Bar = {spec}\n")
+    [dep] = parse(path)
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version == ">=1, !=1.2, <2"
+    assert dep.scope == "dev"
+    assert dep.declared_in == path
+    assert dep.direct and not dep.is_lockfile
+    assert dep.purl == "pkg:pypi/foo-bar@%3E%3D1%2C%20%21%3D1.2%2C%20%3C2"

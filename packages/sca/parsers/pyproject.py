@@ -351,8 +351,8 @@ def _from_poetry(
 
 
 def _poetry_purl(name: str, pin_style: PinStyle, version: str | None) -> str:
-    # Git selectors are raw refs, so even a literal "%2F" needs quoting.
-    if pin_style is PinStyle.GIT and version:
+    # Ranges and Git selectors are raw text, including any literal "%2F".
+    if pin_style in (PinStyle.GIT, PinStyle.RANGE) and version:
         from urllib.parse import quote
 
         version = quote(version, safe="")
