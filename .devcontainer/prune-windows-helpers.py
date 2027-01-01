@@ -320,6 +320,8 @@ def prune(root: Path, *, check: bool = False) -> list[dict]:
         for parent, directories, names in os.walk(directory, followlinks=False):
             directories.sort()
             for name in sorted(names):
+                if name != "RECORD" and not name.endswith(".whl") and ".exe" not in name:
+                    continue
                 path = Path(parent) / name
                 relative_path = "/" + path.relative_to(root).as_posix()
                 if name == "RECORD" and path.parent.name.endswith(".dist-info"):

@@ -308,3 +308,24 @@ def test_incomplete_bundle_checksum_location_refuses_without_mutation(tmp_path, 
             PRUNE.refresh_bundle_checksum(path, binding)
     assert ast.parse is original_parse
     assert {target: target.read_bytes() for target in before} == before
+
+
+def test_unrelated_files_skip_helper_classification(tmp_path, monkeypatch):
+    parent = tmp_path / "usr/local/lib/site-packages/distlib"
+    seen = []
+    classify = PRUNE.helper_family
+
+    def walk(directory, *, followlinks):
+        if directory == tmp_path / "usr/local":
+            yield str(parent), [], ["module.py", "README", "unknown.exe\n", "data.json"]
+
+    def tracked(path):
+        seen.append(path)
+        return classify(path)
+
+    patch_module_attribute(monkeypatch, PRUNE, "os", "walk", walk)
+    monkeypatch.setattr(PRUNE, "helper_family", tracked)
+    # The helper patterns also match before a final newline.
+    with pytest.raises(ValueError, match="unreviewed Windows helper name"):
+        PRUNE.prune(tmp_path, check=True)
+    assert seen == ["/usr/local/lib/site-packages/distlib/unknown.exe\n"]
