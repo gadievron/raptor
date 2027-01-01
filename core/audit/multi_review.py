@@ -385,7 +385,7 @@ def build_task_factory(
                                 if type(workitem) is workitem_type:
                                     workraw=getdict(workitem_dictionary,workitem,workitem_type)
                                     if (type(workraw) is dict and len(workraw)<=32
-                                            and frozenset(map(id,map(type,dict.keys(workraw)))).issubset((id(str),))):
+                                            and (not [_k for _k in list(dict.keys(workraw)) if type(_k) is not str])):
                                         function=arguments=keywords=None
                                         future=dict.get(workraw,'future')
                                         if worker_context is None:
@@ -395,7 +395,7 @@ def build_task_factory(
                                             worker=worker_frame.f_locals.get('self')
                                             worker_raw=getdict(worker_context[1],worker,worker_context[0])
                                             if (type(worker_raw) is dict and len(worker_raw)<=32
-                                                    and frozenset(map(id,map(type,dict.keys(worker_raw)))).issubset((id(str),))):
+                                                    and (not [_k for _k in list(dict.keys(worker_raw)) if type(_k) is not str])):
                                                 worker_initargs: object = dict.get(worker_raw,'initargs')
                                                 frame_task: object = worker_frame.f_locals.get('task')
                                                 if (dict.get(worker_raw,'initializer') is None
@@ -413,12 +413,12 @@ def build_task_factory(
                                                 and type(future) is future_type):
                                             future_raw=getdict(future_dictionary,future,future_type)
                                             if (type(future_raw) is dict and len(future_raw)<=32
-                                                    and frozenset(map(id,map(type,dict.keys(future_raw)))).issubset((id(str),))):
+                                                    and (not [_k for _k in list(dict.keys(future_raw)) if type(_k) is not str])):
                                                 condition=dict.get(future_raw,'_condition')
                                                 if type(condition) is condition_type:
                                                     condition_raw=getdict(condition_dictionary,condition,condition_type)
                                                     if (type(condition_raw) is dict and len(condition_raw)<=32
-                                                            and frozenset(map(id,map(type,dict.keys(condition_raw)))).issubset((id(str),))):
+                                                            and (not [_k for _k in list(dict.keys(condition_raw)) if type(_k) is not str])):
                                                         condition_lock=dict.get(condition_raw,'_lock')
                                                         if type(condition_lock) is lock_type:
                                                             metadata=(future,condition,condition_lock,future_raw)
@@ -500,7 +500,7 @@ def build_task_factory(
                             with physical_metadata[2]:
                                 physical_raw=physical_metadata[3]
                                 if (type(physical_raw) is not dict or len(physical_raw)>32
-                                        or not frozenset(map(id,map(type,dict.keys(physical_raw)))).issubset((id(str),))
+                                        or not (not [_k for _k in list(dict.keys(physical_raw)) if type(_k) is not str])
                                         or dict.get(physical_raw,'_condition') is not physical_metadata[1]
                                         or type(dict.get(physical_raw,'_state')) is not str
                                         or dict.get(physical_raw,'_state') not in ('FINISHED','CANCELLED','CANCELLED_AND_NOTIFIED')

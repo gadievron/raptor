@@ -343,13 +343,13 @@ def original_late_probe(runtime, result, config, outcome, prompt, system):
             if (_OBSERVATION_CUSTODY is observation_bindings
                 and (type(observation_bindings) is tuple and len(observation_bindings) == 6
         and type(observation_bindings[0]) is dict and type(observation_bindings[5]) is dict
-        and frozenset(map(id,map(type,dict.keys(observation_bindings[0])))).issubset((id(str),))
-        and frozenset(map(id,map(type,dict.keys(observation_bindings[5])))).issubset((id(str),))
+        and (not [_k for _k in list(dict.keys(observation_bindings[0])) if type(_k) is not str])
+        and (not [_k for _k in list(dict.keys(observation_bindings[5])) if type(_k) is not str])
         and dict.get(observation_bindings[0], '_STORAGE_DEFINITIONS') is observation_bindings
         and type(observation_bindings[1]) is tuple and type(observation_bindings[2]) is tuple
         and all([type(row) is tuple and len(row) == 11
             and type(row[0]) is dict
-            and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),))
+            and (not [_k for _k in list(dict.keys(row[0])) if type(_k) is not str])
             and type(row[1]) is str and type(row[2]) is _DarkFunctionType
             and dict.get(row[0], row[1]) is row[2]
             and row[2].__code__ is row[3] and row[2].__globals__ is row[4]
@@ -359,7 +359,7 @@ def original_late_probe(runtime, result, config, outcome, prompt, system):
                 and all([item is original for item, original in zip(row[5], row[6])])))
             and row[2].__kwdefaults__ is row[7]
             and (row[7] is None or (type(row[7]) is dict
-                and frozenset(map(id,map(type,dict.keys(row[7])))).issubset((id(str),))
+                and (not [_k for _k in list(dict.keys(row[7])) if type(_k) is not str])
                 and len(row[7]) == len(row[8])
                 and all([dict.get(row[7], key) is original for key, original in row[8]])))
             and row[2].__closure__ is row[9]
@@ -370,7 +370,7 @@ def original_late_probe(runtime, result, config, outcome, prompt, system):
             for row in observation_bindings[1]])
         and all([type(row) is tuple and len(row) == 3
             and type(row[0]) is dict
-            and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),))
+            and (not [_k for _k in list(dict.keys(row[0])) if type(_k) is not str])
             and type(row[1]) is str and dict.get(row[0], row[1]) is row[2]
             for row in observation_bindings[2]])
         and type(observation_bindings[3]) is type
@@ -408,13 +408,13 @@ def original_late_probe(runtime, result, config, outcome, prompt, system):
             if (_OBSERVATION_CUSTODY is observation_bindings
                 and (type(observation_bindings) is tuple and len(observation_bindings) == 6
         and type(observation_bindings[0]) is dict and type(observation_bindings[5]) is dict
-        and frozenset(map(id,map(type,dict.keys(observation_bindings[0])))).issubset((id(str),))
-        and frozenset(map(id,map(type,dict.keys(observation_bindings[5])))).issubset((id(str),))
+        and (not [_k for _k in list(dict.keys(observation_bindings[0])) if type(_k) is not str])
+        and (not [_k for _k in list(dict.keys(observation_bindings[5])) if type(_k) is not str])
         and dict.get(observation_bindings[0], '_STORAGE_DEFINITIONS') is observation_bindings
         and type(observation_bindings[1]) is tuple and type(observation_bindings[2]) is tuple
         and all([type(row) is tuple and len(row) == 11
             and type(row[0]) is dict
-            and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),))
+            and (not [_k for _k in list(dict.keys(row[0])) if type(_k) is not str])
             and type(row[1]) is str and type(row[2]) is _DarkFunctionType
             and dict.get(row[0], row[1]) is row[2]
             and row[2].__code__ is row[3] and row[2].__globals__ is row[4]
@@ -424,7 +424,7 @@ def original_late_probe(runtime, result, config, outcome, prompt, system):
                 and all([item is original for item, original in zip(row[5], row[6])])))
             and row[2].__kwdefaults__ is row[7]
             and (row[7] is None or (type(row[7]) is dict
-                and frozenset(map(id,map(type,dict.keys(row[7])))).issubset((id(str),))
+                and (not [_k for _k in list(dict.keys(row[7])) if type(_k) is not str])
                 and len(row[7]) == len(row[8])
                 and all([dict.get(row[7], key) is original for key, original in row[8]])))
             and row[2].__closure__ is row[9]
@@ -435,7 +435,7 @@ def original_late_probe(runtime, result, config, outcome, prompt, system):
             for row in observation_bindings[1]])
         and all([type(row) is tuple and len(row) == 3
             and type(row[0]) is dict
-            and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),))
+            and (not [_k for _k in list(dict.keys(row[0])) if type(_k) is not str])
             and type(row[1]) is str and dict.get(row[0], row[1]) is row[2]
             for row in observation_bindings[2]])
         and type(observation_bindings[3]) is type
@@ -621,13 +621,13 @@ def original_late_fold(runtime, result, config, outcome):
     if (_OBSERVATION_CUSTODY is observation_bindings
                 and (type(observation_bindings) is tuple and len(observation_bindings) == 6
         and type(observation_bindings[0]) is dict and type(observation_bindings[5]) is dict
-        and frozenset(map(id,map(type,dict.keys(observation_bindings[0])))).issubset((id(str),))
-        and frozenset(map(id,map(type,dict.keys(observation_bindings[5])))).issubset((id(str),))
+        and (not [_k for _k in list(dict.keys(observation_bindings[0])) if type(_k) is not str])
+        and (not [_k for _k in list(dict.keys(observation_bindings[5])) if type(_k) is not str])
         and dict.get(observation_bindings[0], '_STORAGE_DEFINITIONS') is observation_bindings
         and type(observation_bindings[1]) is tuple and type(observation_bindings[2]) is tuple
         and all([type(row) is tuple and len(row) == 11
             and type(row[0]) is dict
-            and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),))
+            and (not [_k for _k in list(dict.keys(row[0])) if type(_k) is not str])
             and type(row[1]) is str and type(row[2]) is _DarkFunctionType
             and dict.get(row[0], row[1]) is row[2]
             and row[2].__code__ is row[3] and row[2].__globals__ is row[4]
@@ -637,7 +637,7 @@ def original_late_fold(runtime, result, config, outcome):
                 and all([item is original for item, original in zip(row[5], row[6])])))
             and row[2].__kwdefaults__ is row[7]
             and (row[7] is None or (type(row[7]) is dict
-                and frozenset(map(id,map(type,dict.keys(row[7])))).issubset((id(str),))
+                and (not [_k for _k in list(dict.keys(row[7])) if type(_k) is not str])
                 and len(row[7]) == len(row[8])
                 and all([dict.get(row[7], key) is original for key, original in row[8]])))
             and row[2].__closure__ is row[9]
@@ -648,7 +648,7 @@ def original_late_fold(runtime, result, config, outcome):
             for row in observation_bindings[1]])
         and all([type(row) is tuple and len(row) == 3
             and type(row[0]) is dict
-            and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),))
+            and (not [_k for _k in list(dict.keys(row[0])) if type(_k) is not str])
             and type(row[1]) is str and dict.get(row[0], row[1]) is row[2]
             for row in observation_bindings[2]])
         and type(observation_bindings[3]) is type
