@@ -21,7 +21,7 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setattr(cal, '_CACHE_DIR', tmp_path / CONTROL / 'cache')
 
 
-def safe_records(caplog, module, prefix, *, expected_metadata=None):
+def _safe_records(caplog, module, prefix, *, expected_metadata=None):
     records = [r for r in caplog.records if r.name == module.__name__]
     assert records
     formatter = logging.Formatter('%(message)s')
@@ -37,7 +37,7 @@ def safe_records(caplog, module, prefix, *, expected_metadata=None):
     return records
 
 
-def write_observation(run, rows):
+def _write_observation(run, rows):
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     path.parent.mkdir(parents=True)
     path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
@@ -60,14 +60,14 @@ def test_observe_diagnostics_escape_run_metadata(tmp_path, monkeypatch, caplog, 
         rows.insert(0, {'nonce': 'owned', 'parse_ambiguous': True})
     elif kind == 'connect-gap':
         rows.insert(0, {'nonce': 'owned', 'syscall': 'network-outbound', 'path': 'unparsed'})
-    path = write_observation(run, rows)
+    path = _write_observation(run, rows)
     if kind == 'not-regular':
         path.unlink()
         path.mkdir()
     elif kind == 'oversized':
         monkeypatch.setattr(observe, '_MAX_OBSERVE_BYTES', 1)
     result = observe.parse_observe_log(run, **options)
-    safe_records(caplog, observe, 'parse' if kind not in ('not-regular', 'oversized') else 'observe log')
+    _safe_records(caplog, observe, 'parse' if kind not in ('not-regular', 'oversized') else 'observe log')
     assert result.nonce_trusted is (kind not in ('unprotected', 'missing-nonce'))
     if kind in ('ambiguous', 'connect-gap', 'not-regular', 'oversized'):
         assert result.capture_incomplete is True
@@ -75,7 +75,7 @@ def test_observe_diagnostics_escape_run_metadata(tmp_path, monkeypatch, caplog, 
         assert path.read_text() == ''.join(json.dumps(row) + '\n' for row in rows)
 
 
-def calibration_profile():
+def _calibration_profile():
     return cal.SandboxProfile(binary_path='/owned/tool', binary_sha256='owned',
                               env_signature='owned', captured_at='2026-01-01T00:00:00Z',
                               probe_args=['--version'])
@@ -99,8 +99,8 @@ def test_calibration_cache_failure_logs_escape_metadata(tmp_path, caplog, kind):
     if kind == 'load':
         assert cal._load_from_cache('owned') is None
     else:
-        assert cal._save_to_cache('owned', calibration_profile()) is None
-    records = safe_records(caplog, cal, 'calibrate: cache', expected_metadata=expected_metadata)
+        assert cal._save_to_cache('owned', _calibration_profile()) is None
+    records = _safe_records(caplog, cal, 'calibrate: cache', expected_metadata=expected_metadata)
     if kind == 'setup':
         assert len(records) == 1
         assert records[0].getMessage() == 'calibrate: cache dir setup failed: ' + expected_metadata
@@ -130,5 +130,5 @@ def test_egress_finalize_logs_escape_path_and_errors(tmp_path, caplog, kind):
     else:
         assert result['total_connections'] == 1
         assert json.loads(output.read_text()) == result
-    safe_records(caplog, egress, 'finalize_egress_summary failed' if kind == 'write-failure' else 'egress:')
+    _safe_records(caplog, egress, 'finalize_egress_summary failed' if kind == 'write-failure' else 'egress:')
     assert source.read_text() == json.dumps(event) + '\n'
