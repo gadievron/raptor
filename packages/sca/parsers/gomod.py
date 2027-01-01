@@ -187,7 +187,7 @@ def _parse_require_block(text: str) -> list[tuple[str, str, bool]]:
                 if not inner_stripped or inner_stripped.startswith("//"):
                     i += 1
                     continue
-                im = re.match(r"^(\S+)\s+(\S+)\s*(//.*)?$", inner_stripped)
+                im = re.match(r"^(\S+)\s+(\S+?)\s*(//.*)?$", inner_stripped)
                 if im:
                     name = im.group(1)
                     version = im.group(2)
@@ -196,7 +196,7 @@ def _parse_require_block(text: str) -> list[tuple[str, str, bool]]:
                 i += 1
             continue
         # Single-line require.
-        m = re.match(r"^require\s+(\S+)\s+(\S+)\s*(//.*)?$", stripped)
+        m = re.match(r"^require\s+(\S+)\s+(\S+?)\s*(//.*)?$", stripped)
         if m:
             name, version, comment = m.group(1), m.group(2), m.group(3) or ""
             out.append((name, version, _is_indirect(comment)))
@@ -280,7 +280,9 @@ def _lookup_replacement(
 
 
 def _is_indirect(comment: str) -> bool:
-    return "indirect" in comment
+    """Match Go's modfile.isIndirect, allowing a note after 'indirect;'."""
+    fields = comment.removeprefix("//").split(maxsplit=1)
+    return fields == ["indirect"] or (len(fields) == 2 and fields[0] == "indirect;")
 
 
 def _build_dep(

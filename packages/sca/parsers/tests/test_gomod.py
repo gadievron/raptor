@@ -52,6 +52,37 @@ require (
     assert by_name["github.com/baz/qux"].direct is False
 
 
+@pytest.mark.parametrize(
+    ("suffix", "expected_direct"),
+    [
+        (" // indirect", False),
+        ("//indirect", False),
+        (" //\tindirect;\tvia another module", False),
+        (" // indirect;", True),
+        (" // indirect;note", True),
+        (" // indirect dependency", True),
+        (" // previously indirect", True),
+        (" // indirectly", True),
+        (" // Indirect", True),
+        (" //", True),
+    ],
+)
+def test_require_comment_semantics(
+    tmp_path: Path, suffix: str, expected_direct: bool,
+) -> None:
+    body = f"""\
+require example.com/single v1.2.3{suffix}
+require (
+    example.com/block v1.2.3{suffix}
+)
+"""
+    deps = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert [(d.name, d.version, d.direct) for d in deps] == [
+        ("example.com/single", "v1.2.3", expected_direct),
+        ("example.com/block", "v1.2.3", expected_direct),
+    ]
+
+
 def test_single_line_require(tmp_path: Path) -> None:
     body = """\
 require github.com/single/dep v1.0.0
