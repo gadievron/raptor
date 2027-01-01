@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.gemfile import parse_lockfile, parse_manifest
 
@@ -54,6 +56,31 @@ def test_range_pin(tmp_path: Path) -> None:
     p = _write(tmp_path, body, "Gemfile")
     deps = parse_manifest(p)
     assert deps[0].pin_style is PinStyle.RANGE
+
+
+@pytest.mark.parametrize(
+    ("spec", "version", "floor", "ceiling"),
+    [
+        ("'< 8.0'", None, None, "8.0"),
+        ("'> 7.0'", None, "7.0", None),
+        ("'<= 8.0'", "8.0", None, "8.0"),
+        ("'>= 7.0'", "7.0", "7.0", None),
+        ("'>= 7.0', '< 8.0'", None, "7.0", "8.0"),
+    ],
+)
+def test_range_version_and_bounds(
+    tmp_path: Path, spec: str, version: str | None,
+    floor: str | None, ceiling: str | None,
+) -> None:
+    path = _write(tmp_path, f"gem 'rails', {spec}\n", "Gemfile")
+    dep, = parse_manifest(path)
+    assert dep.pin_style is PinStyle.RANGE
+    assert (dep.version_floor, dep.version_ceiling) == (floor, ceiling)
+    assert dep.version == version
+    assert dep.purl == ("pkg:gem/rails" if version is None else f"pkg:gem/rails@{version}")
+    assert dep.declared_in == path
+    assert dep.source_kind == "manifest"
+    assert dep.direct and not dep.is_lockfile
 
 
 def test_git_dependency(tmp_path: Path) -> None:

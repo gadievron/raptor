@@ -326,7 +326,9 @@ def _parse_version_specs(
     if op == "^":
         return PinStyle.CARET, ver, None, None
     floor, ceiling = _corridor([(op, ver)])
-    return PinStyle.RANGE, ver, floor, ceiling
+    # A strict bound excludes its operand, so keep it only as a bound.
+    version = None if op in ("<", ">") else ver
+    return PinStyle.RANGE, version, floor, ceiling
 
 
 
