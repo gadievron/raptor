@@ -445,3 +445,26 @@ def test_estimate_reuses_first_inventory(tmp_path, monkeypatch):
     assert not incomplete
     assert sizes == {first: allocated(first), second: allocated(second)}
     assert merges == [1]
+
+
+def test_usage_measures_each_inode_observation_once(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    observations = []
+    original = disk._allocated
+
+    def counted(info):
+        observations.append(info.st_blocks)
+        return original(info)
+
+    monkeypatch.setattr(disk, "_allocated", counted)
+    usage = disk.Usage()
+    for name, blocks, links in [("first", 2, 3), ("second", 7, 2), ("third", 1, 5)]:
+        info = SimpleNamespace(st_dev=1, st_ino=2, st_mode=0o100644,
+                               st_blocks=blocks, st_nlink=links)
+        usage.add(info, tmp_path / name, ("parent", name), tmp_path)
+
+    assert observations == [2, 7, 1]
+    assert usage.allocated_bytes == 7 * 512
+    assert usage.entries[(1, 2)].nlink == 5
+    assert usage.reclaimable_bytes == 0

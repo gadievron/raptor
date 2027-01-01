@@ -64,8 +64,9 @@ class Usage:
                       + (1 if entry is None or root not in entry.roots else 0))
         if entry is None:
             entry = self.entries[key] = Entry(info.st_mode, _allocated(info), info.st_nlink)
-        entry.size = max(entry.size, _allocated(info))
-        entry.nlink = max(entry.nlink, info.st_nlink)
+        else:
+            entry.size = max(entry.size, _allocated(info))
+            entry.nlink = max(entry.nlink, info.st_nlink)
         entry.links.add(link)
         entry.roots.add(root)
 
