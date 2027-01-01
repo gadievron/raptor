@@ -53,7 +53,7 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from ..models import Confidence, Dependency, PinStyle
 from . import _safe_read, register
@@ -399,7 +399,6 @@ def _build_dep(
         eco = mapping["ecosystem"]
         name = mapping["name"]
         purl_type = _eco_to_purl(eco)
-        purl = f"pkg:{purl_type}/{name}@{rev}"
     else:
         # Unmapped repo — fall back to GitHub purl for visibility.
         # ``canonical`` is ``{host}/{path}`` (lowercased) from
@@ -409,10 +408,12 @@ def _build_dep(
         host, _, path = canonical.partition("/")
         if host == "github.com" and path:
             name = path
-            purl = f"pkg:github/{name}@{rev}"
+            purl_type = "github"
         else:
             name = canonical
-            purl = f"pkg:generic/{name}@{rev}"
+            purl_type = "generic"
+
+    purl = f"pkg:{purl_type}/{name}@{quote(rev, safe='')}"
 
     return Dependency(
         ecosystem=eco,

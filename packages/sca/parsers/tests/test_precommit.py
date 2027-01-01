@@ -253,6 +253,35 @@ repos:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("repo,prefix", [
+    ("github.com/psf/black", "pkg:pypi/black"),
+    ("github.com/myorg/custom-hooks", "pkg:github/myorg/custom-hooks"),
+    ("git.example.org/org/hooks", "pkg:generic/git.example.org/org/hooks"),
+])
+@pytest.mark.parametrize("rev,encoded,pin_style", [
+    ("feature/check", "feature%2Fcheck", PinStyle.UNKNOWN),
+    ("feature%2Fcheck", "feature%252Fcheck", PinStyle.UNKNOWN),
+    ("v1#test", "v1%23test", PinStyle.EXACT),
+    ("v1.2.3", "v1.2.3", PinStyle.EXACT),
+    ("a" * 40, "a" * 40, PinStyle.GIT),
+])
+def test_repo_revision_encoded_only_in_purl(tmp_path, repo, prefix, rev, encoded, pin_style):
+    p = _write(tmp_path, f"""\
+repos:
+  - repo: https://{repo}
+    rev: "{rev}"
+    hooks:
+      - id: check
+      - id: format
+""")
+    [dep] = parse(p)
+    assert dep.purl == f"{prefix}@{encoded}"
+    assert dep.version == rev
+    assert dep.pin_style is pin_style
+    assert dep.scope == "dev"
+    assert dep.source_extra["hook_ids"] == ["check", "format"]
+
+
 def test_sha_pin_classified_as_git(tmp_path):
     sha = "a" * 40
     p = _write(tmp_path, f"""\
