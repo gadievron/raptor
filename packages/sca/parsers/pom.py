@@ -27,6 +27,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any, TYPE_CHECKING
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from ._base import build_purl
@@ -218,6 +219,16 @@ def _load_root(path: Path):
     return root
 
 
+def _maven_purl(group: str, artifact: str, version: str | None) -> str:
+    """Escape literal intervals (including unions) only in the PURL."""
+    if (
+        version and version.startswith(("[", "(")) and version.endswith(("]", ")"))
+        and "," in version and "${" not in version
+    ):
+        version = quote(version, safe="")
+    return build_purl("maven", artifact, version, namespace=group)
+
+
 def _apply_inherited_view(
     deps: list[Dependency],
     properties: dict[str, str],
@@ -273,7 +284,7 @@ def _apply_inherited_view(
         if dep.pin_style is PinStyle.RANGE:
             dep.version_floor, dep.version_ceiling = _range_corridor(resolved)
         dep.parser_confidence = _confidence(True, resolved, dep.scope == "build")
-        dep.purl = build_purl("maven", artifact, resolved, namespace=group)
+        dep.purl = _maven_purl(group, artifact, resolved)
 
 
 def _resolve_local_dep_management(deps: list[Dependency]) -> None:
@@ -303,7 +314,7 @@ def _resolve_local_dep_management(deps: list[Dependency]) -> None:
             d.parser_confidence = _confidence(True, inherited, False)
             if ":" in d.name:
                 g, a = d.name.split(":", 1)
-                d.purl = f"pkg:maven/{g}/{a}@{inherited}"
+                d.purl = _maven_purl(g, a, inherited)
 
 
 # ---------------------------------------------------------------------------
@@ -441,7 +452,7 @@ def _build_dep(
         scope = "build"
 
     confidence = _confidence(fully_resolved, version_for_record, is_managed)
-    purl = build_purl("maven", artifact, version_for_record, namespace=group)
+    purl = _maven_purl(group, artifact, version_for_record)
 
     return Dependency(
         ecosystem=ECOSYSTEM,

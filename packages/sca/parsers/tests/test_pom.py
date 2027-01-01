@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 
 from packages.sca.models import PinStyle
 from packages.sca.parsers.pom import (
+    _apply_inherited_view,
     _range_corridor,
     extract_project_license,
     parse,
 )
+from packages.sca.parsers.pom_inheritance import InheritanceView
 
 
 def _write(tmp_path: Path, body: str, name: str = "pom.xml") -> Path:
@@ -186,6 +189,7 @@ def test_hard_version_range_classified_as_exact(tmp_path: Path) -> None:
     deps = parse(_write(tmp_path, body))
     assert deps[0].pin_style is PinStyle.EXACT
     assert deps[0].version == "1.2.3"
+    assert deps[0].purl == "pkg:maven/g/a@1.2.3"
 
 
 def test_open_range_classified_as_range(tmp_path: Path) -> None:
@@ -199,6 +203,45 @@ def test_open_range_classified_as_range(tmp_path: Path) -> None:
 """
     deps = parse(_write(tmp_path, body))
     assert deps[0].pin_style is PinStyle.RANGE
+
+
+@pytest.mark.parametrize(
+    ("version", "suffix", "style"),
+    [
+        ("(,1.0],[1.2,)", "%28%2C1.0%5D%2C%5B1.2%2C%29", PinStyle.RANGE),
+        ("1.2+build", "1.2+build", PinStyle.EXACT),
+        ("[${missing},2)", "[${missing},2)", PinStyle.UNKNOWN),
+    ],
+)
+def test_interval_purl_encoding(
+    tmp_path: Path, version: str, suffix: str, style: PinStyle,
+) -> None:
+    body = (
+        "<project><dependencies><dependency><groupId>g</groupId><artifactId>x</artifactId>"
+        f"<version>{version}</version></dependency></dependencies></project>"
+    )
+    (dep,) = parse(_write(tmp_path, body))
+    assert dep.version == version
+    assert dep.pin_style is style
+    assert (dep.version_floor, dep.version_ceiling) == (None, None)
+    assert dep.purl == f"pkg:maven/g/x@{suffix}"
+
+
+def test_inherited_interval_purl(tmp_path: Path) -> None:
+    path = _write(tmp_path, (
+        "<project><dependencies><dependency><groupId>g</groupId><artifactId>x</artifactId>"
+        "</dependency></dependencies></project>"
+    ))
+    deps = parse(path)
+    view = InheritanceView()
+    view.managed[("g", "x")] = "(,2.0]"
+    _apply_inherited_view(deps, {}, view)
+    (dep,) = deps
+    assert dep.version == "(,2.0]"
+    assert dep.pin_style is PinStyle.RANGE
+    assert (dep.version_floor, dep.version_ceiling) == (None, "2.0")
+    assert dep.declared_in == path and dep.direct and dep.scope == "main"
+    assert dep.purl == "pkg:maven/g/x@%28%2C2.0%5D"
 
 
 def test_range_corridor_closed_range() -> None:
@@ -234,6 +277,8 @@ def test_pom_range_dep_carries_corridor(tmp_path: Path) -> None:
     )
     deps = {d.name: d for d in parse(_write(tmp_path, body))}
     ranged = deps["g:ranged"]
+    assert ranged.version == "[1.0,2.0)"
+    assert ranged.purl == "pkg:maven/g/ranged@%5B1.0%2C2.0%29"
     assert ranged.version_floor == "1.0"
     assert ranged.version_ceiling == "2.0"
     pinned = deps["g:pinned"]
@@ -255,15 +300,17 @@ def test_local_dep_management_range_inherits_corridor(tmp_path: Path) -> None:
         "</dependency>"
         "</dependencies></project>"
     )
-    deps = [
-        d for d in parse(_write(tmp_path, body))
-        if d.name == "g:x" and d.scope != "build"
-    ]
-    assert deps, "consumer dep should be present"
-    d = deps[0]
-    assert d.version == "[2.0,3.0)"
-    assert d.version_floor == "2.0"
-    assert d.version_ceiling == "3.0"
+    path = _write(tmp_path, body)
+    deps = parse(path)
+    assert [d.name for d in deps] == ["g:x", "g:x"]
+    assert {(d.scope, d.direct) for d in deps} == {("main", True), ("build", False)}
+    for d in deps:
+        assert d.declared_in == path
+        assert d.version == "[2.0,3.0)"
+        assert d.pin_style is PinStyle.RANGE
+        assert d.version_floor == "2.0"
+        assert d.version_ceiling == "3.0"
+        assert d.purl == "pkg:maven/g/x@%5B2.0%2C3.0%29"
 
 
 def test_missing_version_yields_unknown(tmp_path: Path) -> None:
