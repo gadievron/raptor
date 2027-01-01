@@ -12,6 +12,7 @@ from packages.sca.sbom_inventory.cli import main
 from packages.sca.sbom_inventory.compare import compare
 from packages.sca.sbom_inventory.inventory import read_inventory
 from packages.sca.sbom_inventory.model import Inventory, Record
+from packages.sca.sbom_inventory.output import markdown
 from packages.sca.sbom_inventory.reporting import build_sbom_report, inventory_capture
 from packages.sca.sbom_inventory.source import Source
 from packages.sca.sbom_inventory.tests.test_plan import plan
@@ -126,6 +127,32 @@ def test_excluded_formats_rejected_before_domain_output(cdx, write_json, tmp_pat
     with pytest.raises(SystemExit) as error:
         main(["inspect", str(write_json(cdx)), "--out", str(out), "--report-format", format])
     assert error.value.code == 2 and not out.exists()
+
+
+@pytest.mark.parametrize("limit", [2, None])
+@pytest.mark.parametrize("offset, expected_names, label", [
+    (2, ["package3"], "Showing rows 3–3 of 3 selected records"),
+    (3, [], "Showing 0 of 3 selected records"),
+    (7, [], "Showing 0 of 3 selected records"),
+])
+def test_inventory_page_label_matches_displayed_rows(limit, offset, expected_names, label):
+    rows = [Record(str(i), f"package{i}", "1", "library") for i in range(4)]
+    inventory = Inventory("fixture", "a" * 64, records=rows)
+    selected = rows[1:]
+    _, document = build_sbom_report("inspect", inventory=inventory, records=selected, limit=limit, offset=offset)
+    table = next(block for block in document.blocks if block.title == "Selected inventory")
+    assert [row[1] for row in table.rows] == expected_names
+    text = markdown(inventory, selected, limit=limit, offset=offset)
+    assert [row.name for row in rows if row.name in text] == expected_names
+    assert [line.split(";")[0] for line in text.splitlines() if line.startswith("Showing ")] == [label]
+
+
+@pytest.mark.parametrize("limit", [2, None])
+def test_empty_selection_has_no_page_label(limit):
+    inventory = Inventory("fixture", "a" * 64, records=[Record("1", "package1", "1", "library")])
+    text = markdown(inventory, [], limit=limit, offset=3)
+    assert "package1" not in text
+    assert "Showing " not in text
 
 
 def test_inventory_capture_bound_includes_complete_selection_identity():

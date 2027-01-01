@@ -91,7 +91,8 @@ def _inventory_blocks(inventory, records, *, limit=50, offset=0):
     blocks.append(Block("table", title="Selected inventory", columns=["Scope", "Package", "Version", "Licence declarations", "Notice evidence"],
                         rows=[[_display(value) for value in (row.scope, row.name, row.version, "; ".join(row.declarations) or "not declared", row.notice_status)] for row in shown]))
     if len(shown) < len(records):
-        blocks.append(Block("paragraph", text=f"Showing rows {min(offset + 1, len(records))}–{min(offset + len(shown), len(records))} of {len(records)} selected records; native CSV/JSONL and selected-record JSON contain the full selection. Inventory JSON retains all records plus selection references."))
+        page = f"rows {offset + 1}–{offset + len(shown)}" if shown else "0"
+        blocks.append(Block("paragraph", text=f"Showing {page} of {len(records)} selected records; native CSV/JSONL and selected-record JSON contain the full selection. Inventory JSON retains all records plus selection references."))
     blocks.append(_notes("Coverage notes", inventory.diagnostics[:50]))
     return blocks
 
