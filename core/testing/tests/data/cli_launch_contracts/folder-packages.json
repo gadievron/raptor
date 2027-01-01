@@ -323,7 +323,7 @@
     "packages/web/tests/conftest.py": "a34911c2a9764f008d0aaba30c947365e5310e29e5c53915c6ceba245b3e9be2",
     "packages/web/tests/http_server.py": "00ac282f184f7828d8291f020d18defe26540cb640fd9b6aa8c03928ee23db52",
     "packages/web/tests/test_browser_names_live.py": "68e05c02e0ab06650b2f7e68c771a308d6aa0bb5263249a9996ebf92ab92bdfc",
-    "packages/web/tests/test_browser_sandbox_policy.py": "75efa8b9c1c0e5c56127cdc04954f9fe7d2266f22e52cbf2dd323c547e5d6b15",
+    "packages/web/tests/test_browser_sandbox_policy.py": "69b17a464eaa77455e6c5ab9143bbed3da377f7c004c47612f4c365b8462cfea",
     "packages/web/tests/test_ca_file.py": "3ce6728f242ab8db6edcb7cfba3d5455d67d886989ad9690c559a9fe279a317b",
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",

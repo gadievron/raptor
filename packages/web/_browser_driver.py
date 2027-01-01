@@ -61,6 +61,11 @@ def run_driver(config, argv):
     for name in ('HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME'):
         Path(env[name]).mkdir(mode=0o700, parents=True, exist_ok=True)
     launch_bindings = ['TMPDIR='+work, 'TMP='+work, 'TEMP='+work]
+    if sys.platform == 'linux':
+        # Chromium 148 adds this variable on a font worker while other
+        # threads read TMPDIR. Set its own value before launch so libc
+        # need not grow the environment then (Chromium change 7725187).
+        launch_bindings.append('FC_FONTATIONS=1')
     if config.get('diagnostics') is True:
         env['DEBUG'] = 'pw:browser'
     if config.get('browsers'):

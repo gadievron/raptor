@@ -69,6 +69,7 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
     monkeypatch.setenv('_RAPTOR_TRUSTED', '1')
     monkeypatch.setenv('SECRET_KEY', 'owned-secret')
     monkeypatch.setenv('DEBUG', 'operator:*')
+    monkeypatch.setenv('FC_FONTATIONS', 'operator-setting')
     seen = []
     def run(command, **options):
         # Observe diagnostics at dispatch, before any child or Node registry.
@@ -113,6 +114,11 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
             child_env[name] = value
         assert child_env.get('PLAYWRIGHT_BROWSERS_PATH') == cache
         expected_names = {'TMPDIR', 'TMP', 'TEMP'}
+        if sys.platform == 'linux':
+            expected_names.add('FC_FONTATIONS')
+            assert child_env['FC_FONTATIONS'] == '1'
+        for name in ('TMPDIR', 'TMP', 'TEMP'):
+            assert child_env[name] == str(tmp_path)
         if cache is not None:
             expected_names.add('PLAYWRIGHT_BROWSERS_PATH')
         assert bound_names == expected_names
