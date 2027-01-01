@@ -26,7 +26,6 @@
     {
       "qualified_name": "core/audit/block_sibling_analysis.py:format_block_sibling_findings_for_prompt",
       "import_name": "core.audit.block_sibling_analysis.format_block_sibling_findings_for_prompt",
-      "current_module_sha256": "69ad3ef4d5e0fa2b0d82bd2927108d3306f79416387a5e9d12f31d7e9feb7650",
       "documentation_path": "core/audit/block_sibling_analysis.py",
       "documentation_line": 522,
       "documentation_sha256": "69ad3ef4d5e0fa2b0d82bd2927108d3306f79416387a5e9d12f31d7e9feb7650",
@@ -44,7 +43,6 @@
     {
       "qualified_name": "core/audit/callsite_consistency.py:format_callsite_deviations_for_prompt",
       "import_name": "core.audit.callsite_consistency.format_callsite_deviations_for_prompt",
-      "current_module_sha256": "2871a0baa5ab24ca4aa4737b57eda3e0e96add5b05b9b9cb4dbaa950da133844",
       "documentation_path": "core/audit/callsite_consistency.py",
       "documentation_line": 1443,
       "documentation_sha256": "2871a0baa5ab24ca4aa4737b57eda3e0e96add5b05b9b9cb4dbaa950da133844",
@@ -62,7 +60,6 @@
     {
       "qualified_name": "core/audit/framework_model.py:format_framework_context",
       "import_name": "core.audit.framework_model.format_framework_context",
-      "current_module_sha256": "af00eb89421d5123d650aaadd8340db2a03a2b2e3f80ca4828f905dd182666ef",
       "documentation_path": "core/audit/framework_model.py",
       "documentation_line": 398,
       "documentation_sha256": "af00eb89421d5123d650aaadd8340db2a03a2b2e3f80ca4828f905dd182666ef",
@@ -80,7 +77,6 @@
     {
       "qualified_name": "core/audit/git_oracle.py:corroborate_finding",
       "import_name": "core.audit.git_oracle.corroborate_finding",
-      "current_module_sha256": "c47b6b288b41109e516065fe1c7fcd79fd12fa60eaa448ec058c0d13c6187c61",
       "documentation_path": "core/audit/git_oracle.py",
       "documentation_line": 341,
       "documentation_sha256": "c47b6b288b41109e516065fe1c7fcd79fd12fa60eaa448ec058c0d13c6187c61",
@@ -98,7 +94,6 @@
     {
       "qualified_name": "core/audit/preprocessor_view.py:expand_function",
       "import_name": "core.audit.preprocessor_view.expand_function",
-      "current_module_sha256": "f66750bd61c87fbe8dcc971214ec66afe22a641d388aed2b494377ec97eb4b1a",
       "documentation_path": "core/audit/preprocessor_view.py",
       "documentation_line": 634,
       "documentation_sha256": "f66750bd61c87fbe8dcc971214ec66afe22a641d388aed2b494377ec97eb4b1a",
@@ -116,7 +111,6 @@
     {
       "qualified_name": "core/audit/preprocessor_view.py:recover_macro_defined_functions",
       "import_name": "core.audit.preprocessor_view.recover_macro_defined_functions",
-      "current_module_sha256": "f66750bd61c87fbe8dcc971214ec66afe22a641d388aed2b494377ec97eb4b1a",
       "documentation_path": "core/audit/preprocessor_view.py",
       "documentation_line": 693,
       "documentation_sha256": "f66750bd61c87fbe8dcc971214ec66afe22a641d388aed2b494377ec97eb4b1a",
@@ -134,7 +128,6 @@
     {
       "qualified_name": "core/audit/transform_sequence.py:extract_transform_sequences",
       "import_name": "core.audit.transform_sequence.extract_transform_sequences",
-      "current_module_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
       "documentation_path": "core/audit/transform_sequence.py",
       "documentation_line": 801,
       "documentation_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
@@ -152,7 +145,6 @@
     {
       "qualified_name": "core/audit/transform_sequence.py:format_transform_sequences_for_prompt",
       "import_name": "core.audit.transform_sequence.format_transform_sequences_for_prompt",
-      "current_module_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
       "documentation_path": "core/audit/transform_sequence.py",
       "documentation_line": 801,
       "documentation_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
@@ -176,7 +168,6 @@
       "evidence_quote": "# Public surface",
       "symbol_membership_quote": "\"build_cpp_callgraph\",",
       "documentation_sha256": "32ab13b702115c269db69511b8c4aea2465e65f7ba4b95ac8a68911e472f7766",
-      "current_module_sha256": "32ab13b702115c269db69511b8c4aea2465e65f7ba4b95ac8a68911e472f7766",
       "approval_basis": "Standing user explicitly-documented-public-API approval; precise public-surface label and exact named member, not __all__ alone.",
       "evidence_artifact": "out/fleet-parallel-delivery-20261224/api_zero/http_json-DOCUMENTED-PUBLIC-EVIDENCE.json"
     },
@@ -189,7 +180,6 @@
       "evidence_quote": "# Public API",
       "symbol_membership_quote": "\"strongest_evidence_tier\",",
       "documentation_sha256": "2b922be50b2da59f89a9ca2cd873851146248e7232b44e5d9ca1dcedd3dfb545",
-      "current_module_sha256": "2b922be50b2da59f89a9ca2cd873851146248e7232b44e5d9ca1dcedd3dfb545",
       "approval_basis": "Standing user explicitly-documented-public-API approval; precise public-surface label and exact named member, not __all__ alone.",
       "evidence_artifact": "out/fleet-parallel-delivery-20261224/api_zero/http_json-DOCUMENTED-PUBLIC-EVIDENCE.json"
     },
@@ -202,7 +192,6 @@
       "evidence_quote": "# below \u2014 included here because they're part of the public surface too.",
       "symbol_membership_quote": "# `update_checklist` / `get_items` are module-level functions defined",
       "documentation_sha256": "bd091571fe24bfd6046a848065780c0be04e42912a3d61186efb1254a6a36a2e",
-      "current_module_sha256": "bd091571fe24bfd6046a848065780c0be04e42912a3d61186efb1254a6a36a2e",
       "approval_basis": "Standing user explicitly-documented-public-API approval; precise public-surface label and exact named member, not __all__ alone.",
       "evidence_artifact": "out/fleet-parallel-delivery-20261224/api_zero/http_json-DOCUMENTED-PUBLIC-EVIDENCE.json"
     },
@@ -242,7 +231,6 @@
       "usage_call_line": 20,
       "evidence_quote": "from core.llm.prompt_budget import PromptSection, fit_to_budget; kept, shed = fit_to_budget(sections, budget_tokens=60_000)",
       "documentation_sha256": "306aa977d395f2d19123f3c8c9c4685b7470d94d7b1790da9484a356e79c05ba",
-      "current_module_sha256": "306aa977d395f2d19123f3c8c9c4685b7470d94d7b1790da9484a356e79c05ba",
       "approval_basis": "Direct user documented-public-API approval applied to explicit supported module import+usage interface. Source says reusable across any prompt-assembly site, no internal-only restriction. Supersedes earlier pending interpretation; no source change."
     },
     {
@@ -332,7 +320,6 @@
     },
     {
       "qualified_name": "core/orchestration/exploit_bridge.py:find_audit_chains",
-      "module_sha256": "b946d39902cb6ee3fb5fd32fcf2bbcabb2d339b776e0d4c4ddae681a02472d19",
       "definition_line": 39,
       "documentation_path": "core/orchestration/exploit_bridge.py",
       "documentation_line": 9,
@@ -345,7 +332,6 @@
     },
     {
       "qualified_name": "core/orchestration/exploit_bridge.py:translate_chains_to_goals",
-      "module_sha256": "b946d39902cb6ee3fb5fd32fcf2bbcabb2d339b776e0d4c4ddae681a02472d19",
       "definition_line": 78,
       "documentation_path": "core/orchestration/exploit_bridge.py",
       "documentation_line": 9,
@@ -362,7 +348,6 @@
       "documentation_path": "core/inventory/binary_oracle_corpora/toolchain.py",
       "documentation_line": 17,
       "documentation_sha256": "ac6c094e4ed3556cb36f082942f2d4fedb171186f4800995f0bf56fbb739aa72",
-      "current_module_sha256": "ac6c094e4ed3556cb36f082942f2d4fedb171186f4800995f0bf56fbb739aa72",
       "evidence_quote": "``check_compatible(...)`` \u2014 optional gate that drivers can call to bail out when the local toolchain is too far from what was used to calibrate the precision corpus (configurable per-driver). Defaults to warn-only \u2014 operators see the version skew but the run proceeds.",
       "exact_symbol_declaration_line": 109,
       "symbol_declaration_quote": "def check_compatible(",
