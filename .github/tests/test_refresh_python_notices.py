@@ -188,6 +188,67 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(json.loads(self.manifest.read_text())["packages"][0]["version"], "2.0")
         self.assertEqual(self.notice.read_bytes(), b"new upstream notice")
 
+    def test_batch_rechecks_only_changed_manifest_and_reloads_next_invocation(self):
+        site = self.root / "site"
+        other = self.root / "other-notices" / "provenance.json"
+        other.parent.mkdir()
+        other.write_text(json.dumps({"schema_version": 1, "packages": [
+            dict(self.entry, name="Other_pkg", version="2.0"),
+        ]}))
+        for name in ("example", "other.pkg"):
+            info = site / f"{name}-2.0.dist-info"
+            info.mkdir(parents=True)
+            (info / "METADATA").write_bytes(self.metadata.replace(b"example", name.encode()))
+        argv = ["refresh", "--evidence-root", str(self.root), "--site-packages", str(site), "--if-version-changed"]
+        read = Path.read_text
+        with patch("sys.argv", argv), patch.object(Path, "read_text", autospec=True, side_effect=read) as reads:
+            REFRESH.main()
+            # Only the changed package needs a final comparison with the file on disk.
+            self.assertCountEqual([c.args[0] for c in reads.call_args_list], [self.manifest, other, self.manifest])
+            reads.reset_mock()
+            with patch.object(REFRESH, "fetch", side_effect=AssertionError("unexpected network")):
+                REFRESH.main()
+            self.assertCountEqual([c.args[0] for c in reads.call_args_list], [self.manifest, other])
+        self.assertEqual(self.notice.read_bytes(), b"new upstream notice")
+
+    def test_version_skip_counts_all_schemas_but_only_schema_one_can_refresh(self):
+        other = self.root / "other-notices" / "provenance.json"
+        other.parent.mkdir()
+        duplicate = dict(self.entry, name="EXAMPLE")
+        argv = ["refresh", "--evidence-root", str(self.root), "--package", "example",
+                "--version", "1.0", "--if-version-changed"]
+        with patch("sys.argv", argv), patch.object(REFRESH, "refresh_entry", return_value=(self.entry, None)) as update:
+            other.write_text(json.dumps({"schema_version": 2, "packages": [duplicate]}))
+            REFRESH.main()
+            update.assert_called_once_with(self.entry, "1.0")
+            other.write_text(json.dumps({"schema_version": 1, "packages": [duplicate]}))
+            with patch("sys.stderr", new_callable=io.StringIO) as error, self.assertRaises(SystemExit) as exc:
+                REFRESH.main()
+            self.assertEqual(exc.exception.code, 1)
+            self.assertEqual(error.getvalue(), "Notice refresh failed: expected one reviewed Python notice recipe for this package\n")
+            self.assertEqual(update.call_count, 1)
+
+    def test_shared_manifest_plans_start_from_original_evidence(self):
+        other = dict(self.entry, name="other", notice_file="other-LICENSE")
+        self.manifest.write_text(json.dumps({"schema_version": 1, "packages": [self.entry, other]}))
+        site = self.root / "site"
+        for name in ("example", "other"):
+            info = site / f"{name}-2.0.dist-info"
+            info.mkdir(parents=True)
+            (info / "METADATA").write_bytes(self.metadata.replace(b"example", name.encode()))
+        argv = ["refresh", "--evidence-root", str(self.root), "--site-packages", str(site)]
+        with (
+            patch("sys.argv", argv),
+            patch.object(REFRESH, "refresh_entry", side_effect=lambda e, v: (dict(e, version=v), None)),
+            patch.object(REFRESH, "apply_plans", return_value=True) as apply,
+        ):
+            REFRESH.main()
+        plans, check = apply.call_args.args
+        self.assertFalse(check)
+        self.assertCountEqual([json.loads(plan[2])["packages"] for plan in plans], [
+            [dict(self.entry, version="2.0"), other], [self.entry, dict(other, version="2.0")],
+        ])
+
     def test_removed_dependencies_need_no_refresh(self):
         site = self.root / "empty-site"
         site.mkdir()

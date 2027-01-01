@@ -8,6 +8,7 @@ Only reads release archives; never installs or executes package code.
 from __future__ import annotations
 
 import argparse
+from collections import namedtuple
 from email.parser import BytesParser
 import gzip
 import hashlib
@@ -206,15 +207,30 @@ def refresh_entry(entry, version):
     return updated, notice
 
 
-def plan_refresh(root, package, version):
-    matches = []
+_Recipe = namedtuple("_Recipe", "path manifest index entry")
+
+
+def _recipe_index(root, *, all_schemas):
+    recipes = {}
     for path in root.glob("*-notices/provenance.json"):
         manifest = json.loads(path.read_text())
-        if manifest.get("schema_version") != 1:
+        if not all_schemas and manifest.get("schema_version") != 1:
             continue
         for index, entry in enumerate(manifest.get("packages", [])):
-            if "metadata_directory" in entry and _name_key(entry["name"]) == _name_key(package):
-                matches.append((path, manifest, index, entry))
+            if "metadata_directory" in entry:
+                key = _name_key(entry["name"])
+                recipes.setdefault(key, []).append(_Recipe(path, manifest, index, entry))
+    return recipes
+
+
+def plan_refresh(root, package, version):
+    recipes = _recipe_index(root, all_schemas=False)
+    return _plan_refresh(recipes.get(_name_key(package), []), version)
+
+
+def _plan_refresh(current, version):
+    # Discovery and version checks include all schemas. Only schema 1 can be refreshed.
+    matches = [recipe for recipe in current if recipe.manifest.get("schema_version") == 1]
     if len(matches) != 1:
         raise ValueError("expected one reviewed Python notice recipe for this package")
     path, manifest, index, entry = matches[0]
@@ -222,6 +238,8 @@ def plan_refresh(root, package, version):
     if target.parent != path.parent or target.is_symlink() or path.is_symlink():
         raise ValueError("unsafe evidence target")
     updated, notice = refresh_entry(entry, version)
+    # Each plan starts from the original evidence, even for a shared manifest.
+    manifest = dict(manifest, packages=manifest["packages"].copy())
     manifest["packages"][index] = updated
     encoded = json.dumps(manifest, indent=2) + "\n"
     changed = path.read_text() != encoded or (notice is not None and target.read_bytes() != notice)
@@ -245,11 +263,10 @@ def refresh(root, package, version, check=False):
 
 
 def installed_versions(root, site):
-    recipes = {}
-    for path in root.glob("*-notices/provenance.json"):
-        for entry in json.loads(path.read_text()).get("packages", []):
-            if "metadata_directory" in entry:
-                recipes[_name_key(entry["name"])] = entry["name"]
+    return _installed_versions(_recipe_index(root, all_schemas=True), site)
+
+
+def _installed_versions(recipes, site):
     found = {}
     for path in site.glob("*.dist-info/METADATA"):
         metadata = BytesParser().parsebytes(path.read_bytes())
@@ -257,7 +274,7 @@ def installed_versions(root, site):
         if len(names) != 1 or _name_key(names[0]) not in recipes:
             continue
         values, _ = identity(path.read_bytes())
-        name = recipes[_name_key(values["Name"])]
+        name = recipes[_name_key(values["Name"])][-1].entry["name"]
         if name in found:
             raise ValueError("ambiguous installed distribution")
         found[name] = values["Version"]
@@ -281,16 +298,14 @@ def main():
     if bool(args.package) != bool(args.version) or bool(args.package) == bool(args.site_packages):
         parser.error("supply --package and --version, or --site-packages")
     try:
-        versions = installed_versions(args.evidence_root, args.site_packages) if args.site_packages else {args.package: args.version}
+        recipes = _recipe_index(args.evidence_root, all_schemas=bool(args.site_packages or args.if_version_changed))
+        versions = _installed_versions(recipes, args.site_packages) if args.site_packages else {args.package: args.version}
         plans = []
         for package, version in versions.items():
-            if args.if_version_changed:
-                current = [entry for path in args.evidence_root.glob("*-notices/provenance.json")
-                           for entry in json.loads(path.read_text()).get("packages", [])
-                           if "metadata_directory" in entry and _name_key(entry["name"]) == _name_key(package)]
-                if len(current) == 1 and current[0]["version"] == version:
-                    continue
-            plans.append(plan_refresh(args.evidence_root, package, version))
+            current = recipes.get(_name_key(package), [])
+            if args.if_version_changed and len(current) == 1 and current[0].entry["version"] == version:
+                continue
+            plans.append(_plan_refresh(current, version))
         changed = apply_plans(plans, args.check)
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"Notice refresh failed: {exc}\n")
