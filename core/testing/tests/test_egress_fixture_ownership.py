@@ -39,7 +39,7 @@ def view(monkeypatch):
 
 
 @contextmanager
-def owner(kind, *, pin=True, patch_type=pytest.MonkeyPatch):
+def _owner(kind, *, pin=True, patch_type=pytest.MonkeyPatch):
     if kind == 'root':
         scope = _root_fixture()()
         try:
@@ -89,7 +89,7 @@ def test_borrowed_flags_and_cache_identity(kind, enabled, original, mode, view):
     expected = None if borrowed is None else dict(borrowed)
     before = _snapshot()
     try:
-        with owner(kind):
+        with _owner(kind):
             assert view._enabled is False
             assert view._original_proxy_env is None
             with pytest.MonkeyPatch.context() as patch:
@@ -130,7 +130,7 @@ def test_direct_env_writes_restore_presence(kind, name, initial, mode, view, mon
     view._enabled, view._original_proxy_env = False, None
     before = _snapshot()
     try:
-        with owner(kind):
+        with _owner(kind):
             with pytest.MonkeyPatch.context() as patch:
                 patch.setenv(name, 'body')
                 if mode == 'undo':
@@ -160,7 +160,7 @@ def test_partial_env_publication_restores_everything(name, error, view):
             super().setenv(key, value, *args, **kwargs)
 
     with pytest.raises(error):
-        with owner('shared', patch_type=InterruptedPatch):
+        with _owner('shared', patch_type=InterruptedPatch):
             pass
     assert view._enabled is True
     assert view._original_proxy_env is borrowed
@@ -188,7 +188,7 @@ def test_flag_publication_is_locked_and_unwinds(kind, field, error, view):
     view.__class__ = CheckedModule
     try:
         with pytest.raises(error):
-            with owner(kind):
+            with _owner(kind):
                 pass
         assert view._enabled is True
         assert view._original_proxy_env is borrowed
@@ -200,7 +200,7 @@ def test_flag_publication_is_locked_and_unwinds(kind, field, error, view):
 @pytest.mark.parametrize('pin', [False, True])
 def test_ollama_pin_is_optional_and_restored(pin, view, monkeypatch):
     monkeypatch.setenv('OLLAMA_HOST', 'http://caller.invalid:11434')
-    with owner('shared', pin=pin):
+    with _owner('shared', pin=pin):
         assert os.environ['OLLAMA_HOST'] == (llm_env.DEFAULT_OLLAMA_HOST if pin else 'http://caller.invalid:11434')
     assert os.environ['OLLAMA_HOST'] == 'http://caller.invalid:11434'
 
@@ -308,7 +308,7 @@ def test_env_restoration_finishes_after_one_callback_error(view, monkeypatch):
     private.environ = EnvironmentView()
     monkeypatch.setattr(llm_env, 'os', private, raising=False)
     with pytest.raises(RuntimeError, match='after environment restoration'):
-        with owner('root'):
+        with _owner('root'):
             for name in (*llm_env.PROXY_ENV_VARS, 'OLLAMA_HOST'):
                 actual[name] = 'owned'
             armed = True
@@ -354,7 +354,7 @@ def test_reset_callback_failure_preserves_caller(fail_at, error, view):
 
     view._reset_for_tests = reset
     with pytest.raises(error):
-        with owner('shared'):
+        with _owner('shared'):
             view._original_proxy_env = {'NO_PROXY': 'owned'}
             os.environ['NO_PROXY'] = 'owned'
     assert view._enabled is True
