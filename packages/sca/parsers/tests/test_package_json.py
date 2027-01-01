@@ -92,6 +92,45 @@ def test_scoped_package_keeps_at_prefix_and_purl(tmp_path: Path) -> None:
     assert d.purl == "pkg:npm/@types/node@20.10.0"
 
 
+def test_partial_versions_are_unversioned_wildcards(tmp_path: Path) -> None:
+    specs = ("1", "v1", "1.x", "1.X", "1.*", "1.x.x",
+             "1.2", "v1.2", "1.2.x", "1.2.X", "v1.2.*", "npm:1.2")
+    entries = {f"dep-{i}": spec for i, spec in enumerate(specs)}
+    p = _write(tmp_path, {"dependencies": entries})
+    deps = {d.name: d for d in parse(p)}
+    assert deps.keys() == entries.keys()
+    for name, spec in entries.items():
+        d = deps[name]
+        assert d.pin_style is PinStyle.WILDCARD, spec
+        assert d.version is None
+        assert d.purl == f"pkg:npm/{name}"
+        assert d.alias_name is None
+        assert d.declared_in == p
+        assert (d.version_floor, d.version_ceiling) == (
+            ("1.2.0", "1.3.0") if "1.2" in spec else ("1.0.0", "2.0.0")
+        )
+
+
+def test_partial_alias_keeps_target_and_install_name(tmp_path: Path) -> None:
+    p = _write(tmp_path, {"dependencies": {"legacy": "npm:@scope/real@1.2.X"}})
+    [d] = parse(p)
+    assert d.name == "@scope/real"
+    assert d.alias_name == "legacy"
+    assert d.pin_style is PinStyle.WILDCARD
+    assert d.version is None
+    assert d.purl == "pkg:npm/@scope/real"
+    assert (d.version_floor, d.version_ceiling) == ("1.2.0", "1.3.0")
+
+
+def test_complete_versions_with_x_in_suffix_stay_exact(tmp_path: Path) -> None:
+    entries = {"pre": "1.2.3-beta.x", "build": "v1.2.3+build.X"}
+    p = _write(tmp_path, {"dependencies": entries})
+    deps = {d.name: d for d in parse(p)}
+    for name, spec in entries.items():
+        assert deps[name].pin_style is PinStyle.EXACT
+        assert deps[name].version == spec
+
+
 def test_git_url_is_classified_as_git(tmp_path: Path) -> None:
     p = _write(tmp_path, {
         "dependencies": {

@@ -103,6 +103,12 @@ _RANGE_MARKERS = ("<", ">", "=", "|", " - ")
 # or build number) than a commit that happens to spell only digits;
 # require at least one hex LETTER before classifying as a git pin.
 _HEX_SHA = re.compile(r"^(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}$", re.IGNORECASE)
+# npm x-ranges omit a minor or patch component or use a wildcard in
+# its place. Match whole components so suffixes like "-beta.x" stay exact.
+_COMPONENT = r"(?:0|[1-9][0-9]*)"
+_PARTIAL_VERSION = re.compile(
+    rf"v?{_COMPONENT}(?:\.(?:{_COMPONENT}|[xX*])(?:\.[xX*])?)?"
+)
 _BARE_VERSION = re.compile(r"^v?\d+(?:\.\d+){0,2}(?:[-+].+)?$")
 
 
@@ -497,6 +503,10 @@ def _classify(spec: str) -> tuple[PinStyle, str | None, str | None]:
                 return PinStyle.UNKNOWN, None, None
             # ``npm:<range>`` protocol form — classify the range for
             # the declared name itself.
+            # A bare numeric protocol token like npm:2048 historically
+            # records a version of the declared package.
+            if rest.isascii() and rest.isdecimal():
+                return PinStyle.EXACT, rest, None
             pin, ver, _ = _classify(rest)
             return pin, ver, None
         target, inner_spec = split
@@ -550,6 +560,13 @@ def _classify(spec: str) -> tuple[PinStyle, str | None, str | None]:
     # for resolved git installs without a prefix — rare in package.json).
     if _HEX_SHA.match(spec):
         return PinStyle.GIT, spec, None
+
+    # Preserve the existing treatment of all-digit SHA-shaped build
+    # numbers (e.g. 1234567) as exact versions.
+    if _PARTIAL_VERSION.fullmatch(spec) and not (
+        spec.isdecimal() and 7 <= len(spec) <= 40
+    ):
+        return PinStyle.WILDCARD, None, None
 
     if _BARE_VERSION.match(spec):
         return PinStyle.EXACT, spec, None
