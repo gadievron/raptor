@@ -52,7 +52,7 @@ def _owned_local_probe_modules(monkeypatch):
 
 
 
-def closed(fd):
+def _closed(fd):
     with pytest.raises(OSError) as raised:
         os.fstat(fd)
     assert raised.value.errno == errno.EBADF
@@ -89,7 +89,7 @@ def test_failed_fork_releases_both_pipe_ends(monkeypatch, failure):
         assert raised.value is failure
     assert len(fds) == 2
     for fd in fds:
-        closed(fd)
+        _closed(fd)
 
 
 @pytest.fixture
@@ -129,7 +129,7 @@ def test_verdict_requires_successful_byte_and_clean_exit(verdict_fixture, byte, 
     verdict[0], exit_status[0] = byte, status
     assert landlock._fork_and_run_selftest(None, 1, "probe", "grant", "file") is expected
     for fd in fds:
-        closed(fd)
+        _closed(fd)
 
 
 def test_interrupted_verdict_read_retries_without_losing_byte(verdict_fixture, monkeypatch):
@@ -147,7 +147,7 @@ def test_interrupted_verdict_read_retries_without_losing_byte(verdict_fixture, m
     assert landlock._fork_and_run_selftest(None, 1, "probe", "grant", "file") is True
     assert len(calls) == 2
     for fd in fds:
-        closed(fd)
+        _closed(fd)
 
 
 def test_failed_writer_close_is_not_retried(verdict_fixture, monkeypatch):
@@ -166,7 +166,7 @@ def test_failed_writer_close_is_not_retried(verdict_fixture, monkeypatch):
         assert landlock._fork_and_run_selftest(None, 1, "probe", "grant", "file") is False
     assert calls.count(fds[1]) == 1
     for fd in fds:
-        closed(fd)
+        _closed(fd)
 
 
 @pytest.mark.parametrize("failure", [OSError(errno.EIO, "read failed"), ChildProcessError(errno.ECHILD, "callback error"), KeyboardInterrupt()])
@@ -288,7 +288,7 @@ def test_real_probe_child_and_artifacts_are_cleaned(monkeypatch, tmp_path, phase
         with pytest.raises(ChildProcessError):
             os.waitpid(children[0], os.WNOHANG)
         for fd in fds:
-            closed(fd)
+            _closed(fd)
         assert not list(tmp_path.iterdir())
     finally:
         for pid in children:
