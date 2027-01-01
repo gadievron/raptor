@@ -1,5 +1,6 @@
 """Offline inventory distributions with explicit scopes and overlapping operands."""
 from collections import Counter
+from functools import lru_cache
 
 from core.license.spdx import split_compound_expression
 
@@ -11,6 +12,11 @@ def ecosystem(row):
 
 
 def statistics(inventory, records):
+    @lru_cache(maxsize=128)
+    def claim_operands(claim):
+        expression = claim.replace("(", " ").replace(")", " ")
+        return split_compound_expression(expression) or (claim.strip(),)
+
     scopes = {}
     for scope in sorted({row.scope for row in records}):
         rows = [row for row in records if row.scope == scope]
@@ -19,7 +25,7 @@ def statistics(inventory, records):
             expressions.update(set(row.declarations) or {"not declared"})
             values = set()
             for claim in row.declarations:
-                values.update(value.strip() for value in (split_compound_expression(claim.replace("(", " ").replace(")", " ")) or [claim]))
+                values.update(claim_operands(claim))
             operands.update(values or {"not declared"})
         scopes[scope] = {"records": len(rows), "license_expressions": dict(sorted(expressions.items())),
                          "license_operands": dict(sorted(operands.items())),
