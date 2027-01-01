@@ -232,7 +232,7 @@ jobs:
         with:
           name: wsl-verify-facts
           path: wsl-verify-artifact/
-          retention-days: 14
+          retention-days: &wsl-checklist-days 14
           if-no-files-found: warn
 
   wsl-tests:
@@ -450,7 +450,7 @@ jobs:
         with:
           name: wsl-verify-sandbox
           path: wsl-verify-artifact/
-          retention-days: 14
+          retention-days: *wsl-checklist-days
           if-no-files-found: warn
 
   wsl1-capture:
@@ -538,7 +538,7 @@ jobs:
         with:
           name: wsl-verify-wsl1
           path: wsl-verify-artifact/
-          retention-days: 14
+          retention-days: *wsl-checklist-days
           if-no-files-found: warn
 
   wsl1-report-unavailable:
