@@ -17,9 +17,7 @@ import os
 from pathlib import Path
 import re
 import tarfile
-from urllib.error import HTTPError
 from urllib.parse import quote, urlparse
-from urllib.request import urlopen
 
 
 SPEC = importlib.util.spec_from_file_location("install_npm_notices", Path(__file__).with_name("install-npm-notices.py"))
@@ -33,6 +31,8 @@ MAX_TEXT = 1024 * 1024
 
 
 def fetch(url):
+    from urllib.request import urlopen
+
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in {"registry.npmjs.org", "raw.githubusercontent.com"}:
         raise ValueError("unsupported upstream URL")
@@ -227,6 +227,8 @@ def refresh_entry(entry, package, installed, previous_notice=None):
         raise ValueError("unsupported notice recipe")
     verified = verify_payload(package, files, entry)
     if entry["source_kind"] == "pinned_upstream_repository":
+        from urllib.error import HTTPError
+
         commit = metadata.get("gitHead", "")
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise ValueError("release lacks a pinned repository commit")
