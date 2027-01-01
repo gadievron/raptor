@@ -65,7 +65,7 @@ def writer(tmp_path, monkeypatch):
             sqlite3.Connection.close(con)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.closes == len(state.connections) == 1
     with pytest.raises(sqlite3.ProgrammingError, match='closed'):
         state.connections[0].execute('SELECT 1')
@@ -77,7 +77,7 @@ def test_native_insert_refusal_survives_secondary_close(writer):
     with pytest.raises(sqlite3.DatabaseError) as caught:
         gh._write_metadata_db(writer.path, [writer.item])
     assert caught.value is writer.native_error
-    assert_retired(writer)
+    _assert_retired(writer)
 
 
 @pytest.mark.parametrize('phase', ['schema', 'commit'])
@@ -90,7 +90,7 @@ def test_write_failure_keeps_primary_identity(writer, phase, primary, cleanup):
     with pytest.raises(primary) as caught:
         gh._write_metadata_db(writer.path, [writer.item])
     assert caught.value is writer.primary
-    assert_retired(writer)
+    _assert_retired(writer)
     if phase == 'commit':
         # An error raised after native commit does not undo committed data.
         assert load_pairs(writer.path)[0].fix_hash == writer.item.fix_hash
@@ -102,7 +102,7 @@ def test_fresh_close_failure_stays_visible_after_commit(writer, cleanup):
     with pytest.raises(cleanup) as caught:
         gh._write_metadata_db(writer.path, [writer.item])
     assert caught.value is writer.cleanup
-    assert_retired(writer)
+    _assert_retired(writer)
     assert load_pairs(writer.path)[0].fix_hash == writer.item.fix_hash
 
 
@@ -110,7 +110,7 @@ def test_fresh_close_failure_stays_visible_after_commit(writer, cleanup):
 def test_healthy_writer_remains_loader_compatible(writer, empty):
     writer.path.write_bytes(b'old destination is replaced')
     assert gh._write_metadata_db(writer.path, [] if empty else [writer.item, writer.item]) is None
-    assert_retired(writer)
+    _assert_retired(writer)
     pairs = load_pairs(writer.path)
     assert len(pairs) == (0 if empty else 1)
     if not empty:

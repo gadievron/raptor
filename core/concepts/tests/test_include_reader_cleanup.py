@@ -64,7 +64,7 @@ def includes(tmp_path, monkeypatch):
             assert path.read_bytes() == payload
 
 
-def retired(includes):
+def _retired(includes):
     assert includes.reads == [(library._MAX_SOURCE_READ_BYTES, includes.payload)]
     assert includes.closes == 1 and all(stream.closed for stream in includes.streams)
     with pytest.raises(OSError) as caught:
@@ -80,7 +80,7 @@ def test_harvest_read_error_survives_consumed_close(includes, primary, cleanup):
     with pytest.raises(primary) as caught:
         includes.run()
     assert caught.value is includes.primary
-    retired(includes)
+    _retired(includes)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt])
@@ -92,19 +92,19 @@ def test_harvest_fresh_close_keeps_policy(includes, cleanup):
         with pytest.raises(cleanup) as caught:
             includes.run()
         assert caught.value is includes.cleanup
-    retired(includes)
+    _retired(includes)
 
 
 def test_harvest_read_oserror_still_skips_file(includes):
     includes.primary = OSError('after actual source read')
     includes.cleanup = KeyboardInterrupt('after consumed source close')
     assert includes.run() == set()
-    retired(includes)
+    _retired(includes)
 
 
 def test_harvest_healthy_headers_and_extension_filter(includes):
     assert includes.run() == {'stdio.h', 'sys/socket.h'}
-    retired(includes)
+    _retired(includes)
 
 
 def test_harvest_missing_source_remains_empty(includes):
