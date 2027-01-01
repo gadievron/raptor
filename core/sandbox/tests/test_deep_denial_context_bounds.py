@@ -18,7 +18,7 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
 
 
-def write_summary(run, cmd='owned-command', stamp=UTC, *, signed=False):
+def _write_summary(run, cmd='owned-command', stamp=UTC, *, signed=False):
     records = [{'type': 'write', 'path': '/tmp/owned', 'cmd': cmd, 'ts': stamp}]
     payload = {'run_dir': str(run), 'total_denials': 1, 'by_type': {'write': 1},
                'denials': records}
@@ -36,7 +36,7 @@ def write_summary(run, cmd='owned-command', stamp=UTC, *, signed=False):
 @pytest.mark.parametrize('length', [299, 300, 2000], ids=['under', 'exact', 'over'])
 def test_command_escaping_only_processes_the_visible_prefix(tmp_path, monkeypatch, pattern, length):
     command = (pattern * ((length + len(pattern) - 1) // len(pattern)))[:length]
-    path = write_summary(tmp_path, command, signed=True)
+    path = _write_summary(tmp_path, command, signed=True)
     original_bytes = path.read_bytes()
     original_escape = deep.escape_nonprintable
     expected = original_escape(command)[:300]
@@ -59,7 +59,7 @@ def test_command_escaping_only_processes_the_visible_prefix(tmp_path, monkeypatc
                          ids=['true', 'false', 'array', 'object', 'invalid-string',
                               'control-string', 'nan', 'infinity', 'overflow', 'out-of-range'])
 def test_malformed_timestamp_does_not_hide_command_or_claim_a_time(tmp_path, stamp):
-    path = write_summary(tmp_path, stamp=stamp)
+    path = _write_summary(tmp_path, stamp=stamp)
     original_bytes = path.read_bytes()
     assert deep._denial_context(tmp_path, allow_legacy=True) == ['owned-command']
     assert path.read_bytes() == original_bytes
@@ -74,7 +74,7 @@ def test_malformed_timestamp_does_not_hide_command_or_claim_a_time(tmp_path, sta
     pytest.param('2026-11-06T12:00:00.125000+00:00', datetime(2026, 11, 6, 12, 0, 0, 125000, tzinfo=timezone.utc).timestamp(), id='fractional-iso'),
 ])
 def test_supported_timestamps_keep_their_instant(tmp_path, stamp, expected_epoch):
-    write_summary(tmp_path, stamp=stamp, signed=True)
+    _write_summary(tmp_path, stamp=stamp, signed=True)
     line = deep._denial_context(tmp_path)[0]
     assert line.endswith(' owned-command')
     displayed = line[3:line.index(']')]
@@ -91,7 +91,7 @@ def test_supported_timestamps_keep_their_instant(tmp_path, stamp, expected_epoch
     '2026-11-06\x1b12:00:00.125000+00:00',
 ], ids=['long-fraction', 'control-separator'])
 def test_valid_nonstandard_timestamp_is_bounded_and_inert(tmp_path, stamp):
-    write_summary(tmp_path, stamp=stamp, signed=True)
+    _write_summary(tmp_path, stamp=stamp, signed=True)
     line = deep._denial_context(tmp_path)[0]
     assert len(line) <= 337
     assert '\x1b' not in line
@@ -99,13 +99,13 @@ def test_valid_nonstandard_timestamp_is_bounded_and_inert(tmp_path, stamp):
 
 
 def test_missing_timestamp_and_default_provenance_gate_are_preserved(tmp_path):
-    write_summary(tmp_path, stamp=None)
+    _write_summary(tmp_path, stamp=None)
     assert deep._denial_context(tmp_path) == []
     assert deep._denial_context(tmp_path, allow_legacy=True) == ['owned-command']
 
 
 def test_full_advisory_uses_clean_context_without_modifying_evidence(tmp_path):
-    evidence = write_summary(tmp_path, stamp={'not-timestamp': 'unusable'}, signed=True)
+    evidence = _write_summary(tmp_path, stamp={'not-timestamp': 'unusable'}, signed=True)
     evidence_bytes = evidence.read_bytes()
     rules = {'run_dir': str(tmp_path), 'verdict': 'notable',
              'signals': [{'type': 'volume_anomaly', 'severity': 'medium',
@@ -131,7 +131,7 @@ def test_full_advisory_uses_clean_context_without_modifying_evidence(tmp_path):
                                   '9999-12-31T23:59:59.999999+00:00'],
                          ids=['minimum-year', 'maximum-year'])
 def test_iso_extremes_preserve_microseconds_without_float_roundtrip(tmp_path, stamp):
-    write_summary(tmp_path, stamp=stamp, signed=True)
+    _write_summary(tmp_path, stamp=stamp, signed=True)
     line = deep._denial_context(tmp_path)[0]
     displayed = line[3:line.index(']')]
     assert datetime.fromisoformat(displayed) == datetime.fromisoformat(stamp)

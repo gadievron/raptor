@@ -16,7 +16,7 @@ def good(**fields):
     }
 
 
-def write_events(tmp_path, events):
+def _write_events(tmp_path, events):
     (tmp_path / "proxy-events.jsonl").write_text(
         "\n".join(json.dumps(event) for event in events) + "\n",
         encoding="utf-8",
@@ -34,7 +34,7 @@ def write_events(tmp_path, events):
     ("bytes_c2u", float("nan")), ("bytes_c2u", float("inf")),
 ])
 def test_malformed_record_does_not_hide_valid_neighbors(tmp_path, field, value):
-    write_events(tmp_path, [good(), good(**{field: value}), good(result="denied_host")])
+    _write_events(tmp_path, [good(), good(**{field: value}), good(result="denied_host")])
     result = summary.finalize_egress_summary(tmp_path)
     assert result is not None
     assert result["total_connections"] == 2
@@ -47,13 +47,13 @@ def test_malformed_record_does_not_hide_valid_neighbors(tmp_path, field, value):
 
 
 def test_only_malformed_records_produce_no_summary(tmp_path):
-    write_events(tmp_path, [{}, good(host=[]), good(bytes_c2u=-5)])
+    _write_events(tmp_path, [{}, good(host=[]), good(bytes_c2u=-5)])
     assert summary.finalize_egress_summary(tmp_path) is None
     assert not (tmp_path / summary.EGRESS_SUMMARY_FILE).exists()
 
 
 def test_nullable_fields_and_refused_port_diagnostics_are_retained(tmp_path):
-    write_events(tmp_path, [
+    _write_events(tmp_path, [
         good(host=None, port=None, bytes_u2c=None, bytes_c2u=None),
         good(port=-1, result="bad_request"),
         good(port=65536, result="bad_request"),
@@ -70,7 +70,7 @@ def test_nullable_fields_and_refused_port_diagnostics_are_retained(tmp_path):
     ("example.test", 0, "example.test"),
 ])
 def test_distinct_endpoints_cannot_collide(tmp_path, host, port, other_host):
-    write_events(tmp_path, [
+    _write_events(tmp_path, [
         good(host=host, port=port),
         good(host=other_host, port=None, result="bad_request"),
         good(host=host, port=port),
@@ -85,7 +85,7 @@ def test_distinct_endpoints_cannot_collide(tmp_path, host, port, other_host):
 
 
 def test_decoder_recursion_failure_does_not_end_reading(tmp_path, monkeypatch):
-    write_events(tmp_path, [good(), good(), good()])
+    _write_events(tmp_path, [good(), good(), good()])
     real_loads = json.loads
     calls = []
 
@@ -102,6 +102,6 @@ def test_decoder_recursion_failure_does_not_end_reading(tmp_path, monkeypatch):
 
 
 def test_unknown_string_result_remains_a_failed_connection(tmp_path):
-    write_events(tmp_path, [good(result="future_failure")])
+    _write_events(tmp_path, [good(result="future_failure")])
     result = summary.summarise_egress(tmp_path)
     assert result["total_connections"] == result["failed"] == 1
