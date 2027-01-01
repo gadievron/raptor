@@ -42,7 +42,7 @@ def warnings(caplog):
     return [r for r in caplog.records if r.name == summary.__name__ and r.levelno >= logging.WARNING]
 
 
-def assert_safe(records, layout, label):
+def _assert_safe(records, layout, label):
     assert records and any(label in r.getMessage() for r in records)
     for record in records:
         rendered = logging.Formatter('%(message)s').format(record)
@@ -144,7 +144,7 @@ def test_finalization_io_warnings_keep_retained_evidence(owned, monkeypatch, req
         label = 'failed to rename' if stage == 'rename' else 'failed to open' if stage == 'open' else 'failed to read'
     records = warnings(caplog)
     assert len(records) == (2 if stage.startswith('write') else 1)
-    assert_safe(records, layout, label)
+    _assert_safe(records, layout, label)
 
 
 @pytest.mark.parametrize('kind', ['corrupt', 'unverified', 'mixed'])
@@ -183,7 +183,7 @@ def test_integrity_warning_keeps_summary_flags_and_native_paths(owned, caplog, k
         else:
             assert 'total_floor_refusals' not in result
             label = 'recorded by another process'
-    assert_safe(warnings(caplog), layout, label)
+    _assert_safe(warnings(caplog), layout, label)
 
 
 @pytest.mark.parametrize('kind', ['pending', 'missing', 'altered', 'restore-error'])
@@ -219,7 +219,7 @@ def test_marker_recovery_warnings_keep_parent_payload_and_sticky_state(owned, mo
     assert json.loads(marker.read_text()) == payload
     assert summary.reassert_audit_degraded(run) is (kind != 'pending')
     label = 'pending marker retry failed' if kind == 'pending' else 'MARKER TAMPER SUSPECTED'
-    assert_safe(records, layout, label)
+    _assert_safe(records, layout, label)
 
 
 @pytest.mark.parametrize('kind', ['summary', 'marker'])

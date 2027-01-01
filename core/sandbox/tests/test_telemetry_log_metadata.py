@@ -37,7 +37,7 @@ def owned(tmp_path, monkeypatch, request, caplog):
     return key, private, request.param
 
 
-def assert_safe(caplog, layout, label):
+def _assert_safe(caplog, layout, label):
     records = [r for r in caplog.records if r.name == mac.logger.name]
     assert records
     assert any(label in r.getMessage() for r in records)
@@ -74,7 +74,7 @@ def test_key_failure_diagnostics(owned, monkeypatch, caplog, scenario):
         assert not list(key.parent.glob('*.tampered-*'))
         records = [r for r in caplog.records if r.name == mac.logger.name]
         assert [r.levelno for r in records] == [logging.WARNING, logging.DEBUG]
-        assert_safe(caplog, layout, 'refusing key')
+        _assert_safe(caplog, layout, 'refusing key')
     elif scenario == 'stable-short':
         key.write_bytes(b'k')
         key.chmod(0o600)
@@ -85,7 +85,7 @@ def test_key_failure_diagnostics(owned, monkeypatch, caplog, scenario):
         assert mac._load_or_create_key() is None
         assert key.read_bytes() == b'k'
         assert not list(key.parent.glob('*.tampered-*'))
-        assert_safe(caplog, layout, 'creation-race retry budget')
+        _assert_safe(caplog, layout, 'creation-race retry budget')
     elif scenario in {'quarantine-refused', 'quarantine', 'marker-failed'}:
         original = b'k' * mac._KEY_LEN
         key.write_bytes(original)
@@ -97,7 +97,7 @@ def test_key_failure_diagnostics(owned, monkeypatch, caplog, scenario):
             assert mac._load_or_create_key() is None
             assert key.read_bytes() == original
             assert not list(key.parent.glob('*.tampered-*'))
-            assert_safe(caplog, layout, 'quarantine failed')
+            _assert_safe(caplog, layout, 'quarantine failed')
             return
         if scenario == 'marker-failed':
             def refuse_marker(path, flags, *args):
@@ -121,7 +121,7 @@ def test_key_failure_diagnostics(owned, monkeypatch, caplog, scenario):
             assert 'mode 0644' in events[0]['reason']
         else:
             assert not mac.tamper_marker_path().exists()
-        assert_safe(caplog, layout, 'KEY TAMPER')
+        _assert_safe(caplog, layout, 'KEY TAMPER')
     elif scenario == 'publication':
         def disappear(fd, data):
             count = os.write(fd, data)
@@ -130,7 +130,7 @@ def test_key_failure_diagnostics(owned, monkeypatch, caplog, scenario):
         private.write = disappear
         assert mac._load_or_create_key() is None
         assert not key.exists()
-        assert_safe(caplog, layout, 'publication verification')
+        _assert_safe(caplog, layout, 'publication verification')
         private.write = os.write
         token = mac.mint({'kind': 'test'})
         assert token is not None
@@ -178,7 +178,7 @@ def test_key_failure_diagnostics(owned, monkeypatch, caplog, scenario):
         else:
             assert not key.exists()
             label = 'key descriptor cleanup failed'
-        assert_safe(caplog, layout, label)
+        _assert_safe(caplog, layout, label)
 
 
 def test_healthy_key_preserves_native_identity_and_metadata(owned, caplog):

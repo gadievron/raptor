@@ -39,7 +39,7 @@ def warnings(caplog):
     return [r for r in caplog.records if r.name == summary.__name__ and r.levelno >= logging.WARNING]
 
 
-def assert_safe(records, layout, label):
+def _assert_safe(records, layout, label):
     assert len(records) == 1
     record = records[0]
     rendered = logging.Formatter('%(message)s').format(record)
@@ -79,7 +79,7 @@ def test_native_open_failure_warns_once_and_retries(owned, monkeypatch, caplog):
     assert summary._evidence_next_open_attempt == 0.0
     assert handle.write_line('{"owned":"healthy"}\n') is True
     assert handle.path.read_bytes() == b'{"owned":"healthy"}\n'
-    assert_safe(failed, layout, 'cannot open evidence file')
+    _assert_safe(failed, layout, 'cannot open evidence file')
 
 
 @pytest.mark.parametrize('stage', ['loss-state', 'audit-marker'])
@@ -112,7 +112,7 @@ def test_resolution_failure_metadata_and_healthy_retry(owned, monkeypatch, caplo
     else:
         assert json.loads((run / summary.AUDIT_DEGRADED_FILE).read_text())['reason'] == 'owned marker reason'
         label = 'cannot resolve run directory'
-    assert_safe(failed, layout, label)
+    _assert_safe(failed, layout, label)
 
 
 def prepare_append(run, monkeypatch):
@@ -183,7 +183,7 @@ def test_append_io_warning_preserves_loss_refusals_and_events(owned, monkeypatch
         assert {r['reason'] for r in result['floor_refusals']} == {'owned refusal', 'recovered refusal'}
         assert str(run.resolve()) not in summary._floor_refusals
         label = 'record_floor_refusal: failed to append JSONL'
-    assert_safe(failed, layout, label)
+    _assert_safe(failed, layout, label)
 
 
 @pytest.mark.parametrize('kind', ['denial', 'refusal'])
@@ -247,7 +247,7 @@ def test_marker_serialization_warning_preserves_retry(owned, caplog, error_type)
     payload = json.loads((run / summary.AUDIT_DEGRADED_FILE).read_text())
     assert payload['reason'] == CONTROL
     assert payload['instructions'] == 'owned instructions'
-    assert_safe(failed, layout, 'marker serialization failed')
+    _assert_safe(failed, layout, 'marker serialization failed')
 
 
 @pytest.mark.parametrize('failure', ['native', 'oserror', 'valueerror', 'typeerror'])
@@ -287,4 +287,4 @@ def test_marker_write_warning_retains_exact_payload_for_retry(owned, caplog, fai
     assert target.read_bytes() == expected
     assert entry['persisted'] is True
     assert entry['restored'] is False
-    assert_safe(failed, layout, 'marker write failed; retaining state')
+    _assert_safe(failed, layout, 'marker write failed; retaining state')

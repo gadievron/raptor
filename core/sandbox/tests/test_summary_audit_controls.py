@@ -26,7 +26,7 @@ def owned(tmp_path, monkeypatch):
     return run
 
 
-def write_summary(run, rows):
+def _write_summary(run, rows):
     audit = run / evidence.AUDIT_SUBDIR
     audit.mkdir(exist_ok=True)
     path = audit / summary.DENIALS_FILE
@@ -40,7 +40,7 @@ def write_summary(run, rows):
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_control_only_stream_has_zero_enforcement_denials(owned, kind):
-    result = write_summary(owned, [{"type": kind}])
+    result = _write_summary(owned, [{"type": kind}])
     assert result["total_denials"] == 0
     assert result["denials"] == [] and result["by_type"] == {}
     assert result["audit_capture"]["by_type"] == {kind: 1}
@@ -53,7 +53,7 @@ def test_mixed_denials_allowed_events_and_controls_are_accounted_separately(owne
             {"type": "write", "path": "/owned/allowed", "verdict": "allow"},
             {"type": "category_budget_exceeded", "category": "read"},
             {"type": "audit_summary", "dropped_by_category": {"read": 7}}]
-    result = write_summary(owned, rows)
+    result = _write_summary(owned, rows)
     assert result["total_denials"] == 1 and result["by_type"] == {"read": 1}
     assert result["total_allowed_reports"] == 1 and result["allowed_by_type"] == {"write": 1}
     assert result["audit_capture"]["records"] == 2
@@ -70,7 +70,7 @@ def test_mixed_denials_allowed_events_and_controls_are_accounted_separately(owne
     {"append_failures": 2}, {"reader_drained": "false"},
 ])
 def test_persisted_capture_loss_cannot_report_clean(owned, status):
-    result = write_summary(owned, [{"type": "audit_summary", **status}])
+    result = _write_summary(owned, [{"type": "audit_summary", **status}])
     report = triage.triage_run(owned, allow_legacy=False)
     assert report["verdict"] == triage.VERDICT_NOTABLE
     assert report["inputs"]["integrity"]["sandbox_summary"] == triage._INTEGRITY_VERIFIED
@@ -80,7 +80,7 @@ def test_persisted_capture_loss_cannot_report_clean(owned, status):
 
 
 def test_summary_reported_drops_are_visible_without_markers(owned):
-    write_summary(owned, [{"type": "audit_summary", "dropped_by_category": {"read": 4}}])
+    _write_summary(owned, [{"type": "audit_summary", "dropped_by_category": {"read": 4}}])
     report = triage.triage_run(owned, allow_legacy=False)
     assert report["verdict"] == triage.VERDICT_NOTABLE
     assert any(signal["type"] == "volume_anomaly" for signal in report["signals"])
@@ -88,7 +88,7 @@ def test_summary_reported_drops_are_visible_without_markers(owned):
 
 
 def test_healthy_capture_only_is_a_clean_zero_denial_report(owned):
-    result = write_summary(owned, [{"type": "audit_summary", "reader_drained": True,
+    result = _write_summary(owned, [{"type": "audit_summary", "reader_drained": True,
                                    "producer_reaped": True, "lineage_stopped": True,
                                    "stdout_closed": True}])
     report = triage.triage_run(owned, allow_legacy=False)
@@ -100,7 +100,7 @@ def test_healthy_capture_only_is_a_clean_zero_denial_report(owned):
 
 @pytest.mark.parametrize("mutation", ["strip", "clear-loss", "count", "invalid"])
 def test_capture_metadata_is_bound_to_the_summary_token(owned, mutation):
-    result = write_summary(owned, [{"type": "audit_summary", "reader_drained": False}])
+    result = _write_summary(owned, [{"type": "audit_summary", "reader_drained": False}])
     changed = deepcopy(result)
     if mutation == "strip":
         changed.pop("audit_capture")
@@ -117,7 +117,7 @@ def test_capture_metadata_is_bound_to_the_summary_token(owned, mutation):
 
 
 def test_metadata_digest_is_independent_of_dictionary_order(owned):
-    result = write_summary(owned, [{"type": "audit_summary"}])
+    result = _write_summary(owned, [{"type": "audit_summary"}])
     result["audit_capture"] = dict(reversed(list(result["audit_capture"].items())))
     verified, integrity = triage._verify_summary(result, mac.run_binding(owned), allow_legacy=False)
     assert verified is result and integrity == triage._INTEGRITY_VERIFIED
@@ -134,6 +134,6 @@ def test_pre_metadata_token_keeps_its_original_fields_and_verifies(owned):
 
 
 def test_unknown_event_type_is_not_hidden_by_a_control_prefix(owned):
-    result = write_summary(owned, [{"type": "audit_future_event", "path": "/owned/event"}])
+    result = _write_summary(owned, [{"type": "audit_future_event", "path": "/owned/event"}])
     assert result["total_denials"] == 1 and "audit_capture" not in result
     assert result["denials"][0]["type"] == "audit_future_event"
