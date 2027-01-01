@@ -173,7 +173,9 @@ def parse_wheel_filename(filename: str) -> list[WheelTag]:
     # PEP 425: 5 or 6 parts after the split.
     #   5 — no build-tag:   name-version-python-abi-platform
     #   6 — with build-tag: name-version-build-python-abi-platform
-    if len(parts) < 5:
+    if len(parts) not in (5, 6) or not all(parts):
+        return []
+    if len(parts) == 6 and parts[2][0] not in "0123456789":
         return []
     platform_tag_joined = parts[-1]
     # The platform position can be a ``.``-joined set of tags.

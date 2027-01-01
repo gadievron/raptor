@@ -112,3 +112,22 @@ def test_build_tagged_wheel() -> None:
     )
     assert tags[0].arch == "x86_64"
     assert tags[0].libc == LibcVersion("glibc", (2, 17))
+
+
+def test_invalid_wheel_components() -> None:
+    assert parse_wheel_filename("demo-1-abc-py3-none-win32.whl") == []
+    assert parse_wheel_filename("demo-1-2-3-py3-none-win32.whl") == []
+    for stem in ("demo-1-py3-none-win32", "demo-1-2-py3-none-win32"):
+        parts = stem.split("-")
+        for index in range(len(parts)):
+            incomplete = parts.copy()
+            incomplete[index] = ""
+            assert parse_wheel_filename("-".join(incomplete) + ".whl") == []
+
+
+def test_build_suffix_preserves_compressed_platforms() -> None:
+    tags = parse_wheel_filename("demo-1-3abc-py3-none-win32.some_weird_tag.whl")
+    assert tags == (
+        parse_wheel_filename("demo-1-py3-none-win32.whl")
+        + parse_wheel_filename("demo-1-py3-none-some_weird_tag.whl")
+    )
