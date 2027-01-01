@@ -373,7 +373,7 @@ def _own_tools_for_each_test():
 
 
 @pytest.fixture(autouse=True)
-def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
+def _healthy_key_metadata(request, tmp_path_factory, _contained_system_tmp):
     """Stop healthy test keys accumulating to the process registry's cap.
 
     Every key a test mints is recorded for the life of the process. After 16
@@ -390,20 +390,9 @@ def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
     with _healthy_test_key_metadata(
             tmp_path_factory.getbasetemp(), _contained_system_tmp, *_pytest_models_roots):
         yield
-    if not before and _key_state_poisoned():
-        # Read-only: names the cause of any later refusal on this worker.
-        import warnings
-        warnings.warn(
-            "this test sealed or failed process key state; later key tests on this "
-            "worker will refuse. Mark it @pytest.mark.fresh_process.", stacklevel=1)
-    elif not stranded and not before and _key_records_held():
-        # Usually a key first used on a thread that has ended. Nothing can
-        # retire its records, so an innocent later test fails registration
-        # and is named above instead of this one.
-        import warnings
-        warnings.warn(
-            "this test left key records that could not be retired; a later key "
-            "test on this worker may fail because of it.", stacklevel=1)
+    if not before and (_key_state_poisoned() or not stranded and _key_records_held()):
+        from core.testing.fresh_process import note_key_state_ended
+        note_key_state_ended(request.node)
 
 
 _OPERATOR_LITELLM_CONFIG = Path(os.path.expanduser("~/.config/litellm/config.yaml"))

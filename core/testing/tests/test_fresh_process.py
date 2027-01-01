@@ -196,3 +196,27 @@ def test_wider_fixture_is_torn_down_before_the_next_module(tmp_path):
     result = _run(tmp_path, body, "-s", later=[str(tmp_path / "test_owned_later.py")])
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.index("WIDE-TEARDOWN") < result.stdout.index("test_owned_later.py::test_later PASSED")
+
+
+def test_a_later_failure_names_the_test_that_ended_key_use(tmp_path):
+    result = _run(tmp_path, '''
+from core.testing.fresh_process import note_key_state_ended
+
+def test_earlier_failure():
+    assert False, "before"
+
+def test_ends_key_use(request):
+    note_key_state_ended(request.node)
+
+def test_also_ends_it(request):
+    note_key_state_ended(request.node)
+
+def test_passes():
+    pass
+
+def test_refused():
+    assert False, "after"
+''')
+    assert "2 failed, 3 passed" in result.stdout, result.stdout + result.stderr
+    assert result.stdout.count(" key protection ") == 1
+    assert "test_owned_cases.py::test_ends_key_use ran earlier in this process" in result.stdout

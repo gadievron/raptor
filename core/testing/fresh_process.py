@@ -66,6 +66,7 @@ _LONGEST_SECONDS = 3600
 _SEQUENCE = itertools.count()
 _REPORTS_KEY = pytest.StashKey[str]()
 _BATCHED_KEY = pytest.StashKey[dict[str, list]]()
+_ENDED_BY_KEY = pytest.StashKey[str]()
 
 
 def _entries() -> dict[str, str | dict[str, str]]:
@@ -242,6 +243,24 @@ def _run_credential_free(item: pytest.Item) -> list:
                       and is_reviewed(other.nodeid, reviewed)]
         batched.update(_run(batch, free=True))
     return batched[item.nodeid]
+
+
+def note_key_state_ended(item: pytest.Item) -> None:
+    """Remember the first test after which this process may refuse new keys."""
+    item.config.stash.setdefault(_ENDED_BY_KEY, item.nodeid)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call):
+    """Name that test on a later failure, which would not show the cause itself."""
+    report = yield
+    earlier = item.config.stash.get(_ENDED_BY_KEY, item.nodeid)
+    if report is not None and report.failed and earlier != item.nodeid:
+        report.sections.append(("key protection", (
+            f"{earlier} ran earlier in this process and launched a guarded program or "
+            "left key records. Since then this process may refuse to use new keys. If that "
+            f"caused this failure, mark the earlier test with @pytest.mark.{MARKER}.")))
+    return report
 
 
 @pytest.hookimpl(optionalhook=True)

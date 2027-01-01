@@ -679,7 +679,7 @@
     "core/testing/config_pair.py": "59b5a99d7056e8fcaae47ea231778fa1eb090105f6353d0790c9efcc4b70245a",
     "core/testing/expected_crash.py": "ad4e2a879ad1d0c0c936cc4959ecc93e1d8e65f9eaa8f28ad1a897df1ee81852",
     "core/testing/fds.py": "8a0e1e43e0ccbf582bd45f9965013b5b03b4af5f48453c676fa5e07786e2487f",
-    "core/testing/fresh_process.py": "9355fb21a46a5fceecf113ddaed4c4cc73e22c3127366b2b48a1bacdd6758cf9",
+    "core/testing/fresh_process.py": "0400a3907d0f826921bf847fa815d5532f755939bff0906c7874a1aa47d1cbfd",
     "core/testing/front_end.py": "1f1d2c1a67f895b3fb87807af4c672d7d82d45773d16168ec1b23153abb417b8",
     "core/testing/git_hermeticity.py": "ed1c1ae8ad74ba48645fb36ffb75a52923ea41e45523c889c26180db5cbc7c39",
     "core/testing/gitrepo.py": "9cea364bdde76b5e3ecf5e38f030723a99c4e5f5438f3fdffc7c7219233b51d3",
@@ -772,7 +772,7 @@
     "core/testing/tests/test_forecast_finalize_recorder_scope.py": "dd9b636d9c47b0113f11d8b4f7cde9f4e7c5d23c942cb4a40bd1437621cff45d",
     "core/testing/tests/test_forecast_run_fixture_scope.py": "235e5409970100133216f5b78e95939b4b762f49d8394db28b3c3b456e7eb9ea",
     "core/testing/tests/test_foreign_import_worker_ownership.py": "7d41d36bcea137e89944d4d7c045ba9691c4448d63be6a04334cdadf0e08d022",
-    "core/testing/tests/test_fresh_process.py": "2523ecb48a001a3342e772ce12b89187e5eef8d5fc60a76b848989f689f64cff",
+    "core/testing/tests/test_fresh_process.py": "c9747f87af82f037d938fa6a50ba5b7c3bae1e0eff940bc6b4ecd1faec621b5f",
     "core/testing/tests/test_git_hermeticity.py": "64e673b7ac504e1a423c93fc0744244c420aa6dc6c9cc9fd6337b24380eb029c",
     "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
@@ -36858,6 +36858,15 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run a sample file with two pytest workers that share out single tests. Check that each marked test then gets its own child process."
+    },
+    {
+      "index": 7593,
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_a_later_failure_names_the_test_that_ended_key_use",
+      "signature": "a6441a11e6ea1b0ba27e32d8f55fd2a7c8701ca15b839bfa617912be35f1b5db",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a sample file in which one test ends key use and a later test fails. Check that the later failure names the earlier test."
     },
     {
       "index": 3974,
