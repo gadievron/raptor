@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.composer import parse_lockfile, parse_manifest
 
@@ -78,6 +80,34 @@ def test_tilde_pin(tmp_path: Path) -> None:
     }, "composer.json")
     deps = parse_manifest(p)
     assert deps[0].pin_style is PinStyle.TILDE
+
+
+@pytest.mark.parametrize(("spec", "version"), [
+    ("<2.0", None),
+    ("< 2.0", None),
+    (">1.2.3", None),
+    (">\t1.2.3", None),
+    (">=1.2.3", "1.2.3"),
+    (">=  1.2.3", "1.2.3"),
+    ("<=v2.0", "v2.0"),
+    ("<= v2.0", "v2.0"),
+    ("<=\tv2.0", "v2.0"),
+    (">= 1.0 <2.0", None),
+    (">=1.0\t<2.0", None),
+    (">=1.0,<2.0", None),
+    ("<=1.0||>=2.0", None),
+    ("1.0 - 2.0", None),
+])
+def test_manifest_range_operand(tmp_path: Path, spec: str, version: str | None) -> None:
+    p = _write_json(tmp_path, {"require-dev": {"foo/bar": spec}}, "composer.json")
+    dep, = parse_manifest(p)
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version == version
+    assert dep.purl == "pkg:composer/foo/bar" + (f"@{version}" if version else "")
+    assert dep.scope == "dev"
+    assert dep.declared_in == p
+    assert dep.source_kind == "manifest"
+    assert dep.direct and not dep.is_lockfile
 
 
 def test_range_with_pipe_or_comma(tmp_path: Path) -> None:

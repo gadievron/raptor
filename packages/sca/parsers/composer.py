@@ -199,17 +199,17 @@ def _classify_version_spec(spec: str) -> tuple[PinStyle, str | None]:
     # ``dev-master``, ``dev-some-branch`` — branch-pin (Git).
     if s.startswith("dev-"):
         return PinStyle.GIT, s
-    # OR / multi-constraint — treat as RANGE.
-    if "|" in s or "," in s or " " in s.strip():
+    # Only a single inclusive bound can supply its operand as a version.
+    # Strict bounds exclude that version, and compound ranges have no single operand.
+    if s.startswith(("<", ">")):
+        inclusive = re.fullmatch(r"[<>]=\s*([^\s,|]+)", s)
+        return PinStyle.RANGE, inclusive.group(1) if inclusive else None
+    if re.search(r"[\s,|]", s):
         return PinStyle.RANGE, None
     if s.startswith("^"):
         return PinStyle.CARET, s[1:]
     if s.startswith("~"):
         return PinStyle.TILDE, s[1:]
-    if s.startswith((">=", "<=", ">", "<")):
-        # Take the bare version after the operator chars.
-        bare = re.sub(r"^[<>=]+", "", s).strip()
-        return PinStyle.RANGE, bare or None
     if "*" in s:
         return PinStyle.WILDCARD, None
     if re.match(r"^v?\d[\w.\-+]*$", s):
