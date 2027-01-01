@@ -61,7 +61,7 @@ def source(run, data=PAYLOAD):
     return path
 
 
-def fault_io(monkeypatch, request, path, stage):
+def _fault_io(monkeypatch, request, path, stage):
     private = ModuleType('summary_finalization_os')
     vars(private).update(vars(os))
     monkeypatch.setattr(summary, 'os', private)
@@ -117,7 +117,7 @@ def fault_io(monkeypatch, request, path, stage):
 def test_finalization_io_warnings_keep_retained_evidence(owned, monkeypatch, request, caplog, stage):
     run, layout = owned
     path = source(run)
-    opened, closed = fault_io(monkeypatch, request, path, stage)
+    opened, closed = _fault_io(monkeypatch, request, path, stage)
     output = run / summary.SUMMARY_FILE
     if stage.startswith('write'):
         output.mkdir()

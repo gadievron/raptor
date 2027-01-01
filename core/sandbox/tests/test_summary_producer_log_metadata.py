@@ -52,7 +52,7 @@ def _assert_safe(records, layout, label):
         assert '...[+' in rendered
 
 
-def get_handle(run):
+def _get_handle(run):
     with summary._lock:
         return summary._get_evidence_handle_locked(run)
 
@@ -63,17 +63,17 @@ def test_native_open_failure_warns_once_and_retries(owned, monkeypatch, caplog):
     blocked.write_bytes(b'preserve blocked entry')
     clock = [100.0]
     monkeypatch.setattr(summary, '_monotonic', lambda: clock[0])
-    assert get_handle(run) is None
+    assert _get_handle(run) is None
     assert summary._evidence_open_failed is True
     deadline = summary._evidence_next_open_attempt
     assert deadline > clock[0]
-    assert get_handle(run) is None
+    assert _get_handle(run) is None
     failed = warnings(caplog)
     assert len(failed) == 1
     assert blocked.read_bytes() == b'preserve blocked entry'
     blocked.unlink()
     clock[0] = deadline + 1
-    handle = get_handle(run)
+    handle = _get_handle(run)
     assert handle is not None
     assert summary._evidence_open_failed is False
     assert summary._evidence_next_open_attempt == 0.0
@@ -115,7 +115,7 @@ def test_resolution_failure_metadata_and_healthy_retry(owned, monkeypatch, caplo
     _assert_safe(failed, layout, label)
 
 
-def prepare_append(run, monkeypatch):
+def _prepare_append(run, monkeypatch):
     events = []
 
     def capture(*args, **kwargs):
@@ -123,7 +123,7 @@ def prepare_append(run, monkeypatch):
 
     monkeypatch.setattr(summary, '_log_security_event', capture)
     summary.set_active_run_dir(run)
-    handle = get_handle(run)
+    handle = _get_handle(run)
     assert handle is not None
     return handle, events
 
@@ -140,7 +140,7 @@ def append(kind, run, *, recovery=False):
 @pytest.mark.parametrize('failure', ['return-false', 'oserror'])
 def test_append_io_warning_preserves_loss_refusals_and_events(owned, monkeypatch, caplog, kind, failure):
     run, layout = owned
-    handle, events = prepare_append(run, monkeypatch)
+    handle, events = _prepare_append(run, monkeypatch)
     error = OSError(errno.EIO, CONTROL + 'x' * 1000, str(run))
 
     def fail(line):
@@ -189,7 +189,7 @@ def test_append_io_warning_preserves_loss_refusals_and_events(owned, monkeypatch
 @pytest.mark.parametrize('kind', ['denial', 'refusal'])
 def test_unexpected_append_failure_keeps_debug_traceback(owned, monkeypatch, caplog, kind):
     run, _ = owned
-    handle, events = prepare_append(run, monkeypatch)
+    handle, events = _prepare_append(run, monkeypatch)
     error = RuntimeError('owned unexpected failure')
 
     def fail(line):
@@ -214,7 +214,7 @@ def test_unexpected_append_failure_keeps_debug_traceback(owned, monkeypatch, cap
 @pytest.mark.parametrize('error_type', [KeyboardInterrupt, SystemExit, GeneratorExit])
 def test_append_cancellation_propagates(owned, monkeypatch, caplog, kind, error_type):
     run, _ = owned
-    handle, _events = prepare_append(run, monkeypatch)
+    handle, _events = _prepare_append(run, monkeypatch)
     error = error_type('owned cancellation')
 
     def fail(line):
