@@ -53,6 +53,8 @@ def test_matrix_covers_each_file_once_regardless_of_shuffle(scheduler):
 def test_timing_sources_and_stopped_files(scheduler, monkeypatch):
     assert scheduler.SCALE == pytest.approx(0.4658174)
     assert len(scheduler.MEASURED) == 496
+    rows = (SCRIPTS / "nightly_slow_times.tsv").read_text().splitlines()
+    assert len(rows) == len(scheduler.MEASURED), "duplicate path in nightly timing data"
     assert scheduler.cost("core/audit/tests/test_callee_unreviewed_participants.py") == 125
     assert scheduler.cost("core/audit/tests/test_original_callee_source_parity.py") == 693
     assert scheduler.cost("test_new.py") > 8
