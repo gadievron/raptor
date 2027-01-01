@@ -274,7 +274,7 @@
     "core/inventory/tests/test_build_checklist_diff_priority.py": "82450eebb90f01121c9f12cda8b2994507161e225b9b0d723d356c4777a28cbf",
     "core/inventory/tests/test_build_checklist_script_io.py": "69b07c1bc8b13f8d9ab009e2d5a90777546c2649b65cb8f5e7afdbfec3eb16be",
     "core/inventory/tests/test_builder_stall_retry.py": "09991f0d98bc696bc3a9cc33f9ee5699cacbee76f493a2fcb09f19ab025e44d7",
-    "core/inventory/tests/test_corpora_tools_beside_config.py": "3f331113ccb22dedaaae987af178f553a6afa5f63cc4beb073cc2459573b152d",
+    "core/inventory/tests/test_corpora_tools_beside_config.py": "1a51423dd45c93951904ebc35a52c8947ba96d54aadc3266edafe4ee1feac49e",
     "core/inventory/tests/test_extractors.py": "56590bbc6ebdadb5c22a0e59f5cf82d31eee53cb9ccbd132afa9024cda596e1b",
     "core/inventory/tests/test_pool_teardown.py": "67414cd1174eb4e7ecdaf0dcfd8450e65dc9a9dc1ad2c4fc64313cd2bc351cc7",
     "core/inventory/tests/test_unchanged_files_without_workers.py": "3444e548f9cd053fdc8a85fae00b657e1309f6f1a2f0bcb4a3fd939dde276f8d",
@@ -676,7 +676,7 @@
     "core/testing/audit_shutdown.py": "e3195bbfe1e0a887092edfa282323bb9fe8953a99a5e3f3b0405d99f6a09f0b5",
     "core/testing/bound_settings.py": "06d13d63764c4e25d004b7d461d3b38ea796c224d18d20f1d2a4643d617c02eb",
     "core/testing/cli_launch_inventory.py": "6e0508d553fe8031371c9f666332defa1943ed3a4a26640f3bad055d4d84302e",
-    "core/testing/config_pair.py": "59b5a99d7056e8fcaae47ea231778fa1eb090105f6353d0790c9efcc4b70245a",
+    "core/testing/config_pair.py": "f3841178ee80ac91e80650ee082a6a9744667c55deef1d9d1936619218cca304",
     "core/testing/expected_crash.py": "ad4e2a879ad1d0c0c936cc4959ecc93e1d8e65f9eaa8f28ad1a897df1ee81852",
     "core/testing/fds.py": "8a0e1e43e0ccbf582bd45f9965013b5b03b4af5f48453c676fa5e07786e2487f",
     "core/testing/fresh_process.py": "0400a3907d0f826921bf847fa815d5532f755939bff0906c7874a1aa47d1cbfd",
@@ -14786,10 +14786,10 @@
       "index": 6847,
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
       "scope": "test_archive_link_cannot_reach_an_undeclared_file",
-      "signature": "58a4bce84e0123f0ab8711f0adecf29422036a29128cbf4647182a740835c000",
+      "signature": "47035226cc98e46ae770348983370fe23f6ad01e5c5b80a5f46bfc6a78103847",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Check the linked archives with and without a private models configuration. Allow 120 seconds per worker and require identical reports with no candidate names from the linked files."
+      "purpose": "Check the linked archives with and without a private models configuration, both at once. Allow 120 seconds per worker and require identical reports with no candidate names from the linked files."
     },
     {
       "index": 6848,
@@ -14804,10 +14804,10 @@
       "index": 6849,
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
       "scope": "test_gcov_and_nm_beside_config",
-      "signature": "58a4bce84e0123f0ab8711f0adecf29422036a29128cbf4647182a740835c000",
+      "signature": "47035226cc98e46ae770348983370fe23f6ad01e5c5b80a5f46bfc6a78103847",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the coverage and symbol checks with and without a private models configuration. Allow 120 seconds per worker. Require matching reports that distinguish called functions from unused candidates and leave no coverage files ending in .gcov."
+      "purpose": "Run the coverage and symbol checks with and without a private models configuration, both at once. Allow 120 seconds per worker. Require matching reports that distinguish called functions from unused candidates and leave no coverage files ending in .gcov."
     },
     {
       "index": 6850,
@@ -14822,10 +14822,10 @@
       "index": 6851,
       "path": "core/inventory/tests/test_corpora_tools_beside_config.py",
       "scope": "_llvm_report",
-      "signature": "e4a70db092f27368e544071fee86084337fc8ab28f4f90c2276fe6b87c206603",
+      "signature": "fe6ff5c6237516709ae5aa41179f191ab73cedfe7f69595573de76702196cb43",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected corpus worker with and without a private models configuration, allowing 120 seconds each. Require identical reports and return one of them."
+      "purpose": "Run the selected corpus worker with and without a private models configuration, both at once, allowing 120 seconds each. Require identical reports and return one of them."
     },
     {
       "index": 6852,
@@ -34855,20 +34855,29 @@
     {
       "index": 6821,
       "path": "core/testing/config_pair.py",
-      "scope": "reports_with_and_without_config",
+      "scope": "_report",
       "signature": "f7d5b2e7b380aec75f14910fdbe7c76c36bd0342645c4b10777e8c9d911c46e9",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the same Python worker twice, first with a private models configuration and then with a missing file. Allow 120 seconds per run by default and return both JSON reports for the caller to compare."
+      "purpose": "Run a Python worker with the selected models configuration file. Allow 120 seconds by default and return the JSON report it prints."
     },
     {
       "index": 6822,
       "path": "core/testing/config_pair.py",
-      "scope": "reports_with_and_without_config",
+      "scope": "_report",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give each configuration worker its own temporary home and scratch directory. The caller selects a private models file for one worker and an absent path for the other."
+      "purpose": "Give each configuration worker its own temporary home and scratch directory."
+    },
+    {
+      "index": 7606,
+      "path": "core/testing/config_pair.py",
+      "scope": "reports_with_and_without_config",
+      "signature": "fbbe0bf814fdaacfae174cef1347ac168f4c36452138ab8a6ac504fc7d0a9072",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the same Python worker with a private models configuration and with a missing file, one after the other or both at once. Return both reports for the caller to compare."
     },
     {
       "index": 3803,

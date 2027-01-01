@@ -142,7 +142,7 @@ def test_gcov_and_nm_beside_config(tmp_path):
     _require("gcc", "gcov", "nm", "ar")
     builds = _gcov_builds(tmp_path / "builds")
     beside, without = reports_with_and_without_config(
-        _GCOV_WORKER, tmp_path, str(builds))
+        _GCOV_WORKER, tmp_path, str(builds), together=True)
     assert beside == without
     for name, (live, candidates) in beside.items():
         assert "used" in live and "never" not in live, (name, live)
@@ -160,7 +160,7 @@ def test_archive_link_cannot_reach_an_undeclared_file(tmp_path):
         (builds / archive).unlink()
         (builds / archive).symlink_to(outside)
     beside, without = reports_with_and_without_config(
-        _GCOV_WORKER, tmp_path, str(builds))
+        _GCOV_WORKER, tmp_path, str(builds), together=True)
     assert beside == without
     assert {name: found[1] for name, found in beside.items()} == {
         "zlib": [], "libsodium": [], "zstd_holdout": []}
@@ -210,7 +210,7 @@ def _llvm_report(tmp_path, private_toolchain, selected):
     subprocess.run([binary], check=True, env={"LLVM_PROFILE_FILE": str(raw)})
     beside, without = reports_with_and_without_config(
         _LLVM_WORKER, tmp_path, str(binary), str(raw), str(toolchain),
-        str(tmp_path / "work"), selected)
+        str(tmp_path / "work"), selected, together=True)
     assert beside == without
     return beside
 
