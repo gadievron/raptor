@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.package_lock_json import parse
 
@@ -177,6 +179,81 @@ def test_v3_alias_without_name_field_uses_root_targets(tmp_path: Path) -> None:
     assert d.name == "lodash"
     assert d.alias_name == "my-lodash"
     assert d.direct is True
+
+
+@pytest.mark.parametrize("lock_version", [2, 3])
+def test_optional_plain_spec_replaces_main_alias(
+    tmp_path: Path, lock_version: int,
+) -> None:
+    body = {
+        "lockfileVersion": lock_version,
+        "packages": {
+            "": {
+                "dependencies": {"widget": "npm:legacy@^1"},
+                "optionalDependencies": {"widget": "^2"},
+            },
+            "node_modules/widget": {"version": "2.0.1", "optional": True},
+        },
+    }
+    [dep] = parse(_write(tmp_path, body))
+    assert dep.name == "widget"
+    assert dep.alias_name is None
+    assert dep.version == "2.0.1"
+    assert dep.purl == "pkg:npm/widget@2.0.1"
+    assert dep.direct is True
+    assert dep.scope == "optional"
+
+
+@pytest.mark.parametrize(
+    ("bucket", "optional_spec", "expected"),
+    [
+        ("dependencies", None, "legacy"),
+        ("dependencies", "npm:replacement@^2", "replacement"),
+        ("devDependencies", "^2", "legacy"),
+        ("devDependencies", "npm:replacement@^2", "legacy"),
+    ],
+)
+def test_optional_precedence_preserves_other_aliases(
+    tmp_path: Path, bucket: str, optional_spec: str | None, expected: str,
+) -> None:
+    body = {
+        "lockfileVersion": 3,
+        "packages": {
+            "": {
+                bucket: {"widget": "npm:legacy@^2"},
+                "optionalDependencies": {"widget": optional_spec},
+            },
+            "node_modules/widget": {"version": "2.0.1"},
+        },
+    }
+    [dep] = parse(_write(tmp_path, body))
+    assert dep.name == expected
+    assert dep.alias_name == "widget"
+    assert dep.scope == "main"
+
+
+def test_optional_override_only_replaces_matching_peer_alias(tmp_path: Path) -> None:
+    body = {
+        "lockfileVersion": 3,
+        "packages": {
+            "": {
+                "peerDependencies": {
+                    "widget": "npm:legacy@^1",
+                    "other": "npm:shared@^3",
+                },
+                "optionalDependencies": {"widget": "^2"},
+            },
+            "node_modules/widget": {"version": "2.0.1", "optional": True},
+            "node_modules/other": {"version": "3.0.1", "peer": True},
+        },
+    }
+    deps = {d.scope: d for d in parse(_write(tmp_path, body))}
+    assert deps["optional"].name == "widget"
+    assert deps["optional"].alias_name is None
+    assert deps["optional"].purl == "pkg:npm/widget@2.0.1"
+    assert deps["peer"].name == "shared"
+    assert deps["peer"].alias_name == "other"
+    assert deps["peer"].purl == "pkg:npm/shared@3.0.1"
 
 
 def test_v1_alias_version_string_resolves_real_package(tmp_path: Path) -> None:

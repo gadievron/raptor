@@ -42,12 +42,13 @@ logger = logging.getLogger(__name__)
 
 ECOSYSTEM = "npm"
 
-# Root-package keys → scope.
+# npm Arborist loads root edges in this order. Later entries replace
+# earlier ones with the same install name.
 _ROOT_KEY_SCOPE: tuple[tuple[str, str], ...] = (
-    ("dependencies", "main"),
-    ("devDependencies", "dev"),
     ("peerDependencies", "peer"),
+    ("dependencies", "main"),
     ("optionalDependencies", "optional"),
+    ("devDependencies", "dev"),
 )
 
 
@@ -184,6 +185,8 @@ def _alias_targets_from_root(root_entry: dict[str, Any]) -> dict[str, str]:
             split = split_npm_alias(spec)
             if split is not None and split[0] != declared:
                 targets[declared] = split[0]
+            else:
+                targets.pop(declared, None)
     return targets
 
 
