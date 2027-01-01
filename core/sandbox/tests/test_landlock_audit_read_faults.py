@@ -15,7 +15,7 @@ import pytest
 SANDBOX = Path(__file__).resolve().parents[1]
 
 
-def drain_view(script, *, deadline=None, ready=True):
+def _drain_view(script, *, deadline=None, ready=True):
     tree = ast.parse((SANDBOX / "_landlock_audit.py").read_text())
     function = next(node for node in tree.body
                     if isinstance(node, ast.FunctionDef)
@@ -54,7 +54,7 @@ def drain_view(script, *, deadline=None, ready=True):
 @pytest.mark.parametrize("prefix", [b"", b"before"])
 def test_transient_read_fault_keeps_stream_open(fault, prefix):
     script = ([prefix] if prefix else []) + [fault, b"after", b""]
-    namespace, events = drain_view(script)
+    namespace, events = _drain_view(script)
     collected, clipped = namespace["_drain_pipes_until_eof"]([71], 73)
     assert collected == {71: prefix + b"after"}
     assert clipped == set()
@@ -66,7 +66,7 @@ def test_transient_read_fault_keeps_stream_open(fault, prefix):
 def test_unexpected_read_error_is_not_reported_as_eof(code, prefix):
     failure = OSError(code, "read failed")
     script = ([prefix] if prefix else []) + [failure]
-    namespace, events = drain_view(script)
+    namespace, events = _drain_view(script)
     with pytest.raises(OSError) as caught:
         namespace["_drain_pipes_until_eof"]([71], 73)
     assert caught.value is failure
@@ -75,7 +75,7 @@ def test_unexpected_read_error_is_not_reported_as_eof(code, prefix):
 
 def test_healthy_data_and_eof_remain_unchanged():
     script = [b"before", b"after", b""]
-    namespace, events = drain_view(script)
+    namespace, events = _drain_view(script)
     assert namespace["_drain_pipes_until_eof"]([71], 73) == ({71: b"beforeafter"},
                                                              set())
     assert events == script
@@ -83,7 +83,7 @@ def test_healthy_data_and_eof_remain_unchanged():
 
 def test_repeated_transient_reads_still_obey_deadline():
     fault = BlockingIOError(errno.EAGAIN, "retry")
-    namespace, events = drain_view([fault] * 20)
+    namespace, events = _drain_view([fault] * 20)
     assert namespace["_drain_pipes_until_eof"]([71], 73,
                                                deadline=0.05) == ({71: b""}, set())
     assert 1 <= len(events) < 20
@@ -91,7 +91,7 @@ def test_repeated_transient_reads_still_obey_deadline():
 
 def test_cancellation_is_not_a_capture_result():
     cancellation = KeyboardInterrupt("cancelled")
-    namespace, events = drain_view([cancellation])
+    namespace, events = _drain_view([cancellation])
     with pytest.raises(KeyboardInterrupt) as caught:
         namespace["_drain_pipes_until_eof"]([71], 73)
     assert caught.value is cancellation
@@ -101,7 +101,7 @@ def test_cancellation_is_not_a_capture_result():
 @pytest.mark.parametrize("cleanup_fails", [False, True])
 def test_actual_caller_retires_all_owners_with_read_error_primary(cleanup_fails):
     failure = OSError(errno.EIO, "capture read failed")
-    namespace, reads = drain_view([failure])
+    namespace, reads = _drain_view([failure])
     tree = ast.parse((SANDBOX / "_landlock_audit.py").read_text())
     caller = next(node for node in tree.body
                   if isinstance(node, ast.FunctionDef) and node.name == "run_landlock_audit")
@@ -152,7 +152,7 @@ def test_actual_caller_retires_all_owners_with_read_error_primary(cleanup_fails)
 
 @pytest.mark.parametrize("position", ["initial", "idle"])
 def test_interrupted_liveness_probe_cannot_discard_later_output(position):
-    namespace, events = drain_view([b"after", b""])
+    namespace, events = _drain_view([b"after", b""])
     probes = iter(([InterruptedError("probe interrupted")] if position == "initial"
                    else [None, InterruptedError("probe interrupted")]))
     quiet = 1 if position == "initial" else 2
@@ -172,7 +172,7 @@ def test_interrupted_liveness_probe_cannot_discard_later_output(position):
 
 @pytest.mark.parametrize("ready", [False, True])
 def test_repeated_probe_interruptions_retain_deadline(ready):
-    namespace, events = drain_view([b"x"] * 20, ready=ready)
+    namespace, events = _drain_view([b"x"] * 20, ready=ready)
     probes = []
 
     def probe(*args):
@@ -204,7 +204,7 @@ def test_repeated_probe_interruptions_retain_deadline(ready):
 @pytest.mark.parametrize("status", [object(), ChildProcessError("already reaped"),
                                    OSError(errno.EIO, "probe unavailable")])
 def test_non_interrupt_probe_fallbacks_keep_existing_idle_sweep(status):
-    namespace, events = drain_view([], ready=False)
+    namespace, events = _drain_view([], ready=False)
     probes = []
 
     def probe(*args):
@@ -220,7 +220,7 @@ def test_non_interrupt_probe_fallbacks_keep_existing_idle_sweep(status):
 
 def test_liveness_probe_cancellation_propagates():
     cancellation = KeyboardInterrupt("probe cancelled")
-    namespace, events = drain_view([])
+    namespace, events = _drain_view([])
 
     def probe(*args):
         raise cancellation

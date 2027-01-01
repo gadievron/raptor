@@ -9,7 +9,7 @@ from core.sandbox import parser_jail as jail
 from core.testing.module_bindings import patch_module_attribute
 
 
-def unhealthy_worker(monkeypatch):
+def _unhealthy_worker(monkeypatch):
     owner = jail.ParserJail()
     process = Mock()
     process.poll.side_effect = OSError(errno.EIO, 'status unavailable')
@@ -21,7 +21,7 @@ def unhealthy_worker(monkeypatch):
 
 
 def test_status_failure_cleans_old_worker_before_replacement(monkeypatch):
-    owner, process, socket, reap = unhealthy_worker(monkeypatch)
+    owner, process, socket, reap = _unhealthy_worker(monkeypatch)
     replacement = Mock()
     replacement.poll.return_value = None
     replacement_socket = Mock()
@@ -41,7 +41,7 @@ def test_status_failure_cleans_old_worker_before_replacement(monkeypatch):
 
 def test_failed_replacement_remains_typed_and_backs_off(monkeypatch):
     patch_module_attribute(monkeypatch, jail, "time", "monotonic", lambda: 100.0)
-    owner, process, socket, reap = unhealthy_worker(monkeypatch)
+    owner, process, socket, reap = _unhealthy_worker(monkeypatch)
     failure = jail.ParserJailUnavailable('replacement unavailable')
     spawn = Mock(side_effect=failure)
     monkeypatch.setattr(owner, '_spawn_worker_locked', spawn)
@@ -70,7 +70,7 @@ def test_healthy_worker_is_reused(monkeypatch):
 
 
 def test_stopped_owner_does_not_poll_or_respawn(monkeypatch):
-    owner, process, socket, reap = unhealthy_worker(monkeypatch)
+    owner, process, socket, reap = _unhealthy_worker(monkeypatch)
     owner._stopped = True
     with pytest.raises(jail.ParserJailUnavailable, match='stopped'):
         owner.start()
