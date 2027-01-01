@@ -66,6 +66,16 @@ def test_range_pin(tmp_path: Path) -> None:
         ("'<= 8.0'", "8.0", None, "8.0"),
         ("'>= 7.0'", "7.0", "7.0", None),
         ("'>= 7.0', '< 8.0'", None, "7.0", "8.0"),
+        ("'!= 1.0'", None, None, None),
+        ("'!=1.0'", None, None, None),
+        ("'>= 1.0', '!= 1.0'", None, "1.0", None),
+        ("'!= 1.0', '<= 2.0'", None, None, "2.0"),
+        ("'2.0', '!= 2.0'", None, None, None),
+        ("'!= 2.0', '= 2.0.0'", None, None, None),
+        ("'2.0.0.rc1.0', '!= 1', '!= 2.rc1'", None, None, None),
+        ("'2.0-rc1', '!= 2.pre.rc1'", None, None, None),
+        ("'2.0', '!= 1', '>= 1'", None, "1", None),
+        ("'2.0', '!= 1', '= 3'", None, None, None),
     ],
 )
 def test_range_version_and_bounds(
@@ -81,6 +91,24 @@ def test_range_version_and_bounds(
     assert dep.declared_in == path
     assert dep.source_kind == "manifest"
     assert dep.direct and not dep.is_lockfile
+
+
+@pytest.mark.parametrize(
+    ("spec", "version"),
+    [
+        ("'2.0', '!= 1.0'", "2.0"),
+        ("'!=1.0', '2.0'", "2.0"),
+        ("'= 2.0.0', '!= 1', '!= 3'", "2.0.0"),
+        ("'!= 2.rc2', '= 2.0.rc1'", "2.0.rc1"),
+    ],
+)
+def test_exact_pin_with_exclusions(tmp_path: Path, spec: str, version: str) -> None:
+    path = _write(tmp_path, f"gem 'rails', {spec}\n", "Gemfile")
+    dep, = parse_manifest(path)
+    assert dep.pin_style is PinStyle.EXACT
+    assert dep.version == version
+    assert dep.purl == f"pkg:gem/rails@{version}"
+    assert dep.version_floor is None and dep.version_ceiling is None
 
 
 def test_git_dependency(tmp_path: Path) -> None:

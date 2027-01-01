@@ -73,7 +73,7 @@ _GEM_LINE_RE = re.compile(
 # ``'`` + spaces with no closing quote backtracked quadratically.
 _VERSION_SPEC_RE = re.compile(
     r"""(['"])\s*
-        (?:(?P<op>=|>=|<=|>|<|~>|\^)\s*)?
+        (?:(?P<op>!=|=|>=|<=|>|<|~>|\^)\s*)?
         (?P<ver>[\w.\-+]+)
         \s*\1""",
     re.VERBOSE,
@@ -275,6 +275,15 @@ def _release_key(ver: str) -> tuple[int, ...]:
     return tuple(int(p) for p in re.findall(r"\d+", ver)) or (0,)
 
 
+def _canonical_segments(ver: str) -> tuple[int | str, ...]:
+    """Mirror Gem::Version#canonical_segments for exclusion equality."""
+    ver = ver.replace("-", ".pre.")
+    ver = re.sub(r"(?<=[a-zA-Z.])[.0]+\Z", "", ver)
+    ver = re.sub(r"(?:^|(?<=\.))[0.]+(?=[a-zA-Z])", "", ver, count=1)
+    return tuple(int(s) if s.isdigit() else s
+                 for s in re.findall(r"[0-9]+|[a-zA-Z]+", ver))
+
+
 def _corridor(
     specs: list[tuple[str, str]],
 ) -> tuple[str | None, str | None]:
@@ -304,6 +313,13 @@ def _parse_version_specs(
                  if m.group("ver") and m.group("ver")[0].isdigit()]
         if not valid:
             return PinStyle.WILDCARD, None, None, None
+        # Exclusions leave a single exact pin intact unless one rejects it.
+        pins = [v for op, v in valid if op == "="]
+        excluded = [v for op, v in valid if op == "!="]
+        if len(pins) == 1 and len(excluded) == len(matches) - 1:
+            key = _canonical_segments(pins[0])
+            if all(_canonical_segments(v) != key for v in excluded):
+                return PinStyle.EXACT, pins[0], None, None
         # Multi-spec ranges (``'>= 6.0', '< 7.1'``) carry no single
         # version but DO bound a corridor — without it, Gemfile
         # ranges never got harden's corridor clamp.
@@ -326,8 +342,8 @@ def _parse_version_specs(
     if op == "^":
         return PinStyle.CARET, ver, None, None
     floor, ceiling = _corridor([(op, ver)])
-    # A strict bound excludes its operand, so keep it only as a bound.
-    version = None if op in ("<", ">") else ver
+    # Only inclusive bounds admit their operand as a version.
+    version = ver if op in ("<=", ">=") else None
     return PinStyle.RANGE, version, floor, ceiling
 
 
