@@ -217,7 +217,8 @@ def _build_addl_dep(
     purl_type = _eco_to_purl(ecosystem)
     purl = f"pkg:{purl_type}/{name}"
     if version:
-        purl += f"@{version}"
+        purl_version = quote(version, safe="") if pin_style is PinStyle.RANGE else version
+        purl += f"@{purl_version}"
     return Dependency(
         ecosystem=ecosystem,
         name=name,

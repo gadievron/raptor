@@ -609,6 +609,25 @@ def _addl_config(spec: str) -> str:
     )
 
 
+@pytest.mark.parametrize(
+    "config, spec, version, purl",
+    [
+        (_local_python_hook, "Demo_Pkg>=2.5,<3", ">=2.5,<3",
+         "pkg:pypi/demo-pkg@%3E%3D2.5%2C%3C3"),
+        (_addl_config, "Demo-Pkg@>=1.2.0 <2 || >=3", ">=1.2.0 <2 || >=3",
+         "pkg:npm/demo-pkg@%3E%3D1.2.0%20%3C2%20%7C%7C%20%3E%3D3"),
+    ],
+)
+def test_addl_range_encoded_only_in_purl(tmp_path, config, spec, version, purl):
+    deps = parse(_write(tmp_path, config(spec)))
+    [dep] = [d for d in deps if d.source_kind == "precommit_additional"]
+    assert dep.name == "demo-pkg"
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version == version
+    assert dep.source_extra["spec"] == spec
+    assert dep.purl == purl
+
+
 def test_addl_at_caret_range_classified_caret(tmp_path: Path) -> None:
     # ``pkg@^1.0`` used to fall through every range check (the ``@``
     # separator was left attached) and came out EXACT with the caret
