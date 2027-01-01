@@ -135,6 +135,47 @@ type = "git"
     assert dep.parser_confidence == Confidence("medium", reason="poetry.lock git source")
 
 
+@pytest.mark.parametrize(
+    ("references", "raw", "encoded"),
+    [
+        ('reference = "topic/a"', "topic/a", "topic%2Fa"),
+        ('reference = "topic%2Fa"', "topic%2Fa", "topic%252Fa"),
+        ('resolved_reference = "  "\nreference = "fix#1"', "fix#1", "fix%231"),
+        ('resolved_reference = "v1/a#2"\nreference = "main"', "v1/a#2", "v1%2Fa%232"),
+    ],
+)
+def test_git_reference_purl(tmp_path: Path, references: str, raw: str, encoded: str) -> None:
+    path = _write(tmp_path, f"""[[package]]
+name = "Foo_Bar"
+version = "1.2.3"
+groups = ["docs"]
+
+[package.source]
+type = "git"
+{references}
+""")
+    (dep,) = parse(path)
+    assert dep.version == raw
+    assert dep.purl == f"pkg:pypi/foo-bar@{encoded}"
+    assert dep.pin_style is PinStyle.GIT
+    assert dep.scope == "dev"
+    assert dep.declared_in == path
+    assert dep.is_lockfile and not dep.direct
+    assert dep.parser_confidence == Confidence("medium", reason="poetry.lock git source")
+
+
+@pytest.mark.parametrize("source", ["", '[package.source]\ntype = "git"\nreference = " "'])
+def test_local_version_without_git_reference(tmp_path: Path, source: str) -> None:
+    path = _write(tmp_path, f"""[[package]]
+name = "fork"
+version = "1.2.3+build"
+{source}
+""")
+    (dep,) = parse(path)
+    assert dep.version == "1.2.3+build"
+    assert dep.purl == "pkg:pypi/fork@1.2.3+build"
+
+
 def test_directory_source(tmp_path: Path) -> None:
     body = """\
 [[package]]

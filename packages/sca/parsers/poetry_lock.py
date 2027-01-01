@@ -34,6 +34,7 @@ from __future__ import annotations
 import logging
 import sys
 from typing import Any, TYPE_CHECKING
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from ..naming import pep503_name
@@ -107,6 +108,7 @@ def _build_dep(pkg: dict[str, Any], path: Path) -> Dependency | None:
     source = pkg.get("source") if isinstance(pkg.get("source"), dict) else None
     pin_style: PinStyle
     version: str | None = version_text if isinstance(version_text, str) else None
+    purl_version = version
     confidence_reason: str
 
     if source and source.get("type") == "git":
@@ -117,6 +119,7 @@ def _build_dep(pkg: dict[str, Any], path: Path) -> Dependency | None:
             ref = source.get(key)
             if isinstance(ref, str) and ref.strip():
                 version = ref
+                purl_version = quote(ref, safe="")
                 break
         confidence_reason = "poetry.lock git source"
     elif source and source.get("type") in ("file", "directory", "url"):
@@ -137,7 +140,7 @@ def _build_dep(pkg: dict[str, Any], path: Path) -> Dependency | None:
         is_lockfile=True,
         pin_style=pin_style,
         direct=False,
-        purl=build_purl("pypi", pep503_name(name), version),
+        purl=build_purl("pypi", pep503_name(name), purl_version),
         parser_confidence=_confidence(pin_style, version, confidence_reason),
     )
 
