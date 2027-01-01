@@ -63,6 +63,13 @@ _PSEUDO_VERSION_RE = re.compile(
 )
 
 
+def _unquote_module_token(token: str) -> str:
+    """Remove a single pair of double quotes from a plain module or version token."""
+    if len(token) >= 2 and token[0] == token[-1] == '"':
+        return token[1:-1]
+    return token
+
+
 @register(filenames=["go.mod"])
 def parse_manifest(path: Path) -> list[Dependency]:
     """Parse a ``go.mod`` and emit one Dependency per ``require`` entry.
@@ -80,10 +87,18 @@ def parse_manifest(path: Path) -> list[Dependency]:
 
     requires = _parse_require_block(text)
     replaces = _parse_replace_block(text)
+    if '"' in text:
+        # Match both module and local replacements by their decoded source.
+        replaces = {
+            (_unquote_module_token(source), _unquote_module_token(ver) if ver is not None else None): target
+            for (source, ver), target in replaces.items()
+        }
 
     out: list[Dependency] = []
     seen_keys: set = set()
     for name, version, indirect in requires:
+        name = _unquote_module_token(name)
+        version = _unquote_module_token(version)
         # Apply replace directives: if the original module is being
         # replaced (version-specific replace wins over the catch-all
         # form; a versioned replace only applies to that version),

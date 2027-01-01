@@ -323,3 +323,65 @@ def test_dispatch_via_discovery(tmp_path: Path) -> None:
     assert gm.ecosystem == "Go"
     deps = dispatch(gm)
     assert deps and deps[0].name == "github.com/foo/bar"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        'require "example.com/lib" v1.2.3',
+        'require (\n    example.com/lib "v1.2.3"\n)',
+        'require "example.com/lib" "v1.2.3"',
+    ],
+)
+def test_quoted_require_identity(tmp_path: Path, entry: str) -> None:
+    deps = parse_manifest(_write(tmp_path, entry + "\n", "go.mod"))
+    assert len(deps) == 1
+    assert deps[0].name == "example.com/lib"
+    assert deps[0].version == "v1.2.3"
+    assert deps[0].purl == "pkg:golang/example.com/lib@v1.2.3"
+    assert deps[0].pin_style is PinStyle.EXACT
+
+
+def test_quoted_require_matches_versioned_replace(tmp_path: Path) -> None:
+    body = """\
+require (
+    "example.com/lib" "v1.2.3" // indirect
+)
+replace example.com/lib v1.2.3 => example.com/fork v1.4.0
+"""
+    deps = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert len(deps) == 1
+    assert deps[0].name == "example.com/fork"
+    assert deps[0].version == "v1.4.0"
+    assert deps[0].direct is False
+
+
+@pytest.mark.parametrize(
+    ("requirement", "source"),
+    [
+        ('"example.com/lib" v1.2.3', '"example.com/lib"'),
+        ('example.com/lib v1.2.3', '"example.com/lib" "v1.2.3"'),
+        ('"example.com/lib" "v1.2.3"', 'example.com/lib "v1.2.3"'),
+    ],
+)
+def test_quoted_replace_source_matches_requirement(
+    tmp_path: Path, requirement: str, source: str,
+) -> None:
+    body = f"require {requirement}\nreplace {source} => example.com/fork v1.4.0\n"
+    dep, = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert dep.name == "example.com/fork"
+    assert dep.version == "v1.4.0"
+    assert dep.purl == "pkg:golang/example.com/fork@v1.4.0"
+
+
+def test_quoted_replace_source_matches_local_path(tmp_path: Path) -> None:
+    body = """\
+require example.com/lib v1.2.3
+replace (
+    "example.com/lib" "v1.2.3" => ../local
+)
+"""
+    dep, = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert dep.name == "example.com/lib"
+    assert dep.version is None
+    assert dep.pin_style is PinStyle.PATH
