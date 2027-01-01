@@ -1,5 +1,4 @@
 """Offline inventory distributions with explicit scopes and overlapping operands."""
-from collections import Counter
 from functools import lru_cache
 
 from core.license.spdx import split_compound_expression
@@ -17,21 +16,39 @@ def statistics(inventory, records):
         expression = claim.replace("(", " ").replace(")", " ")
         return split_compound_expression(expression) or (claim.strip(),)
 
-    scopes = {}
-    for scope in sorted({row.scope for row in records}):
-        rows = [row for row in records if row.scope == scope]
-        expressions, operands = Counter(), Counter()
-        for row in rows:
-            expressions.update(set(row.declarations) or {"not declared"})
+    def accumulate():
+        counts = {}
+        for row in records:
+            scope = row.scope
+            if scope not in counts:
+                counts[scope] = {"records": 0, "license_expressions": {}, "license_operands": {},
+                                 "ecosystems": {}, "notice_status": {}, "unresolved_declarations": 0}
+            group = counts[scope]
+            group["records"] += 1
+            group["unresolved_declarations"] += row.declaration_missing
+            expressions = group["license_expressions"]
+            operands = group["license_operands"]
             values = set()
-            for claim in row.declarations:
+            for claim in set(row.declarations):
+                expressions[claim] = expressions.get(claim, 0) + 1
                 values.update(claim_operands(claim))
-            operands.update(values or {"not declared"})
-        scopes[scope] = {"records": len(rows), "license_expressions": dict(sorted(expressions.items())),
-                         "license_operands": dict(sorted(operands.items())),
-                         "ecosystems": dict(sorted(Counter(ecosystem(row) for row in rows).items())),
-                         "notice_status": dict(sorted(Counter(row.notice_status for row in rows).items())),
-                         "unresolved_declarations": sum(row.declaration_missing for row in rows)}
+            if not row.declarations:
+                expressions["not declared"] = expressions.get("not declared", 0) + 1
+            for value in values or {"not declared"}:
+                operands[value] = operands.get(value, 0) + 1
+            ecosystems = group["ecosystems"]
+            name = ecosystem(row)
+            ecosystems[name] = ecosystems.get(name, 0) + 1
+            notices = group["notice_status"]
+            status = row.notice_status
+            notices[status] = notices.get(status, 0) + 1
+        return counts
+
+    scopes = dict(sorted(accumulate().items()))
+    for group in scopes.values():
+        for key in ("license_expressions", "license_operands", "ecosystems", "notice_status"):
+            mapping = group[key]
+            group[key] = {name: mapping[name] for name in sorted(mapping)}
     return {"format": "raptor-sbom-statistics", "schema_version": 1,
             "source_sha256": inventory.source_sha256, "summary": inventory.summary(), "selection_scopes": scopes,
             "limitations": ["Counts describe supplied records, not verified runtime membership.",
