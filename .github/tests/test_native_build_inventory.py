@@ -74,7 +74,7 @@ def test_make_variables_are_data_and_never_execute_shell():
         tool.expanded({"prefix": "$(shell touch /tmp/should-not-exist)"}, "prefix")
 
 
-def elf_fixture(version=b"2.56.0\0"):
+def _elf_fixture(version=b"2.56.0\0"):
     # A small ELF64 object with a real object-symbol table and string table.
     data = bytearray(512)
     data[:6] = b"\x7fELF\x02\x01"
@@ -93,10 +93,10 @@ def elf_fixture(version=b"2.56.0\0"):
 
 
 def test_git_version_is_read_from_elf_object_not_filename_or_random_string():
-    assert tool.elf_object_string(elf_fixture(), "git_version_string") == "2.56.0"
-    assert tool.elf_object_string(elf_fixture(), "different_symbol") is None
+    assert tool.elf_object_string(_elf_fixture(), "git_version_string") == "2.56.0"
+    assert tool.elf_object_string(_elf_fixture(), "different_symbol") is None
     assert tool.elf_object_string(b"not ELF but git version 2.56.0", "git_version_string") is None
-    assert tool.elf_object_string(elf_fixture()[:90], "git_version_string") is None
+    assert tool.elf_object_string(_elf_fixture()[:90], "git_version_string") is None
 
 
 def test_git_programs_ignore_shell_expressions_and_unlisted_files():
