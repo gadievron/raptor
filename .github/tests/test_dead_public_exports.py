@@ -491,6 +491,56 @@ class TestDocumentedPublicApiExceptions:
         manifest.write_text(json.dumps(payload))
         assert self._helper(root, manifest) == expected
 
+        pins = {}
+        for entry in payload["approved"]:
+            pins[entry["documentation_path"]] = entry.pop("documentation_sha256")
+        payload["documentation_sha256_by_path"] = pins
+        manifest.write_text(json.dumps(payload))
+        assert self._helper(root, manifest) == expected
+
+        payload["approved"][1]["evidence_quote"] = "Public API: missing excerpt"
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="quote is absent.*second_function"):
+            self._helper(root, manifest)
+
+    @pytest.mark.parametrize(("fault", "error"), [
+        ("missing", "hash is stale"),
+        ("stale", "hash is stale"),
+        ("alias", "hash is stale"),
+        ("unused", "unused public API"),
+        ("mixed", "mixed public API"),
+        ("null", "must be a path map"),
+        ("duplicate", "duplicate public API manifest key"),
+    ])
+    def test_invalid_document_hash_map(self, tmp_path, fault, error):
+        import json
+
+        root, manifest, payload = self._fixture(tmp_path)
+        entry = payload["approved"][0]
+        path = entry["documentation_path"]
+        digest = entry.pop("documentation_sha256")
+        pins = {path: digest}
+        payload["documentation_sha256_by_path"] = pins
+        if fault == "missing":
+            pins.clear()
+        elif fault == "stale":
+            (root / path).write_text(entry["evidence_quote"] + "\n\n")
+        elif fault == "alias":
+            entry["documentation_path"] = "./" + path
+        elif fault == "unused":
+            pins["other.md"] = digest
+        elif fault == "mixed":
+            entry["documentation_sha256"] = "0" * 64
+        elif fault == "null":
+            payload["documentation_sha256_by_path"] = None
+        raw = json.dumps(payload)
+        if fault == "duplicate":
+            key = json.dumps(path)
+            raw = raw.replace(key + ":", f'{key}: "wrong", {key}:')
+        manifest.write_text(raw)
+        with pytest.raises(ValueError, match=error):
+            self._helper(root, manifest)
+
     @pytest.mark.parametrize("fault", [
         "stale_sha", "missing_doc", "duplicate", "doc_escape", "source_escape",
         "missing_symbol", "empty_basis", "absent_quote", "ordinary_doc", "all_only",

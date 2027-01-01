@@ -1376,6 +1376,13 @@ def _has_supported_api_usage(text: str, name: str | None, import_name: str) -> b
     return any(_reference_can_document_api(m) for m in re.finditer(pattern, text))
 
 
+def _unique_manifest_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate public API manifest key")
+    return fields
+
+
 def _documented_public_api_exceptions(
     root: Path, manifest: Path,
 ) -> dict[str, Path]:
@@ -1386,7 +1393,10 @@ def _documented_public_api_exceptions(
     excerpts and may join separate documented usage lines. This validates
     the recorded approval, rather than automatically approving new APIs.
     """
-    data = json.loads(_read_exception_evidence(manifest).decode("utf-8"))
+    data = json.loads(
+        _read_exception_evidence(manifest).decode("utf-8"),
+        object_pairs_hook=_unique_manifest_fields,
+    )
     if not isinstance(data, dict):
         raise ValueError("public API exceptions must be an approval object")
     authority = data.get("authority")
@@ -1402,10 +1412,15 @@ def _documented_public_api_exceptions(
     entries = data.get("approved")
     if not isinstance(entries, list):
         raise ValueError("public API exceptions require an approved entry list")
+    # Older standalone registers supply a digest on each approval.
+    pins = data.get("documentation_sha256_by_path")
+    if "documentation_sha256_by_path" in data and not isinstance(pins, dict):
+        raise ValueError("public API documentation hashes must be a path map")
+    used_paths: set[str] = set()
     approved: dict[str, Path] = {}
     identities: set[tuple[Path, str]] = set()
     parsed: dict[Path, ast.Module] = {}
-    documents: dict[Path, bytes] = {}
+    documents: dict[Path, tuple[bytes, str]] = {}
     for entry in entries:
         if not isinstance(entry, dict):
             raise ValueError("each public API exception needs exact evidence")
@@ -1445,15 +1460,22 @@ def _documented_public_api_exceptions(
         if (("__all__" in evidence and not public_section)
                 or not (public_section or supported_usage)):
             raise ValueError(f"documentation is not a public API declaration: {qualified}")
-        document = _exception_evidence_path(root, entry.get("documentation_path"))
-        raw = documents.get(document)
-        if raw is None:
+        path = entry.get("documentation_path", "")
+        document = _exception_evidence_path(root, path)
+        if pins is None:
+            digest = entry.get("documentation_sha256")
+        else:
+            if "documentation_sha256" in entry:
+                raise ValueError(f"mixed public API documentation hashes: {qualified}")
+            used_paths.add(path)
+            digest = pins.get(path)
+        if document not in documents:
             raw = _read_exception_evidence(document)
-            documents[document] = raw
-        digest = entry.get("documentation_sha256")
+            documents[document] = raw, hashlib.sha256(raw).hexdigest()
+        raw, actual = documents[document]
         if (not isinstance(digest, str)
                 or not re.fullmatch(r"[0-9a-f]{64}", digest)
-                or hashlib.sha256(raw).hexdigest() != digest):
+                or digest != actual):
             raise ValueError(f"public API documentation hash is stale: {qualified}")
         encoding = "utf-8"
         if document.suffix == ".py":
@@ -1511,6 +1533,8 @@ def _documented_public_api_exceptions(
             raise ValueError(f"public API declaration is absent from documentation: {qualified}")
         identities.add(identity)
         approved[qualified] = module
+    if pins is not None and pins.keys() - used_paths:
+        raise ValueError("unused public API documentation hash")
     return approved
 
 
