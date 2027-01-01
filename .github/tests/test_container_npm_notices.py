@@ -2,6 +2,7 @@
 import contextlib
 import hashlib
 import importlib
+import subprocess
 import sys
 from unittest.mock import patch as _import_path
 import io
@@ -20,6 +21,25 @@ if INSTALLER.__file__ is None or Path(INSTALLER.__file__).resolve() != _expected
 if (INSTALLER.__spec__ is None or INSTALLER.__spec__.origin is None
         or Path(INSTALLER.__spec__.origin).resolve() != _expected_helper):
     raise ImportError("npm notice helper has a foreign import origin")
+
+
+class HelpTests(unittest.TestCase):
+    def test_help_skips_installation_imports(self):
+        probe = """
+import runpy
+import sys
+sys.argv.pop(0)
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    print(*sorted({"hashlib", "json"}.intersection(sys.modules)), file=sys.stderr)
+"""
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", probe, str(_expected_helper), "--help"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("--package-root", result.stdout)
+        self.assertEqual(result.stderr.strip(), "")
 
 
 class NoticeTests(unittest.TestCase):

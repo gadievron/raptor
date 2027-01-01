@@ -8,8 +8,6 @@ does not synthesize licence text for unresolved packages.
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 from pathlib import Path
 import sys
 
@@ -27,6 +25,9 @@ def regular_path(root: Path, relative: str) -> Path:
 
 
 def install(root: Path, evidence: Path) -> int:
+    import hashlib
+    import json
+
     manifest = json.loads((evidence / "provenance.json").read_text())
     manager = manifest.get("package_manager") or {
         "name": "npm", "version": manifest["npm_version"],
