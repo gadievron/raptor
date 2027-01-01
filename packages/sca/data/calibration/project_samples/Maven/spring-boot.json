@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:31:06Z",
+    "fetched_at": "2027-01-01T14:40:22Z",
     "git_ref": "v3.2.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of spring-boot",
@@ -116,7 +116,7 @@
       "dep_version": "${versions.jackson}",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0693,
+      "epss": 0.08282,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -131,7 +131,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@${versions.jackson}",
-      "raptor_risk_estimate": 10.178476249409998,
+      "raptor_risk_estimate": 10.312662434634001,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -140,7 +140,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.178476249409998
+        "final": 10.312662434634001
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -304,7 +304,7 @@
       "dep_version": "${versions.jackson}",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.07289,
+      "epss": 0.07348,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -319,7 +319,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@${versions.jackson}",
-      "raptor_risk_estimate": 7.8169186596374995,
+      "raptor_risk_estimate": 7.821400107149999,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -328,7 +328,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.8169186596374995
+        "final": 7.821400107149999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -680,7 +680,7 @@
       "dep_version": "${versions.jackson}",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03617,
+      "epss": 0.04479,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -695,7 +695,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@${versions.jackson}",
-      "raptor_risk_estimate": 11.722292079388609,
+      "raptor_risk_estimate": 11.824111273574093,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -704,7 +704,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.722292079388609
+        "final": 11.824111273574093
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -814,7 +814,8 @@
         "aliases": [
           "BIT-gradle-2020-11979",
           "CVE-2020-11979",
-          "GHSA-j45w-qrgf-25vm"
+          "GHSA-j45w-qrgf-25vm",
+          "GRADLE-2021-0001"
         ],
         "id": "GHSA-f62v-xpxf-3v68"
       },
@@ -823,7 +824,7 @@
       "dep_version": "${antVersion}",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.06919,
+      "epss": 0.06976,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -838,7 +839,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/org.apache.ant/ant@${antVersion}",
-      "raptor_risk_estimate": 4.7784377980587935,
+      "raptor_risk_estimate": 4.7810939671908,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -847,7 +848,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.7784377980587935
+        "final": 4.7810939671908
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -917,7 +918,7 @@
       "dep_version": "1.19",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00441,
+      "epss": 0.00421,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -932,7 +933,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/org.apache.commons/commons-compress@1.19",
-      "raptor_risk_estimate": 5.7401233113735,
+      "raptor_risk_estimate": 5.7389282587035,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -941,7 +942,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.7401233113735
+        "final": 5.7389282587035
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1199,7 +1200,7 @@
       "dep_version": "1.71",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00332,
+      "epss": 0.00363,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1214,7 +1215,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.71",
-      "raptor_risk_estimate": 9.037724669694,
+      "raptor_risk_estimate": 9.0406444466835,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1223,7 +1224,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 9.037724669694
+        "final": 9.0406444466835
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1378,6 +1379,53 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-12860"
+        ],
+        "id": "GHSA-cggx-vw4r-j93f"
+      },
+      "cvss_score": 8.7,
+      "dep_name": "org.bouncycastle:bcprov-jdk18on",
+      "dep_version": "1.71",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00171,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.bouncycastle:bcprov-jdk18on:1.71:GHSA-cggx-vw4r-j93f",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "medium",
+        "numeric": 0.7
+      },
+      "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.71",
+      "raptor_risk_estimate": 8.440459978450496,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 8.440459978450496
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "medium",
+        "numeric": 0.7
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2023-33201"
         ],
         "id": "GHSA-hr8g-6v94-x4m9"
@@ -1434,7 +1482,7 @@
       "dep_version": "1.71",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01165,
+      "epss": 0.01304,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1449,7 +1497,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.71",
-      "raptor_risk_estimate": 8.724088057702499,
+      "raptor_risk_estimate": 8.736616868363997,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1458,7 +1506,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.724088057702499
+        "final": 8.736616868363997
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1669,7 +1717,7 @@
       "dep_version": "1.76",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00332,
+      "epss": 0.00363,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1684,7 +1732,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.76",
-      "raptor_risk_estimate": 16.6460132946915,
+      "raptor_risk_estimate": 16.651391047207873,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1693,7 +1741,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 16.6460132946915
+        "final": 16.651391047207873
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1857,7 +1905,7 @@
       "dep_version": "1.76",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00548,
+      "epss": 0.00599,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1872,7 +1920,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.76",
-      "raptor_risk_estimate": 11.660499630292499,
+      "raptor_risk_estimate": 11.666683206286873,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1881,9 +1929,56 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.660499630292499
+        "final": 11.666683206286873
       },
       "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-12860"
+        ],
+        "id": "GHSA-cggx-vw4r-j93f"
+      },
+      "cvss_score": 8.7,
+      "dep_name": "org.bouncycastle:bcprov-jdk18on",
+      "dep_version": "1.76",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00171,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.bouncycastle:bcprov-jdk18on:1.76:GHSA-cggx-vw4r-j93f",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.76",
+      "raptor_risk_estimate": 15.54594924602362,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 15.54594924602362
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -1951,7 +2046,7 @@
       "dep_version": "1.76",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01165,
+      "epss": 0.01304,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1966,7 +2061,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.76",
-      "raptor_risk_estimate": 16.068345861380624,
+      "raptor_risk_estimate": 16.091421885098995,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1975,7 +2070,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 16.068345861380624
+        "final": 16.091421885098995
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2233,7 +2328,7 @@
       "dep_version": "@project.version@",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00141,
+      "epss": 0.00154,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2248,7 +2343,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.springframework.boot/spring-boot@@project.version@",
-      "raptor_risk_estimate": 12.504317828073749,
+      "raptor_risk_estimate": 12.5060152803075,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2257,7 +2352,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 12.504317828073749
+        "final": 12.5060152803075
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2327,7 +2422,7 @@
       "dep_version": "@spring-framework.version@",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00442,
+      "epss": 0.00451,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2342,7 +2437,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.springframework/spring-context@@spring-framework.version@",
-      "raptor_risk_estimate": 5.555031880776749,
+      "raptor_risk_estimate": 5.5555523084396246,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2351,7 +2446,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.555031880776749
+        "final": 5.5555523084396246
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2468,7 +2563,7 @@
       "dep_version": "@spring-framework.version@",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00335,
+      "epss": 0.00341,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2483,7 +2578,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.springframework/spring-core@@spring-framework.version@",
-      "raptor_risk_estimate": 6.6228144916893745,
+      "raptor_risk_estimate": 6.623228595421123,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2492,7 +2587,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.6228144916893745
+        "final": 6.623228595421123
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2656,7 +2751,7 @@
       "dep_version": "@spring-framework.version@",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03017,
+      "epss": 0.03042,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2671,7 +2766,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.springframework/spring-core@@spring-framework.version@",
-      "raptor_risk_estimate": 11.959857456373124,
+      "raptor_risk_estimate": 11.962888621076248,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2680,7 +2775,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.959857456373124
+        "final": 11.962888621076248
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2703,7 +2798,7 @@
       "dep_version": "@spring-framework.version@",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.11779,
+      "epss": 0.12243,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2718,7 +2813,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.springframework/spring-core@@spring-framework.version@",
-      "raptor_risk_estimate": 8.013673884015,
+      "raptor_risk_estimate": 8.048294448255,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2727,7 +2822,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.013673884015
+        "final": 8.048294448255
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2797,7 +2892,7 @@
       "dep_version": "3.0.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.04071,
+      "epss": 0.03995,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2812,7 +2907,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/org.webjars/bootstrap@3.0.3",
-      "raptor_risk_estimate": 3.77852099950532,
+      "raptor_risk_estimate": 3.7756405316466117,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2821,7 +2916,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.77852099950532
+        "final": 3.7756405316466117
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2891,7 +2986,7 @@
       "dep_version": "3.0.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03948,
+      "epss": 0.08818,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2906,7 +3001,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/org.webjars/bootstrap@3.0.3",
-      "raptor_risk_estimate": 3.7738591896813567,
+      "raptor_risk_estimate": 3.958436537995999,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2915,7 +3010,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.7738591896813567
+        "final": 3.958436537995999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3220,7 +3315,7 @@
       "dep_version": "2.4.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01173,
+      "epss": 0.01671,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3235,7 +3330,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/apt@2.4.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.529475998615913,
+      "raptor_risk_estimate": 8.573358442361545,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3244,7 +3339,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.529475998615913
+        "final": 8.573358442361545
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3267,7 +3362,7 @@
       "dep_version": "2.4.9",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01173,
+      "epss": 0.01671,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3282,7 +3377,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/apt@2.4.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.529475998615913,
+      "raptor_risk_estimate": 8.573358442361545,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3291,7 +3386,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.529475998615913
+        "final": 8.573358442361545
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3361,7 +3456,7 @@
       "dep_version": "5.1-6ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00384,
+      "epss": 0.00392,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3376,7 +3471,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/bash@5.1-6ubuntu1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.63393914761859,
+      "raptor_risk_estimate": 12.634991890616273,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3385,7 +3480,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.63393914761859
+        "final": 12.634991890616273
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3408,7 +3503,7 @@
       "dep_version": "1.0.8-5build1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00126,
+      "epss": 0.00131,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3423,7 +3518,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/bzip2@1.0.8-5build1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.259563922652541,
+      "raptor_risk_estimate": 5.259838574154628,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3432,7 +3527,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.259563922652541
+        "final": 5.259838574154628
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3502,7 +3597,7 @@
       "dep_version": "8.32-4.1ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00318,
+      "epss": 0.00324,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3517,7 +3612,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.32-4.1ubuntu1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.830934661971557,
+      "raptor_risk_estimate": 4.831236778623849,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3526,7 +3621,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.830934661971557
+        "final": 4.831236778623849
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3691,7 +3786,7 @@
       "dep_version": "1.21.1ubuntu2.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00513,
+      "epss": 0.00522,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3706,7 +3801,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/dpkg@1.21.1ubuntu2.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 9.021404162727947,
+      "raptor_risk_estimate": 9.02224871609686,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3715,7 +3810,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.021404162727947
+        "final": 9.02224871609686
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3832,7 +3927,7 @@
       "dep_version": "12.1.0-2ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01027,
+      "epss": 0.01036,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3847,7 +3942,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.1.0-2ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.718553366057323,
+      "raptor_risk_estimate": 12.719737701929716,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3856,7 +3951,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.718553366057323
+        "final": 12.719737701929716
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3879,7 +3974,7 @@
       "dep_version": "12.1.0-2ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00429,
+      "epss": 0.00464,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3894,7 +3989,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.1.0-2ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.694469713698384,
+      "raptor_risk_estimate": 7.69727344778217,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3903,7 +3998,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.694469713698384
+        "final": 7.69727344778217
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4020,7 +4115,7 @@
       "dep_version": "12.1.0-2ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00516,
+      "epss": 0.00535,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4035,7 +4130,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.1.0-2ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.151336210166378,
+      "raptor_risk_estimate": 7.152749521020857,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4044,7 +4139,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.151336210166378
+        "final": 7.152749521020857
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4114,7 +4209,7 @@
       "dep_version": "12.1.0-2ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00268,
+      "epss": 0.00277,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4129,7 +4224,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.1.0-2ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.608943522147787,
+      "raptor_risk_estimate": 4.609376098263571,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4138,9 +4233,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.608943522147787
+        "final": 4.609376098263571
       },
       "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-159686"
+        ],
+        "id": "UBUNTU-CVE-2026-159686"
+      },
+      "cvss_score": 3.6,
+      "dep_name": "gcc-12",
+      "dep_version": "12.1.0-2ubuntu1~22.04",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00193,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:gcc-12:12.1.0-2ubuntu1~22.04:UBUNTU-CVE-2026-159686",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/gcc-12@12.1.0-2ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 3.9474331895853605,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 3.9474331895853605
+      },
+      "severity": "low",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -4161,7 +4303,7 @@
       "dep_version": "12.1.0-2ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00585,
+      "epss": 0.00608,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4176,7 +4318,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.1.0-2ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.477662992747577,
+      "raptor_risk_estimate": 8.479689691956713,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4185,7 +4327,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.477662992747577
+        "final": 8.479689691956713
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4255,7 +4397,7 @@
       "dep_version": "12.3.0-1ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01027,
+      "epss": 0.01036,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4270,7 +4412,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.3.0-1ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.718553366057323,
+      "raptor_risk_estimate": 12.719737701929716,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4279,7 +4421,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.718553366057323
+        "final": 12.719737701929716
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4302,7 +4444,7 @@
       "dep_version": "12.3.0-1ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00429,
+      "epss": 0.00464,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4317,7 +4459,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.3.0-1ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.694469713698384,
+      "raptor_risk_estimate": 7.69727344778217,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4326,7 +4468,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.694469713698384
+        "final": 7.69727344778217
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4443,7 +4585,7 @@
       "dep_version": "12.3.0-1ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00516,
+      "epss": 0.00535,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4458,7 +4600,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.3.0-1ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.151336210166378,
+      "raptor_risk_estimate": 7.152749521020857,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4467,7 +4609,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.151336210166378
+        "final": 7.152749521020857
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4537,7 +4679,7 @@
       "dep_version": "12.3.0-1ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00268,
+      "epss": 0.00277,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4552,7 +4694,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.3.0-1ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.608943522147787,
+      "raptor_risk_estimate": 4.609376098263571,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4561,9 +4703,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.608943522147787
+        "final": 4.609376098263571
       },
       "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-159686"
+        ],
+        "id": "UBUNTU-CVE-2026-159686"
+      },
+      "cvss_score": 3.6,
+      "dep_name": "gcc-12",
+      "dep_version": "12.3.0-1ubuntu1~22.04",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00193,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:gcc-12:12.3.0-1ubuntu1~22.04:UBUNTU-CVE-2026-159686",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/gcc-12@12.3.0-1ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 3.9474331895853605,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 3.9474331895853605
+      },
+      "severity": "low",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -4584,7 +4773,7 @@
       "dep_version": "12.3.0-1ubuntu1~22.04",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00585,
+      "epss": 0.00608,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4599,7 +4788,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-12@12.3.0-1ubuntu1~22.04?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.477662992747577,
+      "raptor_risk_estimate": 8.479689691956713,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4608,7 +4797,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.477662992747577
+        "final": 8.479689691956713
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4631,7 +4820,7 @@
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02174,
+      "epss": 0.02337,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4646,7 +4835,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.393845590478994,
+      "raptor_risk_estimate": 8.407835651366451,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4655,7 +4844,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.393845590478994
+        "final": 8.407835651366451
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4729,7 +4918,7 @@
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01976,
+      "epss": 0.01992,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4744,7 +4933,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.376851528787485,
+      "raptor_risk_estimate": 8.378224786297912,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4753,7 +4942,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.376851528787485
+        "final": 8.378224786297912
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4919,7 +5108,7 @@
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00618,
+      "epss": 0.00663,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4934,7 +5123,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 16.85675813268037,
+      "raptor_risk_estimate": 16.864639887911146,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4943,7 +5132,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.85675813268037
+        "final": 16.864639887911146
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4966,7 +5155,7 @@
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00593,
+      "epss": 0.00605,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4981,7 +5170,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.58847660603933,
+      "raptor_risk_estimate": 8.589547746897463,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4990,103 +5179,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.58847660603933
+        "final": 8.589547746897463
       },
       "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-100290"
-        ],
-        "id": "UBUNTU-CVE-2026-100290"
-      },
-      "cvss_score": 3.7,
-      "dep_name": "glibc",
-      "dep_version": "2.35-0ubuntu3.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00374,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-100290",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.064748032807717,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 4.064748032807717
-      },
-      "severity": "low",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-115819"
-        ],
-        "id": "UBUNTU-CVE-2026-115819"
-      },
-      "cvss_score": 4.8,
-      "dep_name": "glibc",
-      "dep_version": "2.35-0ubuntu3.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00279,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-115819",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.267968258616342,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 5.267968258616342
-      },
-      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -5107,7 +5202,7 @@
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00397,
+      "epss": 0.0043,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5122,7 +5217,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.4831781668722375,
+      "raptor_risk_estimate": 6.485406277182903,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5131,7 +5226,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.4831781668722375
+        "final": 6.485406277182903
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5145,16 +5240,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-121758"
+          "CVE-2026-136270"
         ],
-        "id": "UBUNTU-CVE-2026-121758"
+        "id": "UBUNTU-CVE-2026-136270"
       },
-      "cvss_score": 5.9,
+      "cvss_score": 7.8,
       "dep_name": "glibc",
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00455,
+      "epss": 0.00435,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5162,14 +5257,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-121758",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-136270",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.487094239539466,
+      "raptor_risk_estimate": 8.574373251407266,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5178,9 +5273,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.487094239539466
+        "final": 8.574373251407266
       },
-      "severity": "medium",
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -5192,63 +5287,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-124024"
+          "CVE-2026-145112"
         ],
-        "id": "UBUNTU-CVE-2026-124024"
-      },
-      "cvss_score": 5.9,
-      "dep_name": "glibc",
-      "dep_version": "2.35-0ubuntu3.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00455,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-124024",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.487094239539466,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.487094239539466
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-126765"
-        ],
-        "id": "UBUNTU-CVE-2026-126765"
+        "id": "UBUNTU-CVE-2026-145112"
       },
       "cvss_score": 3.7,
       "dep_name": "glibc",
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00452,
+      "epss": 0.00416,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5256,14 +5304,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-126765",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-145112",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.06805071712029,
+      "raptor_risk_estimate": 4.066526401283718,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5272,9 +5320,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.06805071712029
+        "final": 4.066526401283718
       },
       "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-146837"
+        ],
+        "id": "UBUNTU-CVE-2026-146837"
+      },
+      "cvss_score": 7.0,
+      "dep_name": "glibc",
+      "dep_version": "2.35-0ubuntu3.1",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00433,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.1:UBUNTU-CVE-2026-146837",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 7.694790140450817,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 7.694790140450817
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -5342,7 +5437,7 @@
       "dep_version": "2.35-0ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00511,
+      "epss": 0.00576,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5357,7 +5452,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 20.662730689754444,
+      "raptor_risk_estimate": 20.676701466619527,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5366,7 +5461,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 20.662730689754444
+        "final": 20.676701466619527
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -5481,7 +5576,7 @@
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02174,
+      "epss": 0.02337,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5496,7 +5591,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.393845590478994,
+      "raptor_risk_estimate": 8.407835651366451,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5505,7 +5600,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.393845590478994
+        "final": 8.407835651366451
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5528,7 +5623,7 @@
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01976,
+      "epss": 0.01992,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5543,7 +5638,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.376851528787485,
+      "raptor_risk_estimate": 8.378224786297912,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5552,7 +5647,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.376851528787485
+        "final": 8.378224786297912
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5718,7 +5813,7 @@
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00618,
+      "epss": 0.00663,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5733,7 +5828,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 16.85675813268037,
+      "raptor_risk_estimate": 16.864639887911146,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5742,7 +5837,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.85675813268037
+        "final": 16.864639887911146
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5765,7 +5860,7 @@
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00593,
+      "epss": 0.00605,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5780,7 +5875,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.58847660603933,
+      "raptor_risk_estimate": 8.589547746897463,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5789,103 +5884,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.58847660603933
+        "final": 8.589547746897463
       },
       "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-100290"
-        ],
-        "id": "UBUNTU-CVE-2026-100290"
-      },
-      "cvss_score": 3.7,
-      "dep_name": "glibc",
-      "dep_version": "2.35-0ubuntu3.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00374,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-100290",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.064748032807717,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 4.064748032807717
-      },
-      "severity": "low",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-115819"
-        ],
-        "id": "UBUNTU-CVE-2026-115819"
-      },
-      "cvss_score": 4.8,
-      "dep_name": "glibc",
-      "dep_version": "2.35-0ubuntu3.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00279,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-115819",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.267968258616342,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 5.267968258616342
-      },
-      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -5906,7 +5907,7 @@
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00397,
+      "epss": 0.0043,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5921,7 +5922,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.4831781668722375,
+      "raptor_risk_estimate": 6.485406277182903,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5930,7 +5931,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.4831781668722375
+        "final": 6.485406277182903
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5944,16 +5945,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-121758"
+          "CVE-2026-136270"
         ],
-        "id": "UBUNTU-CVE-2026-121758"
+        "id": "UBUNTU-CVE-2026-136270"
       },
-      "cvss_score": 5.9,
+      "cvss_score": 7.8,
       "dep_name": "glibc",
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00455,
+      "epss": 0.00435,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5961,14 +5962,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-121758",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-136270",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.487094239539466,
+      "raptor_risk_estimate": 8.574373251407266,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5977,9 +5978,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.487094239539466
+        "final": 8.574373251407266
       },
-      "severity": "medium",
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -5991,63 +5992,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-124024"
+          "CVE-2026-145112"
         ],
-        "id": "UBUNTU-CVE-2026-124024"
-      },
-      "cvss_score": 5.9,
-      "dep_name": "glibc",
-      "dep_version": "2.35-0ubuntu3.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00455,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-124024",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.487094239539466,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.487094239539466
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-126765"
-        ],
-        "id": "UBUNTU-CVE-2026-126765"
+        "id": "UBUNTU-CVE-2026-145112"
       },
       "cvss_score": 3.7,
       "dep_name": "glibc",
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00452,
+      "epss": 0.00416,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6055,14 +6009,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-126765",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-145112",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.06805071712029,
+      "raptor_risk_estimate": 4.066526401283718,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6071,9 +6025,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.06805071712029
+        "final": 4.066526401283718
       },
       "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-146837"
+        ],
+        "id": "UBUNTU-CVE-2026-146837"
+      },
+      "cvss_score": 7.0,
+      "dep_name": "glibc",
+      "dep_version": "2.35-0ubuntu3.4",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00433,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:glibc:2.35-0ubuntu3.4:UBUNTU-CVE-2026-146837",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 7.694790140450817,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 7.694790140450817
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -6141,7 +6142,7 @@
       "dep_version": "2.35-0ubuntu3.4",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00511,
+      "epss": 0.00576,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6156,7 +6157,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/glibc@2.35-0ubuntu3.4?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 20.662730689754444,
+      "raptor_risk_estimate": 20.676701466619527,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6165,7 +6166,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 20.662730689754444
+        "final": 20.676701466619527
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -6280,7 +6281,7 @@
       "dep_version": "2.2.27-3ubuntu2.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00293,
+      "epss": 0.00306,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6295,7 +6296,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gnupg2@2.2.27-3ubuntu2.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 3.622256881940248,
+      "raptor_risk_estimate": 3.6227478215002256,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6304,7 +6305,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.622256881940248
+        "final": 3.6227478215002256
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -6748,7 +6749,7 @@
       "dep_version": "3.7.3-4ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01475,
+      "epss": 0.01538,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6763,7 +6764,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gnutls28@3.7.3-4ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 9.111677533938252,
+      "raptor_risk_estimate": 9.117589407520633,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6772,7 +6773,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.111677533938252
+        "final": 9.117589407520633
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6833,100 +6834,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-127040"
-        ],
-        "id": "UBUNTU-CVE-2026-127040"
-      },
-      "cvss_score": 5.9,
-      "dep_name": "gnutls28",
-      "dep_version": "3.7.3-4ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00587,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:gnutls28:3.7.3-4ubuntu1.2:UBUNTU-CVE-2026-127040",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/gnutls28@3.7.3-4ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.496006680782124,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.496006680782124
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-127231"
-        ],
-        "id": "UBUNTU-CVE-2026-127231"
-      },
-      "cvss_score": 5.9,
-      "dep_name": "gnutls28",
-      "dep_version": "3.7.3-4ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00376,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:gnutls28:3.7.3-4ubuntu1.2:UBUNTU-CVE-2026-127231",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/gnutls28@3.7.3-4ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.4817602784927235,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.4817602784927235
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2026-33845"
         ],
         "id": "UBUNTU-CVE-2026-33845"
@@ -6936,7 +6843,7 @@
       "dep_version": "3.7.3-4ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02109,
+      "epss": 0.02832,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6951,7 +6858,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gnutls28@3.7.3-4ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 19.505754232349055,
+      "raptor_risk_estimate": 19.650052399112653,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6960,7 +6867,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 19.505754232349055
+        "final": 19.650052399112653
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7359,7 +7266,7 @@
       "dep_version": "1.19.2-2ubuntu0.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02814,
+      "epss": 0.02791,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7374,7 +7281,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.3222724387765314,
+      "raptor_risk_estimate": 7.320561588794793,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7383,7 +7290,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.3222724387765314
+        "final": 7.320561588794793
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7500,7 +7407,7 @@
       "dep_version": "1.19.2-2ubuntu0.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01863,
+      "epss": 0.0178,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7515,7 +7422,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.152145515779067,
+      "raptor_risk_estimate": 10.1435020041322,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7524,7 +7431,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.152145515779067
+        "final": 10.1435020041322
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7594,7 +7501,7 @@
       "dep_version": "1.19.2-2ubuntu0.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01406,
+      "epss": 0.0153,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7609,7 +7516,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 16.99477642427704,
+      "raptor_risk_estimate": 17.01649503869073,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7618,7 +7525,148 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.99477642427704
+        "final": 17.01649503869073
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-131917"
+        ],
+        "id": "UBUNTU-CVE-2026-131917"
+      },
+      "cvss_score": 5.3,
+      "dep_name": "krb5",
+      "dep_version": "1.19.2-2ubuntu0.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.0061,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:krb5:1.19.2-2ubuntu0.2:UBUNTU-CVE-2026-131917",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 5.836790832643366,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 5.836790832643366
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-137717"
+        ],
+        "id": "UBUNTU-CVE-2026-137717"
+      },
+      "cvss_score": 8.6,
+      "dep_name": "krb5",
+      "dep_version": "1.19.2-2ubuntu0.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00776,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:krb5:1.19.2-2ubuntu0.2:UBUNTU-CVE-2026-137717",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 9.487356273779769,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 9.487356273779769
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-144715"
+        ],
+        "id": "UBUNTU-CVE-2026-144715"
+      },
+      "cvss_score": 8.0,
+      "dep_name": "krb5",
+      "dep_version": "1.19.2-2ubuntu0.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00579,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:krb5:1.19.2-2ubuntu0.2:UBUNTU-CVE-2026-144715",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 8.807412247902404,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.807412247902404
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7641,7 +7689,7 @@
       "dep_version": "1.19.2-2ubuntu0.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00963,
+      "epss": 0.01183,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7656,7 +7704,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/krb5@1.19.2-2ubuntu0.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.710131422075863,
+      "raptor_risk_estimate": 12.739081854512133,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7665,7 +7713,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.710131422075863
+        "final": 12.739081854512133
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7735,7 +7783,7 @@
       "dep_version": "1:2.44-1ubuntu0.22.04.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00214,
+      "epss": 0.0023,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7750,7 +7798,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/libcap2@1%3A2.44-1ubuntu0.22.04.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.677246775755139,
+      "raptor_risk_estimate": 7.67852848276487,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7759,7 +7807,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.677246775755139
+        "final": 7.67852848276487
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7829,7 +7877,7 @@
       "dep_version": "1.9.4-3ubuntu3",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00238,
+      "epss": 0.00246,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7844,7 +7892,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/libgcrypt20@1.9.4-3ubuntu3?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.350062079001031,
+      "raptor_risk_estimate": 7.350675467355686,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7853,7 +7901,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.350062079001031
+        "final": 7.350675467355686
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7876,7 +7924,7 @@
       "dep_version": "4.18.0-4build1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02843,
+      "epss": 0.03058,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7891,7 +7939,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/libtasn1-6@4.18.0-4build1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.254201436428817,
+      "raptor_risk_estimate": 10.276591255755038,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7900,7 +7948,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.254201436428817
+        "final": 10.276591255755038
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7970,7 +8018,7 @@
       "dep_version": "1.3.2-2ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00217,
+      "epss": 0.00283,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7985,7 +8033,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/libtirpc@1.3.2-2ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.264562579990489,
+      "raptor_risk_estimate": 5.268187979818011,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7994,7 +8042,54 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.264562579990489
+        "final": 5.268187979818011
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-141999"
+        ],
+        "id": "UBUNTU-CVE-2026-141999"
+      },
+      "cvss_score": null,
+      "dep_name": "libtirpc",
+      "dep_version": "1.3.2-2ubuntu0.1",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:libtirpc:1.3.2-2ubuntu0.1:UBUNTU-CVE-2026-141999",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/libtirpc@1.3.2-2ubuntu0.1?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 6.665964771374999,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 6.665964771374999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8017,7 +8112,7 @@
       "dep_version": "1.3.2-2ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00421,
+      "epss": 0.00516,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8032,7 +8127,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/libtirpc@1.3.2-2ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.144269655893983,
+      "raptor_risk_estimate": 12.651309407080351,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8041,54 +8136,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.144269655893983
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-85977"
-        ],
-        "id": "UBUNTU-CVE-2026-85977"
-      },
-      "cvss_score": 5.3,
-      "dep_name": "libtirpc",
-      "dep_version": "1.3.2-2ubuntu0.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00453,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:libtirpc:1.3.2-2ubuntu0.1:UBUNTU-CVE-2026-85977",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/libtirpc@1.3.2-2ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.643019055973602,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.643019055973602
+        "final": 12.651309407080351
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8149,16 +8197,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-124851"
+          "CVE-2026-162930"
         ],
-        "id": "UBUNTU-CVE-2026-124851"
+        "id": "UBUNTU-CVE-2026-162930"
       },
-      "cvss_score": null,
-      "dep_name": "libzstd",
-      "dep_version": "1.4.8+dfsg-3build1",
+      "cvss_score": 7.0,
+      "dep_name": "lz4",
+      "dep_version": "1.9.3-2build2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00636,
+      "epss": 0.0015,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8166,14 +8214,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:libzstd:1.4.8+dfsg-3build1:UBUNTU-CVE-2026-124851",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:lz4:1.9.3-2build2:UBUNTU-CVE-2026-162930",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
-      "purl": "pkg:deb/ubuntu/libzstd@1.4.8%2Bdfsg-3build1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.406315313221009,
+      "purl": "pkg:deb/ubuntu/lz4@1.9.3-2build2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 7.672119947716218,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8182,9 +8230,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.406315313221009
+        "final": 7.672119947716218
       },
-      "severity": "medium",
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -8205,7 +8253,7 @@
       "dep_version": "6.3-2ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01037,
+      "epss": 0.01203,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8220,7 +8268,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/ncurses@6.3-2ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.190090681491831,
+      "raptor_risk_estimate": 7.20243855527307,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8229,7 +8277,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.190090681491831
+        "final": 7.20243855527307
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8299,7 +8347,7 @@
       "dep_version": "6.3-2ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00521,
+      "epss": 0.00513,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8314,7 +8362,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/ncurses@6.3-2ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 20.66488004004138,
+      "raptor_risk_estimate": 20.663160559811832,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8323,7 +8371,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 20.66488004004138
+        "final": 20.663160559811832
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -8393,7 +8441,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.06531,
+      "epss": 0.06297,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8408,7 +8456,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.767800776286604,
+      "raptor_risk_estimate": 8.747716885196638,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8417,7 +8465,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.767800776286604
+        "final": 8.747716885196638
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8440,7 +8488,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.05091,
+      "epss": 0.04907,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8455,7 +8503,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.108573370912836,
+      "raptor_risk_estimate": 6.097413364878117,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8464,7 +8512,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.108573370912836
+        "final": 6.097413364878117
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8534,7 +8582,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.66582,
+      "epss": 0.67126,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8549,7 +8597,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 13.921893698694834,
+      "raptor_risk_estimate": 13.968584454049282,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8558,7 +8606,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 13.921893698694834
+        "final": 13.968584454049282
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8581,7 +8629,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.12484,
+      "epss": 0.12721,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8596,7 +8644,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.88705305454402,
+      "raptor_risk_estimate": 10.910920270075206,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8605,7 +8653,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.88705305454402
+        "final": 10.910920270075206
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8628,7 +8676,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.74793,
+      "epss": 0.74869,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8643,7 +8691,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 36.62853449116629,
+      "raptor_risk_estimate": 36.644869553347,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8652,7 +8700,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 36.62853449116629
+        "final": 36.644869553347
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -8675,7 +8723,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02367,
+      "epss": 0.02476,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8690,7 +8738,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.989603065352705,
+      "raptor_risk_estimate": 11.001827345958006,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8699,7 +8747,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.989603065352705
+        "final": 11.001827345958006
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -8722,7 +8770,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.0015,
+      "epss": 0.00518,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8737,7 +8785,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.43933194248784,
+      "raptor_risk_estimate": 8.471759129834009,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8746,7 +8794,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.43933194248784
+        "final": 8.471759129834009
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8760,16 +8808,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-107494"
+          "CVE-2026-107495"
         ],
-        "id": "UBUNTU-CVE-2026-107494"
+        "id": "UBUNTU-CVE-2026-107495"
       },
-      "cvss_score": 7.5,
+      "cvss_score": null,
       "dep_name": "openssl",
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00499,
+      "epss": 0.00422,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8777,14 +8825,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-107494",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-107495",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.25008269485638,
+      "raptor_risk_estimate": 4.396519409646644,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8793,7 +8841,54 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.25008269485638
+        "final": 4.396519409646644
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-120664"
+        ],
+        "id": "UBUNTU-CVE-2026-120664"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "openssl",
+      "dep_version": "3.0.2-0ubuntu1.10",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00639,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-120664",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 8.262098698072597,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.262098698072597
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8807,16 +8902,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-107496"
+          "CVE-2026-120666"
         ],
-        "id": "UBUNTU-CVE-2026-107496"
+        "id": "UBUNTU-CVE-2026-120666"
       },
-      "cvss_score": 7.5,
+      "cvss_score": 6.5,
       "dep_name": "openssl",
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00399,
+      "epss": 0.00396,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8824,14 +8919,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-107496",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-120666",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.24149983541622,
+      "raptor_risk_estimate": 7.142410036348616,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8840,9 +8935,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.24149983541622
+        "final": 7.142410036348616
       },
-      "severity": "high",
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -8863,7 +8958,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00588,
+      "epss": 0.00737,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8878,7 +8973,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.4960741992763875,
+      "raptor_risk_estimate": 6.506134454921509,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8887,7 +8982,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.4960741992763875
+        "final": 6.506134454921509
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8901,16 +8996,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-121482"
+          "CVE-2026-133887"
         ],
-        "id": "UBUNTU-CVE-2026-121482"
+        "id": "UBUNTU-CVE-2026-133887"
       },
-      "cvss_score": 7.5,
+      "cvss_score": 5.9,
       "dep_name": "openssl",
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00344,
+      "epss": 0.00959,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8918,14 +9013,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-121482",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-133887",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.236779262724136,
+      "raptor_risk_estimate": 6.521123560647799,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8934,9 +9029,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.236779262724136
+        "final": 6.521123560647799
       },
-      "severity": "high",
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -8948,16 +9043,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-124709"
+          "CVE-2026-136763"
         ],
-        "id": "UBUNTU-CVE-2026-124709"
+        "id": "UBUNTU-CVE-2026-136763"
       },
-      "cvss_score": 7.5,
+      "cvss_score": null,
       "dep_name": "openssl",
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00649,
+      "epss": 0.00465,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8965,14 +9060,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-124709",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-136763",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.262956984016613,
+      "raptor_risk_estimate": 4.398487745411588,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8981,9 +9076,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.262956984016613
+        "final": 4.398487745411588
       },
-      "severity": "high",
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -9004,7 +9099,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01049,
+      "epss": 0.00999,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9019,7 +9114,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.841790204455593,
+      "raptor_risk_estimate": 10.836182736288025,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -9028,7 +9123,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.841790204455593
+        "final": 10.836182736288025
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -9089,16 +9184,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-35190"
+          "CVE-2026-72896"
         ],
-        "id": "UBUNTU-CVE-2026-35190"
+        "id": "UBUNTU-CVE-2026-72896"
       },
-      "cvss_score": 5.3,
+      "cvss_score": null,
       "dep_name": "openssl",
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00254,
+      "epss": 0.00563,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9106,14 +9201,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-35190",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-72896",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.8151986470544506,
+      "raptor_risk_estimate": 4.402973719945643,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -9122,7 +9217,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.8151986470544506
+        "final": 4.402973719945643
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -9230,194 +9325,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-84785"
-        ],
-        "id": "UBUNTU-CVE-2026-84785"
-      },
-      "cvss_score": null,
-      "dep_name": "openssl",
-      "dep_version": "3.0.2-0ubuntu1.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00746,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-84785",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.411350590759235,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 4.411350590759235
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-84786"
-        ],
-        "id": "UBUNTU-CVE-2026-84786"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "openssl",
-      "dep_version": "3.0.2-0ubuntu1.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00314,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-84786",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.23420440489209,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.23420440489209
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-88822"
-        ],
-        "id": "UBUNTU-CVE-2026-88822"
-      },
-      "cvss_score": 6.5,
-      "dep_name": "openssl",
-      "dep_version": "3.0.2-0ubuntu1.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.0026,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-88822",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.132293706021817,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 7.132293706021817
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-88823"
-        ],
-        "id": "UBUNTU-CVE-2026-88823"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "openssl",
-      "dep_version": "3.0.2-0ubuntu1.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00267,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-88823",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.230170460955215,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.230170460955215
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2026-95690"
         ],
         "id": "UBUNTU-CVE-2026-95690"
@@ -9427,7 +9334,7 @@
       "dep_version": "3.0.2-0ubuntu1.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00273,
+      "epss": 0.00356,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9442,7 +9349,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.816351038981949,
+      "raptor_risk_estimate": 5.821385172138915,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -9451,103 +9358,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.816351038981949
+        "final": 5.821385172138915
       },
       "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-95691"
-        ],
-        "id": "UBUNTU-CVE-2026-95691"
-      },
-      "cvss_score": 8.1,
-      "dep_name": "openssl",
-      "dep_version": "3.0.2-0ubuntu1.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00285,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-95691",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.8902526057068,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.8902526057068
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-95692"
-        ],
-        "id": "UBUNTU-CVE-2026-95692"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "openssl",
-      "dep_version": "3.0.2-0ubuntu1.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00449,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:openssl:3.0.2-0ubuntu1.10:UBUNTU-CVE-2026-95692",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.245791265136301,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.245791265136301
-      },
-      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -9837,53 +9650,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-137898"
-        ],
-        "id": "UBUNTU-CVE-2026-137898"
-      },
-      "cvss_score": 7.3,
-      "dep_name": "pam",
-      "dep_version": "1.4.0-11ubuntu2.3",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00263,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:pam:1.4.0-11ubuntu2.3:UBUNTU-CVE-2026-137898",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/pam@1.4.0-11ubuntu2.3?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.01036508933554,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.01036508933554
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2026-54411"
         ],
         "id": "UBUNTU-CVE-2026-54411"
@@ -9985,7 +9751,7 @@
       "dep_version": "10.39-3ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01121,
+      "epss": 0.01111,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10000,7 +9766,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/pcre2@10.39-3ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 16.944858641148805,
+      "raptor_risk_estimate": 16.94310713998641,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10009,7 +9775,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.944858641148805
+        "final": 16.94310713998641
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10032,7 +9798,7 @@
       "dep_version": "10.39-3ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00425,
+      "epss": 0.00459,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10047,7 +9813,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/pcre2@10.39-3ubuntu0.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 16.82295416024616,
+      "raptor_risk_estimate": 16.8289092641983,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10056,7 +9822,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.82295416024616
+        "final": 16.8289092641983
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10305,16 +10071,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2025-15649"
+          "CVE-2026-118860"
         ],
-        "id": "UBUNTU-CVE-2025-15649"
+        "id": "UBUNTU-CVE-2026-118860"
       },
-      "cvss_score": 5.5,
+      "cvss_score": null,
       "dep_name": "perl",
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00173,
+      "epss": 0.00301,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10322,14 +10088,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2025-15649",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-118860",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.029541886926412,
+      "raptor_risk_estimate": 4.390980604354597,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10338,54 +10104,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.029541886926412
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2025-40909"
-        ],
-        "id": "UBUNTU-CVE-2025-40909"
-      },
-      "cvss_score": 5.9,
-      "dep_name": "perl",
-      "dep_version": "5.34.0-3ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00499,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2025-40909",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.649072328210275,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.649072328210275
+        "final": 4.390980604354597
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10408,7 +10127,7 @@
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00594,
+      "epss": 0.00572,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10423,7 +10142,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.019993512407092,
+      "raptor_risk_estimate": 10.0177024611272,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10432,7 +10151,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.019993512407092
+        "final": 10.0177024611272
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -10446,16 +10165,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-15534"
+          "CVE-2026-140091"
         ],
-        "id": "UBUNTU-CVE-2026-15534"
+        "id": "UBUNTU-CVE-2026-140091"
       },
-      "cvss_score": 5.7,
+      "cvss_score": null,
       "dep_name": "perl",
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00587,
+      "epss": 0.00262,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10463,14 +10182,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-15534",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-140091",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 16.85132847907695,
+      "raptor_risk_estimate": 4.389195369591046,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10479,7 +10198,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.85132847907695
+        "final": 4.389195369591046
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10493,16 +10212,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-40558"
+          "CVE-2026-151128"
         ],
-        "id": "UBUNTU-CVE-2026-40558"
+        "id": "UBUNTU-CVE-2026-151128"
       },
-      "cvss_score": null,
+      "cvss_score": 9.8,
       "dep_name": "perl",
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00308,
+      "epss": 0.01101,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10510,14 +10229,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-40558",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-151128",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.391301031107029,
+      "raptor_risk_estimate": 20.789542356683622,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10526,7 +10245,289 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.391301031107029
+        "final": 20.789542356683622
+      },
+      "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-160808"
+        ],
+        "id": "UBUNTU-CVE-2026-160808"
+      },
+      "cvss_score": null,
+      "dep_name": "perl",
+      "dep_version": "5.34.0-3ubuntu1.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00145,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-160808",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 4.383839665300387,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 4.383839665300387
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-160809"
+        ],
+        "id": "UBUNTU-CVE-2026-160809"
+      },
+      "cvss_score": null,
+      "dep_name": "perl",
+      "dep_version": "5.34.0-3ubuntu1.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00198,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-160809",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 4.386265753568805,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 4.386265753568805
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-160810"
+        ],
+        "id": "UBUNTU-CVE-2026-160810"
+      },
+      "cvss_score": null,
+      "dep_name": "perl",
+      "dep_version": "5.34.0-3ubuntu1.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00354,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-160810",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 4.393406692623015,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 4.393406692623015
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-160812"
+        ],
+        "id": "UBUNTU-CVE-2026-160812"
+      },
+      "cvss_score": null,
+      "dep_name": "perl",
+      "dep_version": "5.34.0-3ubuntu1.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00301,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-160812",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 4.390980604354597,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 4.390980604354597
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-160813"
+        ],
+        "id": "UBUNTU-CVE-2026-160813"
+      },
+      "cvss_score": null,
+      "dep_name": "perl",
+      "dep_version": "5.34.0-3ubuntu1.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00324,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-160813",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 4.39203343511259,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 4.39203343511259
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162488"
+        ],
+        "id": "UBUNTU-CVE-2026-162488"
+      },
+      "cvss_score": null,
+      "dep_name": "perl",
+      "dep_version": "5.34.0-3ubuntu1.2",
+      "direct": true,
+      "ecosystem": "Ubuntu:22.04:LTS",
+      "epss": 0.00325,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-162488",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
+      "raptor_risk_estimate": 4.392079210362938,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 4.392079210362938
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10549,7 +10550,7 @@
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00565,
+      "epss": 0.00575,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10564,7 +10565,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.016973490265414,
+      "raptor_risk_estimate": 10.01801487721082,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10573,7 +10574,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.016973490265414
+        "final": 10.01801487721082
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -10596,7 +10597,7 @@
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00572,
+      "epss": 0.00582,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10611,7 +10612,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.256348182247692,
+      "raptor_risk_estimate": 8.257206468191711,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10620,148 +10621,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.256348182247692
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-48961"
-        ],
-        "id": "UBUNTU-CVE-2026-48961"
-      },
-      "cvss_score": 7.3,
-      "dep_name": "perl",
-      "dep_version": "5.34.0-3ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00262,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-48961",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.010281549503658,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.010281549503658
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-48962"
-        ],
-        "id": "UBUNTU-CVE-2026-48962"
-      },
-      "cvss_score": 7.8,
-      "dep_name": "perl",
-      "dep_version": "5.34.0-3ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00439,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-48962",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.574730298359977,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.574730298359977
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-7017"
-        ],
-        "id": "UBUNTU-CVE-2026-7017"
-      },
-      "cvss_score": 7.1,
-      "dep_name": "perl",
-      "dep_version": "5.34.0-3ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00357,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-7017",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.798540632613951,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 7.798540632613951
+        "final": 8.257206468191711
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10784,7 +10644,7 @@
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00529,
+      "epss": 0.00551,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10799,7 +10659,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.252657552688428,
+      "raptor_risk_estimate": 8.25454578176526,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10808,7 +10668,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.252657552688428
+        "final": 8.25454578176526
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10831,7 +10691,7 @@
       "dep_version": "5.34.0-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00643,
+      "epss": 0.00654,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10846,7 +10706,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 10.796257562934935,
+      "raptor_risk_estimate": 10.797491205931799,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10855,56 +10715,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.796257562934935
+        "final": 10.797491205931799
       },
       "severity": "critical",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-9538"
-        ],
-        "id": "UBUNTU-CVE-2026-9538"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "perl",
-      "dep_version": "5.34.0-3ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00517,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:perl:5.34.0-3ubuntu1.2:UBUNTU-CVE-2026-9538",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/perl@5.34.0-3ubuntu1.2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.251627609555605,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.251627609555605
-      },
-      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -10926,7 +10739,7 @@
       "dep_version": "2:3.3.17-6ubuntu2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00295,
+      "epss": 0.00288,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10941,7 +10754,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/procps@2%3A3.3.17-6ubuntu2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.390705952852512,
+      "raptor_risk_estimate": 4.39038552610008,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10950,7 +10763,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.390705952852512
+        "final": 4.39038552610008
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10974,7 +10787,7 @@
       "dep_version": "4.8-1ubuntu2",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00147,
+      "epss": 0.00158,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10989,7 +10802,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/sed@4.8-1ubuntu2?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.383931215801082,
+      "raptor_risk_estimate": 4.384434743554905,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -10998,56 +10811,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.383931215801082
+        "final": 4.384434743554905
       },
       "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2023-29383"
-        ],
-        "id": "UBUNTU-CVE-2023-29383"
-      },
-      "cvss_score": 3.3,
-      "dep_name": "shadow",
-      "dep_version": "1:4.8.1-2ubuntu2.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00426,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:shadow:1:4.8.1-2ubuntu2.1:UBUNTU-CVE-2023-29383",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/shadow@1%3A4.8.1-2ubuntu2.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.639466048356423,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.639466048356423
-      },
-      "severity": "low",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -11068,7 +10834,7 @@
       "dep_version": "1:4.8.1-2ubuntu2.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00256,
+      "epss": 0.00254,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11083,7 +10849,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/shadow@1%3A4.8.1-2ubuntu2.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.034765987372321,
+      "raptor_risk_estimate": 6.034640105433866,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11092,7 +10858,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.034765987372321
+        "final": 6.034640105433866
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11153,16 +10919,19 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-135901"
+          "CVE-2023-29383",
+          "CVE-2026-135901",
+          "UBUNTU-CVE-2023-29383",
+          "UBUNTU-CVE-2026-135901"
         ],
-        "id": "UBUNTU-CVE-2026-135901"
+        "id": "USN-9684-1"
       },
       "cvss_score": null,
       "dep_name": "shadow",
       "dep_version": "1:4.8.1-2ubuntu2.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": null,
+      "epss": 0.00426,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11170,14 +10939,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:shadow:1:4.8.1-2ubuntu2.1:UBUNTU-CVE-2026-135901",
+      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:shadow:1:4.8.1-2ubuntu2.1:USN-9684-1",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/shadow@1%3A4.8.1-2ubuntu2.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.665964771374999,
+      "raptor_risk_estimate": 12.639466048356423,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11186,7 +10955,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.665964771374999
+        "final": 12.639466048356423
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11209,7 +10978,7 @@
       "dep_version": "249.11-0ubuntu3.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00917,
+      "epss": 0.01095,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11224,7 +10993,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.704078149839189,
+      "raptor_risk_estimate": 12.727501681537623,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11233,7 +11002,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.704078149839189
+        "final": 12.727501681537623
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11256,7 +11025,7 @@
       "dep_version": "249.11-0ubuntu3.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01277,
+      "epss": 0.01302,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11271,7 +11040,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.751451584734905,
+      "raptor_risk_estimate": 12.75474140660266,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11280,56 +11049,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.751451584734905
+        "final": 12.75474140660266
       },
       "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-121876"
-        ],
-        "id": "UBUNTU-CVE-2026-121876"
-      },
-      "cvss_score": 7.9,
-      "dep_name": "systemd",
-      "dep_version": "249.11-0ubuntu3.10",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00176,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:systemd:249.11-0ubuntu3.10:UBUNTU-CVE-2026-121876",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.660885928670792,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.660885928670792
-      },
-      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -11397,7 +11119,7 @@
       "dep_version": "249.11-0ubuntu3.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00142,
+      "epss": 0.00145,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11412,7 +11134,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.02759071688035,
+      "raptor_risk_estimate": 6.027779539788033,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11421,7 +11143,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.02759071688035
+        "final": 6.027779539788033
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11444,7 +11166,7 @@
       "dep_version": "249.11-0ubuntu3.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00153,
+      "epss": 0.00169,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11459,7 +11181,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.014729387685067,
+      "raptor_risk_estimate": 7.015901234093963,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11468,7 +11190,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.014729387685067
+        "final": 7.015901234093963
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11491,7 +11213,7 @@
       "dep_version": "249.11-0ubuntu3.10",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00184,
+      "epss": 0.00197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11506,7 +11228,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.10?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.607620572676526,
+      "raptor_risk_estimate": 12.60933128004776,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11515,7 +11237,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.607620572676526
+        "final": 12.60933128004776
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -11538,7 +11260,7 @@
       "dep_version": "249.11-0ubuntu3.9",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00917,
+      "epss": 0.01095,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11553,7 +11275,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.704078149839189,
+      "raptor_risk_estimate": 12.727501681537623,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11562,7 +11284,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.704078149839189
+        "final": 12.727501681537623
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11585,7 +11307,7 @@
       "dep_version": "249.11-0ubuntu3.9",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.01277,
+      "epss": 0.01302,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11600,7 +11322,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.751451584734905,
+      "raptor_risk_estimate": 12.75474140660266,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11609,56 +11331,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.751451584734905
+        "final": 12.75474140660266
       },
       "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-121876"
-        ],
-        "id": "UBUNTU-CVE-2026-121876"
-      },
-      "cvss_score": 7.9,
-      "dep_name": "systemd",
-      "dep_version": "249.11-0ubuntu3.9",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00176,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:systemd:249.11-0ubuntu3.9:UBUNTU-CVE-2026-121876",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 8.660885928670792,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.660885928670792
-      },
-      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -11726,7 +11401,7 @@
       "dep_version": "249.11-0ubuntu3.9",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00142,
+      "epss": 0.00145,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11741,7 +11416,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.02759071688035,
+      "raptor_risk_estimate": 6.027779539788033,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11750,7 +11425,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.02759071688035
+        "final": 6.027779539788033
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11773,7 +11448,7 @@
       "dep_version": "249.11-0ubuntu3.9",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00153,
+      "epss": 0.00169,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11788,7 +11463,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 7.014729387685067,
+      "raptor_risk_estimate": 7.015901234093963,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11797,7 +11472,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.014729387685067
+        "final": 7.015901234093963
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11820,7 +11495,7 @@
       "dep_version": "249.11-0ubuntu3.9",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00184,
+      "epss": 0.00197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11835,7 +11510,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@249.11-0ubuntu3.9?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.607620572676526,
+      "raptor_risk_estimate": 12.60933128004776,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11844,7 +11519,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.607620572676526
+        "final": 12.60933128004776
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -11867,7 +11542,7 @@
       "dep_version": "1.34+dfsg-1ubuntu0.1.22.04.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00285,
+      "epss": 0.00298,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11882,7 +11557,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/tar@1.34%2Bdfsg-1ubuntu0.1.22.04.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.804884710541008,
+      "raptor_risk_estimate": 6.805807081835509,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11891,7 +11566,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.804884710541008
+        "final": 6.805807081835509
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11914,7 +11589,7 @@
       "dep_version": "1.34+dfsg-1ubuntu0.1.22.04.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.0049,
+      "epss": 0.00737,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11929,7 +11604,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/tar@1.34%2Bdfsg-1ubuntu0.1.22.04.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.647887992337882,
+      "raptor_risk_estimate": 12.68039143239133,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11938,7 +11613,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.647887992337882
+        "final": 12.68039143239133
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11961,7 +11636,7 @@
       "dep_version": "1.34+dfsg-1ubuntu0.1.22.04.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00104,
+      "epss": 0.00189,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11976,7 +11651,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/tar@1.34%2Bdfsg-1ubuntu0.1.22.04.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.820159168039753,
+      "raptor_risk_estimate": 4.824439153947246,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -11985,54 +11660,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.820159168039753
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-18508"
-        ],
-        "id": "UBUNTU-CVE-2026-18508"
-      },
-      "cvss_score": 4.4,
-      "dep_name": "tar",
-      "dep_version": "1.34+dfsg-1ubuntu0.1.22.04.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00178,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:22.04:LTS:tar:1.34+dfsg-1ubuntu0.1.22.04.1:UBUNTU-CVE-2026-18508",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/tar@1.34%2Bdfsg-1ubuntu0.1.22.04.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 4.823885273418042,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 4.823885273418042
+        "final": 4.824439153947246
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -12055,7 +11683,7 @@
       "dep_version": "1.34+dfsg-1ubuntu0.1.22.04.1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00484,
+      "epss": 0.00523,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12070,7 +11698,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/tar@1.34%2Bdfsg-1ubuntu0.1.22.04.1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 6.049116528356262,
+      "raptor_risk_estimate": 6.051571226156147,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -12079,7 +11707,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.049116528356262
+        "final": 6.051571226156147
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -12102,7 +11730,7 @@
       "dep_version": "2.37.2-4ubuntu3",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00523,
+      "epss": 0.00516,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12117,7 +11745,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.37.2-4ubuntu3?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.652230557203325,
+      "raptor_risk_estimate": 12.651309407080351,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -12126,7 +11754,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.652230557203325
+        "final": 12.651309407080351
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -12150,7 +11778,7 @@
       "dep_version": "2.37.2-4ubuntu3",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.02242,
+      "epss": 0.02144,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12165,7 +11793,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.37.2-4ubuntu3?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 12.878438708830359,
+      "raptor_risk_estimate": 12.865542607108745,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -12174,7 +11802,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.878438708830359
+        "final": 12.865542607108745
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -12242,7 +11870,7 @@
       "dep_version": "5.2.5-2ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:22.04:LTS",
-      "epss": 0.00584,
+      "epss": 0.00575,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12257,7 +11885,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/xz-utils@5.2.5-2ubuntu1?arch=source&distro=ubuntu-22.04",
-      "raptor_risk_estimate": 5.835213875268896,
+      "raptor_risk_estimate": 5.834668005408501,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -12266,7 +11894,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.835213875268896
+        "final": 5.834668005408501
       },
       "severity": "medium",
       "ssvc_automatable": null,

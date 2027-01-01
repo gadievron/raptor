@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:30:18Z",
+    "fetched_at": "2027-01-01T14:39:37Z",
     "git_ref": "3.0.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of flask",
@@ -117,7 +117,7 @@
       "dep_version": "23.7.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00522,
+      "epss": 0.0062,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -132,7 +132,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/black@23.7.0",
-      "raptor_risk_estimate": 10.782687489969417,
+      "raptor_risk_estimate": 10.793678127577852,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -141,7 +141,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.782687489969417
+        "final": 10.793678127577852
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -165,7 +165,7 @@
       "dep_version": "23.7.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00691,
+      "epss": 0.0068,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -180,7 +180,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/black@23.7.0",
-      "raptor_risk_estimate": 8.266561784981478,
+      "raptor_risk_estimate": 8.265617670443062,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -189,7 +189,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.266561784981478
+        "final": 8.265617670443062
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -213,7 +213,7 @@
       "dep_version": "2.2.2",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.0125,
+      "epss": 0.01261,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -228,7 +228,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/flask@2.2.2",
-      "raptor_risk_estimate": 15.721053568593746,
+      "raptor_risk_estimate": 15.72283869143737,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -237,7 +237,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 15.721053568593746
+        "final": 15.72283869143737
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -357,7 +357,7 @@
       "dep_version": "3.1.2",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00507,
+      "epss": 0.00508,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -372,7 +372,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/jinja2@3.1.2",
-      "raptor_risk_estimate": 9.683054462918248,
+      "raptor_risk_estimate": 9.683155190852998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -381,7 +381,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 9.683054462918248
+        "final": 9.683155190852998
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -597,7 +597,7 @@
       "dep_version": "2.3.3",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00622,
+      "epss": 0.00623,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -612,7 +612,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/werkzeug@2.3.3",
-      "raptor_risk_estimate": 11.310411204650249,
+      "raptor_risk_estimate": 11.310528720574123,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -621,7 +621,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.310411204650249
+        "final": 11.310528720574123
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -695,7 +695,7 @@
       "dep_version": "2.3.3",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00475,
+      "epss": 0.00509,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -710,7 +710,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/werkzeug@2.3.3",
-      "raptor_risk_estimate": 11.293136363840624,
+      "raptor_risk_estimate": 11.297131905252375,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -719,7 +719,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.293136363840624
+        "final": 11.297131905252375
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -984,7 +984,7 @@
       "dep_version": "3.0.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00622,
+      "epss": 0.00623,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -999,7 +999,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/werkzeug@3.0.0",
-      "raptor_risk_estimate": 11.310411204650249,
+      "raptor_risk_estimate": 11.310528720574123,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -1008,7 +1008,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.310411204650249
+        "final": 11.310528720574123
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1082,7 +1082,7 @@
       "dep_version": "3.0.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00475,
+      "epss": 0.00509,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1097,7 +1097,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/werkzeug@3.0.0",
-      "raptor_risk_estimate": 11.293136363840624,
+      "raptor_risk_estimate": 11.297131905252375,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -1106,7 +1106,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.293136363840624
+        "final": 11.297131905252375
       },
       "severity": "medium",
       "ssvc_automatable": null,

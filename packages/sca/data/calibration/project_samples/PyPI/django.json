@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:30:26Z",
+    "fetched_at": "2027-01-01T14:39:39Z",
     "git_ref": "4.2.7",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of django",
@@ -117,7 +117,7 @@
       "dep_version": "23.3.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00522,
+      "epss": 0.0062,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -132,7 +132,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/black@23.3.0",
-      "raptor_risk_estimate": 10.782687489969417,
+      "raptor_risk_estimate": 10.793678127577852,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -141,7 +141,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.782687489969417
+        "final": 10.793678127577852
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -165,7 +165,7 @@
       "dep_version": "23.3.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00691,
+      "epss": 0.0068,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -180,7 +180,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/black@23.3.0",
-      "raptor_risk_estimate": 8.266561784981478,
+      "raptor_risk_estimate": 8.265617670443062,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -189,7 +189,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.266561784981478
+        "final": 8.265617670443062
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -361,7 +361,7 @@
       "dep_version": "40.8.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.02645,
+      "epss": 0.03301,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -376,7 +376,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/setuptools@40.8.0",
-      "raptor_risk_estimate": 15.947439601944367,
+      "raptor_risk_estimate": 16.053897836982372,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -385,7 +385,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 15.947439601944367
+        "final": 16.053897836982372
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -547,7 +547,7 @@
       "dep_version": "0.3.1",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00129,
+      "epss": 0.00174,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -562,7 +562,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/sqlparse@0.3.1",
-      "raptor_risk_estimate": 11.073865126335749,
+      "raptor_risk_estimate": 11.0790694029645,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -571,7 +571,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.073865126335749
+        "final": 11.0790694029645
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -812,6 +812,53 @@
       },
       "risk_components": {
         "final": 12.4336706582925
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-112307"
+        ],
+        "id": "GHSA-xmww-55xg-h3vc"
+      },
+      "cvss_score": 6.2,
+      "dep_name": "sqlparse",
+      "dep_version": "0.3.1",
+      "direct": true,
+      "ecosystem": "PyPI",
+      "epss": 0.00198,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:PyPI:sqlparse:0.3.1:GHSA-xmww-55xg-h3vc",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:pypi/sqlparse@0.3.1",
+      "raptor_risk_estimate": 11.081845017166497,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 11.081845017166497
       },
       "severity": "medium",
       "ssvc_automatable": null,

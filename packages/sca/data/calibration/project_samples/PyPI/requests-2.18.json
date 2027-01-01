@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:30:59Z",
+    "fetched_at": "2027-01-01T14:40:19Z",
     "git_ref": "v2.18.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of requests-2.18",
@@ -22,7 +22,7 @@
       "dep_version": "2.8.0",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.00154,
+      "epss": 0.00165,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -37,7 +37,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/pytest@2.8.0",
-      "raptor_risk_estimate": 12.148700558013,
+      "raptor_risk_estimate": 12.150095826442499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -46,7 +46,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 12.148700558013
+        "final": 12.150095826442499
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -218,7 +218,7 @@
       "dep_version": "18.5",
       "direct": true,
       "ecosystem": "PyPI",
-      "epss": 0.02645,
+      "epss": 0.03301,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -233,7 +233,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:pypi/setuptools@18.5",
-      "raptor_risk_estimate": 15.947439601944367,
+      "raptor_risk_estimate": 16.053897836982372,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -242,7 +242,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 15.947439601944367
+        "final": 16.053897836982372
       },
       "severity": "high",
       "ssvc_automatable": null,
