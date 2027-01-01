@@ -71,7 +71,7 @@ def monkeypatch(owned):
         yield patch
 
 
-def record():
+def _record():
     return {'schema': 1, 'floor': 'ns-only',
             'granted_at': datetime.now(timezone.utc).isoformat(),
             'kernel_identity': GRANTED, 'machine_id': MACHINE}
@@ -79,7 +79,7 @@ def record():
 
 def seed(path, release, scenario):
     path.parent.mkdir(parents=True, mode=0o700)
-    value = record()
+    value = _record()
     if scenario == 'schema':
         value['schema'] = 2
     elif scenario == 'floor':

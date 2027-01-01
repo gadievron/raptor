@@ -70,7 +70,7 @@ def test_existing_invalid_consent_schemas_remain_refused(schema):
     assert consent._validate_record({**marker(), 'schema': schema}) == (None, 'wrong-schema')
 
 
-def sidecar(run, extra=''):
+def _sidecar(run, extra=''):
     binding = telemetry_mac.run_binding(run)
     token = telemetry_mac.mint(telemetry_mac.proxy_events_count_fields(2, [], binding))
     assert token
@@ -83,7 +83,7 @@ def sidecar(run, extra=''):
 
 @pytest.mark.parametrize('kind', ['count', 'flags', 'mac', 'escaped', 'nested'])
 def test_sidecar_reader_refuses_ambiguous_but_otherwise_authenticated_input(tmp_path, kind):
-    path, binding, raw = sidecar(tmp_path)
+    path, binding, raw = _sidecar(tmp_path)
     value = json.loads(raw)
     extra = {'count': '"count":2', 'flags': '"flags":[]',
              'mac': '"mac":' + json.dumps(value['mac']),
@@ -97,7 +97,7 @@ def test_sidecar_reader_refuses_ambiguous_but_otherwise_authenticated_input(tmp_
 @pytest.mark.parametrize('extra', ['', '"meta":{"x":1}', '"future":true'],
                          ids=['ordinary', 'nested-metadata', 'unknown-field'])
 def test_unique_authenticated_sidecars_still_round_trip(tmp_path, extra):
-    path, binding, raw = sidecar(tmp_path, extra)
+    path, binding, raw = _sidecar(tmp_path, extra)
     assert context._read_proxy_count_sidecar(str(tmp_path), binding) == (2, set(), False)
     assert path.read_text() == raw
 
