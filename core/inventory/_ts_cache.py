@@ -215,6 +215,13 @@ class BoundedParser:
             self._budget_s = budget
         return budget
 
+    @property
+    def timeout_micros(self) -> int:
+        """The timeout that is set on the wrapped parser."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            return self._parser.timeout_micros
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._parser, name)
 

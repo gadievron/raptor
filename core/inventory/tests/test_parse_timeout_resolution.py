@@ -39,3 +39,10 @@ def test_environment_resync_keeps_small_positive_budget_bounded(monkeypatch):
     monkeypatch.setenv('RAPTOR_TS_PARSE_BUDGET_S', '1e-9')
     assert parser._sync_budget() == 1e-9
     assert _timeout(parser) == 1
+
+
+def test_reading_the_timeout_gives_no_warning():
+    parser = _ts_cache.BoundedParser(ts.Parser(), budget_s=0.25)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert parser.timeout_micros == 250000
