@@ -98,6 +98,12 @@ from core.detectors.memcpy_overlap import OVERLAP_ID, run_memcpy_overlap
 from core.detectors.stack_return import (
     CANDIDATE_ID as STACK_RETURN_ID, RULE_ID as STACK_RETURN_RULE_ID, run_stack_return,
 )
+from core.detectors.lifetime_analyzer import (
+    CANDIDATE_IDS as LIFETIME_IDS, run_lifetime_analysis,
+)
+from core.detectors.uninit_analyzer import (
+    CANDIDATE_IDS as UNINIT_IDS, run_uninit_analysis,
+)
 from core.sarif import emit
 from core.source import read_text_capped
 
@@ -220,6 +226,8 @@ class TuDiagnostics:
     suppression_witness: str = ""
     suppression_unvetted: str = ""
     stack_return_candidates: list[dict[str, Any]] = field(default_factory=list)
+    lifetime_candidates: list[dict[str, Any]] = field(default_factory=list)
+    uninit_candidates: list[dict[str, Any]] = field(default_factory=list)
     review_candidates: list[dict[str, Any]] = field(default_factory=list)
     output_cut: bool = False  # the diagnostics kept here are not all of them
 
@@ -425,6 +433,12 @@ def analyze_tu(
             stack_return_candidates=[d for d in record["diags"]
                                      if compiler_name == "gcc" and d.get("id") == STACK_RETURN_ID
                                      and d.get("kind") == "warning" and valid_diagnostic_location(d)],
+            lifetime_candidates=[d for d in record["diags"]
+                                 if compiler_name == "gcc" and d.get("id") in LIFETIME_IDS
+                                 and d.get("kind") == "warning" and valid_diagnostic_location(d)],
+            uninit_candidates=[d for d in record["diags"]
+                               if compiler_name == "gcc" and d.get("id") in UNINIT_IDS
+                               and d.get("kind") == "warning" and valid_diagnostic_location(d)],
             review_candidates=_scan_diagnostics(record["diags"], target_path, full_path,
                                                  compiler_name, rel_path, review_candidates=True),
             output_cut=bool(record.get("output_cut")),
@@ -765,6 +779,189 @@ def scan_target(
     elif stack_seeds:
         budget.mark_exhausted()
 
+    # Lifetime analyser: corroborate GCC UAF/double-free/null-deref/leak
+    # candidates with Clang's path-sensitive checker.
+    lifetime_seeds = {rel: item.lifetime_candidates for rel, item in per_tu.items()
+                      if item.ok and item.compiler == "gcc" and item.lifetime_candidates}
+    _lt_clang = _clang_path()
+    _lt_gcc = _gcc_analyzer()
+    if lifetime_seeds and budget.remaining() > 0 and _lt_clang and _lt_gcc:
+        from core.audit.preprocessor_view import expand_translation_unit as _expand_tu
+
+        @lru_cache(maxsize=512)
+        def lifetime_file(name: str, tu: str) -> str | None:
+            if not name or name.startswith("<") or len(name) > 4096:
+                return None
+            path = Path(name)
+            if not path.is_absolute():
+                path = (target_path / tu).parent / path
+            try:
+                rel = _resolve_bounded(path).relative_to(_resolve_bounded(target_path))
+            except (OSError, ValueError, RuntimeError, _VetLimitExceeded):
+                return None
+            return rel.as_posix() if rel != Path(".") else None
+
+        def locate_lifetime(diagnostic: dict, tu: str):
+            line, name = diagnostic.get("line", 0), diagnostic.get("file", "")
+            if (not isinstance(line, int) or isinstance(line, bool) or line <= 0
+                    or not isinstance(name, str)):
+                return None
+            rel = lifetime_file(name, tu)
+            return (rel, line) if rel is not None else None
+
+        def prepare_lifetime(tu: str, scratch: Path):
+            assert _lt_gcc is not None
+            return _expand_tu(
+                target_path=target_path, file_path=tu, out_dir=scratch,
+                preprocessor=(_lt_gcc[0], "-fanalyzer", *_union_flags("gcc_flags"), "-E", "-x", "c"),
+                include_dirs_memo=include_dirs_memo, setup=setup,
+                timeout=budget.remaining(),
+            )
+
+        def lifetime_request(tu: str, source: Path):
+            assert _lt_clang is not None
+            return CompilerRequest(
+                command=(_lt_clang, "--analyze", "--analyzer-output", "text", "-x", "c", str(source)),
+                target=source.parent, timeout=_COMPILE_TIMEOUT_S,
+                caller_label="compiler-scan", scratch_prefix="lifetime_clang_",
+                scratch_root=str(source.parent),
+                parse=lambda workdir, stderr: _parse_analyzer_output(
+                    workdir, stderr, compiler_name="clang", mode="analyze", full_path=source,
+                ),
+            )
+
+        try:
+            extra_lifetime = run_lifetime_analysis(
+                target_path, lifetime_seeds,
+                request_for=lifetime_request,
+                sandbox_run=sandbox_run, locate=locate_lifetime,
+                prepare_view=prepare_lifetime,
+                scratch_root=scratch_root, max_workers=workers, budget=budget,
+            ).value
+            result.detector_limitations.extend({
+                "tu": item["tu"], "reason": _relativise(item["reason"], target_path),
+                "detector": "lifetime",
+            } for item in extra_lifetime.limitations)
+            for rel, raw in extra_lifetime.diagnostics.items():
+                clang_hits: dict[str, set[int]] = {}
+                for diagnostic in _scan_diagnostics(raw, target_path, target_path / rel, "clang", rel):
+                    clang_hits.setdefault(diagnostic.get("file", ""), set()).add(
+                        diagnostic.get("line", 0))
+                if rel in per_tu:
+                    for existing in per_tu[rel].diagnostics:
+                        if existing.get("rule_id", "") not in LIFETIME_IDS:
+                            continue
+                        ef = existing.get("file", "")
+                        el = existing.get("line", 0)
+                        if ef in clang_hits and any(abs(el - cl) <= 3 for cl in clang_hits[ef]):
+                            existing["corroborated_by"] = ["gcc", "clang"]
+                            existing["preprocessed_by"] = "gcc"
+        except Exception as exc:
+            result.detector_limitations.append({
+                "tu": "", "reason": f"lifetime detector failed: {type(exc).__name__}",
+                "detector": "lifetime",
+            })
+
+    elif lifetime_seeds and _lt_clang and _lt_gcc:
+        budget.mark_exhausted()
+        result.detector_limitations.append({
+            "tu": "", "reason": "lifetime detector skipped: budget exhausted",
+            "detector": "lifetime",
+        })
+
+    # Uninit analyser: corroborate GCC uninitialised-value candidates with
+    # Clang's path-sensitive checker.  Unreliable family: silence does not
+    # refute, corroboration upgrades confidence only.
+    uninit_seeds = {rel: item.uninit_candidates for rel, item in per_tu.items()
+                    if item.ok and item.compiler == "gcc" and item.uninit_candidates}
+    _un_clang = _clang_path()
+    _un_gcc = _gcc_analyzer()
+    if uninit_seeds and budget.remaining() > 0 and _un_clang and _un_gcc:
+        from core.audit.preprocessor_view import expand_translation_unit as _expand_tu_uninit
+
+        @lru_cache(maxsize=512)
+        def uninit_file(name: str, tu: str) -> str | None:
+            if not name or name.startswith("<") or len(name) > 4096:
+                return None
+            path = Path(name)
+            if not path.is_absolute():
+                path = (target_path / tu).parent / path
+            try:
+                rel = _resolve_bounded(path).relative_to(_resolve_bounded(target_path))
+            except (OSError, ValueError, RuntimeError, _VetLimitExceeded):
+                return None
+            return rel.as_posix() if rel != Path(".") else None
+
+        def locate_uninit(diagnostic: dict, tu: str):
+            line, name = diagnostic.get("line", 0), diagnostic.get("file", "")
+            if (not isinstance(line, int) or isinstance(line, bool) or line <= 0
+                    or not isinstance(name, str)):
+                return None
+            rel = uninit_file(name, tu)
+            return (rel, line) if rel is not None else None
+
+        def prepare_uninit(tu: str, scratch: Path):
+            assert _un_gcc is not None
+            return _expand_tu_uninit(
+                target_path=target_path, file_path=tu, out_dir=scratch,
+                preprocessor=(_un_gcc[0], "-fanalyzer", *_union_flags("gcc_flags"), "-E", "-x", "c"),
+                include_dirs_memo=include_dirs_memo, setup=setup,
+                timeout=budget.remaining(),
+            )
+
+        def uninit_request(tu: str, source: Path):
+            assert _un_clang is not None
+            return CompilerRequest(
+                command=(_un_clang, "--analyze", "--analyzer-output", "text", "-x", "c", str(source)),
+                target=source.parent, timeout=_COMPILE_TIMEOUT_S,
+                caller_label="compiler-scan", scratch_prefix="uninit_clang_",
+                scratch_root=str(source.parent),
+                parse=lambda workdir, stderr: _parse_analyzer_output(
+                    workdir, stderr, compiler_name="clang", mode="analyze", full_path=source,
+                ),
+            )
+
+        try:
+            extra_uninit = run_uninit_analysis(
+                target_path, uninit_seeds,
+                request_for=uninit_request,
+                sandbox_run=sandbox_run, locate=locate_uninit,
+                prepare_view=prepare_uninit,
+                scratch_root=scratch_root, max_workers=workers, budget=budget,
+            ).value
+            result.detector_limitations.extend({
+                "tu": item["tu"], "reason": _relativise(item["reason"], target_path),
+                "detector": "uninit",
+            } for item in extra_uninit.limitations)
+            for rel, raw in extra_uninit.diagnostics.items():
+                clang_uninit_hits: dict[str, set[int]] = {}
+                for diagnostic in _scan_diagnostics(raw, target_path, target_path / rel, "clang", rel):
+                    clang_uninit_hits.setdefault(diagnostic.get("file", ""), set()).add(
+                        diagnostic.get("line", 0))
+                if rel in per_tu:
+                    for existing in per_tu[rel].diagnostics:
+                        if existing.get("rule_id", "") not in UNINIT_IDS:
+                            continue
+                        ef = existing.get("file", "")
+                        el = existing.get("line", 0)
+                        if ef in clang_uninit_hits and any(
+                                abs(el - cl) <= 3 for cl in clang_uninit_hits[ef]):
+                            existing["corroborated_by"] = ["gcc", "clang"]
+                            existing["preprocessed_by"] = "gcc"
+                            existing["reliability"] = "unreliable"
+        except Exception as exc:
+            result.detector_limitations.append({
+                "tu": "", "reason": f"uninit detector failed: {type(exc).__name__}",
+                "detector": "uninit",
+            })
+
+    elif uninit_seeds and _un_clang and _un_gcc:
+        budget.mark_exhausted()
+        result.detector_limitations.append({
+            "tu": "", "reason": "uninit detector skipped: budget exhausted",
+            "detector": "uninit",
+        })
+
     # Raw warnings remain candidates unless the shared scalar-access proof
     # succeeds. One AST per affected TU, never one subprocess per warning.
     from core.detectors.scalar_aliasing import corroborate_aliasing, RULE_ID as ALIASING_RULE_ID
@@ -911,6 +1108,8 @@ def to_sarif(result: CompilerScanResult) -> dict[str, Any]:
             res_props["aliasing_proof"] = f["aliasing_proof"]
         if f.get("preprocessed_by"):
             res_props["preprocessed_by"] = f["preprocessed_by"]
+        if f.get("reliability"):
+            res_props["reliability"] = f["reliability"]
         evidence: dict[str, Any] = {}
         def export_event(name):
             path = Path(name)
