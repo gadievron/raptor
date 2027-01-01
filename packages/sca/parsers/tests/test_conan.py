@@ -122,6 +122,28 @@ def test_txt_version_range_recognised(tmp_path):
     assert d.pin_style == PinStyle.RANGE
 
 
+def test_txt_distinct_ranges_encoded_only_in_purl(tmp_path):
+    p = tmp_path / "conanfile.txt"
+    p.write_text(
+        "[requires]\n"
+        "fmt/[>=9.0 <10]\n"
+        "fmt/[>=10.0 <11]\n"
+    )
+    assert [(d.version, d.purl) for d in parse_txt(p)] == [
+        ("[>=9.0 <10]", "pkg:conan/fmt@%5B%3E%3D9.0%20%3C10%5D"),
+        ("[>=10.0 <11]", "pkg:conan/fmt@%5B%3E%3D10.0%20%3C11%5D"),
+    ]
+
+
+def test_txt_exact_version_purl_unchanged(tmp_path):
+    p = tmp_path / "conanfile.txt"
+    p.write_text("[requires]\nfmt/9.1.0+build\n")
+    [d] = parse_txt(p)
+    assert d.pin_style == PinStyle.EXACT
+    assert d.version == "9.1.0+build"
+    assert d.purl == "pkg:conan/fmt@9.1.0+build"
+
+
 # ---------------------------------------------------------------------------
 # conanfile.py
 # ---------------------------------------------------------------------------

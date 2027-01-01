@@ -37,6 +37,7 @@ import ast
 import json
 import logging
 import re
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from ._base import PARSE_ESCAPE_ERRORS, build_purl
@@ -236,7 +237,8 @@ def _build_dep_from_ref(
         else PinStyle.RANGE if (version and _is_range(version))
         else PinStyle.WILDCARD
     )
-    purl = build_purl(_PURL_TYPE, name, version)
+    purl_version = quote(version, safe="") if version and pin_style == PinStyle.RANGE else version
+    purl = build_purl(_PURL_TYPE, name, purl_version)
     return Dependency(
         ecosystem=ECOSYSTEM,
         name=name,
