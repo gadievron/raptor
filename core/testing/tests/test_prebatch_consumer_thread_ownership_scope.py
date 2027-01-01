@@ -12,7 +12,7 @@ BINDINGS = ((study_module, 'run_study'), (native._orch, '_run_llm_client'), (nat
 NORMAL = {'normal-stop': 'test_stop_during_prebatch_pause_skips_the_batch', 'normal-conclusion': 'test_conclusion_during_prebatch_pause_books_and_stops', 'normal-healthy': 'test_healthy_gate_still_dispatches_the_batch'}
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     threads = []
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
@@ -75,7 +75,7 @@ def exercise(phase, tmp_path):
 def test_actual_prebatch_helper_retires_before_patch_undo(phase, tmp_path):
     real = threading.Thread
     borrowed = tuple(getattr(owner, name) for owner, name in BINDINGS)
-    with exercise(phase, tmp_path) as (invoke, threads):
+    with _exercise(phase, tmp_path) as (invoke, threads):
         if phase in NORMAL:
             invoke()
         else:
