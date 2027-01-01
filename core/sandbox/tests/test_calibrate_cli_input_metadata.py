@@ -109,7 +109,7 @@ def test_expansion_cancellation_propagates(owned, monkeypatch, flags, error_type
     assert list(cache.iterdir()) == []
 
 
-def keys_for(shape):
+def _keys_for(shape):
     if shape == 'empty':
         return []
     if shape == 'short':
@@ -121,7 +121,7 @@ def keys_for(shape):
     return ['OWNED_CACHE_' + 'c' * 2000 + '_tail_a']
 
 
-def seed(tool, keys, *, marker='owned-time'):
+def _seed(tool, keys, *, marker='owned-time'):
     binary_hash, env_sig = cal._sha256_file(tool), cal._env_signature(keys)
     fingerprint = cal._fingerprint(binary_hash, env_sig)
     profile = cal.SandboxProfile(str(tool), binary_hash, env_sig, marker, probe_args=['--version'])
@@ -133,7 +133,7 @@ def seed(tool, keys, *, marker='owned-time'):
 @pytest.mark.parametrize('shape', ['one-long', 'many-long', 'different-tail'])
 def test_miss_bounds_key_excerpt_and_preserves_full_lookup(owned, monkeypatch, capsys, json_output, shape):
     tool, cache = owned
-    keys = keys_for(shape)
+    keys = _keys_for(shape)
     for key in keys:
         monkeypatch.delenv(key, raising=False)
     if shape == 'different-tail':
@@ -142,7 +142,7 @@ def test_miss_bounds_key_excerpt_and_preserves_full_lookup(owned, monkeypatch, c
         old_keys = ['OWNED_OTHER_CACHE_KEY']
     for key in old_keys:
         monkeypatch.delenv(key, raising=False)
-    saved, profile = seed(tool, old_keys)
+    saved, profile = _seed(tool, old_keys)
     before = saved.read_bytes()
     expected_signature = cal._env_signature(keys)
     assert expected_signature != profile.env_signature
@@ -176,7 +176,7 @@ def test_miss_bounds_key_excerpt_and_preserves_full_lookup(owned, monkeypatch, c
 @pytest.mark.parametrize('shape', ['empty', 'short'])
 def test_ordinary_miss_message_stays_exact(owned, monkeypatch, capsys, json_output, shape):
     tool, cache = owned
-    keys = keys_for(shape)
+    keys = _keys_for(shape)
     for key in keys:
         monkeypatch.delenv(key, raising=False)
     calls = no_execution(monkeypatch)
@@ -195,10 +195,10 @@ def test_ordinary_miss_message_stays_exact(owned, monkeypatch, capsys, json_outp
 @pytest.mark.parametrize('shape', ['one-long', 'many-long', 'different-tail'])
 def test_long_key_cache_hit_keeps_native_identity(owned, monkeypatch, capsys, json_output, shape):
     tool, cache = owned
-    keys = keys_for(shape)
+    keys = _keys_for(shape)
     for key in keys:
         monkeypatch.delenv(key, raising=False)
-    saved, profile = seed(tool, keys)
+    saved, profile = _seed(tool, keys)
     before = saved.read_bytes()
     calls = no_execution(monkeypatch)
     args = ['--bin', str(tool), '--show'] + (['--json'] if json_output else [])
@@ -219,7 +219,7 @@ def test_long_key_cache_hit_keeps_native_identity(owned, monkeypatch, capsys, js
 @pytest.mark.parametrize('json_output', [False, True], ids=['text', 'json'])
 def test_owned_home_expansion_keeps_cache_only_behavior(owned, monkeypatch, capsys, mode, json_output):
     tool, cache = owned
-    saved, profile = seed(tool, ())
+    saved, profile = _seed(tool, ())
     before = saved.read_bytes()
     calls = no_execution(monkeypatch)
     args = ['--bin', '~/owned-tool', mode] + (['--json'] if json_output else [])

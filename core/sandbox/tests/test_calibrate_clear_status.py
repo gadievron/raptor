@@ -27,7 +27,7 @@ def owned(tmp_path, monkeypatch):
     return root, tool
 
 
-def seed(root, tool, name, *, other=False):
+def _seed(root, tool, name, *, other=False):
     profile = cal.SandboxProfile(str(tool), 'other-hash' if other else cal._sha256_file(tool),
                                 'env', 'timestamp')
     path = root / name
@@ -39,7 +39,7 @@ def seed(root, tool, name, *, other=False):
     return path
 
 
-def arguments(mode, tool):
+def _arguments(mode, tool):
     return ['--clear-all'] if mode == 'all' else ['--bin', str(tool), '--clear']
 
 
@@ -157,12 +157,12 @@ def _assert_failure_output(capsys):
 def test_unlink_failure_reports_partial_progress(owned, monkeypatch, request, capsys,
                                                 mode, position, code):
     root, tool = owned
-    bad = seed(root, tool, position + '-' + CONTROL + '.json')
+    bad = _seed(root, tool, position + '-' + CONTROL + '.json')
     original = bad.read_bytes()
-    healthy = seed(root, tool, '1-healthy.json')
+    healthy = _seed(root, tool, '1-healthy.json')
     failure = OSError(code, CONTROL, str(bad))
     opened, closed = install_fault(monkeypatch, request, root, bad, 'unlink', failure)
-    result = cli._cli_main(arguments(mode, tool))
+    result = cli._cli_main(_arguments(mode, tool))
     assert bad.read_bytes() == original
     assert not healthy.exists()
     assert opened == closed
@@ -176,12 +176,12 @@ def test_unlink_failure_reports_partial_progress(owned, monkeypatch, request, ca
 def test_binary_cleanup_read_failure_is_reported(owned, monkeypatch, request, capsys,
                                                 stage, position):
     root, tool = owned
-    bad = seed(root, tool, position + '-' + CONTROL + '.json')
+    bad = _seed(root, tool, position + '-' + CONTROL + '.json')
     original = bad.read_bytes()
-    healthy = seed(root, tool, '1-healthy.json')
+    healthy = _seed(root, tool, '1-healthy.json')
     failure = OSError(errno.EIO, CONTROL, str(bad))
     opened, closed = install_fault(monkeypatch, request, root, bad, stage, failure)
-    result = cli._cli_main(arguments('binary', tool))
+    result = cli._cli_main(_arguments('binary', tool))
     assert bad.read_bytes() == original
     assert not healthy.exists()
     assert opened == closed
@@ -197,7 +197,7 @@ def test_clear_all_real_directory_collision_is_reported(owned, capsys, position)
     blocked.mkdir()
     sentinel = blocked / 'owned-sentinel'
     sentinel.write_bytes(b'preserve')
-    healthy = seed(root, tool, '1-healthy.json')
+    healthy = _seed(root, tool, '1-healthy.json')
     result = cli._cli_main(['--clear-all'])
     assert sentinel.read_bytes() == b'preserve'
     assert not healthy.exists()
@@ -208,10 +208,10 @@ def test_clear_all_real_directory_collision_is_reported(owned, capsys, position)
 @pytest.mark.parametrize('mode', ['all', 'binary'])
 def test_listing_failure_is_an_operational_exit(owned, monkeypatch, request, capsys, mode):
     root, tool = owned
-    bad = seed(root, tool, 'entry.json')
+    bad = _seed(root, tool, 'entry.json')
     original = bad.read_bytes()
     install_fault(monkeypatch, request, root, bad, 'glob', OSError(errno.EIO, CONTROL))
-    assert cli._cli_main(arguments(mode, tool)) == 70
+    assert cli._cli_main(_arguments(mode, tool)) == 70
     assert bad.read_bytes() == original
     output = capsys.readouterr()
     assert output.out == ''
@@ -222,8 +222,8 @@ def test_listing_failure_is_an_operational_exit(owned, monkeypatch, request, cap
 @pytest.mark.parametrize('mode', ['all', 'binary'])
 def test_default_library_keeps_best_effort_count(owned, monkeypatch, request, mode):
     root, tool = owned
-    bad = seed(root, tool, '0-bad.json')
-    healthy = seed(root, tool, '1-healthy.json')
+    bad = _seed(root, tool, '0-bad.json')
+    healthy = _seed(root, tool, '1-healthy.json')
     install_fault(monkeypatch, request, root, bad, 'unlink', OSError(errno.EACCES, 'owned failure'))
     assert cal.clear_cache(None if mode == 'all' else tool) == 1
     assert bad.exists() and not healthy.exists()
@@ -232,10 +232,10 @@ def test_default_library_keeps_best_effort_count(owned, monkeypatch, request, mo
 @pytest.mark.parametrize('mode', ['all', 'binary'])
 def test_missing_entry_race_stays_successful(owned, monkeypatch, request, capsys, mode):
     root, tool = owned
-    bad = seed(root, tool, '0-raced.json')
-    healthy = seed(root, tool, '1-healthy.json')
+    bad = _seed(root, tool, '0-raced.json')
+    healthy = _seed(root, tool, '1-healthy.json')
     install_fault(monkeypatch, request, root, bad, 'missing', OSError('unused'))
-    assert cli._cli_main(arguments(mode, tool)) == 0
+    assert cli._cli_main(_arguments(mode, tool)) == 0
     assert not bad.exists() and not healthy.exists()
     output = capsys.readouterr()
     assert output.out.startswith('cleared 1 profile(s)') and not output.err
@@ -244,16 +244,16 @@ def test_missing_entry_race_stays_successful(owned, monkeypatch, request, capsys
 @pytest.mark.parametrize('mode', ['all', 'binary'])
 def test_invalid_and_other_binary_profiles_keep_existing_selection(owned, capsys, mode):
     root, tool = owned
-    healthy = seed(root, tool, 'matching.json')
-    other = seed(root, tool, 'other.json', other=True)
+    healthy = _seed(root, tool, 'matching.json')
+    other = _seed(root, tool, 'other.json', other=True)
     corrupt = root / 'invalid.json'
     corrupt.write_bytes(b'invalid json')
     corrupt.chmod(0o600)  # exercise the PARSE failure, not the trust gate
-    hidden = seed(root, tool, '.hidden.json')
-    uppercase = seed(root, tool, 'uppercase.JSON')
+    hidden = _seed(root, tool, '.hidden.json')
+    uppercase = _seed(root, tool, 'uppercase.JSON')
     note = root / 'not-json'
     note.write_bytes(b'preserve')
-    assert cli._cli_main(arguments(mode, tool)) == 0
+    assert cli._cli_main(_arguments(mode, tool)) == 0
     assert not healthy.exists() and not hidden.exists()
     assert uppercase.exists() and note.read_bytes() == b'preserve'
     assert other.exists() is (mode == 'binary')
@@ -266,7 +266,7 @@ def test_invalid_and_other_binary_profiles_keep_existing_selection(owned, capsys
 @pytest.mark.parametrize('mode', ['all', 'binary'])
 def test_empty_cache_stays_successful(owned, capsys, mode):
     _root, tool = owned
-    assert cli._cli_main(arguments(mode, tool)) == 0
+    assert cli._cli_main(_arguments(mode, tool)) == 0
     output = capsys.readouterr()
     assert output.out.startswith('cleared 0 profile(s)') and not output.err
 
@@ -275,11 +275,11 @@ def test_empty_cache_stays_successful(owned, capsys, mode):
 @pytest.mark.parametrize('error_type', [KeyboardInterrupt, SystemExit], ids=['interrupt', 'exit'])
 def test_cleanup_keeps_cancellation_authoritative(owned, monkeypatch, request, mode, error_type):
     root, tool = owned
-    bad = seed(root, tool, '0-bad.json')
+    bad = _seed(root, tool, '0-bad.json')
     primary = error_type('owned cancellation')
     install_fault(monkeypatch, request, root, bad, 'unlink', primary)
     with pytest.raises(error_type) as caught:
-        cli._cli_main(arguments(mode, tool))
+        cli._cli_main(_arguments(mode, tool))
     assert caught.value is primary
     assert cal.os.scan_opened == cal.os.scan_closed
     assert bad.exists()
@@ -290,7 +290,7 @@ def test_non_directory_cache_is_not_reported_as_empty(owned, capsys, mode):
     root, tool = owned
     root.rmdir()
     root.write_bytes(b'owned non-directory sentinel')
-    result = cli._cli_main(arguments(mode, tool))
+    result = cli._cli_main(_arguments(mode, tool))
     assert root.read_bytes() == b'owned non-directory sentinel'
     assert result == 70
     output = capsys.readouterr()
@@ -301,7 +301,7 @@ def test_non_directory_cache_is_not_reported_as_empty(owned, capsys, mode):
 @pytest.mark.parametrize('mode', ['all', 'binary'])
 def test_unreadable_cache_is_not_reported_as_empty(owned, request, capsys, mode):
     root, tool = owned
-    path = seed(root, tool, 'entry.json')
+    path = _seed(root, tool, 'entry.json')
     original = path.read_bytes()
     previous = root.stat().st_mode & 0o777
     request.addfinalizer(lambda: root.chmod(previous))
@@ -314,7 +314,7 @@ def test_unreadable_cache_is_not_reported_as_empty(owned, request, capsys, mode)
             pass
         else:
             pytest.skip('account can bypass owned directory read permissions')
-        result = cli._cli_main(arguments(mode, tool))
+        result = cli._cli_main(_arguments(mode, tool))
     finally:
         root.chmod(previous)
     assert path.read_bytes() == original
@@ -328,6 +328,6 @@ def test_unreadable_cache_is_not_reported_as_empty(owned, request, capsys, mode)
 def test_missing_cache_stays_successful(owned, capsys, mode):
     root, tool = owned
     root.rmdir()
-    assert cli._cli_main(arguments(mode, tool)) == 0
+    assert cli._cli_main(_arguments(mode, tool)) == 0
     output = capsys.readouterr()
     assert output.out.startswith('cleared 0 profile(s)') and not output.err
