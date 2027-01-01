@@ -344,7 +344,7 @@
     "core/project/tests/test_build_cpg_cache_guard.py": "66e5fcc3d979212b3bf21848ec500d141810652b0c77c82dfd19ab3abccdfea0",
     "core/project/tests/test_config_location_refusal.py": "ecceb7b5cdafd28072a0248fcefefd396ff29bb8aba3379424b388ddd08f95dd",
     "core/project/tests/test_directory_relocation.py": "55a5c7b9b733dd8cac46829aa71e4579577e24579af59c41a63f5b495e05d630",
-    "core/project/tests/test_disk_usage_accounting.py": "9c201aa4dc3f298fefdf0543dd8ceb07c6e51e08f7666803c6564c31f4f749be",
+    "core/project/tests/test_disk_usage_accounting.py": "911d859a329998f8998304faa075f9a071fcda7972cba26948d48053485e3010",
     "core/project/tests/test_merge_artifact_storage.py": "626b4631ef83728e3e8c233f0cbdbf0252f3196c575d23f2b183d232134a70fd",
     "core/project/tests/test_merge_publication_transaction.py": "7750f75175dbd18ba60e743bd1f3516d234960684d4a2312f8eb9f9b25b7b50a",
     "core/project/tests/test_operation_lock_lifecycle.py": "7ee83b0033844f408c804cff4c3669fe1209ca49037827276155609ed17eeb44",

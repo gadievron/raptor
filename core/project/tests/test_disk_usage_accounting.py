@@ -24,6 +24,46 @@ def allocated(path):
 
 
 @pytest.mark.parametrize('portable', BACKENDS)
+def test_deep_walk_shares_prefixes_of_unvisited_siblings(tmp_path, monkeypatch, portable):
+    root = tmp_path / 'project'
+    root.mkdir()
+    paths = [root]
+    parent = root
+    depth = 24
+    for _ in range(depth):
+        child, sibling = parent / 'down', parent / 'side'
+        child.mkdir()
+        sibling.mkdir()
+        paths.extend([child, sibling])
+        parent = child
+
+    # Leave a sibling pending at every level, even on unsorted filesystems.
+    binding = 'walk' if portable else 'fwalk'
+    original = getattr(disk.os, binding)
+    def ordered(*args, **kwargs):
+        for row in original(*args, **kwargs):
+            row[1].sort()
+            yield row
+
+    pending = []
+    visit = disk._PendingDirectories.visit
+    def observe(self, path, key):
+        pending.append(len(self.prefix) + sum(
+            len(name) for _, names in self.levels for name in names))
+        return visit(self, path, key)
+
+    if portable:
+        patch_module_attribute(monkeypatch, disk, 'os', 'fwalk', None, raising=False)
+    patch_module_attribute(monkeypatch, disk, 'os', binding, ordered)
+    monkeypatch.setattr(disk._PendingDirectories, 'visit', observe)
+    usage = disk.scan_usage(root)
+    assert not usage.incomplete
+    assert usage.allocated_bytes == sum(map(allocated, paths))
+    assert len(pending) == len(paths)
+    assert max(pending) <= len(str(parent)) + 1 + (depth + 1) * len('side')
+
+
+@pytest.mark.parametrize('portable', BACKENDS)
 @pytest.mark.parametrize('layout', ['flat', 'nested', 'spread'])
 @pytest.mark.parametrize('payload', [0, 1, 8193, 'sparse'], ids=['empty', 'small', 'blocks', 'sparse'])
 @pytest.mark.parametrize('count', [1, 3], ids=['single', 'linked'])
@@ -292,6 +332,34 @@ def test_link_observations_share_the_metadata_budget(tmp_path, monkeypatch):
     assert usage._records <= 12
     assert len(usage.entries) == 2
     assert usage.reclaimable_bytes == allocated(root)
+
+
+@pytest.mark.skipif(not callable(getattr(os, 'fwalk', None)), reason='requires fwalk')
+def test_anchored_walk_builds_child_paths_only_for_missing_inodes(tmp_path, monkeypatch):
+    known = tmp_path / 'known'
+    unknown = tmp_path / 'unknown'
+    known.write_text('first')
+    unknown.write_text('second')
+    original = os.stat
+    def metadata(name, **kwargs):
+        info = original(name, **kwargs)
+        if name == unknown.name:
+            return os.stat_result((info.st_mode, 0, *info[2:]))
+        return info
+
+    built = []
+    class LocalPath(type(tmp_path)):
+        def __truediv__(self, name):
+            built.append(name)
+            return super().__truediv__(name)
+
+    patch_module_attribute(monkeypatch, disk, 'os', 'stat', metadata)
+    monkeypatch.setattr(disk, 'Path', LocalPath)
+    usage = disk.scan_usage(tmp_path)
+    assert usage.incomplete
+    assert built == ['unknown']
+    assert ('path', os.path.abspath(unknown)) in usage.entries
+    assert (known.stat().st_dev, known.stat().st_ino) in usage.entries
 
 
 def test_unknown_inode_numbers_do_not_collapse_distinct_files(tmp_path):

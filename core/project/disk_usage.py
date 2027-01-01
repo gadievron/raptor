@@ -116,6 +116,32 @@ class Usage:
         return total
 
 
+class _PendingDirectories:
+    """Share one path prefix across the active levels of a depth-first walk."""
+
+    def __init__(self, root, key):
+        self.prefix = ''
+        self.levels = [(0, {str(root): key})]
+
+    def visit(self, path, key):
+        # Both walkers finish a subtree before moving to the next sibling.
+        # Each level stores the length of its prefix and pending names only.
+        while self.levels:
+            length, names = self.levels[-1]
+            if path.startswith(self.prefix[:length]):
+                if names.pop(path[length:], None) != key:
+                    return None
+                if not names:
+                    self.levels.pop()
+                # Match the spelling of Path(path) / name, including Path('.').
+                self.prefix = '' if path == os.curdir else os.path.join(path, '')
+                children = {}
+                self.levels.append((len(self.prefix), children))
+                return children
+            self.levels.pop()
+        return None
+
+
 def scan_usage(root: Path) -> Usage:
     """Read metadata only; never follow root or descendant symbolic links.
 
@@ -153,7 +179,7 @@ def scan_usage(root: Path) -> Usage:
         return usage
     if not stat.S_ISDIR(initial.st_mode):
         return usage
-    expected = {str(root): _key(initial, root)}
+    expected = _PendingDirectories(root, _key(initial, root))
     def failed(_error):
         usage.incomplete = True
     anchored = callable(getattr(os, 'fwalk', None))
@@ -172,23 +198,28 @@ def scan_usage(root: Path) -> Usage:
                 try:
                     parent = os.fstat(cast(tuple[str, list[str], list[str], int], row)[3]) if anchored else os.lstat(path)
                     parent_key = _key(parent, path)
-                    if (not stat.S_ISDIR(parent.st_mode)
-                            or expected.get(str(path)) != parent_key):
+                    children = expected.visit(str(path), parent_key) if stat.S_ISDIR(parent.st_mode) else None
+                    if children is None:
                         directories[:] = []
                         usage.incomplete = True
                         continue
                     usage.add(parent, path, ('root', parent_key), root)
                     for name in directories + files:
-                        item = Path(path) / name
                         try:
-                            info = (os.stat(name, dir_fd=cast(tuple[str, list[str], list[str], int], row)[3], follow_symlinks=False) if anchored
-                                    else item.lstat())
+                            if anchored:
+                                fd = cast(tuple[str, list[str], list[str], int], row)[3]
+                                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                                # Only the missing-inode fallback needs the full path.
+                                item = None if info.st_ino else Path(path) / name
+                            else:
+                                item = Path(path) / name
+                                info = item.lstat()
                         except OSError:
                             usage.incomplete = True
                             continue
                         usage.add(info, item, (parent_key, name), root)
                         if stat.S_ISDIR(info.st_mode):
-                            expected[str(item)] = _key(info, item)
+                            children[name] = _key(info, item)
                 except OSError:
                     directories[:] = []
                     usage.incomplete = True
