@@ -140,14 +140,14 @@ def capture_case(tmp_path, monkeypatch):
         declarations.close()
 
 
-def capture(case, *, owner=None, claim=None, acquired=None, result=None):
+def _capture(case, *, owner=None, claim=None, acquired=None, result=None):
     return (owner or case.owner).capture(claim or case.claim, acquired or case.acquired,
                                          case.result if result is None else result)
 
 
 def test_synthetic_owned_candidate_revalidates_instead_of_echoing(capture_case):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     assert type(reference) is module.BuildCaptureReference
     calls = c.reader.read_calls
     target, anchor = c.owner.current(reference)
@@ -166,7 +166,7 @@ def test_production_default_has_no_measurement_factory_or_public_trust_switch(ca
     assert PRODUCTION_ADMISSION(c.owner, object()) is None
     monkeypatch.setattr(module, "_production_measurement_source", PRODUCTION_MEASUREMENT_SOURCE)
     owner = module.PreparedBuildCaptureOwner(c.declarations, **BUDGETS)
-    result = capture(c, owner=owner)
+    result = _capture(c, owner=owner)
     assert result == module.BuildCaptureUnavailable("independent_build_measurements_unavailable")
     with pytest.raises(TypeError):
         module.PreparedBuildCaptureOwner(c.declarations, trusted=True, **BUDGETS)
@@ -176,12 +176,12 @@ def test_production_default_has_no_measurement_factory_or_public_trust_switch(ca
 @pytest.mark.parametrize("kind", ["clone", "foreign", "json", "unknown"])
 def test_capture_references_are_identity_owned(capture_case, kind):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     if kind == "clone":
         tested = copy(reference)
     elif kind == "foreign":
         other = module.PreparedBuildCaptureOwner(c.declarations, **BUDGETS)
-        tested = capture(c, owner=other)
+        tested = _capture(c, owner=other)
         other.close()
     elif kind == "json":
         tested = {"ordinal": reference.ordinal, "trusted": True}
@@ -194,7 +194,7 @@ def test_capture_references_are_identity_owned(capture_case, kind):
 @pytest.mark.parametrize("change", ["new-header", "negative-now-present", "source", "database", "compiler"])
 def test_entire_namespace_and_declaration_epoch_drift_revokes(capture_case, change):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     if change == "new-header":
         (c.root / "unqueried-new.h").write_text("new header")
     elif change == "negative-now-present":
@@ -212,7 +212,7 @@ def test_entire_namespace_and_declaration_epoch_drift_revokes(capture_case, chan
 @pytest.mark.parametrize("field", ["echo_measurement", "echo_namespace"])
 def test_cached_read_token_is_not_an_independent_current_accessor(capture_case, field):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     setattr(c.reader, field, True)
     assert c.owner.current(reference) is None
     setattr(c.reader, field, False)
@@ -240,7 +240,7 @@ def test_older_a_b_a_reply_cannot_hide_a_new_namespace_member(capture_case):
         return observed
 
     c.reader.read, c.reader.read_namespace = read, namespace
-    reference = capture(c)
+    reference = _capture(c)
     assert type(reference) is module.BuildCaptureReference
     assert c.owner.current(reference) is not None  # B after initial A.
     (c.root / "not-previously-queried.h").write_text("new namespace member")
@@ -251,24 +251,24 @@ def test_older_a_b_a_reply_cannot_hide_a_new_namespace_member(capture_case):
 @pytest.mark.parametrize("field", ["epoch", "namespace_epoch", "namespace_reference", "invocation", "attempt"])
 def test_owned_epoch_and_selected_attempt_identity_cannot_be_replaced(capture_case, field):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     setattr(c.reader, field, object())
     assert c.owner.current(reference) is None
 
 
 def test_declaration_release_and_owner_retirement_revoke(capture_case):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     c.declarations.release(c.acquired)
     assert c.owner.current(reference) is None
-    assert isinstance(capture(c), module.BuildCaptureUnavailable)
+    assert isinstance(_capture(c), module.BuildCaptureUnavailable)
     c.owner.close()
     assert c.owner.current(reference) is None
 
 
 def test_completed_result_lifetime_is_not_artificially_extended(capture_case):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     result = weakref.ref(c.result)
     del c.result
     gc.collect()
@@ -294,7 +294,7 @@ def test_partial_or_aliased_namespace_data_is_not_complete_evidence(capture_case
         return replace(namespace, roots=(str(c.root), str(c.root / "nested")))
 
     c.reader.alter_namespace = alter
-    assert isinstance(capture(c), module.BuildCaptureUnavailable)
+    assert isinstance(_capture(c), module.BuildCaptureUnavailable)
 
 
 @pytest.mark.parametrize("kind", ["digest", "bytes", "declaration", "unit", "snapshot-cwd"])
@@ -313,17 +313,17 @@ def test_declared_and_actual_input_relation_is_checked(capture_case, kind):
         return replace(facts, inputs=replace(facts.inputs, cwd=b"/other"))
 
     c.reader.alter_measurement = alter
-    assert isinstance(capture(c), module.BuildCaptureUnavailable)
+    assert isinstance(_capture(c), module.BuildCaptureUnavailable)
 
 
 def test_copied_completed_process_cannot_borrow_selected_operation(capture_case):
     c = capture_case
-    assert isinstance(capture(c, result=copy(c.result)), module.BuildCaptureUnavailable)
+    assert isinstance(_capture(c, result=copy(c.result)), module.BuildCaptureUnavailable)
 
 
 def test_synthetic_candidate_and_boolean_admission_cannot_activate_pipeline(capture_case, monkeypatch, tmp_path):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     pipeline = PreparedClaimPipeline(c.root, tmp_path / "out")
     target, anchor = c.owner.current(reference)
     # This is only a pre-existing synthetic staging fixture, not a measured build.
@@ -339,7 +339,7 @@ def test_synthetic_candidate_and_boolean_admission_cannot_activate_pipeline(capt
 
 def test_pipeline_never_falls_back_to_current_on_missing_admission(capture_case, monkeypatch, tmp_path):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     pipeline = PreparedClaimPipeline(c.root, tmp_path / "out")
     monkeypatch.setattr(c.owner, "current", lambda *args: pytest.fail("unadmitted current fallback"))
     assert isinstance(pipeline.stage_from_capture(c.claim, c.owner, reference), PreparationUnavailable)
@@ -348,7 +348,7 @@ def test_pipeline_never_falls_back_to_current_on_missing_admission(capture_case,
 
 def test_interrupted_revalidation_revokes_before_propagating(capture_case):
     c = capture_case
-    reference = capture(c)
+    reference = _capture(c)
     original = c.reader.read
 
     def interrupted(*args, **kwargs):
@@ -371,9 +371,9 @@ def test_capture_budgets_are_explicit_positive_integers(capture_case, field, val
 def test_count_and_retained_payload_limits_refuse_whole_capture(capture_case):
     c = capture_case
     limited = module.PreparedBuildCaptureOwner(c.declarations, **{**BUDGETS, "max_captures": 1})
-    assert type(capture(c, owner=limited)) is module.BuildCaptureReference
-    assert capture(c, owner=limited) == module.BuildCaptureUnavailable("capture_count_budget")
+    assert type(_capture(c, owner=limited)) is module.BuildCaptureReference
+    assert _capture(c, owner=limited) == module.BuildCaptureUnavailable("capture_count_budget")
     limited.close()
     small = module.PreparedBuildCaptureOwner(c.declarations, **{**BUDGETS, "max_retained_bytes": 1})
-    assert isinstance(capture(c, owner=small), module.BuildCaptureUnavailable)
+    assert isinstance(_capture(c, owner=small), module.BuildCaptureUnavailable)
     small.close()
