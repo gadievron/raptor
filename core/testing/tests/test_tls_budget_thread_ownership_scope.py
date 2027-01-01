@@ -6,7 +6,7 @@ import packages.llm_analysis.tests.test_prompt_budget_integration as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -59,7 +59,7 @@ def exercise(phase):
 @pytest.mark.parametrize("phase", ["normal", "before-error", "after-error", "before-interrupt", "after-interrupt"])
 def test_tls_budget_workers_retire_on_every_exit(phase):
     original_thread = threading.Thread
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == "normal":
             invoke()
         else:
