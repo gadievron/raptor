@@ -13,7 +13,7 @@ from core.testing.module_views import module_function_view
 
 
 @contextmanager
-def scan_splits():
+def _scan_splits():
     if sys.getprofile() is not None:
         pytest.skip("profiling hook already owned")
     calls = []
@@ -31,7 +31,7 @@ def scan_splits():
         sys.setprofile(None)
 
 
-def write_source(tmp_path, source):
+def _write_source(tmp_path, source):
     path = tmp_path / "source.c"
     path.write_bytes(source.encode())
     return path
@@ -42,7 +42,7 @@ def write_source(tmp_path, source):
 def test_native_call_offsets_match_lf_reference(tmp_path, newline, padding):
     source = ("// padding\n" * padding + "void caller(void) {\n"
               "    before(); reviewed(\n        7, 8\n    ); after();\n}\n")
-    path = write_source(tmp_path, source)
+    path = _write_source(tmp_path, source)
     expected = api._scan_file_for_calls(path, "source.c", "reviewed")
     path.write_bytes(source.replace("\n", newline).encode())
     actual = api._scan_file_for_calls(path, "source.c", "reviewed")
@@ -57,7 +57,7 @@ def test_native_call_offsets_match_lf_reference(tmp_path, newline, padding):
 @pytest.mark.parametrize("skip", [False, True])
 def test_bare_cr_comment_preserves_call_line_and_defining_span(tmp_path, skip):
     source = "/*" + "\r " * 30 + "*/\nvoid caller(void) {\n    reviewed(1);\n}\n"
-    path = write_source(tmp_path, source)
+    path = _write_source(tmp_path, source)
     sites, report = api._scan_file_for_calls(path, "source.c", "reviewed", skip_span=(2, 4) if skip else None)
     assert [(site["line"], site["code"]) for site in sites] == ([] if skip else [(3, "reviewed(1);")])
     assert report["span_capped"] is False
@@ -84,8 +84,8 @@ def test_large_native_sources_only_prepare_needed_line_lists(tmp_path, kind, exp
     source = "// padding\n" * 2000
     source += {"comment": "// reviewed(1)\n", "definition": "void reviewed(void) {}\n",
                "call": "void caller(void) { reviewed(1); }\n", "capped": "reviewed(1);\n"}[kind]
-    path = write_source(tmp_path, source)
-    with scan_splits() as calls:
+    path = _write_source(tmp_path, source)
+    with _scan_splits() as calls:
         sites, report = api._scan_file_for_calls(path, "source.c", "reviewed", max_sites=0 if kind == "capped" else 10)
     assert len(calls) == expected_splits
     assert len(sites) == (1 if kind == "call" else 0)
@@ -97,7 +97,7 @@ def test_large_native_sources_only_prepare_needed_line_lists(tmp_path, kind, exp
 
 def test_splitter_snapshot_survives_later_classifier_callback(tmp_path):
     source = "// padding\n" * 2000 + "void caller(void) { reviewed(1); }\n"
-    path = write_source(tmp_path, source)
+    path = _write_source(tmp_path, source)
     unwanted = []
 
     def split(text):
@@ -115,7 +115,7 @@ def test_splitter_snapshot_survives_later_classifier_callback(tmp_path):
 
 
 def test_adapter_split_callback_can_replace_the_next_splitter(tmp_path):
-    path = write_source(tmp_path, "reviewed(1);\n")
+    path = _write_source(tmp_path, "reviewed(1);\n")
     seen = []
 
     def second(text):
@@ -135,7 +135,7 @@ def test_adapter_split_callback_can_replace_the_next_splitter(tmp_path):
 
 @pytest.mark.parametrize("excluded", [0, 2])
 def test_address_scan_streams_only_through_receipt_cap(tmp_path, excluded):
-    path = write_source(tmp_path, "void *p = reviewed;\n" * 1000)
+    path = _write_source(tmp_path, "void *p = reviewed;\n" * 1000)
     seen = []
     original = api.iter_source_lines
 
@@ -154,14 +154,14 @@ def test_address_scan_streams_only_through_receipt_cap(tmp_path, excluded):
 
 
 def test_address_receipts_preserve_lf_coordinates_across_bare_cr(tmp_path):
-    write_source(tmp_path, "/*" + "\r " * 30 + "*/\nvoid *p = reviewed;\n")
+    _write_source(tmp_path, "/*" + "\r " * 30 + "*/\nvoid *p = reviewed;\n")
     receipts, capped, size_skipped = api._address_taken_occurrences(tmp_path, "reviewed")
     assert receipts == ["source.c:2"]
     assert capped is False and size_skipped == 0
 
 
 def test_oversize_and_site_refusal_flags_are_preserved(tmp_path):
-    path = write_source(tmp_path, "reviewed(1);\r\n" + "x" * 100)
+    path = _write_source(tmp_path, "reviewed(1);\r\n" + "x" * 100)
     view = module_function_view(api, bindings={"_MAX_FILE_BYTES": 30})
     sites, report = view._scan_file_for_calls(path, "source.c", "reviewed")
     assert sites == [] and report["size_skipped"] is True
@@ -172,7 +172,7 @@ def test_oversize_and_site_refusal_flags_are_preserved(tmp_path):
 def test_raw_crlf_characters_count_against_the_read_cap(tmp_path):
     # Keep the same numeric cap on the raw decoded source, before newline
     # translation: an over-cap file must remain an explicit refusal.
-    path = write_source(tmp_path, "reviewed(1);\r\n" + "\r\n" * 10)
+    path = _write_source(tmp_path, "reviewed(1);\r\n" + "\r\n" * 10)
     assert len(path.read_bytes()) > 30
     view = module_function_view(api, bindings={"_MAX_FILE_BYTES": 30})
     sites, report = view._scan_file_for_calls(path, "source.c", "reviewed")
@@ -181,7 +181,7 @@ def test_raw_crlf_characters_count_against_the_read_cap(tmp_path):
 
 
 def test_replaced_context_provider_keeps_original_call_signature(tmp_path):
-    path = write_source(tmp_path, "void owner(void) { reviewed(1); }\n")
+    path = _write_source(tmp_path, "void owner(void) { reviewed(1); }\n")
     seen = []
 
     def regions(*args):
@@ -201,7 +201,7 @@ def test_replaced_context_provider_keeps_original_call_signature(tmp_path):
 ])
 def test_crlf_context_and_arguments_match_lf_source(tmp_path, body):
     source = "// padding\n" * 2000 + "void owner(void) {\n" + body + "\n}\n"
-    path = write_source(tmp_path, source)
+    path = _write_source(tmp_path, source)
     expected = api._scan_file_for_calls(path, "source.c", "reviewed")
     path.write_bytes(source.replace("\n", "\r\n").encode())
     assert api._scan_file_for_calls(path, "source.c", "reviewed") == expected
@@ -218,7 +218,7 @@ def test_prepared_lf_index_matches_raw_offset_index(source, compact):
 
 
 def test_custom_argument_provider_keeps_its_payload(tmp_path):
-    path = write_source(tmp_path, "reviewed(\r\n1\r\n);\r\n")
+    path = _write_source(tmp_path, "reviewed(\r\n1\r\n);\r\n")
 
     def balanced(text, opening):
         return "adapter\r\npayload", text.index(")", opening) + 1
@@ -230,7 +230,7 @@ def test_custom_argument_provider_keeps_its_payload(tmp_path):
 
 def test_custom_sanitizer_keeps_its_own_line_view(tmp_path):
     source = "\r\nreviewed(1);\r\n"
-    path = write_source(tmp_path, source)
+    path = _write_source(tmp_path, source)
 
     def import_local(name, globals=None, locals=None, fromlist=(), level=0):
         if name == "source_view" and level == 1:
