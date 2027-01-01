@@ -268,6 +268,13 @@ def _classify_addl_spec(
     # hand-rolled PyPI-only special case left the npm arm open.
     name = fold_name(m.group(1), ecosystem)
     rest = m.group(3).strip()
+    if ecosystem == "PyPI" and rest.startswith("~="):
+        # Consume both characters before the shared npm tilde handling.
+        # Keep compound constraints in source_extra, out of the purl.
+        operand = rest[2:].strip()
+        if _re.fullmatch(r"[A-Za-z0-9._!-]+", operand):
+            return name, operand, PinStyle.TILDE
+        return name, None, PinStyle.RANGE
     # ``name@<spec>`` (npm tag-separator form): drop the separator
     # BEFORE classification. Leaving it attached meant ``pkg@^1.0`` /
     # ``pkg@~2.0`` fell through every range check and was recorded

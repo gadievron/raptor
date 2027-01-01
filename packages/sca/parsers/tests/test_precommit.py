@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.precommit import (
     _canonicalise_repo,
@@ -335,6 +337,47 @@ repos:
     assert by_name["pydantic"].pin_style == PinStyle.RANGE
     assert by_name["pydantic"].source_kind == "precommit_additional"
     assert by_name["pydantic"].source_extra["hook_id"] == "mypy"
+
+
+@pytest.mark.parametrize("spec", [
+    "Example_Pkg~=1.4.2",
+    "Example_Pkg ~= 1.4.2",
+    "Example_Pkg[cli]~=1.4.2",
+])
+def test_additional_dependencies_python_compatible_release(tmp_path, spec):
+    p = _write(tmp_path, _local_python_hook(spec))
+    [dep] = parse(p)
+    assert dep.ecosystem == "PyPI"
+    assert dep.name == "example-pkg"
+    assert dep.version == "1.4.2"
+    assert dep.pin_style is PinStyle.TILDE
+    assert dep.purl == "pkg:pypi/example-pkg@1.4.2"
+    assert dep.source_kind == "precommit_additional"
+    assert dep.source_extra == {
+        "spec": spec, "hook_id": "check", "hook_repo": "local",
+    }
+
+
+def test_additional_dependencies_compound_compatible_release(tmp_path):
+    spec = "example~=1.4.2,!=1.4.3"
+    [dep] = parse(_write(tmp_path, _local_python_hook(spec)))
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version is None
+    assert dep.purl == "pkg:pypi/example"
+    assert dep.source_extra["spec"] == spec
+
+
+def _local_python_hook(spec: str) -> str:
+    return f"""\
+repos:
+  - repo: local
+    hooks:
+      - id: check
+        name: Check
+        language: python
+        entry: python check.py
+        additional_dependencies: ["{spec}"]
+"""
 
 
 def test_additional_dependencies_inherits_npm_for_npm_hook(tmp_path):
