@@ -20,7 +20,7 @@ from core.reporting.summary import build_operator_summary, render_operator_summa
 from core.reporting.writer import _load_document, publish_report, regenerate
 
 
-def sarif(tmp_path: Path, *, count: int = 2, name: str = "combined.sarif", tool: str = "Semgrep") -> Path:
+def _sarif(tmp_path: Path, *, count: int = 2, name: str = "combined.sarif", tool: str = "Semgrep") -> Path:
     path = tmp_path / name
     path.write_text(json.dumps({"version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": tool, "rules": [{"id": "r", "defaultConfiguration": {"level": "error"}}]}},
@@ -32,14 +32,14 @@ def sarif(tmp_path: Path, *, count: int = 2, name: str = "combined.sarif", tool:
     return path
 
 
-def context() -> ReportContext:
+def _context() -> ReportContext:
     c = ReportContext("validate", "run-a", target="src", state="completed")
     c.findings = native_findings([{"id": "x", "file": "a.c", "line": 4, "final_status": "confirmed", "message": "Bounds"}], run_id=c.run_id, producer="validate")
     return c
 
 
 def test_sarif_triage_preserves_lines_levels_and_never_accepts_verdicts(tmp_path):
-    p = sarif(tmp_path)
+    p = _sarif(tmp_path)
     before = p.read_bytes()
     c = context_from_sarif([p], stages=[StageEnvelope("semgrep", "completed")])
     assert [f["line"] for f in c.findings] == [1, 2]
@@ -56,25 +56,25 @@ def test_invalid_input_is_not_a_clean_zero(tmp_path):
     p = tmp_path / "bad.sarif"
     p.write_text("garbage")
     broken = context_from_sarif([p])
-    empty = context_from_sarif([sarif(tmp_path, count=0)], stages=[StageEnvelope("scanner", "completed")])
+    empty = context_from_sarif([_sarif(tmp_path, count=0)], stages=[StageEnvelope("scanner", "completed")])
     assert broken.state == "partial" and broken.diagnostics
     assert empty.state == "completed" and not empty.diagnostics
 
 
 def test_tools_have_distinct_occurrences_even_with_same_fingerprints(tmp_path):
-    c = context_from_sarif([sarif(tmp_path, name="one.sarif"), sarif(tmp_path, name="two.sarif", tool="CodeQL")])
+    c = context_from_sarif([_sarif(tmp_path, name="one.sarif"), _sarif(tmp_path, name="two.sarif", tool="CodeQL")])
     assert len({f["occurrence_ref"] for f in c.findings}) == 4
 
 
 def test_adapter_cap_is_declared_and_counts_are_not_lost(tmp_path):
-    c = context_from_sarif([sarif(tmp_path, count=5)], max_findings=2)
+    c = context_from_sarif([_sarif(tmp_path, count=5)], max_findings=2)
     assert len(c.findings) == 2
     assert c.extensions["raptor.accounting"]["observed_results"] == 5
     assert any("truncated" in n for n in c.diagnostics)
 
 
 def test_missing_stage_and_suppression_remain_visible():
-    c = context()
+    c = _context()
     c.expected_stages = ["sanity"]
     c.findings[0]["suppressed"] = True
     s = build_operator_summary(c)
@@ -85,7 +85,7 @@ def test_missing_stage_and_suppression_remain_visible():
 
 def test_no_report_keeps_quick_summary(tmp_path):
     output = io.StringIO()
-    result = complete_reporting(context(), tmp_path, options=ReportOptions(enabled=False), stream=output)
+    result = complete_reporting(_context(), tmp_path, options=ReportOptions(enabled=False), stream=output)
     assert "Confirmed" in output.getvalue()
     assert result.publication is None
     assert (tmp_path / "summary.md").exists()
@@ -97,13 +97,13 @@ def test_report_write_failure_keeps_summary(tmp_path, monkeypatch):
         raise OSError("disk full")
     monkeypatch.setattr("core.reporting.service.write_summary", fail)
     output = io.StringIO()
-    result = complete_reporting(context(), tmp_path, stream=output)
+    result = complete_reporting(_context(), tmp_path, stream=output)
     assert "Confirmed" in output.getvalue() and "persistence failed" in output.getvalue()
     assert result.diagnostics
 
 
 def test_uncapturable_metadata_does_not_erase_the_quick_view():
-    c = context()
+    c = _context()
     c.extensions["unsupported"] = object()
     summary = build_operator_summary(c)
     assert len(summary.rows) == 1 and summary.counts == {"Confirmed": 1}
@@ -112,7 +112,7 @@ def test_uncapturable_metadata_does_not_erase_the_quick_view():
 
 @pytest.mark.parametrize("format", ["markdown", "html", "json", "xml"])
 def test_portable_document_roundtrip_and_offline_render(tmp_path, format):
-    c = context()
+    c = _context()
     d = build_document(c)
     pub = publish_report(c, d, tmp_path, options=ReportOptions(formats=(format,)))
     captured = _load_document(tmp_path / "report-document.json")
@@ -126,7 +126,7 @@ def test_portable_document_roundtrip_and_offline_render(tmp_path, format):
 
 
 def test_html_escapes_hostile_prose_and_legacy_markdown():
-    c = context()
+    c = _context()
     spec = ReportSpec(title='<script>alert(1)</script>', sections=[ReportSection("Notes", '<img src="http://evil">')])
     d = document_from_spec(spec, c)
     result = render_document(d, "html")
@@ -135,7 +135,7 @@ def test_html_escapes_hostile_prose_and_legacy_markdown():
 
 
 def test_imported_legacy_markdown_is_inert_even_with_mermaid_and_fence_breaks():
-    c = context()
+    c = _context()
     payload = '<img src="https://example.invalid/track">\n```\n```mermaid\nflowchart LR\nclick A "https://example.invalid"\n```'
     d = build_document(c, blocks=[Block("legacy_markdown", text=payload)])
     result = render_document(d)
@@ -144,7 +144,7 @@ def test_imported_legacy_markdown_is_inert_even_with_mermaid_and_fence_breaks():
 
 
 def test_diagrams_have_offline_fallback_and_reject_active_source():
-    c = context()
+    c = _context()
     d = build_document(c, blocks=[Block("diagram", text="A calls B", extensions={"mermaid": 'flowchart LR\nA-->B\nclick A "https://evil"'})])
     md = render_document(d)
     assert b"```mermaid" not in md.content and b"A calls B" in md.content
@@ -153,7 +153,7 @@ def test_diagrams_have_offline_fallback_and_reject_active_source():
 
 
 def test_explicit_lineage_delta_does_not_call_absence_fixed():
-    before = context()
+    before = _context()
     after = ReportContext("validate", "run-b", target="src", state="completed")
     _, doc = build_delta(before, after)
     md = render_document(doc).content.decode()
@@ -165,18 +165,18 @@ def test_explicit_lineage_delta_does_not_call_absence_fixed():
 
 
 def test_strict_serialization_and_versions():
-    c = context()
+    c = _context()
     c.extensions["bad"] = float("nan")
     with pytest.raises(ValueError, match="unsupported reporting value"):
         c.to_dict()
-    d = build_document(context()).to_dict()
+    d = build_document(_context()).to_dict()
     d["schema_version"] = 99
     with pytest.raises(ValueError, match="schema version"):
         ReportDocument.from_dict(d)
 
 
 def test_document_and_snapshot_must_match(tmp_path):
-    c = context()
+    c = _context()
     d = build_document(c)
     c.target = "changed"
     with pytest.raises(ValueError, match="identities disagree"):
@@ -191,7 +191,7 @@ def test_unsupported_format_and_multiformat_destination():
 
 
 def test_concurrent_publication_guard_and_old_generation_retained(tmp_path):
-    c = context()
+    c = _context()
     first = publish_report(c, build_document(c), tmp_path)
     c.target = "later"
     second = publish_report(c, build_document(c), tmp_path, expected_generation=first.generation)
@@ -202,7 +202,7 @@ def test_concurrent_publication_guard_and_old_generation_retained(tmp_path):
 
 
 def test_sarif_markdown_message_and_artifact_index(tmp_path):
-    p = sarif(tmp_path, count=1)
+    p = _sarif(tmp_path, count=1)
     data = json.loads(p.read_text())
     run = data["runs"][0]
     run["artifacts"] = [{"location": {"uri": "indexed.c"}}]
@@ -231,7 +231,7 @@ def test_codeql_programmatic_failure_path_still_publishes_summary(tmp_path, monk
 
 
 def test_diagram_fallback_is_a_note_not_a_failed_report(tmp_path):
-    c = context()
+    c = _context()
     d = build_document(c, blocks=[Block("diagram", title="Context", text="Recorded graph", extensions={"mermaid": "flowchart LR\nA-->B"})])
     result = complete_reporting(c, tmp_path, document=d, options=ReportOptions(formats=("html",)))
     assert result.diagnostics and not result.errors
@@ -279,20 +279,20 @@ def test_project_baseline_is_captured_before_current_snapshot_is_replaced(tmp_pa
 
 
 def test_persistence_names_are_reserved(tmp_path):
-    c = context()
+    c = _context()
     with pytest.raises(ValueError, match="filename"):
         publish_report(c, build_document(c), tmp_path, stem="report-context")
 
 
 def test_snapshot_digest_is_for_the_original_sarif_bytes(tmp_path):
     import hashlib
-    p = sarif(tmp_path)
+    p = _sarif(tmp_path)
     c = context_from_sarif([p])
     assert c.artifacts[0]["digest"] == hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def test_nosemgrep_and_rejected_suppression_quick_view(tmp_path):
-    p = sarif(tmp_path)
+    p = _sarif(tmp_path)
     data = json.loads(p.read_text())
     results = data["runs"][0]["results"]
     results[0]["properties"]["nosemgrep"] = {"suppressed": True}
@@ -310,7 +310,7 @@ def test_existing_rich_diagrams_are_captured_not_dropped_or_reread(tmp_path):
     source.write_text(json.dumps({"language": "c", "entry_points": [{"name": "main", "file": "a.c", "line": 1}], "sinks": []}))
     blocks = capture_directory_blocks(tmp_path)
     assert blocks and "Context Map" in blocks[0].text
-    c = context()
+    c = _context()
     d = build_document(c, blocks=blocks)
     expected = render_document(d).content
     source.unlink()

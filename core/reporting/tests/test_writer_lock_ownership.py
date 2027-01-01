@@ -60,7 +60,7 @@ def lock_state(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def assert_closed(state, key):
+def _assert_closed(state, key):
     fd = state[key]
     assert state['calls'].count(fd) == 1
     with pytest.raises(OSError) as raised:
@@ -79,8 +79,8 @@ def test_parent_retirement_failure_closes_unreturned_child(lock_state, error_typ
         with writer._lock(lock_state['directory']):
             pytest.fail('parent retirement failed before lock acquisition')
     assert raised.value is primary
-    assert_closed(lock_state, 'parent')
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'parent')
+    _assert_closed(lock_state, 'child')
 
 
 def test_retired_parent_is_not_retried_after_owned_foreign_replacement(lock_state, tmp_path):
@@ -99,7 +99,7 @@ def test_retired_parent_is_not_retried_after_owned_foreign_replacement(lock_stat
     assert lock_state['calls'].count(lock_state['parent']) == 1
     assert os.fstat(lock_state['parent']).st_ino == os.fstat(guard).st_ino
     assert os.pread(lock_state['parent'], 64, 0) == b'owned guard bytes'
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'child')
 
 
 @pytest.mark.parametrize('error_type', [OSError, KeyboardInterrupt, SystemExit])
@@ -114,7 +114,7 @@ def test_native_child_open_refusal_survives_parent_cleanup_error(lock_state, tmp
     assert raised.value is lock_state['open_error']
     assert 'child' not in lock_state
     assert target.read_bytes() == b'unchanged'
-    assert_closed(lock_state, 'parent')
+    _assert_closed(lock_state, 'parent')
 
 
 @pytest.mark.parametrize('error_type', [RuntimeError, KeyboardInterrupt, SystemExit])
@@ -125,8 +125,8 @@ def test_body_failure_survives_consumed_child_close_error(lock_state, error_type
         with writer._lock(lock_state['directory']):
             raise primary
     assert raised.value is primary
-    assert_closed(lock_state, 'parent')
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'parent')
+    _assert_closed(lock_state, 'child')
 
 
 def test_fresh_child_close_error_is_visible(lock_state):
@@ -136,7 +136,7 @@ def test_fresh_child_close_error_is_visible(lock_state):
         with writer._lock(lock_state['directory']):
             pass
     assert raised.value is failure
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'child')
 
 
 def test_native_lock_excludes_contender_and_releases_after_body(lock_state):
@@ -147,8 +147,8 @@ def test_native_lock_excludes_contender_and_releases_after_body(lock_state):
             fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
     fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
     fcntl.flock(contender, fcntl.LOCK_UN)
-    assert_closed(lock_state, 'parent')
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'parent')
+    _assert_closed(lock_state, 'child')
 
 
 def test_native_nonregular_lock_refusal_survives_child_close_error(lock_state):
@@ -157,7 +157,7 @@ def test_native_nonregular_lock_refusal_survives_child_close_error(lock_state):
     with pytest.raises(ValueError, match='not a regular file'):
         with writer._lock(lock_state['directory']):
             pytest.fail('native FIFO must be refused')
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'child')
 
 
 def test_contended_lock_expires_loudly_instead_of_wedging(lock_state, monkeypatch):
@@ -179,7 +179,7 @@ def test_contended_lock_expires_loudly_instead_of_wedging(lock_state, monkeypatc
         with writer._lock(lock_state['directory']):
             pytest.fail('must not publish while another holder wedges the lock')
     fcntl.flock(holder, fcntl.LOCK_UN)
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'child')
 
 
 def test_contended_lock_acquires_after_holder_releases(lock_state):
@@ -196,4 +196,4 @@ def test_contended_lock_acquires_after_holder_releases(lock_state):
     with writer._lock(lock_state['directory']):
         entered = True
     assert entered
-    assert_closed(lock_state, 'child')
+    _assert_closed(lock_state, 'child')

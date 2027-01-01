@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(os.name != 'posix', reason='requires POSIX contr
 CONTROL = 'owned-\x1b[31m\r\x85\u202e'
 
 
-def assert_safe(text):
+def _assert_safe(text):
     for value in ('\x1b', '\r', '\x85', '\u202e'):
         assert value not in text
     assert 'owned-' in text
@@ -57,7 +57,7 @@ def test_calibration_formatter_escapes_remaining_metadata(binary, field):
     profile = profile_for(binary)
     setattr(profile, field, CONTROL)
     decoded = cal.SandboxProfile.from_json(profile.to_json())
-    assert_safe(calibration._format_human(decoded, cached=True))
+    _assert_safe(calibration._format_human(decoded, cached=True))
 
 
 def test_calibration_cache_hit_escapes_timestamp_and_preserves_json(binary, capsys):
@@ -65,7 +65,7 @@ def test_calibration_cache_hit_escapes_timestamp_and_preserves_json(binary, caps
     profile.captured_at = CONTROL
     cal._save_to_cache(cal._fingerprint(profile.binary_sha256, profile.env_signature, profile.probe_args), profile)
     assert calibration._cli_main(['--bin', str(binary), '--show']) == 0
-    assert_safe(capsys.readouterr().out)
+    _assert_safe(capsys.readouterr().out)
     assert calibration._cli_main(['--bin', str(binary), '--show', '--json']) == 0
     value = json.loads(capsys.readouterr().out)
     assert value['captured_at'] == CONTROL
@@ -100,14 +100,14 @@ def test_calibration_cli_metadata_errors_and_successes_are_escaped(binary, monke
         monkeypatch.setattr(cal, 'load_or_calibrate', fail_missing if branch == 'probe-missing' else fail_io)
     assert calibration._cli_main(args) == expected
     captured = capsys.readouterr()
-    assert_safe(captured.out + captured.err)
+    _assert_safe(captured.out + captured.err)
 
 
 def test_observation_summary_escapes_kept_directory_and_preserves_json(binary):
     profile = observe_profile.ObserveProfile()
     rendered = observation._format_summary(profile, run_dir=binary.parent / CONTROL,
                                            kept=True, return_code=0)
-    assert_safe(rendered)
+    _assert_safe(rendered)
     value = json.loads(observation._profile_to_json(profile, run_dir=binary.parent / CONTROL,
                                                    kept=True, return_code=0))
     assert value['run_dir'] == str(binary.parent / CONTROL)
@@ -120,7 +120,7 @@ def test_observation_spawn_error_escapes_exception_metadata(tmp_path, monkeypatc
         raise FileNotFoundError(CONTROL)
     monkeypatch.setattr(sandbox, 'run', unavailable)
     assert observation._cli_main(['--out', str(tmp_path / 'run'), '--', 'owned-unused']) == 64
-    assert_safe(capsys.readouterr().err)
+    _assert_safe(capsys.readouterr().err)
 
 
 def signed_summary(run):
@@ -141,7 +141,7 @@ def test_triage_cli_escapes_directory_metadata(tmp_path, capsys, branch, expecte
         signed_summary(run)
     assert triage._cli_main([str(run)]) == expected
     captured = capsys.readouterr()
-    assert_safe(captured.out + captured.err)
+    _assert_safe(captured.out + captured.err)
 
 
 def test_triage_deep_header_escapes_model_identifier(tmp_path, monkeypatch, capsys):
@@ -154,7 +154,7 @@ def test_triage_deep_header_escapes_model_identifier(tmp_path, monkeypatch, caps
     assert triage._cli_main([str(run), '--deep']) == 4
     out = capsys.readouterr().out
     assert 'Deep assessment' in out
-    assert_safe(out)
+    _assert_safe(out)
     assert len(client.calls) == 1
 
 

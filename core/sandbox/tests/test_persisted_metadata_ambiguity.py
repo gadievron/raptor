@@ -25,7 +25,7 @@ def marker():
             'kernel_identity': 'owned-kernel', 'machine_id': 'owned-machine'}
 
 
-def write_marker(path, raw):
+def _write_marker(path, raw):
     path.write_text(raw)
     path.chmod(0o600)
     return consent._read_marker_record(path)
@@ -38,7 +38,7 @@ def write_marker(path, raw):
 def test_consent_reader_refuses_duplicate_fields(tmp_path, extra):
     raw = json.dumps(marker())[:-1] + ',' + extra + '}'
     path = tmp_path / 'consent.json'
-    record, reason = write_marker(path, raw)
+    record, reason = _write_marker(path, raw)
     assert (record, reason) == (None, 'invalid-json')
     assert path.read_text() == raw
 
@@ -47,7 +47,7 @@ def test_consent_reader_refuses_duplicate_fields(tmp_path, extra):
 def test_consent_schema_requires_the_integer_version(tmp_path, schema):
     value = {**marker(), 'schema': schema}
     path = tmp_path / 'consent.json'
-    record, reason = write_marker(path, json.dumps(value))
+    record, reason = _write_marker(path, json.dumps(value))
     assert reason is None
     result, reason = consent._validate_record(record)
     assert (result, reason) == (None, 'wrong-schema')
@@ -56,7 +56,7 @@ def test_consent_schema_requires_the_integer_version(tmp_path, schema):
 
 def test_consent_integer_schema_and_unique_future_metadata_remain_valid(tmp_path):
     value = {**marker(), 'meta': {'x': 1}, 'future': True}
-    record, reason = write_marker(tmp_path / 'consent.json', json.dumps(value))
+    record, reason = _write_marker(tmp_path / 'consent.json', json.dumps(value))
     assert reason is None
     result, reason = consent._validate_record(record)
     assert reason is None

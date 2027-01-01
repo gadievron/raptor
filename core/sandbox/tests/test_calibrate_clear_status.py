@@ -142,7 +142,7 @@ def install_fault(monkeypatch, request, root, bad, stage, error):
     return opened, closed
 
 
-def assert_failure_output(capsys):
+def _assert_failure_output(capsys):
     output = capsys.readouterr()
     assert output.out.startswith('cleared 1 profile(s)')
     assert 'cache operation(s) failed' in output.err
@@ -168,7 +168,7 @@ def test_unlink_failure_reports_partial_progress(owned, monkeypatch, request, ca
     assert opened == closed
     assert cal.os.scan_opened == cal.os.scan_closed
     assert result == 70
-    assert_failure_output(capsys)
+    _assert_failure_output(capsys)
 
 
 @pytest.mark.parametrize('stage', ['open', 'stat', 'read', 'close'])
@@ -187,7 +187,7 @@ def test_binary_cleanup_read_failure_is_reported(owned, monkeypatch, request, ca
     assert opened == closed
     assert cal.os.scan_opened == cal.os.scan_closed
     assert result == 70
-    assert_failure_output(capsys)
+    _assert_failure_output(capsys)
 
 
 @pytest.mark.parametrize('position', ['0', '2'], ids=['failure-first', 'failure-last'])
@@ -202,7 +202,7 @@ def test_clear_all_real_directory_collision_is_reported(owned, capsys, position)
     assert sentinel.read_bytes() == b'preserve'
     assert not healthy.exists()
     assert result == 70
-    assert_failure_output(capsys)
+    _assert_failure_output(capsys)
 
 
 @pytest.mark.parametrize('mode', ['all', 'binary'])

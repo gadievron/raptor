@@ -72,7 +72,7 @@ def flush_probe(tmp_path, monkeypatch):
                         wrapper.stream.close()
 
 
-def assert_closed_unchanged(state):
+def _assert_closed_unchanged(state):
     assert state["events"] == ["enter", "fsync", "close"]
     assert len(state["owned"]) == len(state["open_calls"]) == 1
     wrapper = state["owned"][0]
@@ -94,7 +94,7 @@ def test_flush_primary_survives_close(flush_probe, strict, close_fails, primary_
     with pytest.raises(primary_type) as raised:
         flush_probe["flush"](flush_probe["run"], strict=strict)
     assert raised.value is primary
-    assert_closed_unchanged(flush_probe)
+    _assert_closed_unchanged(flush_probe)
 
 
 @pytest.mark.parametrize("strict", [False, True])
@@ -105,13 +105,13 @@ def test_fresh_flush_close_failure_remains_visible(flush_probe, strict, cleanup_
     with pytest.raises(cleanup_type) as raised:
         flush_probe["flush"](flush_probe["run"], strict=strict)
     assert raised.value is failure
-    assert_closed_unchanged(flush_probe)
+    _assert_closed_unchanged(flush_probe)
 
 
 @pytest.mark.parametrize("strict", [False, True])
 def test_native_batch_flush_preserves_journal(flush_probe, strict):
     assert flush_probe["flush"](flush_probe["run"], strict=strict) is None
-    assert_closed_unchanged(flush_probe)
+    _assert_closed_unchanged(flush_probe)
 
 
 def test_optional_missing_flush_still_skips(flush_probe, tmp_path):
@@ -129,4 +129,4 @@ def test_collector_flush_does_not_swallow_cancellation(flush_probe, tmp_path, mo
     with pytest.raises(KeyboardInterrupt) as raised:
         owner.flush()
     assert raised.value is primary
-    assert_closed_unchanged(flush_probe)
+    _assert_closed_unchanged(flush_probe)

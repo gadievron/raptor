@@ -18,7 +18,7 @@ def atomic_case_root(tmp_path):
     return root
 
 
-def long_name(root, kind):
+def _long_name(root, kind):
     try:
         limit = os.pathconf(root, 'PC_NAME_MAX')
     except (AttributeError, OSError, ValueError):
@@ -48,7 +48,7 @@ def write(target, kind, *, root, replace=True, prefix='.atomic-'):
 @pytest.mark.parametrize('content_kind', ['bytes', 'text', 'chunks'])
 @pytest.mark.parametrize('scenario', ['new-replace', 'new-exclusive', 'existing-replace', 'existing-exclusive'])
 def test_long_destinations_keep_atomic_replace_and_exclusive_semantics(atomic_case_root, anchored, name_kind, content_kind, scenario):
-    target = atomic_case_root / long_name(atomic_case_root, name_kind)
+    target = atomic_case_root / _long_name(atomic_case_root, name_kind)
     if scenario.startswith('existing'):
         target.write_bytes(b'original')
         target.chmod(0o640)
@@ -68,7 +68,7 @@ def test_long_destinations_keep_atomic_replace_and_exclusive_semantics(atomic_ca
 @pytest.mark.parametrize('anchored', [False, True], ids=['by-name', 'anchored'])
 @pytest.mark.parametrize('failure_type', [OSError, KeyboardInterrupt, SystemExit])
 def test_interrupted_long_name_write_keeps_previous_content_and_reclaims_staging(atomic_case_root, anchored, failure_type):
-    target = atomic_case_root / long_name(atomic_case_root, 'utf8')
+    target = atomic_case_root / _long_name(atomic_case_root, 'utf8')
     target.write_bytes(b'original')
     primary = failure_type('primary write failure')
     def chunks():
@@ -83,7 +83,7 @@ def test_interrupted_long_name_write_keeps_previous_content_and_reclaims_staging
 
 @pytest.mark.parametrize('anchored', [False, True], ids=['by-name', 'anchored'])
 def test_occupied_long_name_stage_is_never_removed_or_overwritten(atomic_case_root, monkeypatch, anchored):
-    target = atomic_case_root / long_name(atomic_case_root, 'ascii')
+    target = atomic_case_root / _long_name(atomic_case_root, 'ascii')
     target.write_bytes(b'original')
     patch_module_attribute(monkeypatch, fs, 'secrets', 'token_hex', lambda count: 'fixed')
     name = fs._atomic_temporary_name(target.name, '.atomic-', 'fixed', atomic_case_root)
@@ -120,7 +120,7 @@ def test_reported_filesystem_limit_controls_staging_components(atomic_case_root,
 @pytest.mark.parametrize('anchored', [False, True], ids=['by-name', 'anchored'])
 @pytest.mark.parametrize('result', ['missing', 'io', 'invalid', 'unbounded'])
 def test_unknown_capacity_uses_a_bounded_portable_fallback(atomic_case_root, monkeypatch, anchored, result):
-    target = atomic_case_root / long_name(atomic_case_root, 'ascii')
+    target = atomic_case_root / _long_name(atomic_case_root, 'ascii')
     def capacity(*args):
         if result == 'missing':
             raise AttributeError('no capacity API')
@@ -149,7 +149,7 @@ def test_short_staging_names_keep_the_existing_layout(atomic_case_root, monkeypa
 @pytest.mark.parametrize('anchored', [False, True], ids=['by-name', 'anchored'])
 @pytest.mark.parametrize('prefix', ['.custom-', '.' + 'p' * 230])
 def test_long_custom_prefixes_still_get_bounded_staging(atomic_case_root, anchored, prefix):
-    target = atomic_case_root / long_name(atomic_case_root, 'utf8')
+    target = atomic_case_root / _long_name(atomic_case_root, 'utf8')
     write(target, 'bytes', root=atomic_case_root if anchored else None, prefix=prefix)
     assert target.read_bytes() == b'new payload'
     assert len(list(atomic_case_root.iterdir())) == 1
@@ -158,7 +158,7 @@ def test_long_custom_prefixes_still_get_bounded_staging(atomic_case_root, anchor
 @pytest.mark.parametrize('anchored', [False, True], ids=['by-name', 'anchored'])
 @pytest.mark.parametrize('prefix', ['../escape/', '/absolute/', 'bad\x00prefix'], ids=['traversal', 'absolute', 'nul'])
 def test_fallback_never_admits_an_invalid_prefix(atomic_case_root, anchored, prefix):
-    target = atomic_case_root / long_name(atomic_case_root, 'ascii')
+    target = atomic_case_root / _long_name(atomic_case_root, 'ascii')
     with pytest.raises(ValueError):
         write(target, 'bytes', root=atomic_case_root if anchored else None, prefix=prefix)
     assert not target.exists()
@@ -197,7 +197,7 @@ def test_anchored_staging_setup_preserves_primary_and_releases_parent_fd(atomic_
 
 @pytest.mark.parametrize('anchored', [False, True], ids=['by-name', 'anchored'])
 def test_distinct_long_destinations_have_independent_live_staging_names(atomic_case_root, monkeypatch, anchored):
-    base = long_name(atomic_case_root, 'ascii')
+    base = _long_name(atomic_case_root, 'ascii')
     first, second = atomic_case_root / base, atomic_case_root / ('y' + base[1:])
     patch_module_attribute(monkeypatch, fs, 'secrets', 'token_hex', lambda count: 'fixed')
     ready, release = threading.Event(), threading.Event()

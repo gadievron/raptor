@@ -84,7 +84,7 @@ def _assert_retired(state):
     assert raised.value.errno == errno.EBADF
 
 
-def expect_primary(state, primary):
+def _expect_primary(state, primary):
     if isinstance(primary, (OSError, ValueError)):
         assert ownership._owner_pid(state['path']) is None
     else:
@@ -100,7 +100,7 @@ def test_marker_setup_never_retries_consumed_descriptor(marker, error_type, raw_
     marker['setup_error'] = primary
     if raw_fails:
         marker['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(marker, primary)
+    _expect_primary(marker, primary)
     if marker['replacement'] is not None:
         assert os.pread(marker['replacement'], 64, 0) == b'owned marker guard'
     assert os.pread(marker['guard'], 64, 0) == b'owned marker guard'
@@ -113,7 +113,7 @@ def test_marker_read_retains_primary_over_cleanup_failures(marker, error_type):
     marker['read_error'] = primary
     marker['stream_close_error'] = OSError('stream close failed')
     marker['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(marker, primary)
+    _expect_primary(marker, primary)
     _assert_retired(marker)
 
 

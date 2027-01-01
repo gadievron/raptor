@@ -39,7 +39,7 @@ def duplicate(value, field, earlier):
     return '{' + json.dumps(field) + ':' + json.dumps(earlier) + ',' + json.dumps(value)[1:]
 
 
-def write_log(run, lines, canonical=True):
+def _write_log(run, lines, canonical=True):
     path = (evidence.evidence_write_path(run, observe.OBSERVE_FILENAME) if canonical else
             evidence.legacy_read_path(run, observe.OBSERVE_FILENAME))
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -59,7 +59,7 @@ def test_ambiguous_record_is_lost_without_hiding_neighbors(tmp_path, canonical, 
         earlier = {'path': '/earlier', 'nonce': 'wrong', 'type': 'audit_summary',
                    'syscall': 'openat'}[field]
         bad = duplicate(rec, field, earlier)
-    write_log(run, [json.dumps(record('/first')), bad, json.dumps(record('/last')),
+    _write_log(run, [json.dumps(record('/first')), bad, json.dumps(record('/last')),
                     json.dumps(tail())], canonical=canonical)
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_stat == ['/first', '/last']
@@ -72,7 +72,7 @@ def test_ambiguous_record_is_lost_without_hiding_neighbors(tmp_path, canonical, 
 @pytest.mark.parametrize('field,earlier', [('reader_failed', True), ('nonce', 'wrong')])
 def test_ambiguous_summary_cannot_attest_completion(tmp_path, field, earlier):
     run = tmp_path / 'run'
-    write_log(run, [json.dumps(record('/first')), duplicate(tail(), field, earlier)])
+    _write_log(run, [json.dumps(record('/first')), duplicate(tail(), field, earlier)])
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_stat == ['/first']
     assert profile.capture_incomplete is True
@@ -87,7 +87,7 @@ def test_ambiguous_summary_cannot_attest_completion(tmp_path, field, earlier):
 def test_unique_objects_stay_complete(tmp_path, metadata):
     run = tmp_path / 'run'
     rec = {**record('/valid'), 'metadata': metadata}
-    write_log(run, [json.dumps(rec), json.dumps(tail())])
+    _write_log(run, [json.dumps(rec), json.dumps(tail())])
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_stat == ['/valid']
     assert profile.capture_incomplete is False
@@ -96,7 +96,7 @@ def test_unique_objects_stay_complete(tmp_path, metadata):
 def test_unique_escaped_key_stays_complete(tmp_path):
     run = tmp_path / 'run'
     line = json.dumps(record('/valid')).replace('"path"', '"pa\\u0074h"')
-    write_log(run, [line, json.dumps(tail())])
+    _write_log(run, [line, json.dumps(tail())])
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_stat == ['/valid']
     assert profile.capture_incomplete is False

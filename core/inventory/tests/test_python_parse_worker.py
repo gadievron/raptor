@@ -33,7 +33,7 @@ def reply_for(raw=SOURCE, request_id=REQUEST_ID):
     return reply
 
 
-def wire_for(reply):
+def _wire_for(reply):
     return json.dumps(reply, ensure_ascii=False).encode("utf-8")
 
 
@@ -63,7 +63,7 @@ def test_captured_imports_and_raise_are_never_executed():
 
 def test_crlf_transform_is_explicit_and_raw_identity_survives():
     raw = SOURCE.replace(b"\n", b"\r\n")
-    result = worker._validate_reply(wire_for(reply_for(raw)), raw, REQUEST_ID)
+    result = worker._validate_reply(_wire_for(reply_for(raw)), raw, REQUEST_ID)
     assert result.source_sha256 == hashlib.sha256(raw).hexdigest()
     assert result.parsed_source_sha256 == hashlib.sha256(SOURCE).hexdigest()
     assert result.coordinate_transform == "universal-newlines"
@@ -97,11 +97,11 @@ def test_input_and_node_budgets_are_explicit(monkeypatch):
 
 
 def test_reply_accepts_only_matching_source_and_invocation():
-    result = worker._validate_reply(wire_for(reply_for()), SOURCE, REQUEST_ID)
+    result = worker._validate_reply(_wire_for(reply_for()), SOURCE, REQUEST_ID)
     assert result.backend == "python-ast" and result.semantic_authority
     assert result.definitions[0]["name"] == "work"
-    assert worker._validate_reply(wire_for(reply_for()), SOURCE, "b" * 32).losses == ("worker-reply-identity",)
-    assert worker._validate_reply(wire_for(reply_for()), b"def other(): pass\n", REQUEST_ID).losses == ("worker-reply-identity",)
+    assert worker._validate_reply(_wire_for(reply_for()), SOURCE, "b" * 32).losses == ("worker-reply-identity",)
+    assert worker._validate_reply(_wire_for(reply_for()), b"def other(): pass\n", REQUEST_ID).losses == ("worker-reply-identity",)
 
 
 @pytest.mark.parametrize("field,value,loss", [
@@ -116,14 +116,14 @@ def test_reply_accepts_only_matching_source_and_invocation():
 def test_corrupt_or_overclaiming_reply_refuses(field, value, loss):
     reply = deepcopy(reply_for())
     reply[field] = value
-    result = worker._validate_reply(wire_for(reply), SOURCE, REQUEST_ID)
+    result = worker._validate_reply(_wire_for(reply), SOURCE, REQUEST_ID)
     assert result.losses == (loss,) and not result.semantic_authority
 
 
 def test_wrong_coordinates_and_oversized_output_refuse():
     reply = reply_for()
     reply["definitions"][0]["line_start"] = 99999
-    assert worker._validate_reply(wire_for(reply), SOURCE, REQUEST_ID).losses == ("worker-observation-coordinate",)
+    assert worker._validate_reply(_wire_for(reply), SOURCE, REQUEST_ID).losses == ("worker-observation-coordinate",)
     assert worker._validate_reply(b"x" * (child.MAX_REPLY_BYTES + 1), SOURCE, REQUEST_ID).losses == ("worker-output-budget",)
     assert worker._validate_reply(b"{broken", SOURCE, REQUEST_ID).losses == ("worker-reply-invalid",)
 
@@ -151,7 +151,7 @@ def test_transport_uses_fixed_owned_command_and_strict_private_scope(tmp_path, m
     def dispatch(command, **kwargs):
         observed.update(command=command, kwargs=kwargs)
         request = json.loads(kwargs["input"])
-        return subprocess.CompletedProcess(command, 0, wire_for(reply_for(request["source"].encode(), request["request_id"])), b"")
+        return subprocess.CompletedProcess(command, 0, _wire_for(reply_for(request["source"].encode(), request["request_id"])), b"")
 
     monkeypatch.setattr(context, "run_untrusted", dispatch)
     monkeypatch.setattr(worker, "_memory_supported", lambda: True)
@@ -231,12 +231,12 @@ def test_unsupported_hard_memory_platform_never_dispatches(tmp_path, monkeypatch
 
 
 def test_duplicate_protocol_keys_and_boolean_version_are_refused():
-    reply = wire_for(reply_for())
+    reply = _wire_for(reply_for())
     duplicate = b'{"version":1,' + reply[1:]
     assert worker._validate_reply(duplicate, SOURCE, REQUEST_ID).losses == ("worker-reply-invalid",)
     record = reply_for()
     record["version"] = True
-    assert worker._validate_reply(wire_for(record), SOURCE, REQUEST_ID).losses == ("worker-reply-identity",)
+    assert worker._validate_reply(_wire_for(record), SOURCE, REQUEST_ID).losses == ("worker-reply-identity",)
 
 
 def test_primary_classifier_reuses_the_owned_ast_without_extract_dispatch(monkeypatch):
@@ -259,7 +259,7 @@ def test_primary_classifier_reuses_the_owned_ast_without_extract_dispatch(monkey
 def test_corrupt_definition_metadata_or_authority_never_reaches_deserialisation(patch):
     reply = reply_for()
     reply["definitions"][0].update(patch)
-    result = worker._validate_reply(wire_for(reply), SOURCE, REQUEST_ID)
+    result = worker._validate_reply(_wire_for(reply), SOURCE, REQUEST_ID)
     assert result.definitions == () and not result.semantic_authority
     assert result.losses == ("worker-observation-schema",)
 

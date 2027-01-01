@@ -8,7 +8,7 @@ from core.archive.errors import ArchiveError
 from core.testing.module_views import scoped_function_imports
 
 
-def modules():
+def _modules():
     # Distinct module names keep a missing fake attribute from resolving
     # through the host's compression.zstd in sys.modules.
     return {'compression': ModuleType('owned_compression_fixture'),
@@ -23,7 +23,7 @@ def test_backend_selection_and_registry_use_private_imports(tmp_path, entry, ava
     calls = []
     inherited_registry = compression._OPENERS
     inherited_opener = compression._zstd_open
-    with scoped_function_imports(compression, ('_zstd_open',), modules(), registries=('_OPENERS',)) as imports:
+    with scoped_function_imports(compression, ('_zstd_open',), _modules(), registries=('_OPENERS',)) as imports:
         native = ModuleType('owned_native_zstd')
         def open_native(path, mode):
             calls.append(('native', path, mode))
@@ -52,7 +52,7 @@ def test_backend_selection_and_registry_use_private_imports(tmp_path, entry, ava
 def test_native_open_failure_does_not_invoke_fallback(tmp_path, entry, failure_type):
     failure = failure_type('native open failed')
     calls = []
-    with scoped_function_imports(compression, ('_zstd_open',), modules(), registries=('_OPENERS',)) as imports:
+    with scoped_function_imports(compression, ('_zstd_open',), _modules(), registries=('_OPENERS',)) as imports:
         native = ModuleType('owned_native_zstd')
         def fail(*args, **kwargs):
             calls.append('native')
@@ -80,7 +80,7 @@ def test_native_open_failure_does_not_invoke_fallback(tmp_path, entry, failure_t
 def test_native_import_error_other_than_importerror_does_not_fall_back(tmp_path, failure_type):
     failure = failure_type('native initialisation failed')
     calls = []
-    with scoped_function_imports(compression, ('_zstd_open',), modules(), registries=('_OPENERS',)) as imports:
+    with scoped_function_imports(compression, ('_zstd_open',), _modules(), registries=('_OPENERS',)) as imports:
         def unavailable(name):
             if name == 'zstd':
                 raise failure

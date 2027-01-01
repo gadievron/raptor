@@ -43,7 +43,7 @@ def no_execution(monkeypatch, *, all_work=False):
     return calls
 
 
-def assert_expansion_error(capsys, calls):
+def _assert_expansion_error(capsys, calls):
     captured = capsys.readouterr()
     assert captured.out == ''
     assert 'cannot expand binary path' in captured.err
@@ -69,7 +69,7 @@ def test_native_unknown_user_has_usage_status(owned, monkeypatch, capsys, flags,
     assert cli._cli_main(args) == 64
     assert list(cache.iterdir()) == []
     assert tool.read_bytes() == b'owned binary identity; never executed'
-    assert_expansion_error(capsys, calls)
+    _assert_expansion_error(capsys, calls)
 
 
 @pytest.mark.parametrize('flags', MODES, ids=['default', 'show', 'clear', 'force'])
@@ -87,7 +87,7 @@ def test_expansion_failure_bounds_exception_metadata(owned, monkeypatch, capsys,
     args = ['--bin', str(tool), *flags] + (['--json'] if json_output else [])
     assert cli._cli_main(args) == 64
     assert list(cache.iterdir()) == []
-    assert_expansion_error(capsys, calls)
+    _assert_expansion_error(capsys, calls)
 
 
 @pytest.mark.parametrize('flags', MODES, ids=['default', 'show', 'clear', 'force'])

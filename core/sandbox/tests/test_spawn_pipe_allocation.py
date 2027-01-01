@@ -15,7 +15,7 @@ from core.testing.module_bindings import patch_module_attribute
 from core.testing.module_views import module_function_view
 
 
-def assert_closed(fds, identities=None):
+def _assert_closed(fds, identities=None):
     for fd in fds:
         if identities is None:
             with pytest.raises(OSError) as exc:
@@ -56,7 +56,7 @@ def test_second_capture_pipe_failure_closes_first_pair(monkeypatch, failure_type
                 spawn._open_capture_pipes()
         assert raised.value is failure
         assert len(allocated) == 2
-        assert_closed(allocated)
+        _assert_closed(allocated)
     finally:
         for fd in allocated:
             if fd not in released:
@@ -116,7 +116,7 @@ def test_failed_death_registration_rolls_back_and_closes(
         assert raised.value is failure
         assert set(registry) == before
         assert len(allocated) == 2
-        assert_closed(allocated)
+        _assert_closed(allocated)
     finally:
         for fd in allocated:
             if fd not in released:
@@ -157,7 +157,7 @@ def test_cleanup_error_does_not_replace_allocation_error(monkeypatch, cleanup_ty
                 spawn._open_capture_pipes()
         assert raised.value is failure
         assert closed == allocated
-        assert_closed(allocated, identities)
+        _assert_closed(allocated, identities)
     finally:
         for fd, identity in identities.items():
             try:
@@ -226,7 +226,7 @@ def test_death_registration_cleanup_attempts_both_ends_and_preserves_error(
             view.open_death_pipe()
         assert caught.value is primary
         assert closed == allocated and len(closed) == 2
-        assert_closed(allocated, identities)
+        _assert_closed(allocated, identities)
         assert registry == set() and not lock.locked()
     finally:
         for fd, identity in identities.items():
@@ -251,14 +251,14 @@ def test_physical_pipe_oracle_rejects_leak_and_accepts_a_recycled_number():
         target, _, source, writer = fds
         original = {target: identities[target]}
         with pytest.raises(AssertionError, match="original pipe end"):
-            assert_closed([target], original)
+            _assert_closed([target], original)
         # Replace an owned descriptor atomically; there is no interval where
         # another thread could allocate a borrowed handle at this number.
         os.dup2(source, target)
         info = os.fstat(target)
         identities[target] = (info.st_dev, info.st_ino)
         assert identities[target] != original[target]
-        assert_closed([target], original)
+        _assert_closed([target], original)
         os.write(writer, b"x")
         assert os.read(target, 1) == b"x"
     finally:

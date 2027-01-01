@@ -176,7 +176,7 @@ def test_unmanaged_python_reporting_does_not_create_a_lifecycle(tmp_path):
     assert any("unknown" in d for d in context.diagnostics)
 
 
-def project_view(tmp_path, monkeypatch, directories):
+def _project_view(tmp_path, monkeypatch, directories):
     import core.project.report as reports
     project = SimpleNamespace(name="P", output_path=tmp_path / "project", get_run_dirs=lambda **kwargs: directories)
     monkeypatch.setattr(reports, "gather_project_annotations", lambda _: [])
@@ -194,7 +194,7 @@ def test_same_directory_targeted_validation_keeps_unselected_scan_observations(t
         moved = tmp_path / "moved"
         directory.rename(moved)
         directory = moved
-    stats, context = project_view(tmp_path, monkeypatch, [directory])
+    stats, context = _project_view(tmp_path, monkeypatch, [directory])
     assert stats["runs"] == 1 and stats["historical_snapshots"] == 1
     assert stats["findings"] == 2
     assert {f["line"]: f["status"] for f in context.findings} == {2: "Confirmed", 9: "Unconfirmed"}
@@ -207,7 +207,7 @@ def test_project_uses_captured_rows_instead_of_later_live_changes(tmp_path, monk
     directory = tmp_path / "validation"
     validate_import(directory, source, data)
     save_json(directory / "findings.json", {"findings": []})
-    stats, context = project_view(tmp_path, monkeypatch, [directory])
+    stats, context = _project_view(tmp_path, monkeypatch, [directory])
     assert stats["findings"] == 1 and context.findings[0]["status"] == "Confirmed"
 
 
@@ -292,7 +292,7 @@ def test_duplicate_snapshot_copy_is_not_another_population(tmp_path, monkeypatch
     import shutil
     scan(tmp_path / "scan")
     shutil.copytree(tmp_path / "scan", tmp_path / "copy")
-    stats, context = project_view(tmp_path, monkeypatch, [tmp_path / "copy", tmp_path / "scan"])
+    stats, context = _project_view(tmp_path, monkeypatch, [tmp_path / "copy", tmp_path / "scan"])
     assert stats["runs"] == 1 and stats["findings"] == 1
     assert any("duplicate captured" in d for d in context.diagnostics)
 
@@ -302,7 +302,7 @@ def test_imported_snapshot_does_not_pull_local_history(tmp_path, monkeypatch):
     _, source, data = scan(directory, count=2)
     validate_import(directory, source, data, selected=[0])
     save_json(directory / ".raptor-imported.json", {"imported": True})
-    stats, context = project_view(tmp_path, monkeypatch, [directory])
+    stats, context = _project_view(tmp_path, monkeypatch, [directory])
     assert stats["historical_snapshots"] == 0
     assert context.extensions["raptor.project"]["selection"][0]["imported"]
 
@@ -348,7 +348,7 @@ def test_project_does_not_attribute_a_prior_report_to_a_new_execution(tmp_path, 
     if has_native:
         save_json(directory / "findings.json", {"findings": [{"id": "fresh", "file": "new.c", "line": 4, "status": "not_disproven"}]})
     fail_run(directory, error="fixture reporting unavailable")
-    stats, context = project_view(tmp_path, monkeypatch, [directory])
+    stats, context = _project_view(tmp_path, monkeypatch, [directory])
     assert stats["findings"] == int(has_native)
     assert not context.parents
     assert any("earlier execution" in d for d in context.diagnostics)

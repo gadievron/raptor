@@ -71,7 +71,7 @@ def append_probe(tmp_path, monkeypatch):
                     live.discard(fd)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert len(state["opened"]) == 1
     assert state["unlocked"] == state["closed"] == state["opened"]
     assert state["writes"] == 1
@@ -97,7 +97,7 @@ def test_body_error_keeps_precedence(append_probe, primary_type, unlock_fails, c
     with pytest.raises(primary_type) as raised:
         append_probe["append"]()
     assert raised.value is primary
-    assert_retired(append_probe)
+    _assert_retired(append_probe)
 
 
 @pytest.mark.parametrize("unlock_type", [OSError, KeyboardInterrupt, SystemExit])
@@ -110,7 +110,7 @@ def test_first_fresh_unlock_error_survives_close(append_probe, unlock_type, clos
     with pytest.raises(unlock_type) as raised:
         append_probe["append"]()
     assert raised.value is failure
-    assert_retired(append_probe)
+    _assert_retired(append_probe)
 
 
 @pytest.mark.parametrize("close_type", [OSError, KeyboardInterrupt, SystemExit])
@@ -120,9 +120,9 @@ def test_fresh_close_error_remains_visible(append_probe, close_type):
     with pytest.raises(close_type) as raised:
         append_probe["append"]()
     assert raised.value is failure
-    assert_retired(append_probe)
+    _assert_retired(append_probe)
 
 
 def test_native_append_retires_healthy_resources(append_probe):
     assert append_probe["append"]() is None
-    assert_retired(append_probe)
+    _assert_retired(append_probe)

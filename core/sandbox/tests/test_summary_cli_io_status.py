@@ -99,7 +99,7 @@ def install_fault(monkeypatch, run, source, stage, request):
     return opened, closed
 
 
-def assert_retained(run, source, stage, opened, closed):
+def _assert_retained(run, source, stage, opened, closed):
     assert opened == closed
     snapshots = list(source.parent.glob(source.name + '.summarising.*'))
     if stage == 'rename':
@@ -133,7 +133,7 @@ def test_cli_reports_io_failure_and_sweep_continues(tmp_path, monkeypatch, capsy
     else:
         args = [str(run)]
     code = summary._cli_main(args)
-    assert_retained(run, source, stage, opened, closed)
+    _assert_retained(run, source, stage, opened, closed)
     captured = capsys.readouterr()
     if mode == 'sweep':
         for healthy in (before, after):
@@ -157,7 +157,7 @@ def test_library_default_remains_best_effort(tmp_path, monkeypatch, request, sta
     source = seed(run, location)
     opened, closed = install_fault(monkeypatch, run, source, stage, request)
     assert summary.summarize_and_write(run) is None
-    assert_retained(run, source, stage, opened, closed)
+    _assert_retained(run, source, stage, opened, closed)
 
 
 @pytest.mark.parametrize('mode', ['single', 'sweep'])
@@ -236,7 +236,7 @@ def test_cli_preserves_cancellation(tmp_path, monkeypatch, request, mode, error_
     with pytest.raises(error_type) as caught:
         summary._cli_main(args)
     assert caught.value is error
-    assert_retained(run, source, 'read', opened, closed)
+    _assert_retained(run, source, 'read', opened, closed)
 
 
 def test_single_run_pending_loss_write_failure_is_an_error(tmp_path, capsys):

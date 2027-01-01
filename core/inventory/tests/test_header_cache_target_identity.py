@@ -18,7 +18,7 @@ def _header(value):
     return "static int OWNED(void) { /* " + value + " */ return 0; }"
 
 
-def write(root, value):
+def _write(root, value):
     root.mkdir(parents=True)
     (root / "owned.h").write_text(_header(value) + "\n")
 
@@ -26,8 +26,8 @@ def write(root, value):
 def test_relative_header_targets_do_not_share_cache(tmp_path, monkeypatch, owned):
     first = tmp_path / "first"
     second = tmp_path / "second"
-    write(first / "src", "FIRST")
-    write(second / "src", "SECOND")
+    _write(first / "src", "FIRST")
+    _write(second / "src", "SECOND")
     monkeypatch.chdir(first)
     assert hf.build_header_function_index(Path("src"))["OWNED"] == ("owned.h", _header("FIRST"))
     monkeypatch.chdir(second)
@@ -40,8 +40,8 @@ def test_relative_header_targets_do_not_share_cache(tmp_path, monkeypatch, owned
 def test_walk_stays_bound_to_identified_header_target(tmp_path, monkeypatch, owned):
     first = tmp_path / "first"
     second = tmp_path / "second"
-    write(first / "src", "FIRST")
-    write(second / "src", "SECOND")
+    _write(first / "src", "FIRST")
+    _write(second / "src", "SECOND")
     monkeypatch.chdir(first)
 
     def drift(root, extensions):

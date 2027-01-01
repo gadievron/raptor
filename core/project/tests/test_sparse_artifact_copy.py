@@ -75,7 +75,7 @@ def copy_mode(monkeypatch, request):
     return observations
 
 
-def assert_copy(source, destination):
+def _assert_copy(source, destination):
     before, after = source.stat(), destination.stat()
     assert before.st_size == after.st_size
     with source.open('rb') as left, destination.open('rb') as right:
@@ -97,7 +97,7 @@ def test_regular_copier_preserves_sparse_contents_and_allocation(tmp_path, copy_
     source.chmod(0o640)
     os.utime(source, ns=(1_000_000_000, 2_000_000_000))
     relocate._regular_copier()(source, destination)
-    assert_copy(source, destination)
+    _assert_copy(source, destination)
     assert destination.stat().st_mode & 0o777 == 0o640
     assert destination.stat().st_mtime_ns == source.stat().st_mtime_ns
     assert len(copy_mode) == 1
@@ -114,7 +114,7 @@ def test_merge_retains_sparse_artifacts(tmp_path, copy_mode, layout, location):
     output = tmp_path / 'merged'
     merge.merge_runs([source], output)
     copied, = output.rglob('data.bin')
-    assert_copy(artifact, copied)
+    _assert_copy(artifact, copied)
     assert source.is_dir()
 
 
@@ -130,7 +130,7 @@ def test_cross_filesystem_move_retains_sparse_artifacts(tmp_path, monkeypatch, c
     cross_device(monkeypatch)
     assert relocate.move_directory(source, destination)
     assert not source.exists()
-    assert_copy(reference, destination / 'data.bin')
+    _assert_copy(reference, destination / 'data.bin')
 
 
 @pytest.mark.parametrize('error', [errno.EPERM, errno.ENOSYS, errno.ENOTSUP, errno.EXDEV, errno.EMLINK])
@@ -151,7 +151,7 @@ def test_unsupported_destination_hardlinks_fall_back_to_sparse_copy(tmp_path, mo
     second = tmp_path / 'second-copy'
     copy(alias, second)
     assert calls == [True]
-    assert_copy(first, second)
+    _assert_copy(first, second)
     assert destination.stat().st_ino != second.stat().st_ino
 
 
@@ -350,7 +350,7 @@ def test_unsupported_extents_after_progress_keep_the_copied_prefix(tmp_path, pha
         proxy = Reader(reader, 'native')
         relocate._copy_sparse_contents(proxy, writer, SIZE)
         assert proxy.bytes_read <= SIZE
-    assert_copy(source, destination)
+    _assert_copy(source, destination)
 
 
 @pytest.mark.parametrize('read_size', [1, 7, 1024])

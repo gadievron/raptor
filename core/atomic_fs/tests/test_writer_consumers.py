@@ -105,7 +105,7 @@ def assert_closed(opened):
         assert error.value.errno == errno.EBADF
 
 
-def assert_no_scratch(writer):
+def _assert_no_scratch(writer):
     assert [p for p in writer.root.rglob("*") if p.is_file()] in ([], [writer.target])
 
 
@@ -121,7 +121,7 @@ def test_stream_setup_failure_does_not_leak_descriptor(writer, monkeypatch):
         writer.save()
     except OSError:
         pass
-    assert_no_scratch(writer)
+    _assert_no_scratch(writer)
     assert_closed(opened)
 
 
@@ -136,7 +136,7 @@ def test_interrupted_permission_setup_closes_descriptor(writer, monkeypatch):
         writer.save()
     except KeyboardInterrupt:
         pass
-    assert_no_scratch(writer)
+    _assert_no_scratch(writer)
     assert_closed(opened)
 
 
@@ -159,7 +159,7 @@ def test_failed_commit_preserves_destination_and_removes_scratch(
         assert not writer.target.exists()
     else:
         assert writer.target.read_bytes() == before
-    assert_no_scratch(writer)
+    _assert_no_scratch(writer)
     assert_closed(opened)
 
 
@@ -169,7 +169,7 @@ def test_writer_sets_private_or_preserves_existing_permissions(writer):
     writer.save()
     expected = 0o600 if writer.private else 0o751
     assert writer.target.stat().st_mode & 0o777 == expected
-    assert_no_scratch(writer)
+    _assert_no_scratch(writer)
 
 
 def test_heap_ledger_serialization_failure_leaves_no_scratch(tmp_path):
@@ -213,7 +213,7 @@ def test_short_writes_commit_complete_content(writer, monkeypatch):
             assert data["source"]["span_sha"] == "123456789abc"
         else:
             assert "raptor-sonnet" in data["llm_configs"]
-    assert_no_scratch(writer)
+    _assert_no_scratch(writer)
 
 
 def test_disk_full_does_not_commit_partial_state(writer, monkeypatch):
@@ -238,5 +238,5 @@ def test_disk_full_does_not_commit_partial_state(writer, monkeypatch):
         assert not writer.target.exists()
     else:
         assert writer.target.read_bytes() == before
-    assert_no_scratch(writer)
+    _assert_no_scratch(writer)
     assert_closed(opened)

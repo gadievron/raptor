@@ -90,7 +90,7 @@ def call_route(route, command, *, extra=None):
     return info
 
 
-def assert_display(caplog, route, variant):
+def _assert_display(caplog, route, variant):
     records = [r for r in caplog.records if r.name == observe.__name__]
     assert len(records) == 1
     rendered = logging.Formatter('%(message)s').format(records[0])
@@ -136,7 +136,7 @@ def test_command_display_preserves_structured_outcomes(owned_state, caplog, rout
         def without_display_and_time(row):
             return {k: v for k, v in row.items() if k not in {'cmd', 'ts'}}
         assert without_display_and_time(records[0]) == without_display_and_time(records[1])
-    assert_display(caplog, route, variant)
+    _assert_display(caplog, route, variant)
 
 
 @pytest.mark.parametrize('route', ['asan', 'write'])
@@ -151,4 +151,4 @@ def test_long_secondary_metadata_is_bounded_only_for_display(owned_state, caplog
         stored = json.loads(path.read_text())
         assert stored['path'] == value
         assert stored['cmd'] == 'owned-tool'
-    assert_display(caplog, route, 'long')
+    _assert_display(caplog, route, 'long')

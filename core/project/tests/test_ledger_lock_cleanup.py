@@ -123,7 +123,7 @@ def owned_registry(tmp_path, monkeypatch):
                 native_close(state.fd)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     with pytest.raises(OSError) as caught:
         os.fstat(state.fd)
     assert caught.value.errno == errno.EBADF
@@ -137,7 +137,7 @@ def test_public_removal_retires_interrupted_acquisition(owned_registry):
         state.run()
     assert caught.value is state.acquisition
     assert state.ledger.read_bytes() == b'inert owned ledger, never parsed\n'
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_removal_retires_after_unlock_interruption(owned_registry):
@@ -147,7 +147,7 @@ def test_public_removal_retires_after_unlock_interruption(owned_registry):
         state.run()
     assert caught.value is state.unlock
     assert state.unlocked == 1 and not state.ledger.exists()
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_body_cancellation_survives_unlock_failure(owned_registry):
@@ -158,21 +158,21 @@ def test_public_body_cancellation_survives_unlock_failure(owned_registry):
         state.run()
     assert caught.value is state.body
     assert not state.ledger.exists()
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_healthy_removal_keeps_native_policy(owned_registry):
     state = owned_registry
     assert state.run() == state.pid
     assert state.unlocked == 1 and not state.ledger.exists()
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_unlock_oserror_keeps_suppression(owned_registry):
     state = owned_registry
     state.unlock = OSError('after real unlock')
     assert state.run() == state.pid
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_acquire_oserror_closes_before_unlocked_body(owned_registry):
@@ -180,7 +180,7 @@ def test_public_acquire_oserror_closes_before_unlocked_body(owned_registry):
     state.acquisition = OSError('after native acquisition')
     state.expect_closed_body = True
     assert state.run() == state.pid
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_contention_expiry_closes_before_unlocked_body(owned_registry):
@@ -215,7 +215,7 @@ def test_public_fresh_consumed_close_failure_keeps_visibility(owned_registry, er
         with pytest.raises(MemoryError) as caught:
             state.run()
         assert caught.value is state.close_error
-    assert_retired(state)
+    _assert_retired(state)
 
 
 def test_public_primary_survives_both_cleanup_failures(owned_registry):
@@ -226,4 +226,4 @@ def test_public_primary_survives_both_cleanup_failures(owned_registry):
     with pytest.raises(SystemExit) as caught:
         state.run()
     assert caught.value is state.body
-    assert_retired(state)
+    _assert_retired(state)

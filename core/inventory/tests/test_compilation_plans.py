@@ -7,12 +7,12 @@ from core.inventory.compilation_plans import CompilationLimits, plan_compilation
 from core.json import dumps_canonical
 
 
-def database(*arguments):
+def _database(*arguments):
     return dumps_canonical([{"directory": "/repo", "file": "unit.c", "arguments": list(args)} for args in arguments])
 
 
 def test_conflicting_variants_are_preserved():
-    result = plan_compilation_database(database(
+    result = plan_compilation_database(_database(
         ("cc", "-DVALUE=1", "-Ione", "-Itwo", "-c", "unit.c"),
         ("cc", "-U", "VALUE", "-DVALUE=2", "-Itwo", "-Ione", "-c", "unit.c"),
     ), source_root="/repo")
@@ -41,7 +41,7 @@ def test_conflicting_variants_are_preserved():
     (("cc", "-I=include", "unit.c"), "unsupported-sysroot-relative-path"),
 ])
 def test_refuses_untrusted_driver_controls(tokens, issue):
-    plan = plan_compilation_database(database(tokens), source_root="/repo").plans[0]
+    plan = plan_compilation_database(_database(tokens), source_root="/repo").plans[0]
     assert plan.status == "refused"
     assert issue in plan.issues
     assert not plan.execution_allowed
@@ -49,7 +49,7 @@ def test_refuses_untrusted_driver_controls(tokens, issue):
 
 
 def test_partial_context_and_external_header_scope_are_explicit():
-    plan = plan_compilation_database(database((
+    plan = plan_compilation_database(_database((
         "/untrusted/compiler", "-isystem", "/sdk/include", "-std=c11", "--target=arm", "--sysroot=/sdk", "-O2", "-c", "unit.c", "-o", "unit.o",
     )), source_root="/repo", trusted_header_roots=("/sdk",)).plans[0]
     assert plan.status == "partial"
@@ -84,7 +84,7 @@ def test_command_is_tokenised_without_shell_or_fallback():
 
 
 def test_identity_tracks_order_and_honest_snapshot_pins():
-    raw = database(("cc", "-DX=1", "-UX", "-DX=", "unit.c"))
+    raw = _database(("cc", "-DX=1", "-UX", "-DX=", "unit.c"))
     plan = plan_compilation_database(raw, source_root="/repo").plans[0]
     assert plan.macro_config().defined == {"X": ""}
     assert plan.configuration_id == plan_compilation_database(raw, source_root="/repo").plans[0].configuration_id

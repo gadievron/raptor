@@ -43,7 +43,7 @@ def engagement_report():
                              "scored_low_unverified": ["sha256-fixture"], "verified_low_exposure": []}}
 
 
-def publish(kind, payload, directory, options=None):
+def _publish(kind, payload, directory, options=None):
     sink = []
     if kind == "audit":
         from core.audit.report import write_markdown_report, write_report
@@ -61,7 +61,7 @@ def publish(kind, payload, directory, options=None):
 def test_detailed_report_is_portable_frozen_and_preserves_domain_json(tmp_path, kind, factory):
     payload = factory()
     before = deepcopy(payload)
-    result, _ = publish(kind, payload, tmp_path, ReportOptions(formats=("markdown", "html", "json", "xml")))
+    result, _ = _publish(kind, payload, tmp_path, ReportOptions(formats=("markdown", "html", "json", "xml")))
     assert not result.errors and payload == before
     domain_path = tmp_path / f"{kind}-report.json"
     canonical = json.loads(domain_path.read_text())
@@ -102,7 +102,7 @@ def test_format_failure_keeps_other_outputs_and_canonical_data(tmp_path, monkeyp
             raise ValueError("optional format failed")
         return real(document, format)
     monkeypatch.setattr(writer, "render_document", fail)
-    result, _ = publish(kind, factory(), tmp_path, ReportOptions(formats=("markdown", "html", "json")))
+    result, _ = _publish(kind, factory(), tmp_path, ReportOptions(formats=("markdown", "html", "json")))
     assert result.errors == ["html"]
     assert result.publication.committed and (tmp_path / f"{kind}-report.md").exists()
     assert json.loads((tmp_path / f"{kind}-report.json").read_text()) == factory()
@@ -112,7 +112,7 @@ def test_format_failure_keeps_other_outputs_and_canonical_data(tmp_path, monkeyp
 def test_explicit_html_does_not_rewrite_stale_markdown(tmp_path, kind, factory):
     old = tmp_path / f"{kind}-report.md"
     old.write_text("historical report")
-    result, _ = publish(kind, factory(), tmp_path, ReportOptions(formats=("html",)))
+    result, _ = _publish(kind, factory(), tmp_path, ReportOptions(formats=("html",)))
     assert not result.errors
     assert old.read_text() == "historical report"
     assert result.publication.outputs == {"html": str(tmp_path / f"{kind}-report.html")}
@@ -120,7 +120,7 @@ def test_explicit_html_does_not_rewrite_stale_markdown(tmp_path, kind, factory):
 
 @pytest.mark.parametrize("kind,factory", [("audit", audit_report), ("engagement", engagement_report)])
 def test_no_report_keeps_summary_and_domain_state(tmp_path, kind, factory):
-    result, _ = publish(kind, factory(), tmp_path, ReportOptions(enabled=False))
+    result, _ = _publish(kind, factory(), tmp_path, ReportOptions(enabled=False))
     assert not result.errors and (tmp_path / "summary.md").is_file()
     assert not (tmp_path / f"{kind}-report.md").exists()
     assert not (tmp_path / f"{kind}-summary.json").exists()
@@ -135,7 +135,7 @@ def test_filename_overrides_are_validated(filename):
 
 @pytest.mark.parametrize("kind,factory", [("audit", audit_report), ("engagement", engagement_report)])
 def test_capture_failure_refreshes_summary_instead_of_showing_stale_success(tmp_path, monkeypatch, caplog, kind, factory):
-    publish(kind, factory(), tmp_path)
+    _publish(kind, factory(), tmp_path)
     old = (tmp_path / f"{kind}-report.md").read_bytes()
     def fail(*args, **kwargs):
         raise ValueError("uncapturable domain detail")
@@ -145,7 +145,7 @@ def test_capture_failure_refreshes_summary_instead_of_showing_stale_success(tmp_
     else:
         import core.engagement.report as builder
         monkeypatch.setattr(builder, "_build_engagement_document", fail)
-    result, _ = publish(kind, factory(), tmp_path)
+    result, _ = _publish(kind, factory(), tmp_path)
     assert result.errors
     summary = json.loads((tmp_path / "summary.json").read_text())
     assert summary["state"] == "partial" and summary["findings_available"] is False
@@ -155,7 +155,7 @@ def test_capture_failure_refreshes_summary_instead_of_showing_stale_success(tmp_
 
 
 def test_user_filename_overrides_survive_domain_defaults(tmp_path):
-    result, _ = publish("audit", audit_report(), tmp_path,
+    result, _ = _publish("audit", audit_report(), tmp_path,
                          ReportOptions(formats=("markdown", "json"), filenames=(("markdown", "custom.md"), ("json", "custom.json"))))
     assert not result.errors
     assert result.publication.outputs == {"markdown": str(tmp_path / "custom.md"), "json": str(tmp_path / "custom.json")}

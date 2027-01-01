@@ -49,7 +49,7 @@ def run(case, **kwargs):
                                    output_base=case.base, force=case.state != 'new', **kwargs)
 
 
-def assert_previous(case):
+def _assert_previous(case):
     if case.old_record is None:
         assert not case.record.exists()
     else:
@@ -104,7 +104,7 @@ def test_publication_failure_rolls_back_every_owned_effect(tmp_path, monkeypatch
     with pytest.raises(failure, match='publication failed'):
         run(case)
     assert called == [True]
-    assert_previous(case)
+    _assert_previous(case)
 
 
 @pytest.mark.parametrize('state', ['registered', 'orphan', 'new'])
@@ -118,7 +118,7 @@ def test_registration_preparation_fails_before_replacing_data(tmp_path, monkeypa
     monkeypatch.setattr(transaction, 'save_json', failed)
     with pytest.raises(failure, match='prepare record failed'):
         run(case)
-    assert_previous(case)
+    _assert_previous(case)
 
 
 @pytest.mark.parametrize('state', ['registered', 'orphan', 'new'])
@@ -259,7 +259,7 @@ def test_live_run_refusal_happens_before_any_backup_or_replacement(tmp_path, mon
     monkeypatch.setattr(model.ProjectManager, '_refuse_live_delete', live)
     with pytest.raises(ValueError, match='live run must finish'):
         run(case)
-    assert_previous(case)
+    _assert_previous(case)
 
 
 @pytest.mark.parametrize('shape', ['file', 'fifo', 'directory-link', 'dangling-link'])
@@ -375,7 +375,7 @@ def test_transaction_pins_close_after_failed_publication(tmp_path, monkeypatch):
     for fd in opened:
         with pytest.raises(OSError):
             os.fstat(fd)
-    assert_previous(case)
+    _assert_previous(case)
 
 
 @pytest.mark.parametrize('kind', ['output', 'registration'])

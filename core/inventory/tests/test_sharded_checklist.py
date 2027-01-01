@@ -36,7 +36,7 @@ def _entry(path: str, names: list[str]) -> dict[str, Any]:
     }
 
 
-def write_sharded(
+def _write_sharded(
     out_dir: Path,
     meta: dict[str, Any],
     shards: list[list[dict[str, Any]]],
@@ -83,7 +83,7 @@ class TestShardedRead(unittest.TestCase):
             meta = {"target_path": "/x", "total_files": 3, "summary": {}}
             s1 = [_entry("a/one.c", ["f1", "f2"])]
             s2 = [_entry("b/two.c", ["g1"]), _entry("b/three.c", ["h1"])]
-            write_sharded(Path(d), meta, [s1, s2])
+            _write_sharded(Path(d), meta, [s1, s2])
 
             loaded = read_checklist(d)
             self.assertEqual(loaded["target_path"], "/x")
@@ -98,7 +98,7 @@ class TestShardedRead(unittest.TestCase):
         with TemporaryDirectory() as d:
             (Path(d) / "checklist.json").write_text(
                 json.dumps({"target_path": "/stale", "files": []}))
-            write_sharded(
+            _write_sharded(
                 Path(d), {"target_path": "/fresh"},
                 [[_entry("a.c", ["f"])]],
             )
@@ -118,7 +118,7 @@ class TestShardedRead(unittest.TestCase):
             project = Path(d) / "proj"
             run = project / "run-001"
             run.mkdir(parents=True)
-            write_sharded(project, {"v": "proj"}, [[_entry("a.c", ["f"])]])
+            _write_sharded(project, {"v": "proj"}, [[_entry("a.c", ["f"])]])
             (run / "checklist.json").symlink_to("../checklist.json")
             self.assertEqual(read_checklist(run)["v"], "proj")
             self.assertTrue(checklist_exists(run))
@@ -134,7 +134,7 @@ class TestShardedRead(unittest.TestCase):
 class TestIntegrityContract(unittest.TestCase):
 
     def _sharded(self, d: str) -> Path:
-        return write_sharded(
+        return _write_sharded(
             Path(d), {"target_path": "/t"},
             [[_entry("a.c", ["f"])], [_entry("b.c", ["g"])]],
         )
@@ -246,7 +246,7 @@ class TestStreamingIterator(unittest.TestCase):
 
     def test_dir_input_streams_sharded(self):
         with TemporaryDirectory() as d:
-            write_sharded(
+            _write_sharded(
                 Path(d), {"target_path": "/t"},
                 [[_entry("a.c", ["f1", "f2"])], [_entry("b.c", ["g1"])]],
             )
@@ -265,7 +265,7 @@ class TestStreamingIterator(unittest.TestCase):
 
     def test_dir_input_matches_read_checklist_walk(self):
         with TemporaryDirectory() as d:
-            write_sharded(
+            _write_sharded(
                 Path(d), {"target_path": "/t"},
                 [[_entry("a.c", ["f"]), _entry("b.c", ["g"])],
                  [_entry("c.c", ["h"])]],
@@ -286,7 +286,7 @@ class TestStreamingIterator(unittest.TestCase):
 
     def test_tampered_shard_truncates_walk(self):
         with TemporaryDirectory() as d:
-            shard_dir = write_sharded(
+            shard_dir = _write_sharded(
                 Path(d), {"target_path": "/t"},
                 [[_entry("a.c", ["f"])], [_entry("b.c", ["g"])]],
             )
@@ -302,7 +302,7 @@ class TestChecklistMeta(unittest.TestCase):
 
     def test_sharded_meta_reads_index_only(self):
         with TemporaryDirectory() as d:
-            shard_dir = write_sharded(
+            shard_dir = _write_sharded(
                 Path(d), {"target_path": "/t", "target_kind": "library"},
                 [[_entry("a.c", ["f"])]],
             )

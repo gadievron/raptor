@@ -78,7 +78,7 @@ def artifact(request, tmp_path, monkeypatch, archive):
     return request.param, state, invoke, roots, source
 
 
-def reclaimed(roots, source, role):
+def _reclaimed(roots, source, role):
     assert len(roots) == (2 if role == "import" else 1)
     assert all(not root.exists() for root in roots)
     assert all(str(root) not in scratch._keepalive_paths for root in roots)
@@ -95,7 +95,7 @@ def test_staging_releases_roots_on_success_and_failure(artifact, error_type):
         assert caught.value is state["error"]
     else:
         invoke()
-    reclaimed(roots, source, role)
+    _reclaimed(roots, source, role)
 
 
 @pytest.mark.parametrize("error_type", [OSError, KeyboardInterrupt, SystemExit])
@@ -117,7 +117,7 @@ def test_staging_preserves_original_error(artifact, monkeypatch, error_type, cle
         invoke()
     assert caught.value is state["error"]
     assert calls == list(reversed(roots))
-    reclaimed(roots, source, role)
+    _reclaimed(roots, source, role)
 
 
 def test_cleanup_oserror_preserves_successful_artifact(artifact, monkeypatch):
@@ -134,7 +134,7 @@ def test_cleanup_oserror_preserves_successful_artifact(artifact, monkeypatch):
                         "_clear_generated_findings_dir" if role == "report" else "rmtree_hardened", clean)
     invoke()
     assert calls == list(reversed(roots))
-    reclaimed(roots, source, role)
+    _reclaimed(roots, source, role)
 
 
 @pytest.mark.parametrize("shape", ["empty", "populated", "file", "symlink", "dangling", "fifo"])

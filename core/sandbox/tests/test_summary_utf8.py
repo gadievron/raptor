@@ -20,7 +20,7 @@ def isolated_run(tmp_path, monkeypatch):
             monkeypatch.undo()
 
 
-def write_evidence(path, data):
+def _write_evidence(path, data):
     fd = evidence.EvidenceFile.open(path, summary.DENIALS_FILE)
     try:
         fd.path.write_bytes(data)
@@ -39,7 +39,7 @@ def test_bad_record_is_flagged_and_neighbors_survive(tmp_path, separator, bad):
                {'type': 'write', 'path': '/tmp/last'}]
     data = separator.join([json.dumps(records[0]).encode(), bad,
                            json.dumps(records[1]).encode()]) + separator
-    write_evidence(tmp_path, data)
+    _write_evidence(tmp_path, data)
     result = summary.summarize_and_write(tmp_path)
     assert result['corrupt_lines'] == 1
     assert result['total_denials'] == 2
@@ -50,7 +50,7 @@ def test_bad_record_is_flagged_and_neighbors_survive(tmp_path, separator, bad):
 
 @pytest.mark.parametrize('text', ['separator \u2028', 'separator \u2029', 'replacement \ufffd'])
 def test_valid_unicode_survives_unchanged(tmp_path, text):
-    write_evidence(tmp_path, json.dumps({'type': 'write', 'path': text}, ensure_ascii=False).encode() + b'\n')
+    _write_evidence(tmp_path, json.dumps({'type': 'write', 'path': text}, ensure_ascii=False).encode() + b'\n')
     result = summary.summarize_and_write(tmp_path)
     assert result['denials'][0]['path'] == text
     assert 'corrupt_lines' not in result
