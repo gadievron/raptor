@@ -27,6 +27,25 @@ if (NODE.__spec__ is None or NODE.__spec__.origin is None
     raise ImportError("system Node helper has a foreign import origin")
 
 
+def test_help_skips_distribution_metadata():
+    probe = """
+import runpy
+import sys
+sys.argv.pop(0)
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    if "importlib.metadata" in sys.modules:
+        print("loaded distribution metadata", file=sys.stderr)
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", probe, str(_expected_helper), "--help"],
+        capture_output=True, text=True, check=True,
+    )
+    assert "--check" in result.stdout
+    assert result.stderr == ""
+
+
 @pytest.fixture(autouse=True)
 def linux_image_policy(monkeypatch):
     monkeypatch.setattr(NODE, "sys", SimpleNamespace(platform="linux"))

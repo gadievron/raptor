@@ -94,6 +94,7 @@
     ".github/tests/test_test_scope.py": "59adf6645b24a0ddfadf6eef098aa609f22ee9bbc1a55516f5bbbb9ec9862b5c",
     ".github/tests/test_tier_marker_selection.py": "a820504788283dcb56fa44e348bdc76998b9ec8a3b908fd14e5c143d7bd1c1dc",
     ".github/tests/test_ubuntu_apt_fallback.py": "cab82bd1d90d967f263013e79f185dc0229a376836636f911a8024ff813e8add",
+    ".github/tests/test_use_system_node.py": "e2eade3b1f534781a9a753641f0fd5b66b390560ec58df73b127ac9899f8371e",
     ".github/tests/test_wall_budget_marker.py": "ec24a08f7f24cd69971f4376e80028cef573e7f79f7a143e681bf6a9d7fd8ab2",
     ".github/tests/test_witness_process_isolation.py": "cb910e58308b6137fa2c005ee9844135fedd2a74069574537686cf79f44753f2",
     ".github/tests/test_wrapper_runner_fresh_process.py": "e3e302d2e3d6af231f3613df3f244864c50ee3010e876c55b94adc5a5b5d919b",
@@ -9083,6 +9084,15 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Simulate a browser with all dependencies installed. Check that setup skips the browser packages but still installs any requested parser packages."
+    },
+    {
+      "index": 7597,
+      "path": ".github/tests/test_use_system_node.py",
+      "scope": "test_help_skips_distribution_metadata",
+      "signature": "ad6f6a6bd594e907545e070d19690c661da587324905e3e9e56d436fe6df3ab4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check system Node helper help in an isolated interpreter without site imports. Require the check option and no distribution metadata import."
     },
     {
       "index": 368,

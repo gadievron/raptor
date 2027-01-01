@@ -6,7 +6,6 @@ import argparse
 import base64
 import csv
 import hashlib
-from importlib.metadata import distribution
 import io
 import os
 from pathlib import Path
@@ -78,6 +77,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    from importlib.metadata import distribution
     configure(distribution("playwright"), check=args.check)
 
 
