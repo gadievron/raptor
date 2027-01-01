@@ -156,6 +156,30 @@ def test_editable_tabs_and_long_forms(tmp_path: Path) -> None:
     assert all(d.declared_in == path.resolve() for d in deps)
 
 
+def test_nested_editable_current_directory(tmp_path: Path) -> None:
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    top = _write(tmp_path, "-r\tsub/middle.txt\n")
+    _write(sub, "--requirement\tleaf.txt\n", name="middle.txt")
+    for option in ("-e ", "-e\t", "--editable ", "--editable\t", "--editable="):
+        leaf = _write(
+            sub,
+            ".\n"
+            f"{option}.\\\n"
+            "# ignored==8\\\n"
+            "--editable\tgit+file:///synthetic/project.git#egg=Offline_Git\n",
+            name="leaf.txt",
+        )
+        local, git = parse(top)
+        assert local.declared_in == git.declared_in == leaf.resolve()
+        assert local.pin_style is PinStyle.PATH
+        assert local.version is None
+        assert "placeholder" in local.parser_confidence.reason
+        assert "#egg=" not in local.parser_confidence.reason
+        assert (git.name, git.pin_style) == ("offline-git", PinStyle.GIT)
+        assert "#egg=" in git.parser_confidence.reason
+
+
 def test_editable_requires_exact_option(tmp_path: Path) -> None:
     body = "-extra\t./local#egg=one\n--editable-other\t./local#egg=two\n"
     assert parse(_write(tmp_path, body)) == []

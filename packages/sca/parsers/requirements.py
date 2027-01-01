@@ -421,7 +421,7 @@ def _parse_requirement_line(
     inline_comment: str | None = None,
 ) -> Dependency | None:
     """Parse one non-include requirement line; return None if unparseable."""
-    if _looks_like_url_only(line):
+    if (editable and line == ".") or _looks_like_url_only(line):
         if commented:
             # `# https://ollama.ai` is documentation, not a dep. Without an
             # `#egg=name` we'd synthesise a fake `<url:...>` entry that
@@ -504,12 +504,14 @@ def _from_url_spec(
     name: str | None = None
     version: str | None = None
     if "#egg=" in spec:
+        name_source = "name from #egg="
         egg = spec.split("#egg=", 1)[1].split("&", 1)[0]
         if "==" in egg:
             name, version = egg.split("==", 1)
         else:
             name = egg
-    if name is None:
+    else:
+        name_source = "placeholder name"
         # Fall back to the URL stem; not a real package name but at least
         # disambiguates dedup keys.
         name = f"<url:{Path(spec).name or spec}>"
@@ -528,7 +530,7 @@ def _from_url_spec(
         purl=build_purl("pypi", pep503_name(name), version),
         parser_confidence=Confidence(
             "medium",
-            reason="requirements.txt URL/path requirement; name from #egg=",
+            reason=f"requirements.txt URL/path requirement; {name_source}",
         ),
     )
 
