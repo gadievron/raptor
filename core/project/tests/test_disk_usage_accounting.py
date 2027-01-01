@@ -468,3 +468,23 @@ def test_usage_measures_each_inode_observation_once(tmp_path, monkeypatch):
     assert usage.allocated_bytes == 7 * 512
     assert usage.entries[(1, 2)].nlink == 5
     assert usage.reclaimable_bytes == 0
+
+
+def test_portable_walk_constructs_each_nonempty_directory_once(tmp_path, monkeypatch):
+    (tmp_path / "empty").mkdir()
+    for name in ("first", "second", "third"):
+        (tmp_path / name).write_bytes(b"data")
+
+    constructed = []
+    original = disk.Path
+
+    def counted(path):
+        constructed.append(path)
+        return original(path)
+
+    patch_module_attribute(monkeypatch, disk, 'os', 'fwalk', None, raising=False)
+    monkeypatch.setattr(disk, 'Path', counted)
+    usage = disk.scan_usage(tmp_path)
+    assert not usage.incomplete
+    assert len(usage.entries) == 5
+    assert constructed == [tmp_path, str(tmp_path)]

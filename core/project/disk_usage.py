@@ -205,15 +205,18 @@ def scan_usage(root: Path) -> Usage:
                         usage.incomplete = True
                         continue
                     usage.add(parent, path, ('root', parent_key), root)
+                    if not directories and not files:
+                        continue
+                    directory = None if anchored else Path(path)
                     for name in directories + files:
                         try:
-                            if anchored:
+                            if directory is None:
                                 fd = cast(tuple[str, list[str], list[str], int], row)[3]
                                 info = os.stat(name, dir_fd=fd, follow_symlinks=False)
                                 # Only the missing-inode fallback needs the full path.
                                 item = None if info.st_ino else Path(path) / name
                             else:
-                                item = Path(path) / name
+                                item = directory / name
                                 info = item.lstat()
                         except OSError:
                             usage.incomplete = True
