@@ -33,7 +33,7 @@ _MAX_FILE_BYTES = 64 * 1024 * 1024
 _MAX_TOTAL_BYTES = 2 * 1024 ** 3
 
 
-def _reported_files(sarif_path: Path) -> set[str]:
+def _reported_files(sarif_path: Path, target_path: Path) -> set[str]:
     from core.sarif.parser import load_sarif
 
     from .sweep import _normalize_sarif_path
@@ -46,7 +46,7 @@ def _reported_files(sarif_path: Path) -> set[str]:
     found = set()
     for place in places:
         location = place.get("location") or place.get("artifactLocation") or {}
-        if name := _normalize_sarif_path(str(location.get("uri") or "")):
+        if name := _normalize_sarif_path(str(location.get("uri") or ""), target_path):
             found.add(name)
     return found
 
@@ -103,7 +103,7 @@ def save_source_state(sarif_path: Path, target_path: Path, *, database: Path | N
     """Save what *sarif_path* was made from. Without it, a resume scans again."""
     sarif_path = Path(sarif_path)
     try:
-        names = _reported_files(sarif_path)
+        names = _reported_files(sarif_path, target_path)
         files = (_digests_in_database(database, target_path, names) if database is not None
                  else _digests_on_disk(target_path, names, started_ns))
         state = _load(sarif_path.parent)
@@ -181,7 +181,7 @@ class EarlierResults:
         """Read the results of the CodeQL pass; return the databases to scan now.
 
         Those are the databases that replaced the one an earlier result was
-        made from, or all without current results if there are no results at all.
+        made from, or all without current results if CodeQL gave no results yet.
         """
         from .codeql_dbs import database_language
         databases = list(databases)
@@ -197,7 +197,7 @@ class EarlierResults:
             self._read(cache, path)
         again = {by_language[language] for language in self.repeated}
         return [path for path in databases
-                if path in again or (not cache and path not in current)]
+                if path in again or (not cache.has_codeql and path not in current)]
 
     def _read(self, cache: SarifCache, path: Path) -> None:
         try:
@@ -214,7 +214,7 @@ class EarlierResults:
         if entry is None:
             # Made by the command that started this audit.
             save_source_state(path, self.target_path, started_ns=path.stat().st_mtime_ns)
-            _ingest_sarif_file(cache, path)
+            _ingest_sarif_file(cache, path, target_path=self.target_path)
             return
         same = _sibling_freshness_gate(self.target_path, entry["files"], 0.0, {}, require_hash=True)
 
@@ -224,7 +224,7 @@ class EarlierResults:
             self.changed.add(name)
             return False
 
-        _ingest_sarif_file(cache, path, freshness=unchanged)
+        _ingest_sarif_file(cache, path, freshness=unchanged, target_path=self.target_path)
 
     def message(self) -> str:
         """One line for the user, empty if every earlier result still counts."""

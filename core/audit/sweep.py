@@ -35,7 +35,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, TYPE_CHECKING, cast
 
 from core.json import load_json
@@ -290,6 +290,11 @@ class SarifCache:
     def __len__(self) -> int:
         return len(self._by_file)
 
+    @property
+    def has_codeql(self) -> bool:
+        return any(result.get("_sarif_source") == "codeql"
+                   for results in self._by_file.values() for result in results)
+
     def lookup(
         self, file_path: str, line_start: int = 0, line_end: int = 0,
     ) -> list[dict[str, Any]] | None:
@@ -409,6 +414,7 @@ def _ingest_sarif_file(
     run_label: str = "",
     freshness: Callable[[str], bool] | None = None,
     coverage_freshness: Callable[[str], bool] | None = None,
+    target_path: Path | None = None,
 ) -> int:
     """Parse one SARIF file into the cache. Returns results ingested.
 
@@ -467,7 +473,7 @@ def _ingest_sarif_file(
             if not isinstance(artifact, dict):
                 continue
             art_uri = (artifact.get("location") or {}).get("uri", "")
-            art_norm = _normalize_sarif_path(art_uri)
+            art_norm = _normalize_sarif_path(art_uri, target_path)
             if art_norm and art_norm not in cache._candidate_files and _coverage_fresh(art_norm):
                 cache.scanned_files.add(art_norm)
         for result in run.get("results", []):
@@ -475,7 +481,7 @@ def _ingest_sarif_file(
             loc = locs[0] if locs else {}
             phys = loc.get("physicalLocation", {})
             uri = phys.get("artifactLocation", {}).get("uri", "")
-            normalized = _normalize_sarif_path(uri)
+            normalized = _normalize_sarif_path(uri, target_path)
             if not normalized:
                 continue
             if not _fresh(normalized):
@@ -654,12 +660,16 @@ def import_sibling_sarif(
                 run_label=run_dir.name,
                 freshness=gate,
                 coverage_freshness=coverage_gate,
+                target_path=target_path,
             )
     return imported
 
 
-def _normalize_sarif_path(uri_or_path: str) -> str:
+def _normalize_sarif_path(uri_or_path: str, target_path: Path | None = None) -> str:
     """Normalize a SARIF artifact URI or file path to a stable key.
+
+    Semgrep names files by their full path. With *target_path*, a file
+    below it gets the same key as its path inside the target.
 
     Strips leading ``file://`` and ``./`` prefixes, collapses to a
     forward-slash-separated relative path so that lookup keys match
@@ -669,6 +679,11 @@ def _normalize_sarif_path(uri_or_path: str) -> str:
     # absolute->relative collapse (lstrip) stays local — it is this
     # key normalisation's own contract, not part of URI stripping.
     p = strip_file_uri(uri_or_path)
+    if target_path is not None and p.startswith("/"):
+        for root in (Path(target_path), Path(target_path).resolve()):
+            if PurePosixPath(p).is_relative_to(root):
+                p = PurePosixPath(p).relative_to(root).as_posix()
+                break
     p = p.lstrip("/")
     p = p.removeprefix("./")
     return p.replace("\\", "/")
