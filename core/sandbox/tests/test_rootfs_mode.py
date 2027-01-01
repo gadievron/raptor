@@ -118,6 +118,7 @@ def _rootfs_uidmap_step_usable() -> tuple[bool, str]:
         stdout=subprocess.PIPE, text=True,
     )
     try:
+        assert holder.stdout is not None
         line = holder.stdout.readline()
         if "ready" not in line:
             return (False, "cannot create an unprivileged user "
@@ -231,7 +232,9 @@ def _build_rootfs(base: str) -> str:
     (rootfs / "bin").mkdir(parents=True)
     (rootfs / "etc").mkdir()
     (rootfs / "var").mkdir()
-    shutil.copy2(_static_init_binary(), rootfs / "bin" / "init")
+    init = _static_init_binary()
+    assert init is not None
+    shutil.copy2(init, rootfs / "bin" / "init")
     (rootfs / "etc" / "img-id").write_text("IMAGE-SENTINEL\n")
     return str(rootfs)
 

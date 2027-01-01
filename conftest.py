@@ -104,7 +104,7 @@ if (("PYTEST_XDIST_WORKER" in os.environ or "RAPTOR_PYTEST_FRESH_REPORTS" in os.
 # Never pass on a handoff that this process did not publish itself.
 os.environ.pop(_PYTEST_MODELS_HANDOFF, None)
 _pytest_models_default = "RAPTOR_CONFIG" not in os.environ
-_pytest_models_roots = ()  # The private folder of the default config made below.
+_pytest_models_roots: tuple[Path, ...] = ()  # The private folder of the default config made below.
 os.environ.setdefault("RAPTOR_CONFIG", _pytest_models_missing)
 if _pytest_models_default and os.environ.get("RAPTOR_CONFIG") == _pytest_models_missing:
     # Keep the prior non-operator sentinel if creation fails. Publish the

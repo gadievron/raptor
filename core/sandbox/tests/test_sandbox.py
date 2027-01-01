@@ -1535,12 +1535,9 @@ class TestSanitizerBugTypeExtraction(unittest.TestCase):
     def _interpret(self, stderr: str):
         from core.sandbox import _interpret_result
 
-        class FakeResult:
-            returncode = 1
-        r = FakeResult()
-        r.stderr = stderr
+        r = subprocess.CompletedProcess(["bin"], 1, stderr=stderr)
         _interpret_result(r, "bin")
-        return r.sandbox_info
+        return vars(r)["sandbox_info"]
 
     def test_decoy_line_does_not_shadow_real_bug_type(self):
         info = self._interpret(

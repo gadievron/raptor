@@ -292,7 +292,7 @@ class TestShippedIdentityAcrossProcesses(unittest.TestCase):
         work = work_dir.hostile_work_subdir(self.base, "target")
         identity = work_dir.exported_subdir_identity(work)
         assert identity is not None
-        key = identity["path"]
+        key = str(identity["path"])
 
         def _forget() -> None:
             with work_dir._identity_lock:

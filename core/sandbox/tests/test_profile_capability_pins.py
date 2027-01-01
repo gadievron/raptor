@@ -82,7 +82,7 @@ def _resolved_enforcement(
     target = tmp_path / "tgt"
     target.mkdir(exist_ok=True)
 
-    patchers = [
+    patchers: list[Any] = [
         mock.patch.object(sys, "platform", "linux"),
         mock.patch.object(context, "check_seatbelt_available",
                           return_value=False),

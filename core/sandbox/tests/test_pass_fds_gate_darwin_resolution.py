@@ -23,6 +23,7 @@ import os
 import sys
 import tempfile
 import unittest
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -67,7 +68,7 @@ class TestDarwinFdResolution(unittest.TestCase):
                 return raw + b"\x00" * (len(arg) - len(raw))
             return real_fcntl(pfd, cmd, arg)
 
-        patches = [
+        patches: list[Any] = [
             mock.patch("os.readlink", fake_readlink),
             mock.patch.object(_fcntl_mod, "F_GETPATH",
                               _FAKE_F_GETPATH, create=True),

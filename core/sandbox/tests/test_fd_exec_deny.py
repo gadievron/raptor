@@ -173,7 +173,7 @@ def _probe_cmd(direction: str) -> list[str]:
     return [sys.executable, "-c", _PROBE, str(_execveat_nr()), direction]
 
 
-def _py_tool_paths() -> list[str] | None:
+def _py_tool_paths() -> list | None:
     # Non-system interpreter installs (venv, pyenv) need their runtime
     # dirs granted; None when the interpreter is fully under the
     # system prefixes (test_e2e_sandbox pattern).
