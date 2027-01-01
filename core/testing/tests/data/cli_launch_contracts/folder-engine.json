@@ -59,6 +59,7 @@
     "engine/coccinelle/tests/test_snprintf_truncation_boundary_rule.py": "2106ef1e12e5dfe24154ed38db2bc5f21790883a0cee8fe91be41597a6e6eb39",
     "engine/coccinelle/tests/test_socket_no_cloexec_rule.py": "a773e91835ac7f16031972c4d5af7ab2ed8e9b8f3e3d8524021a51e200dd06dc",
     "engine/coccinelle/tests/test_stack_addr_escape_rule.py": "43873d9ae59f1991d741c993f1214c3a39b78d1807b891c6f4ccc722842bc67d",
+    "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py": "c6836d44c290f81e4211d769f41d9c22aaf458525924c9276c21b17ede460139",
     "engine/coccinelle/tests/test_strncpy_no_nul_rule.py": "49b5d201dcc7c64292577c73d294f6c71c81f23b0d93a25f79904da25505d839",
     "engine/coccinelle/tests/test_teardown_lifetime_rule.py": "e5b819dd4f13cf20d7016955773b1cc86c5f5b7fe3900b3ad699b61bbb079aac",
     "engine/coccinelle/tests/test_toctou_check_use_rule.py": "c0c8ff5569ed77b44d4cef36ae11a216a7d2b3dc930e43db0def70ae7e24c6f1",
@@ -4456,6 +4457,69 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the checker 45 seconds to read the address lifetime sample. Compare its output with the test's expected results."
+    },
+    {
+      "index": 7594,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_gets_always_flagged",
+      "signature": "9612b0c0f46488522cb34a534d6ff5098f06712ac4db0013e8dc85f6f1b671f7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the gets() call sample. Compare the matches with the expected result."
+    },
+    {
+      "index": 7595,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_heap_destination_not_flagged",
+      "signature": "44cc0ed450a70324d99e2f2eafcae3f5cac4589cb14b48e48827f647f84dfd7e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the heap destination sample. Compare the matches with the expected result."
+    },
+    {
+      "index": 7596,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_literal_source_is_safe",
+      "signature": "fae3138ed68fd37ab866a22d8bda60bc35a3298be1a5ebd15b26d805ab2b8146",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the literal source sample. Compare the matches with the expected result."
+    },
+    {
+      "index": 7597,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_sprintf_into_stack_array",
+      "signature": "9009124a40858554922a0c03157e70575c41c516f8291de4b10f6e7cdace60c1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the sprintf() call sample. Compare the matches with the expected result."
+    },
+    {
+      "index": 7598,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_strcat_into_stack_array",
+      "signature": "588d2a40c01a120765a40a2e184a251f6257134d6832b387f07e3fbe7813636e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strcat() call sample. Compare the matches with the expected result."
+    },
+    {
+      "index": 7599,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_strcpy_into_stack_array",
+      "signature": "b519093701ec572561fc752d63f01296cef2c98ac94e67841330ade770178beb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strcpy() call sample. Compare the matches with the expected result."
+    },
+    {
+      "index": 7600,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_strncpy_not_flagged",
+      "signature": "a4d50d0e06d3e0092dc2cabc1ab967f317a53379d711585810b218564d9e74b2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strncpy() call sample. Compare the matches with the expected result."
     },
     {
       "index": 4778,

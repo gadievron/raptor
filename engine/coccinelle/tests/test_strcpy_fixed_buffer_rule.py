@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ._rule_runner import run_rule
+from engine.coccinelle.tests._rule_runner import run_rule
 
 RULE = Path(__file__).resolve().parents[1] / "rules" / "strcpy_fixed_buffer.cocci"
 
