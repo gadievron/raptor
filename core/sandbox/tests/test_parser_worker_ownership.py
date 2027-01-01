@@ -40,7 +40,7 @@ def worker(tmp_path, monkeypatch, request):
     return jail, handles
 
 
-def wait_error(kind):
+def _wait_error(kind):
     if kind == "timeout":
         return parser.subprocess.TimeoutExpired("owned worker", 0.1)
     return OSError("owned wait unavailable")
@@ -52,7 +52,7 @@ def test_stop_keeps_unconfirmed_child_and_retries(worker, monkeypatch, failure):
     proc = handles[0]
     sock = jail._sock
     with monkeypatch.context() as patch:
-        patch.setattr(proc, "wait", Mock(side_effect=wait_error(failure)))
+        patch.setattr(proc, "wait", Mock(side_effect=_wait_error(failure)))
         for _ in range(3):
             with pytest.raises(parser.ParserJailUnavailable, match="cleanup"):
                 jail.stop()
@@ -73,7 +73,7 @@ def test_replacement_waits_for_previous_child(worker, monkeypatch, failure, prot
     proc = handles[0]
     error = parser._ProtocolError("owned frame failure") if protocol else OSError("owned channel failure")
     with monkeypatch.context() as patch:
-        patch.setattr(proc, "wait", Mock(side_effect=wait_error(failure)))
+        patch.setattr(proc, "wait", Mock(side_effect=_wait_error(failure)))
         patch.setattr(jail, "_roundtrip_locked", Mock(side_effect=error))
         spawn = Mock(side_effect=AssertionError("unconfirmed child must not be replaced"))
         patch.setattr(jail, "_spawn_worker_locked", spawn)

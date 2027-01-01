@@ -27,7 +27,7 @@ def monkeypatch(key):
         yield patch
 
 
-def mutate_after_read(monkeypatch, key, mutation):
+def _mutate_after_read(monkeypatch, key, mutation):
     private = ModuleType('key_snapshot_os')
     vars(private).update(vars(os))
     changed = False
@@ -60,7 +60,7 @@ def mutate_after_read(monkeypatch, key, mutation):
 
 @pytest.mark.parametrize('mutation', ['replace', 'unlink', 'chmod', 'hardlink', 'rewrite', 'resize'])
 def test_changed_snapshot_does_not_return_old_key(key, monkeypatch, mutation):
-    mutate_after_read(monkeypatch, key, mutation)
+    _mutate_after_read(monkeypatch, key, mutation)
     result = mac._read_existing_key(key)
     if mutation in ('replace', 'unlink', 'rewrite', 'resize'):
         assert result is None
@@ -73,7 +73,7 @@ def test_changed_snapshot_does_not_return_old_key(key, monkeypatch, mutation):
 def test_mint_recovers_to_the_current_usable_key(key, monkeypatch, mutation):
     fields = {'kind': 'test', 'detail': 'owned evidence'}
     old_token = mac.mint(fields)
-    mutate_after_read(monkeypatch, key, mutation)
+    _mutate_after_read(monkeypatch, key, mutation)
     token = mac.mint(fields)
     assert token is not None
     assert mac.verify(fields, token) is True

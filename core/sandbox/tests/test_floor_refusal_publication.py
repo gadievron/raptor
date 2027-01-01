@@ -36,7 +36,7 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def refuse(run, reason):
+def _refuse(run, reason):
     summary.record_floor_refusal(
         run, floor='mount-ns', achievable='landlock', reason=reason,
         remedies='use a capable host')
@@ -48,7 +48,7 @@ def test_publication_preserves_new_parent_records(tmp_path, monkeypatch, interle
     run = tmp_path / 'run'
     run.mkdir()
     key = str(run.resolve())
-    refuse(run, 'first')
+    _refuse(run, 'first')
     first_record = summary._floor_refusals[key][0]
     late_reason = 'first' if same_payload else 'late'
     original_write = summary.write_text_atomically
@@ -65,7 +65,7 @@ def test_publication_preserves_new_parent_records(tmp_path, monkeypatch, interle
                 nested = summary.summarize_and_write(run)
                 assert nested['total_floor_refusals'] == 1
                 assert key not in summary._floor_refusals
-            refuse(run, late_reason)
+            _refuse(run, late_reason)
             late_records.append(summary._floor_refusals[key][-1])
         return original_write(path, text, **kwargs)
 
@@ -95,10 +95,10 @@ def test_failed_publication_preserves_snapshot_and_new_refusal(tmp_path, monkeyp
     run = tmp_path / 'run'
     run.mkdir()
     key = str(run.resolve())
-    refuse(run, 'first')
+    _refuse(run, 'first')
 
     def failed_write(*args, **kwargs):
-        refuse(run, 'late')
+        _refuse(run, 'late')
         raise OSError(errno.ENOSPC, 'summary storage unavailable')
 
     with monkeypatch.context() as scoped:

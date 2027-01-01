@@ -24,7 +24,7 @@ def binary(tmp_path):
     return path
 
 
-def stub_probe(monkeypatch):
+def _stub_probe(monkeypatch):
     calls = []
 
     def probe(path, args, *, timeout, extra_env):
@@ -39,7 +39,7 @@ def stub_probe(monkeypatch):
 
 
 def test_disk_cache_separates_probe_argv(monkeypatch, binary):
-    calls = stub_probe(monkeypatch)
+    calls = _stub_probe(monkeypatch)
     first = cal.load_or_calibrate(binary, probe_args=["--first"])
     second = cal.load_or_calibrate(binary, probe_args=["--second"])
     assert first.probe_args == ["--first"]
@@ -53,7 +53,7 @@ def test_disk_cache_separates_probe_argv(monkeypatch, binary):
 @pytest.mark.parametrize("api", [cal.calibrate_binary, cal.load_or_calibrate])
 def test_generators_reach_both_fingerprint_and_probe(monkeypatch, binary, api):
     monkeypatch.setenv("CAL_IDENTITY_TEST", "configured")
-    calls = stub_probe(monkeypatch)
+    calls = _stub_probe(monkeypatch)
     profile = api(
         binary, probe_args=(arg for arg in ["--inspect"]),
         env_keys=(key for key in ["CAL_IDENTITY_TEST"]),
@@ -68,7 +68,7 @@ def test_generators_reach_both_fingerprint_and_probe(monkeypatch, binary, api):
     ("env_signature", "incorrect"), ("probe_args", ["--different"]),
 ])
 def test_mismatched_disk_metadata_recalibrates(monkeypatch, binary, field, value):
-    calls = stub_probe(monkeypatch)
+    calls = _stub_probe(monkeypatch)
     sha = cal._sha256_file(binary)
     env = cal._env_signature(())
     profile = cal.SandboxProfile(
@@ -257,7 +257,7 @@ def test_old_waiters_do_not_receive_or_overwrite_new_generation(monkeypatch, bin
 
 def test_cli_show_uses_requested_probe_args(monkeypatch, binary, capsys):
     from core.sandbox.calibrate_cli import _cli_main
-    calls = stub_probe(monkeypatch)
+    calls = _stub_probe(monkeypatch)
     cal.load_or_calibrate(binary, probe_args=["--first"])
     cal.load_or_calibrate(binary, probe_args=["--second"])
     assert _cli_main([
@@ -278,7 +278,7 @@ def test_compatible_legacy_cache_does_not_trigger_probe(monkeypatch, binary, arg
         captured_at="legacy", probe_args=args, paths_read=["/legacy"],
     )
     cal._save_to_cache(legacy, profile)
-    calls = stub_probe(monkeypatch)
+    calls = _stub_probe(monkeypatch)
     result = cal.load_or_calibrate(binary, probe_args=args)
     assert result.captured_at == "legacy"
     assert calls == []
@@ -292,7 +292,7 @@ def test_legacy_cache_with_other_args_is_not_reused(monkeypatch, binary):
         binary_path=str(binary), binary_sha256=sha, env_signature=env,
         captured_at="legacy", probe_args=["--old"], paths_read=["/legacy"],
     ))
-    calls = stub_probe(monkeypatch)
+    calls = _stub_probe(monkeypatch)
     result = cal.load_or_calibrate(binary, probe_args=["--new"])
     assert result.probe_args == ["--new"]
     assert len(calls) == 1

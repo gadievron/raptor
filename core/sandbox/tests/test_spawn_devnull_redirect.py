@@ -7,7 +7,7 @@ from core.sandbox import _spawn as spawn
 from core.testing.module_views import module_function_view
 
 
-def redirect_view(destination, *, alias, failure=None):
+def _redirect_view(destination, *, alias, failure=None):
     sink = object()
     source = destination if alias else 31
     descriptors, inheritable, closed = {}, {}, []
@@ -50,7 +50,7 @@ def redirect_view(destination, *, alias, failure=None):
 @pytest.mark.parametrize('destination', [0, 1, 2], ids=['stdin', 'stdout', 'stderr'])
 @pytest.mark.parametrize('alias', [False, True], ids=['separate', 'reused'])
 def test_installed_standard_descriptor_remains_open_and_inheritable(destination, alias):
-    private, flags, sink, descriptors, inheritable, closed, _ = redirect_view(
+    private, flags, sink, descriptors, inheritable, closed, _ = _redirect_view(
         destination, alias=alias)
     borrowed = (spawn.os.open, spawn.os.dup2, spawn.os.close, spawn.os.set_inheritable)
     private._redirect_devnull(destination, flags)
@@ -62,7 +62,7 @@ def test_installed_standard_descriptor_remains_open_and_inheritable(destination,
 
 @pytest.mark.parametrize('failure', ['open', 'dup2', 'inheritable', 'close', 'dup2-close'])
 def test_setup_failure_propagates_to_existing_child_guard(failure):
-    private, flags, _, _, _, closed, problem = redirect_view(
+    private, flags, _, _, _, closed, problem = _redirect_view(
         0, alias=failure == 'inheritable', failure=failure)
     with pytest.raises(OSError) as raised:
         private._redirect_devnull(0, flags)

@@ -10,7 +10,7 @@ from core.sandbox import _daemon as daemon
 from core.testing.module_views import module_function_view
 
 
-def control(*, platform='darwin', retained=True, owner=True, observed=0,
+def _control(*, platform='darwin', retained=True, owner=True, observed=0,
             signal_errno=errno.EPERM, absence='absent', wait_error=None,
             probe_error=None, failed=False):
     # Every operation involving this synthetic identity is a private binding.
@@ -64,7 +64,7 @@ def control(*, platform='darwin', retained=True, owner=True, observed=0,
 
 
 def test_terminal_darwin_group_requires_esrch_after_reap():
-    private, request, calls, _ = control()
+    private, request, calls, _ = _control()
     private._kill_request_group(request)
     assert calls == ['observe', ('signal', signal.SIGKILL), 'reap', ('signal', 0)]
     assert request.returncode == 0 and request._request_group_retired
@@ -80,7 +80,7 @@ def test_terminal_darwin_group_requires_esrch_after_reap():
 ], ids=['other-platform', 'no-retention', 'not-request-owner', 'live-leader',
         'invalid-terminal-status', 'other-signal-error'])
 def test_unconfirmed_ownership_does_not_enter_recovery(options):
-    private, request, calls, initial = control(**options)
+    private, request, calls, initial = _control(**options)
     with pytest.raises(private._RequestCleanupError) as caught:
         private._kill_request_group(request)
     assert caught.value.__cause__ is initial
@@ -91,7 +91,7 @@ def test_unconfirmed_ownership_does_not_enter_recovery(options):
 
 @pytest.mark.parametrize('absence', ['present', 'denied', 'io', 'untyped-lookup'])
 def test_presence_or_ambiguous_absence_remains_cleanup_failure(absence):
-    private, request, calls, initial = control(absence=absence)
+    private, request, calls, initial = _control(absence=absence)
     with pytest.raises(private._RequestCleanupError) as caught:
         private._kill_request_group(request)
     assert caught.value.__cause__ is initial
@@ -108,7 +108,7 @@ def test_presence_or_ambiguous_absence_remains_cleanup_failure(absence):
 def test_recovery_cancellation_preserves_identity_and_failed_latch(stage, error_type):
     failure = error_type('owned recovery cancellation')
     options = {'wait_error' if stage == 'reap' else 'probe_error': failure}
-    private, request, calls, _ = control(**options)
+    private, request, calls, _ = _control(**options)
     with pytest.raises(error_type) as caught:
         private._kill_request_group(request)
     assert caught.value is failure
@@ -122,7 +122,7 @@ def test_recovery_cancellation_preserves_identity_and_failed_latch(stage, error_
                                     subprocess.TimeoutExpired('owned request', 1)],
                          ids=['io', 'deadline'])
 def test_failed_reap_cannot_claim_group_absence(failure):
-    private, request, calls, initial = control(wait_error=failure)
+    private, request, calls, initial = _control(wait_error=failure)
     with pytest.raises(private._RequestCleanupError) as caught:
         private._kill_request_group(request)
     assert caught.value.__cause__ is initial
@@ -131,7 +131,7 @@ def test_failed_reap_cannot_claim_group_absence(failure):
 
 
 def test_confirmed_retirement_never_clears_an_existing_failed_latch():
-    private, request, _, _ = control(failed=True)
+    private, request, _, _ = _control(failed=True)
     private._kill_request_group(request)
     assert request._request_group_retired
     assert private._REQUEST_CLEANUP_FAILED
