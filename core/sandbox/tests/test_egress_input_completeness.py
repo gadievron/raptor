@@ -32,7 +32,7 @@ def encode(value):
     return json.dumps(value).encode('utf-8')
 
 
-def write_lines(run, lines, separator=b'\n'):
+def _write_lines(run, lines, separator=b'\n'):
     path = run / proxy.PROXY_EVENTS_FILENAME
     path.write_bytes(separator.join(lines))
     return path
@@ -40,7 +40,7 @@ def write_lines(run, lines, separator=b'\n'):
 
 @pytest.mark.parametrize('failure', sorted(proxy._STATS_FAILED_RESULTS | {'timed_out'}))
 def test_known_proxy_failures_keep_reason_labels(tmp_path, failure):
-    write_lines(tmp_path, [encode(event(result=failure))] * 2)
+    _write_lines(tmp_path, [encode(event(result=failure))] * 2)
     result = egress.finalize_egress_summary(tmp_path)
     assert result['failed'] == result['total_connections'] == 2
     assert result['hosts'][0]['reasons'] == [failure]
@@ -68,7 +68,7 @@ def test_discarded_input_is_visible_without_losing_neighbors(
     }[kind]
     if kind == 'oversize':
         monkeypatch.setattr(egress, '_MAX_LINE_CHARS', 256)
-    path = write_lines(tmp_path, [encode(event()), bad,
+    path = _write_lines(tmp_path, [encode(event()), bad,
                                   encode(event(result='denied_host'))], separator)
     original = path.read_bytes()
     with caplog.at_level(logging.WARNING, logger=egress.__name__):
@@ -99,7 +99,7 @@ def test_physical_line_budget_reports_only_actual_prefix_loss(
 
 
 def test_producer_overflow_marks_partial_input_without_counting_marker(tmp_path):
-    write_lines(tmp_path, [encode(event()),
+    _write_lines(tmp_path, [encode(event()),
                           encode({'result': 'buffer_overflow', 'dropped': 2}),
                           encode(event(result='denied_host'))])
     result = egress.summarise_egress(tmp_path)
@@ -109,7 +109,7 @@ def test_producer_overflow_marks_partial_input_without_counting_marker(tmp_path)
 
 
 def test_clean_separators_and_degraded_parser_marker_are_not_record_loss(tmp_path):
-    write_lines(tmp_path, [b'', encode(event()), b'  ',
+    _write_lines(tmp_path, [b'', encode(event()), b'  ',
                           encode({'result': 'parser_jail_degraded'}), b''])
     result = egress.summarise_egress(tmp_path)
     assert result['total_connections'] == result['allowed'] == 1
@@ -118,13 +118,13 @@ def test_clean_separators_and_degraded_parser_marker_are_not_record_loss(tmp_pat
 
 
 def test_all_unusable_input_still_produces_no_summary(tmp_path):
-    write_lines(tmp_path, [b'{', b'[]', encode(event(bytes_c2u=-1))])
+    _write_lines(tmp_path, [b'{', b'[]', encode(event(bytes_c2u=-1))])
     assert egress.finalize_egress_summary(tmp_path) is None
     assert not (tmp_path / egress.EGRESS_SUMMARY_FILE).exists()
 
 
 def test_multiple_loss_causes_are_stable_and_deduplicated(tmp_path):
-    write_lines(tmp_path, [b'{', encode(event()), b'{', b'[]',
+    _write_lines(tmp_path, [b'{', encode(event()), b'{', b'[]',
                           encode(event(bytes_c2u=-1)),
                           encode({'result': 'buffer_overflow', 'dropped': 1})])
     result = egress.summarise_egress(tmp_path)

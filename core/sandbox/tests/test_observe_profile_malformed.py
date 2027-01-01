@@ -22,7 +22,7 @@ def record(path_value, **fields):
     }
 
 
-def write_log(tmp_path, records):
+def _write_log(tmp_path, records):
     path = tmp_path / observe.OBSERVE_FILENAME
     path.write_text("\n".join(json.dumps(rec) for rec in records) + "\n")
     return path
@@ -33,7 +33,7 @@ def write_log(tmp_path, records):
     ("path", []), ("path", {}), ("path", 7), ("path", True),
 ])
 def test_invalid_record_fields_do_not_hide_neighbors(tmp_path, field, value):
-    write_log(tmp_path, [
+    _write_log(tmp_path, [
         record("/first"), record("/bad", **{field: value}), record("/last"),
     ])
     profile = observe.parse_observe_log(tmp_path)
@@ -45,14 +45,14 @@ def test_invalid_record_fields_do_not_hide_neighbors(tmp_path, field, value):
     True, 42, {"a": 1, "b": 2, "c": 3}, [0, 0, True], "invalid",
 ])
 def test_unusable_open_flags_keep_conservative_read_classification(tmp_path, args):
-    write_log(tmp_path, [record("/unknown-flags", args=args), record("/last")])
+    _write_log(tmp_path, [record("/unknown-flags", args=args), record("/last")])
     profile = observe.parse_observe_log(tmp_path)
     assert profile.paths_read == ["/unknown-flags", "/last"]
     assert profile.paths_written == []
 
 
 def test_malformed_budget_counts_do_not_abort_profile(tmp_path):
-    write_log(tmp_path, [
+    _write_log(tmp_path, [
         record("/first"),
         {"type": "audit_summary", "dropped_by_category": {
             "valid": 3, "zero": 0, "negative": -1, "boolean": True,
@@ -70,7 +70,7 @@ def test_malformed_budget_counts_do_not_abort_profile(tmp_path):
 @pytest.mark.parametrize("syscall", ["connect", "network-outbound"])
 @pytest.mark.parametrize("path", [[], {}, 42, True])
 def test_invalid_connect_paths_are_skipped(tmp_path, syscall, path):
-    write_log(tmp_path, [record("/first"), record(path, syscall=syscall), record("/last")])
+    _write_log(tmp_path, [record("/first"), record(path, syscall=syscall), record("/last")])
     profile = observe.parse_observe_log(tmp_path)
     assert profile.paths_read == ["/first", "/last"]
     assert profile.connect_targets == []
@@ -78,7 +78,7 @@ def test_invalid_connect_paths_are_skipped(tmp_path, syscall, path):
 
 
 def test_json_recursion_error_does_not_end_reading(tmp_path, monkeypatch):
-    write_log(tmp_path, [record("/first"), record("/bad"), record("/last")])
+    _write_log(tmp_path, [record("/first"), record("/bad"), record("/last")])
     real_loads = json.loads
     calls = []
 
@@ -97,7 +97,7 @@ def test_json_recursion_error_does_not_end_reading(tmp_path, monkeypatch):
 
 
 def test_stat_failure_closes_descriptor_and_returns_no_records(tmp_path, monkeypatch):
-    path = write_log(tmp_path, [record("/first")])
+    path = _write_log(tmp_path, [record("/first")])
     real_open = os.open
     opened = []
 
