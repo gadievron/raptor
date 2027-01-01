@@ -6,6 +6,7 @@ import sys
 import io
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -31,6 +32,25 @@ def source_archive(files):
             info.size = len(data)
             archive.addfile(info, io.BytesIO(data))
     return stream.getvalue()
+
+
+class HelpTests(unittest.TestCase):
+    def test_help_skips_download_and_metadata_imports(self):
+        probe = """
+import runpy
+import sys
+sys.argv.pop(0)
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    print(*sorted({"urllib.request", "email.parser", "tomllib"}.intersection(sys.modules)), file=sys.stderr)
+"""
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", probe, str(_expected_helper), "--help"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("--evidence-root", result.stdout)
+        self.assertEqual(result.stderr.strip(), "")
 
 
 class RefreshTests(unittest.TestCase):

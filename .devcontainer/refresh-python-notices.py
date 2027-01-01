@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 from collections import namedtuple
-from email.parser import BytesParser
 import gzip
 import hashlib
 import io
@@ -18,10 +17,7 @@ from pathlib import Path
 import re
 import sysconfig
 import tarfile
-import tomllib
-from urllib.error import HTTPError
 from urllib.parse import quote, urlparse
-from urllib.request import urlopen
 import zipfile
 
 
@@ -36,6 +32,8 @@ def digest(data):
 
 
 def fetch(url):
+    from urllib.request import urlopen
+
     if urlparse(url).scheme != "https" or urlparse(url).hostname not in {
         "pypi.org", "files.pythonhosted.org", "api.github.com", "raw.githubusercontent.com",
     }:
@@ -93,6 +91,8 @@ def tar_files(data, wanted):
 
 
 def identity(data):
+    from email.parser import BytesParser
+
     metadata = BytesParser().parsebytes(data)
     expression = metadata.get_all("License-Expression", [])
     legacy = metadata.get_all("License", [])
@@ -122,6 +122,8 @@ def wheel_metadata(distribution):
 
 
 def repository_notice(entry, version, source, source_root):
+    import tomllib
+
     # The reviewed fallback is specific to this project, not inferred inheritance.
     if entry["name"] != "opentelemetry-util-http":
         raise ValueError("repository fallback needs an explicit reviewed recipe")
@@ -153,6 +155,8 @@ def repository_notice(entry, version, source, source_root):
 
 
 def refresh_entry(entry, version):
+    from urllib.error import HTTPError
+
     url = "https://pypi.org/pypi/" + quote(entry["name"], safe="") + "/" + quote(version, safe="") + "/json"
     release = json.loads(fetch(url))
     sdists = [x for x in release["urls"] if x["packagetype"] == "sdist" and x["filename"].endswith(".tar.gz")]
@@ -267,6 +271,8 @@ def installed_versions(root, site):
 
 
 def _installed_versions(recipes, site):
+    from email.parser import BytesParser
+
     found = {}
     for path in site.glob("*.dist-info/METADATA"):
         metadata = BytesParser().parsebytes(path.read_bytes())
