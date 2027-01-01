@@ -30,7 +30,7 @@ def runs(tmp_path, monkeypatch):
     return make
 
 
-def escape(command):
+def _escape(command):
     return {"type": "seccomp", "cmd": command}
 
 
@@ -45,7 +45,7 @@ def _assert_refusal(result, reason, severity):
 
 def test_run_path_overflow_refuses_before_evidence_reads(runs, monkeypatch):
     from core.project.correlate import _correlate_sandbox_triage
-    directories = [runs([escape("ptrace")]), runs([escape("bpf")])]
+    directories = [runs([_escape("ptrace")]), runs([_escape("bpf")])]
     monkeypatch.setattr(campaign, "MAX_CAMPAIGN_RUNS", 1, raising=False)
     def unexpected_read(*args):
         pytest.fail("over-budget input must be refused before reading evidence")
@@ -60,7 +60,7 @@ def test_run_path_overflow_refuses_before_evidence_reads(runs, monkeypatch):
     "MAX_CAMPAIGN_SIGNATURES", "MAX_CAMPAIGN_DENIALS",
 ])
 def test_exact_budget_retains_real_authenticated_evidence(runs, monkeypatch, budget):
-    run = runs([escape("ptrace")])
+    run = runs([_escape("ptrace")])
     monkeypatch.setattr(campaign, budget, 1)
     result = campaign.correlate_campaign([run])
     assert result["integrity"] == "verified"
@@ -72,11 +72,11 @@ def test_exact_budget_retains_real_authenticated_evidence(runs, monkeypatch, bud
 
 
 @pytest.mark.parametrize("budget,records,targets,reason,expected_reads", [
-    ("MAX_CAMPAIGN_SIGNATURES", [escape("ptrace"), escape("bpf")],
+    ("MAX_CAMPAIGN_SIGNATURES", [_escape("ptrace"), _escape("bpf")],
      ["/one", "/one", "/one"], "signature", 1),
-    ("MAX_CAMPAIGN_DENIALS", [escape("ptrace"), escape("ptrace")],
+    ("MAX_CAMPAIGN_DENIALS", [_escape("ptrace"), _escape("ptrace")],
      ["/one", "/one", "/one"], "denial", 1),
-    ("MAX_CAMPAIGN_TARGETS", [escape("ptrace")],
+    ("MAX_CAMPAIGN_TARGETS", [_escape("ptrace")],
      ["/one", "/two", "/three"], "target", 2),
 ])
 def test_overflow_preserves_known_attack_and_stops_reading(
@@ -98,7 +98,7 @@ def test_overflow_preserves_known_attack_and_stops_reading(
 
 
 def test_duplicate_paths_do_not_manufacture_recurrence_within_budget(runs):
-    run = runs([escape("ptrace")])
+    run = runs([_escape("ptrace")])
     result = campaign.correlate_campaign([run, run])
     target = result["targets"]["/owned-target"]
     assert target["runs_total"] == 1
