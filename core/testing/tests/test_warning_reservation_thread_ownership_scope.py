@@ -8,7 +8,7 @@ import core.audit.tests.test_prefilter as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     threads = []
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
@@ -75,7 +75,7 @@ def test_actual_warning_caller_retires_before_patch_undo(phase):
     producer = native._prefilter
     before = (producer._php_sql_additions_warned, producer._php_sql_additions_failures, producer._php_sql_additions)
     logger_before = {key: (key in vars(producer.logger), vars(producer.logger).get(key)) for key in ('warning', 'debug')}
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:
