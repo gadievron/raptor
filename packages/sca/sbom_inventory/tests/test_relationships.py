@@ -30,6 +30,27 @@ def test_dependency_targets_follow_matched_version_identities():
     assert missing["dependencies"]["unavailable"]
 
 
+def test_unmatched_dependency_cannot_hide_a_prefixed_new_id():
+    root = _row("root", graph_supplied=True, children=["old"])
+    before = _inventory(root, _row("old"))
+    after = _inventory(replace(root, children=["before:old"]), _row("before:old"))
+    assert compare(before, after)["dependencies"]["changes"] == [
+        {"kind": "dependency_removed", "before_source": "root", "after_source": "root", "target": "old"},
+        {"kind": "dependency_added", "before_source": "root", "after_source": "root", "target": "before:old"},
+    ]
+
+
+@pytest.mark.parametrize("children", [["old", "kept"], ["kept", "old"]])
+def test_unmatched_dependency_cannot_hide_behind_a_matched_alias(children):
+    root = _row("root", graph_supplied=True, children=children)
+    kept = _row("kept", purl="pkg:npm/kept@1")
+    before = _inventory(root, _row("old"), kept)
+    after = _inventory(replace(root, children=["before:old"]), replace(kept, id="before:old"))
+    assert compare(before, after)["dependencies"]["changes"] == [
+        {"kind": "dependency_removed", "before_source": "root", "after_source": "root", "target": "old"},
+    ]
+
+
 def _coverage(field, rows):
     return {"metrics": {"scanner_unidentified_executables": len(rows)}, field: rows}
 

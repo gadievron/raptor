@@ -15,12 +15,19 @@ def dependency_changes(pairs):
             unavailable.append({"before": a.id, "after": b.id})
             continue
         compared += 1
-        old_targets = {aliases.get((a.scope, ref), "before:" + ref): ref for ref in a.children}
         new_targets = set(b.children)
-        for key in sorted(old_targets.keys() - new_targets):
+        retained = set()
+        removed = set()
+        for ref in a.children:
+            alias = aliases.get((a.scope, ref))
+            if alias is None or alias not in new_targets:
+                removed.add(ref)
+            else:
+                retained.add(alias)
+        for ref in sorted(removed):
             changes.append({"kind": "dependency_removed", "before_source": a.id, "after_source": b.id,
-                            "target": old_targets[key]})
-        for key in sorted(new_targets - old_targets.keys()):
+                            "target": ref})
+        for key in sorted(new_targets - retained):
             changes.append({"kind": "dependency_added", "before_source": a.id, "after_source": b.id, "target": key})
     return {"compared_records": compared, "unavailable": unavailable, "changes": changes}
 
