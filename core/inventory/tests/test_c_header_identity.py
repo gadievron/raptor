@@ -10,7 +10,7 @@ def observer():
     return c_header_identity
 
 
-def parse(raw, language="c"):
+def _parse(raw, language="c"):
     ts = pytest.importorskip("tree_sitter")
     module = pytest.importorskip("tree_sitter_" + language)
     return ts.Parser(ts.Language(module.language())).parse(raw)
@@ -21,7 +21,7 @@ def parse(raw, language="c"):
     (b"static __always_inline void\nannotated(void) { return; }\n", "void", "__always_inline"),
 ])
 def test_original_error_tokens_survive_physical_name_and_body_observation(observer, source, error, opaque):
-    tree = parse(source)
+    tree = _parse(source)
     before = tree.root_node.text
     result = observer.observe_c_function(tree, source, "annotated")
     assert result.status == "observed"
@@ -46,19 +46,19 @@ def test_original_error_tokens_survive_physical_name_and_body_observation(observ
     b"void outer(void) { void annotated(void) {} }\n",
 ])
 def test_malformed_body_declarator_or_borrowed_review_line_is_not_observed(observer, source):
-    result = observer.observe_c_function(parse(source), source, "annotated")
+    result = observer.observe_c_function(_parse(source), source, "annotated")
     assert result.status != "observed" and result.observation is None
 
 
 def test_source_and_declared_grammar_mismatch_refuse(observer):
     source = b"void annotated(void) {}\n"
-    assert observer.observe_c_function(parse(source), source + b" ", "annotated").observation is None
-    assert observer.observe_c_function(parse(source, "cpp"), source, "annotated").observation is None
+    assert observer.observe_c_function(_parse(source), source + b" ", "annotated").observation is None
+    assert observer.observe_c_function(_parse(source, "cpp"), source, "annotated").observation is None
 
 
 def test_duplicates_require_exact_occurrence_pin(observer):
     source = b"void annotated(void) {}\nvoid annotated(void) {}\n"
-    tree = parse(source)
+    tree = _parse(source)
     assert observer.observe_c_function(tree, source, "annotated").status == "ambiguous"
     result = observer.observe_c_function(tree, source, "annotated", line_start=2)
     assert result.status == "observed" and result.observation.line_start == 2
@@ -67,7 +67,7 @@ def test_duplicates_require_exact_occurrence_pin(observer):
 
 def test_budgets_are_refusals_not_empty_success(observer):
     source = b"void annotated(void) {}\n"
-    tree = parse(source)
+    tree = _parse(source)
     base = observer.CHeaderLimits()
     for limited in (replace(base, source_bytes=1), replace(base, nodes=1), replace(base, header_bytes=1), replace(base, errors=True), None, {}, False):
         result = observer.observe_c_function(tree, source, "annotated", limits=limited)
