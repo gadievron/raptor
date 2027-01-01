@@ -182,3 +182,23 @@ def test_surviving_inode_is_not_credited_as_freed(tmp_path, monkeypatch, portabl
     assert before.has_removals(remaining)  # A path disappeared; its inode survived.
     assert before.removed_bytes(remaining) == 0
     assert target.read_bytes() == b'x' * 8193
+
+
+def test_receipt_checks_link_loss_without_building_differences():
+    differences = []
+
+    class Links(set):
+        def __sub__(self, other):
+            differences.append(self)
+            return super().__sub__(other)
+
+    key = (1, 2)
+    before = disk.Usage({key: disk.Entry(stat.S_IFREG, 512, 2, Links({"a", "b"}))})
+    remaining = disk.Usage({key: disk.Entry(stat.S_IFREG, 512, 3, {"a", "b", "c"})})
+    assert not before.has_removals(remaining)
+    remaining.entries[key].links.remove("a")
+    assert before.has_removals(remaining)
+    assert before.removed_bytes(remaining) == 0
+    remaining.incomplete = True
+    assert not before.has_removals(remaining)
+    assert differences == []

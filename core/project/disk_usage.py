@@ -98,7 +98,7 @@ class Usage:
 
     def has_removals(self, remaining):
         return not remaining.incomplete and any(
-            key not in remaining.entries or before.links - remaining.entries[key].links
+            key not in remaining.entries or not before.links.issubset(remaining.entries[key].links)
             for key, before in self.entries.items())
 
     def removed_bytes(self, remaining):
