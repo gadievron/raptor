@@ -106,3 +106,25 @@ def test_empty_declarations_need_no_deduplication(monkeypatch):
     assert scope["license_operands"] == {"not declared": 2}
     assert scope["unresolved_declarations"] == 1
     assert calls == []
+
+
+def test_single_claim_deduplicates_operands_once_per_report(monkeypatch):
+    calls = []
+
+    def counted_operands(parts):
+        calls.append(tuple(parts))
+        return frozenset(parts)
+
+    monkeypatch.setattr(statistics, "frozenset", counted_operands, raising=False)
+    inventory = SimpleNamespace(source_sha256="0" * 64, summary=lambda: {"total": 3})
+    claim = "MIT OR MIT"
+    rows = [
+        SimpleNamespace(scope="packages", purl="", declarations=[claim],
+                        notice_status="not_assessed", declaration_missing=False)
+        for _ in range(3)
+    ]
+    report = statistics.statistics(inventory, rows)
+    scope = report["selection_scopes"]["packages"]
+    assert scope["license_expressions"] == {claim: 3}
+    assert scope["license_operands"] == {"MIT": 3}
+    assert calls == [("MIT", "MIT")]

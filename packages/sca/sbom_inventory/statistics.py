@@ -14,7 +14,8 @@ def statistics(inventory, records):
     @lru_cache(maxsize=128)
     def claim_operands(claim):
         expression = claim.replace("(", " ").replace(")", " ")
-        return split_compound_expression(expression) or (claim.strip(),)
+        parts = split_compound_expression(expression)
+        return frozenset(parts) if parts else (claim.strip(),)
 
     def accumulate():
         counts = {}
@@ -31,6 +32,11 @@ def statistics(inventory, records):
             if not row.declarations:
                 expressions["not declared"] = expressions.get("not declared", 0) + 1
                 operands["not declared"] = operands.get("not declared", 0) + 1
+            elif len(row.declarations) == 1:
+                claim = row.declarations[0]
+                expressions[claim] = expressions.get(claim, 0) + 1
+                for value in claim_operands(claim):
+                    operands[value] = operands.get(value, 0) + 1
             else:
                 values = set()
                 for claim in set(row.declarations):
