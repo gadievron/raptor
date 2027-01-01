@@ -10,7 +10,7 @@ import core.env.tests.test_verify_engine as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real_thread, real_server = threading.Thread, socketserver.TCPServer
     servers, threads, requests = [], [], []
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
@@ -84,7 +84,7 @@ def exercise(phase):
 def test_actual_serve_fixture_retires_started_loop_on_every_body_exit(phase):
     real_thread, real_server = threading.Thread, socketserver.TCPServer
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
-    with exercise(phase) as (serve, servers, threads, requests):
+    with _exercise(phase) as (serve, servers, threads, requests):
         if phase == 'normal':
             with serve() as yielded:
                 assert yielded is servers[0]
