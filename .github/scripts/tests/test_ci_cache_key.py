@@ -64,6 +64,16 @@ def test_install_input_changes_invalidate_the_environment(repo, name):
     assert key(repo) != before
 
 
+@pytest.mark.parametrize('name', cache.VENV_INPUTS)
+def test_same_size_edit_to_existing_install_input_invalidates_cache(repo, name):
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b'# version 1\n')
+    before = key(repo)
+    path.write_bytes(b'# version 2\n')
+    assert key(repo) != before
+
+
 @pytest.mark.parametrize('field,value', [('system', 'Darwin'), ('machine', 'aarch64'),
                                         ('release', {'ID': 'ubuntu', 'VERSION_ID': '26.04'}),
                                         ('libc', ['musl', '1.2']), ('image_version', '20261108.1')])
