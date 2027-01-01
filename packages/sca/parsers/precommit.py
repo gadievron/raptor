@@ -267,6 +267,14 @@ def _classify_addl_spec(
     m = _re.match(r"^([A-Za-z0-9._\-]+)(\[[^\]]*\])?(.*)$", spec)
     if not m:
         return "", None, PinStyle.UNKNOWN
+    if ecosystem == "PyPI" and ";" in spec:
+        # PEP 508 requires whitespace before a direct reference's
+        # marker separator. Semicolons inside the URL are data.
+        tail = m.group(3).lstrip()
+        if tail.startswith("@"):
+            parts = tail[1:].split(maxsplit=1)
+            if len(parts) == 2 and parts[1].startswith(";"):
+                return fold_name(m.group(1), ecosystem), parts[0], PinStyle.EXACT
     # Route through the canonical per-ecosystem fold — OSV keys PyPI
     # advisories on the PEP 503 spelling and case-folds npm names, so
     # an as-written ``types-PyYAML`` / ``ESLint`` here got zero

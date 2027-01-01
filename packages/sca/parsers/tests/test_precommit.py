@@ -683,3 +683,38 @@ repos:
     deps = pc.parse(p)
     assert deps  # non-vacuous
     assert calls["n"] == 1
+
+
+def test_pep508_direct_reference_marker_keeps_url_semicolons(tmp_path):
+    url = "https://example.org/files;v=1/helper.zip"
+    spec = f'helper @ {url} ; python_version < "3"'
+    p = _write(tmp_path, f"""\
+repos:
+  - repo: local
+    hooks:
+      - id: check
+        additional_dependencies:
+          - '{spec}'
+          - 'Helper[cli]@{url}\t;sys_platform == "linux"'
+          - 'helper@{url};part=2'
+""")
+    marked, tabbed, plain = parse(p)
+    for dep in (marked, tabbed):
+        assert dep.name == "helper"
+        assert dep.version == url
+        assert dep.pin_style == PinStyle.EXACT
+        assert dep.purl == f"pkg:pypi/helper@{url}"
+    assert marked.source_extra == {
+        "spec": spec,
+        "hook_id": "check",
+        "hook_repo": "local",
+    }
+    assert plain.version == f"{url};part=2"
+
+
+def test_addl_npm_direct_reference_keeps_semicolon_suffix(tmp_path):
+    ref = "https://example.org/helper.tgz ; suffix"
+    p = _write(tmp_path, _addl_config(f"helper@{ref}"))
+    [dep] = [d for d in parse(p) if d.source_kind == "precommit_additional"]
+    assert dep.ecosystem == "npm"
+    assert dep.version == ref
