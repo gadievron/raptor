@@ -38,7 +38,7 @@ def prune_pnpm(root):
             return
     # Do not miss a newly introduced consumer outside the two checked bundles.
     for path in root.rglob("*"):
-        if scope in path.parents or path.suffix not in {".js", ".mjs", ".cjs"}:
+        if path.suffix not in {".js", ".mjs", ".cjs"} or scope in path.parents:
             continue
         relative = path.relative_to(root).as_posix()
         checked_path(root, relative)

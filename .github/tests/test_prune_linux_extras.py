@@ -100,3 +100,23 @@ def test_non_linux_invocation_keeps_packages(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["prune-linux-extras.py", "--pnpm-root", str(root)])
     tool.main()
     assert scope.exists()
+
+
+def test_only_javascript_paths_check_scope_ancestry(tmp_path, monkeypatch):
+    checked = []
+    removed = []
+
+    class TrackedPath(type(tmp_path)):
+        @property
+        def parents(self):
+            checked.append(self.name)
+            return super().parents
+
+    root, scope = _package(tmp_path)
+    (root / "LICENSE").write_text("package notice")
+    (root / "extra.cjs").write_text("module.exports = {}")
+    patch_module_attribute(monkeypatch, tool, "shutil", "rmtree", removed.append)
+    tool.prune_pnpm(TrackedPath(root))
+    assert "LICENSE" not in checked
+    assert {"extra.cjs", "index.js", "pnpm.mjs", "worker.js"} <= set(checked)
+    assert removed == [scope]
