@@ -21,7 +21,7 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setattr(factory, 'get_client', unexpected_client)
 
 
-def clean_summary(run):
+def _clean_summary(run):
     path = evidence.evidence_write_path(run, summary.DENIALS_FILE)
     path.parent.mkdir(parents=True, mode=0o700)
     path.write_text(json.dumps({'type': 'write', 'cmd': 'owned compilation',
@@ -45,7 +45,7 @@ def test_no_telemetry_json_is_null_without_creating_a_report(tmp_path, capsys, d
 @pytest.mark.parametrize('deep', [False, True], ids=['rules', 'deep'])
 @pytest.mark.parametrize('legacy', [False, True], ids=['current', 'legacy'])
 def test_clean_json_is_exactly_the_persisted_report(tmp_path, capsys, deep, legacy):
-    path = clean_summary(tmp_path)
+    path = _clean_summary(tmp_path)
     original = path.read_bytes()
     args = [str(tmp_path), '--json'] + (['--deep'] if deep else []) + (['--legacy'] if legacy else [])
     assert triage._cli_main(args) == 0
@@ -61,7 +61,7 @@ def test_clean_json_is_exactly_the_persisted_report(tmp_path, capsys, deep, lega
 @pytest.mark.parametrize('kind', ['empty', 'clean'])
 def test_human_empty_and_clean_deep_status_remains_available(tmp_path, capsys, kind):
     if kind == 'clean':
-        clean_summary(tmp_path)
+        _clean_summary(tmp_path)
     assert triage._cli_main([str(tmp_path), '--deep']) == 0
     captured = capsys.readouterr()
     expected = 'no sandbox telemetry found' if kind == 'empty' else 'clean verdict — deep pass has nothing to assess'

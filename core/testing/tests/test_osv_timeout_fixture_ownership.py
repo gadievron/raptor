@@ -13,7 +13,7 @@ from core.testing.tests._osv_fixture_sources import connection_fixture_code
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def exercise(tmp_path, deny, expected_closed):
+def _exercise(tmp_path, deny, expected_closed):
     connections, objects, reads, denials = [], [], [], []
     database = tmp_path / "osv.sqlite"
 
@@ -109,4 +109,4 @@ def exercise(tmp_path, deny, expected_closed):
     "deny", [False, True], ids=["configured-timeout", "pragma-refusal"]
 )
 def test_timeout_fixture_closes_connection(tmp_path, deny):
-    exercise(tmp_path, deny, True)
+    _exercise(tmp_path, deny, True)

@@ -28,7 +28,7 @@ def monkeypatch(marker):
         yield patch
 
 
-def local_os(monkeypatch, **changes):
+def _local_os(monkeypatch, **changes):
     private = ModuleType('marker_cleanup_os')
     vars(private).update(vars(os))
     vars(private).update(changes)
@@ -74,7 +74,7 @@ def test_primary_failure_survives_secondary_close_error(marker, monkeypatch, cap
                 raise error
             yield records()
 
-    local_os(monkeypatch, open=open_fd, close=close_fd, fstat=fstat,
+    _local_os(monkeypatch, open=open_fd, close=close_fd, fstat=fstat,
              write=write, fdopen=fdopen)
 
     def invoke():
@@ -110,7 +110,7 @@ def test_successful_io_retains_close_behavior(marker, monkeypatch, caplog, opera
         if close_error:
             raise OSError(errno.EIO, 'marker close failed')
 
-    local_os(monkeypatch, close=close)
+    _local_os(monkeypatch, close=close)
     if operation == 'read':
         assert tmac.tamper_events() == [{'reason': 'first'}, {'reason': 'second'}]
     else:

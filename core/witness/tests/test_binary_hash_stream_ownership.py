@@ -89,21 +89,21 @@ def binary(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def hash_binary(state):
+def _hash_binary(state):
     return matching_module._on_disk_binary_hash(str(state['path']))
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['closes'].count(state['fd']) == 1
     assert state['retired'].count(state['fd']) == 1
 
 
-def expect_primary(state, primary):
+def _expect_primary(state, primary):
     if isinstance(primary, OSError):
-        assert hash_binary(state) is None
+        assert _hash_binary(state) is None
     else:
         with pytest.raises(type(primary)) as raised:
-            hash_binary(state)
+            _hash_binary(state)
         assert raised.value is primary
 
 
@@ -111,10 +111,10 @@ def expect_primary(state, primary):
 def test_hash_setup_never_retries_consumed_descriptor(binary, error_type):
     primary = error_type('binary setup failed')
     binary['setup_error'] = primary
-    expect_primary(binary, primary)
+    _expect_primary(binary, primary)
     assert not binary['replacement_closed']
     assert not binary['memo']
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 @pytest.mark.parametrize('error_type', [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -123,35 +123,35 @@ def test_hash_read_primary_survives_independent_cleanup(binary, error_type):
     binary['read_error'] = primary
     binary['stream_close_error'] = OSError('stream close failed')
     binary['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(binary, primary)
+    _expect_primary(binary, primary)
     assert not binary['memo']
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_hash_fresh_close_error_prevents_memo_publication(binary, stage):
     binary[stage + '_close_error'] = OSError('close consumed')
-    assert hash_binary(binary) is None
+    assert _hash_binary(binary) is None
     assert not binary['memo']
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_hash_fresh_cancellation_prevents_memo_publication(binary, stage):
     failure = KeyboardInterrupt('close consumed')
     binary[stage + '_close_error'] = failure
-    expect_primary(binary, failure)
+    _expect_primary(binary, failure)
     assert not binary['memo']
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 @pytest.mark.parametrize('payload', [b'', b'owned bytes', b'x' * 2048])
 def test_native_hash_and_memo_are_exact(binary, payload):
     binary['path'].write_bytes(payload)
     expected = hashlib.sha256(payload).hexdigest()
-    assert hash_binary(binary) == expected
+    assert _hash_binary(binary) == expected
     assert list(binary['memo'].values()) == [expected]
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 @pytest.mark.parametrize('kind', ['fifo', 'oversized'])
@@ -163,9 +163,9 @@ def test_native_hash_admission_retains_best_effort_close(binary, kind):
         with binary['path'].open('wb') as stream:
             stream.truncate(matching_module._MAX_BINARY_HASH_BYTES + 1)
     binary['raw_close_error'] = OSError('close consumed')
-    assert hash_binary(binary) is None
+    assert _hash_binary(binary) is None
     assert binary['wrappers'] == 0 and not binary['reads'] and not binary['memo']
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 def test_native_cached_hash_retains_best_effort_raw_close(binary):
@@ -174,10 +174,10 @@ def test_native_cached_hash_retains_best_effort_raw_close(binary):
     expected = hashlib.sha256(binary['payload']).hexdigest()
     binary['memo'][key] = expected
     binary['raw_close_error'] = OSError('close consumed')
-    assert hash_binary(binary) == expected
+    assert _hash_binary(binary) == expected
     assert binary['wrappers'] == 0 and not binary['reads']
     assert binary['memo'] == {key: expected}
-    assert_retired(binary)
+    _assert_retired(binary)
 
 
 def test_native_regular_symlink_hash_is_unchanged(binary, tmp_path):
@@ -185,5 +185,5 @@ def test_native_regular_symlink_hash_is_unchanged(binary, tmp_path):
     target.write_bytes(binary['payload'])
     binary['path'].unlink()
     binary['path'].symlink_to(target)
-    assert hash_binary(binary) == hashlib.sha256(binary['payload']).hexdigest()
-    assert_retired(binary)
+    assert _hash_binary(binary) == hashlib.sha256(binary['payload']).hexdigest()
+    _assert_retired(binary)

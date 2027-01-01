@@ -62,7 +62,7 @@ def parser_and_args(kind, path):
     return parser, args
 
 
-def snapshot(owned):
+def _snapshot(owned):
     _home, names = owned
     refs = {name: getattr(state, name) for name in names}
     values = {name: list(value) if isinstance(value, list) else value for name, value in refs.items()}
@@ -78,7 +78,7 @@ def unchanged(before):
 
 def rejected(owned, endpoint, kind, path, capsys, caplog):
     parser, args = parser_and_args(kind, path)
-    before = snapshot(owned)
+    before = _snapshot(owned)
     caught = None
     try:
         cli.apply_cli_args(args, parser=parser if endpoint == 'parser' else None)
@@ -217,7 +217,7 @@ def test_path_protocol_cancellation_propagates(owned, caplog, capsys, kind, endp
 
     parser, args = parser_and_args(kind, 'owned-placeholder')
     setattr(args, 'sandbox_readable_paths' if kind == 'readable' else 'sandbox_tool_paths', [CancelledPath()])
-    before = snapshot(owned)
+    before = _snapshot(owned)
     with pytest.raises(error_type) as caught:
         cli.apply_cli_args(args, parser=parser if endpoint == 'parser' else None)
     assert caught.value is error

@@ -46,7 +46,7 @@ def run(tmp_path):
     return run
 
 
-def install_client(monkeypatch, client):
+def _install_client(monkeypatch, client):
     from core.llm import factory
     requests = []
     def acquire():
@@ -56,7 +56,7 @@ def install_client(monkeypatch, client):
     return requests
 
 
-def check_rules_output(captured, run, json_output):
+def _check_rules_output(captured, run, json_output):
     stored = json.loads((run / triage.TRIAGE_FILE).read_text())
     assert stored['verdict'] == 'notable'
     assert triage.verify_triage_report(stored, run) == 'verified'
@@ -71,7 +71,7 @@ def check_rules_output(captured, run, json_output):
 @pytest.mark.parametrize('deep', [False, True], ids=['rules', 'deep'])
 def test_required_report_write_failure_has_error_status(run, monkeypatch, capsys, json_output, deep):
     client = OwnedClient()
-    requests = install_client(monkeypatch, client)
+    requests = _install_client(monkeypatch, client)
     destination = run / triage.TRIAGE_FILE
     destination.mkdir()
     before = (run / summary.SUMMARY_FILE).read_bytes()
@@ -88,14 +88,14 @@ def test_required_report_write_failure_has_error_status(run, monkeypatch, capsys
 @pytest.mark.parametrize('json_output', [False, True], ids=['text', 'json'])
 def test_optional_report_write_failure_keeps_rules_status(run, monkeypatch, capsys, json_output):
     client = OwnedClient()
-    requests = install_client(monkeypatch, client)
+    requests = _install_client(monkeypatch, client)
     destination = run / triage_deep.DEEP_FILE
     destination.mkdir()
     before = (run / summary.SUMMARY_FILE).read_bytes()
     args = [str(run), '--deep'] + (['--json'] if json_output else [])
     assert triage._cli_main(args) == 3
     captured = capsys.readouterr()
-    check_rules_output(captured, run, json_output)
+    _check_rules_output(captured, run, json_output)
     assert 'deep pass failed' in captured.err
     assert 'IsADirectoryError' in captured.err
     assert 'Deep assessment' not in captured.out
@@ -109,10 +109,10 @@ def test_optional_report_write_failure_keeps_rules_status(run, monkeypatch, caps
 @pytest.mark.parametrize('failure_type', [OSError, ValueError], ids=['io', 'data'])
 def test_optional_io_and_data_errors_are_bounded_diagnostics(run, monkeypatch, capsys, json_output, failure_type):
     client = OwnedClient(failure_type(CONTROL))
-    install_client(monkeypatch, client)
+    _install_client(monkeypatch, client)
     assert triage._cli_main([str(run), '--deep'] + (['--json'] if json_output else [])) == 3
     captured = capsys.readouterr()
-    check_rules_output(captured, run, json_output)
+    _check_rules_output(captured, run, json_output)
     assert 'deep pass failed' in captured.err
     assert failure_type.__name__ in captured.err
     assert len(captured.err) < 500
@@ -122,7 +122,7 @@ def test_optional_io_and_data_errors_are_bounded_diagnostics(run, monkeypatch, c
     assert not (run / triage_deep.DEEP_FILE).exists()
 
 
-def terminal_failure(kind):
+def _terminal_failure(kind):
     return {'interrupt': KeyboardInterrupt, 'exit': SystemExit,
             'budget': LLMBudgetExceededError, 'transcript': TranscriptError,
             'runtime': RuntimeError}[kind]('owned stop')
@@ -131,9 +131,9 @@ def terminal_failure(kind):
 @pytest.mark.parametrize('stage', ['rules', 'deep'])
 @pytest.mark.parametrize('kind', ['interrupt', 'exit', 'budget', 'transcript', 'runtime'])
 def test_terminal_and_unexpected_failures_still_propagate(run, monkeypatch, stage, kind):
-    failure = terminal_failure(kind)
+    failure = _terminal_failure(kind)
     client = OwnedClient(failure)
-    requests = install_client(monkeypatch, client)
+    requests = _install_client(monkeypatch, client)
     if stage == 'rules':
         def stopped(*args, **kwargs):
             raise failure
@@ -148,10 +148,10 @@ def test_terminal_and_unexpected_failures_still_propagate(run, monkeypatch, stag
 @pytest.mark.parametrize('json_output', [False, True], ids=['text', 'json'])
 def test_successful_deep_pass_keeps_its_report_and_rules_status(run, monkeypatch, capsys, json_output):
     client = OwnedClient()
-    install_client(monkeypatch, client)
+    _install_client(monkeypatch, client)
     assert triage._cli_main([str(run), '--deep'] + (['--json'] if json_output else [])) == 3
     captured = capsys.readouterr()
-    check_rules_output(captured, run, json_output)
+    _check_rules_output(captured, run, json_output)
     value = json.loads((run / triage_deep.DEEP_FILE).read_text())
     assert triage_deep.verify_deep_report(value, run) == 'verified'
     assert value['rules_verdict'] == 'notable'

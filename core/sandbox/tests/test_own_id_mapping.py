@@ -6,7 +6,7 @@ import pytest
 from core.sandbox import _spawn
 
 
-def mapper(monkeypatch, *, uid=1000):
+def _mapper(monkeypatch, *, uid=1000):
     writes = []
     opened = []
     closed = []
@@ -27,7 +27,7 @@ def mapper(monkeypatch, *, uid=1000):
 
 @pytest.mark.parametrize('inside', [0, 1000])
 def test_own_mapping_pins_proc_and_denies_groups_before_gid(monkeypatch, inside):
-    writes, opened, closed = mapper(monkeypatch)
+    writes, opened, closed = _mapper(monkeypatch)
     _spawn._map_own_ids_unprivileged(123, inside)
     assert writes == [('uid_map', f'{inside} 1000 1\n'.encode()),
                       ('setgroups', b'deny\n'),
@@ -40,14 +40,14 @@ def test_own_mapping_pins_proc_and_denies_groups_before_gid(monkeypatch, inside)
 
 @pytest.mark.parametrize('uid,inside', [(0, 0), (1000, 1), (1000, -1)])
 def test_unsupported_identity_refused_before_proc_access(monkeypatch, uid, inside):
-    _, opened, _ = mapper(monkeypatch, uid=uid)
+    _, opened, _ = _mapper(monkeypatch, uid=uid)
     with pytest.raises(ValueError):
         _spawn._map_own_ids_unprivileged(123, inside)
     assert opened == []
 
 
 def test_kernel_refusal_aborts_without_later_maps(monkeypatch):
-    _, opened, closed = mapper(monkeypatch)
+    _, opened, closed = _mapper(monkeypatch)
     def refused(fd, value):
         raise PermissionError('kernel denied mapping')
     monkeypatch.setattr(_spawn.os, 'write', refused)

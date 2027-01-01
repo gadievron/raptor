@@ -23,7 +23,7 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def record(path):
+def _record(path):
     return {
         'ts': '2026-05-04T00:00:00Z', 'cmd': '<sandbox audit: openat>',
         'returncode': 0, 'type': 'write', 'observe': True,
@@ -33,12 +33,12 @@ def record(path):
     }
 
 
-def encoded(value):
+def _encoded(value):
     return json.dumps(value, ensure_ascii=False).encode('utf-8') + b'\n'
 
 
-def tail():
-    return encoded({'type': 'audit_summary', 'nonce': 'trusted',
+def _tail():
+    return _encoded({'type': 'audit_summary', 'nonce': 'trusted',
                     'reader_failed': False, 'reader_drained': True,
                     'dropped_by_category': {}})
 
@@ -53,10 +53,10 @@ def test_bad_utf8_is_loss_and_valid_neighbors_survive(tmp_path, field, damaged):
     run = tmp_path / 'run'
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     path.parent.mkdir(parents=True)
-    bad = encoded(record('/discard'))
+    bad = _encoded(_record('/discard'))
     needle = b'/discard' if field == 'path' else b'bad-note'
     bad = bad.replace(needle, b'bad-' + damaged)
-    path.write_bytes(encoded(record('/first')) + bad + encoded(record('/last')) + tail())
+    path.write_bytes(_encoded(_record('/first')) + bad + _encoded(_record('/last')) + _tail())
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_read == ['/first', '/last']
     assert profile.capture_incomplete is True
@@ -74,7 +74,7 @@ def test_valid_unicode_remains_complete(tmp_path, name):
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     path.parent.mkdir(parents=True)
     expected = '/' + name
-    path.write_bytes(encoded(record(expected)) + tail())
+    path.write_bytes(_encoded(_record(expected)) + _tail())
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_read == [expected]
     assert profile.capture_incomplete is False
@@ -92,7 +92,7 @@ def test_unreadable_link_is_incomplete_offline_input(tmp_path, location, shape):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.symlink_to(run / 'missing' if shape == 'dangling' else path)
     if location == 'canonical':
-        legacy.write_bytes(encoded(record('/older')) + tail())
+        legacy.write_bytes(_encoded(_record('/older')) + _tail())
     profile = observe.parse_observe_log(run, expected_nonce='trusted')
     assert profile.paths_read == []
     assert profile.capture_incomplete is True

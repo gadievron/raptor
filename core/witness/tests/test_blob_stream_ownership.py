@@ -95,19 +95,19 @@ def blob(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def read_blob(state):
+def _read_blob(state):
     return state['store'].get_bytes(state['key'])
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['closes'].count(state['fd']) == 1
     assert state['retired'].count(state['fd']) == 1
 
 
-def expect_primary(state, primary):
+def _expect_primary(state, primary):
     expected = store_module.WitnessStoreError if isinstance(primary, OSError) else type(primary)
     with pytest.raises(expected) as raised:
-        read_blob(state)
+        _read_blob(state)
     assert (raised.value.__cause__ if isinstance(primary, OSError) else raised.value) is primary
     assert state['hashes'] == 0
 
@@ -119,10 +119,10 @@ def test_blob_setup_never_retries_consumed_descriptor(blob, error_type, raw_fail
     blob['setup_error'] = primary
     if raw_fails:
         blob['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(blob, primary)
+    _expect_primary(blob, primary)
     assert not blob['replacement_closed']
     assert os.pread(blob['guard'], 64, 0) == b'owned blob guard'
-    assert_retired(blob)
+    _assert_retired(blob)
 
 
 @pytest.mark.parametrize('error_type', [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -131,8 +131,8 @@ def test_blob_read_primary_survives_cleanup_errors(blob, error_type):
     blob['read_error'] = primary
     blob['stream_close_error'] = OSError('stream close failed')
     blob['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(blob, primary)
-    assert_retired(blob)
+    _expect_primary(blob, primary)
+    _assert_retired(blob)
 
 
 @pytest.mark.parametrize('kind', ['fifo', 'oversized'])
@@ -145,9 +145,9 @@ def test_blob_validation_retains_best_effort_cleanup(blob, kind):
             stream.truncate(store_module._MAX_BLOB_BYTES + 1)
     blob['raw_close_error'] = OSError('raw close consumed')
     with pytest.raises(store_module.WitnessStoreError, match='not a regular file|blob budget'):
-        read_blob(blob)
+        _read_blob(blob)
     assert blob['wrappers'] == 0 and blob['hashes'] == 0
-    assert_retired(blob)
+    _assert_retired(blob)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
@@ -155,32 +155,32 @@ def test_blob_fresh_close_error_stays_typed_and_refuses_verification(blob, stage
     failure = OSError('close consumed')
     blob[stage + '_close_error'] = failure
     with pytest.raises(store_module.WitnessStoreError, match='cannot read blob') as raised:
-        read_blob(blob)
+        _read_blob(blob)
     assert raised.value.__cause__ is failure
     assert blob['hashes'] == 0
-    assert_retired(blob)
+    _assert_retired(blob)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_blob_fresh_cancellation_still_propagates(blob, stage):
     failure = KeyboardInterrupt('close consumed')
     blob[stage + '_close_error'] = failure
-    expect_primary(blob, failure)
-    assert_retired(blob)
+    _expect_primary(blob, failure)
+    _assert_retired(blob)
 
 
 def test_native_verified_blob_returns_exact_bytes(blob):
-    assert read_blob(blob) == blob['payload']
+    assert _read_blob(blob) == blob['payload']
     assert blob['hashes'] == 1
-    assert_retired(blob)
+    _assert_retired(blob)
 
 
 def test_native_blob_hash_mismatch_stays_refused(blob):
     blob['path'].write_bytes(b'owned different bytes')
     with pytest.raises(store_module.WitnessStoreError, match='does not match its address'):
-        read_blob(blob)
+        _read_blob(blob)
     assert blob['hashes'] == 1
-    assert_retired(blob)
+    _assert_retired(blob)
 
 
 def test_native_regular_symlink_still_requires_matching_hash(blob, tmp_path):
@@ -188,6 +188,6 @@ def test_native_regular_symlink_still_requires_matching_hash(blob, tmp_path):
     target.write_bytes(blob['payload'])
     blob['path'].unlink()
     blob['path'].symlink_to(target)
-    assert read_blob(blob) == blob['payload']
+    assert _read_blob(blob) == blob['payload']
     assert blob['hashes'] == 1
-    assert_retired(blob)
+    _assert_retired(blob)

@@ -48,7 +48,7 @@ assert producers == {"validate"}''',
 ]
 
 
-def exercise(case, deny, expected_closed, tmp_path):
+def _exercise(case, deny, expected_closed, tmp_path):
     source = ROOT / case["path"]
     text = source.read_text()
     method = next(
@@ -195,4 +195,4 @@ def exercise(case, deny, expected_closed, tmp_path):
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
 @pytest.mark.parametrize("deny", [False, True], ids=["normal", "read-refusal"])
 def test_graph_readers_close_after_transaction(tmp_path, case, deny):
-    exercise(case, deny, True, tmp_path)
+    _exercise(case, deny, True, tmp_path)

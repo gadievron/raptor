@@ -29,7 +29,7 @@ class AnalyzeBoundary(Exception):
     pass
 
 
-def exercise(deny, expected_closed, tmp_path):
+def _exercise(deny, expected_closed, tmp_path):
     source = (
         Path(__file__).resolve().parents[3]
         / "core/dataflow/tests/test_trust_corpus_report.py"
@@ -125,4 +125,4 @@ def exercise(deny, expected_closed, tmp_path):
 
 @pytest.mark.parametrize("deny", [False, True], ids=["normal-setup", "schema-refusal"])
 def test_missing_table_setup_closes_connection(deny, tmp_path):
-    exercise(deny, True, tmp_path)
+    _exercise(deny, True, tmp_path)

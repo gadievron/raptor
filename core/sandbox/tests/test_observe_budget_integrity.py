@@ -23,11 +23,11 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def tail(**fields):
+def _tail(**fields):
     return {'type': 'audit_summary', 'nonce': 'trusted', **fields}
 
 
-def load(tmp_path, summary):
+def _load(tmp_path, summary):
     run = tmp_path / 'run'
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     path.parent.mkdir(parents=True)
@@ -42,7 +42,7 @@ def load(tmp_path, summary):
 
     # A later clean tail must preserve any earlier accepted loss.
     records = [opened('/first'), summary, opened('/last'),
-               tail(dropped_by_category={})]
+               _tail(dropped_by_category={})]
     path.write_text(''.join(json.dumps(record) + '\n' for record in records))
     profile = observe.parse_observe_log(run, expected_nonce='trusted', current_run=True)
     assert profile.paths_read == ['/first', '/last']
@@ -60,7 +60,7 @@ def load(tmp_path, summary):
     pytest.param('bad', id='string'),
 ])
 def test_invalid_accounting_shape_is_incomplete(tmp_path, value):
-    profile = load(tmp_path, tail(dropped_by_category=value))
+    profile = _load(tmp_path, _tail(dropped_by_category=value))
     assert profile.capture_incomplete is True
     assert profile.budget_truncated is False
     assert profile.dropped_by_category == {}
@@ -76,14 +76,14 @@ def test_invalid_accounting_shape_is_incomplete(tmp_path, value):
     pytest.param(float('inf'), id='infinity'),
 ])
 def test_invalid_count_retains_valid_counts_and_incomplete_state(tmp_path, count):
-    profile = load(tmp_path, tail(dropped_by_category={'valid': 2, 'zero': 0, 'bad': count}))
+    profile = _load(tmp_path, _tail(dropped_by_category={'valid': 2, 'zero': 0, 'bad': count}))
     assert profile.capture_incomplete is True
     assert profile.budget_truncated is True
     assert profile.dropped_by_category == {'valid': 2, 'zero': 0}
 
 
 def test_invalid_count_does_not_manufacture_budget_drops(tmp_path):
-    profile = load(tmp_path, tail(dropped_by_category={'bad': None}))
+    profile = _load(tmp_path, _tail(dropped_by_category={'bad': None}))
     assert profile.capture_incomplete is True
     assert profile.budget_truncated is False
     assert profile.dropped_by_category == {}
@@ -91,14 +91,14 @@ def test_invalid_count_does_not_manufacture_budget_drops(tmp_path):
 
 @pytest.mark.parametrize('fields', [{}, {'dropped_by_category': {}}], ids=['legacy', 'empty'])
 def test_missing_and_empty_accounting_stay_complete(tmp_path, fields):
-    profile = load(tmp_path, tail(**fields))
+    profile = _load(tmp_path, _tail(**fields))
     assert profile.capture_incomplete is False
     assert profile.budget_truncated is False
     assert profile.dropped_by_category == {}
 
 
 def test_unmatched_nonce_cannot_set_accounting_loss(tmp_path):
-    profile = load(tmp_path, tail(nonce='wrong', dropped_by_category=None))
+    profile = _load(tmp_path, _tail(nonce='wrong', dropped_by_category=None))
     assert profile.capture_incomplete is False
     assert profile.budget_truncated is False
     assert profile.dropped_by_category == {}

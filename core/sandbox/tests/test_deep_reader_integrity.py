@@ -48,7 +48,7 @@ def test_malformed_signal_rows_do_not_hide_valid_neighbors(bad):
     assert result[2] == 0
 
 
-def report_on_disk(run, signals, stamped):
+def _report_on_disk(run, signals, stamped):
     value = {'run_dir': str(run), 'verdict': 'suspicious', 'signals': signals,
              'inputs': {}, 'caveats': []}
     if stamped:
@@ -64,7 +64,7 @@ def report_on_disk(run, signals, stamped):
 @pytest.mark.parametrize('signals', ['known', {'type': 'known'}, [None], [{'type': []}], [{'type': ''}]],
                          ids=['string', 'object', 'null-row', 'array-type', 'empty-type'])
 def test_unusable_reports_skip_client_and_preserve_rules_file(tmp_path, monkeypatch, stamped, signals):
-    path = report_on_disk(tmp_path, signals, stamped)
+    path = _report_on_disk(tmp_path, signals, stamped)
     before = path.read_bytes()
     client = _FakeClient(REPLY)
 
@@ -81,7 +81,7 @@ def test_unusable_reports_skip_client_and_preserve_rules_file(tmp_path, monkeypa
 
 @pytest.mark.parametrize('stamped', [False, True], ids=['legacy', 'signed'])
 def test_mixed_signal_report_produces_verified_advice_without_changing_rules(tmp_path, stamped):
-    path = report_on_disk(tmp_path, [None, {'type': []}, {'type': 'known'}], stamped)
+    path = _report_on_disk(tmp_path, [None, {'type': []}, {'type': 'known'}], stamped)
     before = path.read_bytes()
     client = _FakeClient(REPLY)
     result = deep.deep_analyse(tmp_path, client=client, allow_legacy=not stamped)

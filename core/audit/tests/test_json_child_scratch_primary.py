@@ -62,7 +62,7 @@ def scratch_io(child_io, monkeypatch):
             scratch.native.cleanup()
 
 
-def assert_owned_cleanup(state):
+def _assert_owned_cleanup(state):
     assert state["calls"] == 1
     assert len(state["streams"]) == 2
     assert all(isinstance(stream.native, io.IOBase) for stream in state["streams"])
@@ -87,20 +87,20 @@ def test_primary_identity_survives_scratch_teardown(scratch_io, primary_type, cl
     with pytest.raises(primary_type) as raised:
         consumer.run_json_child("core.audit.sweep:_run_smt_verb_inner_json", {}, env={}, timeout=1)
     assert raised.value is primary
-    assert_owned_cleanup(scratch_io)
+    _assert_owned_cleanup(scratch_io)
 
 
 def test_fresh_scratch_cleanup_io_failure_stays_optional(scratch_io):
     scratch_io["scratch_cleanup_error"] = OSError("after real scratch cleanup")
     assert consumer.run_json_child(
         "core.audit.sweep:_run_smt_verb_inner_json", {}, env={}, timeout=1) is None
-    assert_owned_cleanup(scratch_io)
+    _assert_owned_cleanup(scratch_io)
 
 
 def test_clean_success_closes_all_owned_resources(scratch_io):
     assert consumer.run_json_child(
         "core.audit.sweep:_run_smt_verb_inner_json", {}, env={}, timeout=1) == {"ok": True}
-    assert_owned_cleanup(scratch_io)
+    _assert_owned_cleanup(scratch_io)
 
 
 @pytest.mark.parametrize("kind", ["io", "timeout"])
@@ -110,7 +110,7 @@ def test_handled_runner_failure_stays_optional_with_scratch_cleanup_error(scratc
     scratch_io["scratch_cleanup_error"] = OSError("after real scratch cleanup")
     assert consumer.run_json_child(
         "core.audit.sweep:_run_smt_verb_inner_json", {}, env={}, timeout=1) is None
-    assert_owned_cleanup(scratch_io)
+    _assert_owned_cleanup(scratch_io)
 
 
 def test_fresh_scratch_cleanup_cancellation_stays_visible(scratch_io):
@@ -119,4 +119,4 @@ def test_fresh_scratch_cleanup_cancellation_stays_visible(scratch_io):
     with pytest.raises(KeyboardInterrupt) as raised:
         consumer.run_json_child("core.audit.sweep:_run_smt_verb_inner_json", {}, env={}, timeout=1)
     assert raised.value is cleanup
-    assert_owned_cleanup(scratch_io)
+    _assert_owned_cleanup(scratch_io)

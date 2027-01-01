@@ -91,7 +91,7 @@ assert all(row["outcome_target"] == row["finding_target"] for row in rows)''',
 ]
 
 
-def exercise(case, deny, expected_closed, tmp_path):
+def _exercise(case, deny, expected_closed, tmp_path):
     source = ROOT / "core/understand_graph/tests/test_validation_ingest_scope.py"
     text = source.read_text()
     method = next(
@@ -287,4 +287,4 @@ def exercise(case, deny, expected_closed, tmp_path):
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
 @pytest.mark.parametrize("deny", [False, True], ids=["normal", "read-refusal"])
 def test_validation_reader_closes_after_transaction(tmp_path, case, deny):
-    exercise(case, deny, True, tmp_path)
+    _exercise(case, deny, True, tmp_path)

@@ -28,7 +28,7 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def append(handle, writer):
+def _append(handle, writer):
     if writer == 'parent':
         assert handle.write_line((FIRST + SECOND).decode())
     elif writer == 'duplicate':
@@ -48,7 +48,7 @@ def append(handle, writer):
 def test_same_inode_truncation_fails_verification(tmp_path, writer, remaining, caplog):
     handle = evidence.EvidenceFile.open(tmp_path, 'events.jsonl')
     try:
-        append(handle, writer)
+        _append(handle, writer)
         before = handle.path.stat()
         with handle.path.open('r+b') as stream:
             stream.truncate(0 if remaining == 'empty' else len(FIRST))
@@ -65,7 +65,7 @@ def test_same_inode_truncation_fails_verification(tmp_path, writer, remaining, c
 def test_complete_appends_remain_verified(tmp_path, writer):
     handle = evidence.EvidenceFile.open(tmp_path, 'events.jsonl')
     try:
-        append(handle, writer)
+        _append(handle, writer)
         if writer == 'reopened':
             assert handle.close() is True
             handle = evidence.EvidenceFile.open(tmp_path, 'events.jsonl')
@@ -81,7 +81,7 @@ def test_truncated_denials_produce_flagged_summary(tmp_path, monkeypatch, remain
     run.mkdir()
     handle = evidence.EvidenceFile.open(run, summary.DENIALS_FILE)
     try:
-        append(handle, 'duplicate')
+        _append(handle, 'duplicate')
         with handle.path.open('r+b') as stream:
             stream.truncate(0 if remaining == 'empty' else len(FIRST))
         # Borrow the summary binding without closing any inherited handle.
@@ -124,7 +124,7 @@ def test_descriptor_inspection_failure_refuses_and_closes(tmp_path, monkeypatch,
 def test_size_floor_survives_offset_reset(tmp_path, remaining, after):
     handle = evidence.EvidenceFile.open(tmp_path, 'events.jsonl')
     try:
-        append(handle, 'parent')
+        _append(handle, 'parent')
         if after == 'reopen':
             assert handle.close() is True
             handle = evidence.EvidenceFile.open(tmp_path, 'events.jsonl')

@@ -24,7 +24,7 @@ SCA_MODULES = {name for name in MODULES if name.startswith("packages.sca.")}
 HARNESS_MODULE = "packages.fuzzing.tests.test_harness_generator"
 
 
-def populated_collector():
+def _populated_collector():
     collector = prompt_telemetry.DefenseTelemetry()
     collector.record_response(
         model_id="borrowed",
@@ -41,7 +41,7 @@ def populated_collector():
     return collector
 
 
-def state(collector):
+def _state(collector):
     return copy.deepcopy(
         {key: value for key, value in vars(collector).items() if key != "_lock"}
     )
@@ -54,21 +54,21 @@ def test_module_fixture_preserves_borrowed_state(module_name, error, monkeypatch
     from packages.sca import llm
     from packages.fuzzing import harness_generator
 
-    borrowed = populated_collector()
-    alias_borrowed = populated_collector()
-    harness_borrowed = populated_collector()
+    borrowed = _populated_collector()
+    alias_borrowed = _populated_collector()
+    harness_borrowed = _populated_collector()
     monkeypatch.setattr(prompt_telemetry, "defense_telemetry", borrowed)
     monkeypatch.setattr(llm, "defense_telemetry", alias_borrowed)
     monkeypatch.setattr(harness_generator, "defense_telemetry", harness_borrowed)
-    before, alias_before = state(borrowed), state(alias_borrowed)
-    harness_before = state(harness_borrowed)
+    before, alias_before = _state(borrowed), _state(alias_borrowed)
+    harness_before = _state(harness_borrowed)
 
     def invoke():
         with pytest.MonkeyPatch.context() as scope:
             module._isolated_defense_telemetry.__wrapped__(scope)
             owned = prompt_telemetry.defense_telemetry
             assert owned is not borrowed
-            assert state(owned) == state(prompt_telemetry.DefenseTelemetry())
+            assert _state(owned) == _state(prompt_telemetry.DefenseTelemetry())
             if module_name in SCA_MODULES:
                 assert llm.defense_telemetry is owned
             if module_name == HARNESS_MODULE:
@@ -90,10 +90,10 @@ def test_module_fixture_preserves_borrowed_state(module_name, error, monkeypatch
             invoke()
     assert prompt_telemetry.defense_telemetry is borrowed
     assert llm.defense_telemetry is alias_borrowed
-    assert state(borrowed) == before
-    assert state(alias_borrowed) == alias_before
+    assert _state(borrowed) == before
+    assert _state(alias_borrowed) == alias_before
     assert harness_generator.defense_telemetry is harness_borrowed
-    assert state(harness_borrowed) == harness_before
+    assert _state(harness_borrowed) == harness_before
 
 
 @pytest.mark.parametrize("module_name", MODULES)
@@ -113,13 +113,13 @@ def test_each_fixture_invocation_gets_a_fresh_collector(module_name):
 @pytest.mark.parametrize("stage", [0, 1, 2])
 @pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
 def test_partial_setup_uses_the_fixture_undo_stack(stage, error, monkeypatch):
-    borrowed = populated_collector()
+    borrowed = _populated_collector()
     consumers = [
-        SimpleNamespace(defense_telemetry=populated_collector()) for _ in range(2)
+        SimpleNamespace(defense_telemetry=_populated_collector()) for _ in range(2)
     ]
     monkeypatch.setattr(prompt_telemetry, "defense_telemetry", borrowed)
     originals = [borrowed, *(consumer.defense_telemetry for consumer in consumers)]
-    before = [state(collector) for collector in originals]
+    before = [_state(collector) for collector in originals]
 
     with pytest.raises(error, match="setup interrupted"):
         with pytest.MonkeyPatch.context() as scope:
@@ -140,4 +140,4 @@ def test_partial_setup_uses_the_fixture_undo_stack(stage, error, monkeypatch):
         *(c.defense_telemetry for c in consumers),
     ]
     assert all(actual is original for actual, original in zip(restored, originals))
-    assert [state(collector) for collector in restored] == before
+    assert [_state(collector) for collector in restored] == before

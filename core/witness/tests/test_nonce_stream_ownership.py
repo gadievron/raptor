@@ -87,21 +87,21 @@ def nonce(tmp_path, monkeypatch):
             state['live'].remove(fd)
 
 
-def read_nonce(state):
+def _read_nonce(state):
     return nonce_module._read_run_nonce(state['root'])
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state['closes'].count(state['fd']) == 1
     assert state['retired'].count(state['fd']) == 1
 
 
-def expect_primary(state, primary):
+def _expect_primary(state, primary):
     if isinstance(primary, OSError):
-        assert read_nonce(state) is None
+        assert _read_nonce(state) is None
     else:
         with pytest.raises(type(primary)) as raised:
-            read_nonce(state)
+            _read_nonce(state)
         assert raised.value is primary
 
 
@@ -109,9 +109,9 @@ def expect_primary(state, primary):
 def test_nonce_setup_never_retries_consumed_descriptor(nonce, error_type):
     primary = error_type('nonce setup failed')
     nonce['setup_error'] = primary
-    expect_primary(nonce, primary)
+    _expect_primary(nonce, primary)
     assert not nonce['replacement_closed']
-    assert_retired(nonce)
+    _assert_retired(nonce)
 
 
 @pytest.mark.parametrize('error_type', [OSError, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -120,32 +120,32 @@ def test_nonce_read_primary_survives_independent_cleanup(nonce, error_type):
     nonce['read_error'] = primary
     nonce['stream_close_error'] = OSError('stream close failed')
     nonce['raw_close_error'] = KeyboardInterrupt('raw close consumed')
-    expect_primary(nonce, primary)
-    assert_retired(nonce)
+    _expect_primary(nonce, primary)
+    _assert_retired(nonce)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_nonce_fresh_close_error_refuses_read(nonce, stage):
     nonce[stage + '_close_error'] = OSError('close consumed')
-    assert read_nonce(nonce) is None
-    assert_retired(nonce)
+    assert _read_nonce(nonce) is None
+    _assert_retired(nonce)
 
 
 @pytest.mark.parametrize('stage', ['stream', 'raw'])
 def test_nonce_fresh_cancellation_propagates(nonce, stage):
     failure = KeyboardInterrupt('close consumed')
     nonce[stage + '_close_error'] = failure
-    expect_primary(nonce, failure)
-    assert_retired(nonce)
+    _expect_primary(nonce, failure)
+    _assert_retired(nonce)
 
 
 @pytest.mark.parametrize('payload', [b'a' * 32, b'not-a-nonce', b'\xff', b'a' * 80])
 def test_nonce_native_format_and_read_cap(nonce, payload):
     nonce['path'].write_bytes(payload)
     expected = 'a' * 32 if payload == b'a' * 32 else None
-    assert read_nonce(nonce) == expected
+    assert _read_nonce(nonce) == expected
     assert nonce['reads'] == [nonce_module._NONCE_HEX_LEN + 16]
-    assert_retired(nonce)
+    _assert_retired(nonce)
 
 
 def test_nonce_native_regular_symlink_remains_supported(nonce, tmp_path):
@@ -153,14 +153,14 @@ def test_nonce_native_regular_symlink_remains_supported(nonce, tmp_path):
     target.write_bytes(nonce['payload'])
     nonce['path'].unlink()
     nonce['path'].symlink_to(target)
-    assert read_nonce(nonce) == 'a' * 32
-    assert_retired(nonce)
+    assert _read_nonce(nonce) == 'a' * 32
+    _assert_retired(nonce)
 
 
 def test_nonce_nonregular_refusal_keeps_best_effort_close(nonce):
     nonce['path'].unlink()
     os.mkfifo(nonce['path'], 0o600)
     nonce['raw_close_error'] = OSError('close consumed')
-    assert read_nonce(nonce) is None
+    assert _read_nonce(nonce) is None
     assert nonce['wrappers'] == 0 and not nonce['reads']
-    assert_retired(nonce)
+    _assert_retired(nonce)

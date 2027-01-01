@@ -28,7 +28,7 @@ class SetupBoundary(Exception):
     pass
 
 
-def exercise(tmp_path, case, deny, expected_closed):
+def _exercise(tmp_path, case, deny, expected_closed):
     source = ROOT / "packages/sca/tests/test_osv_offline.py"
     text = source.read_text()
     names = {"_ZipServingHttp", "_make_zip", "_osv"}
@@ -215,4 +215,4 @@ def exercise(tmp_path, case, deny, expected_closed):
     "deny", [False, True], ids=["setup-boundary", "schema-refusal"]
 )
 def test_client_fixture_acquisition_owns_schema_connection(tmp_path, case, deny):
-    exercise(tmp_path, case, deny, True)
+    _exercise(tmp_path, case, deny, True)

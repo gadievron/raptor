@@ -46,14 +46,14 @@ def monkeypatch(owned):
         yield patch
 
 
-def decoded(value):
+def _decoded(value):
     return json.loads(json.dumps(value))
 
 
 @pytest.mark.parametrize('field,value', SUMMARY_BAD)
 @pytest.mark.parametrize('mode', ['legacy', 'stamped'])
 def test_bad_summary_headers_rejected_before_mac(owned, monkeypatch, field, value, mode):
-    record = decoded({'total_denials': 0, 'denials': [], field: value})
+    record = _decoded({'total_denials': 0, 'denials': [], field: value})
     if mode == 'stamped':
         record['mac'] = 'owned-placeholder'
     before = copy.deepcopy(record)
@@ -71,7 +71,7 @@ def test_bad_summary_headers_rejected_before_mac(owned, monkeypatch, field, valu
 @pytest.mark.parametrize('field,value', MARKER_BAD)
 @pytest.mark.parametrize('mode', ['legacy', 'stamped'])
 def test_bad_marker_text_rejected_before_mac(owned, monkeypatch, field, value, mode):
-    record = decoded({'reason': 'owned reason', 'instructions': 'owned instructions', field: value})
+    record = _decoded({'reason': 'owned reason', 'instructions': 'owned instructions', field: value})
     if mode == 'stamped':
         record['mac'] = 'owned-placeholder'
     before = copy.deepcopy(record)
@@ -89,7 +89,7 @@ def test_bad_marker_text_rejected_before_mac(owned, monkeypatch, field, value, m
 @pytest.mark.parametrize('headers', SUMMARY_GOOD)
 @pytest.mark.parametrize('mode', ['legacy', 'stamped'])
 def test_valid_summary_headers_preserve_fields_and_bytes(owned, headers, mode):
-    record = decoded({'total_denials': 0, 'denials': [], 'extra': {'future': True}, **headers})
+    record = _decoded({'total_denials': 0, 'denials': [], 'extra': {'future': True}, **headers})
     run = mac.run_binding(owned)
     if mode == 'stamped':
         fields = mac.summary_fields(0, triage._denials_sha256([]), run,
@@ -107,7 +107,7 @@ def test_valid_summary_headers_preserve_fields_and_bytes(owned, headers, mode):
 @pytest.mark.parametrize('text', MARKER_GOOD)
 @pytest.mark.parametrize('mode', ['legacy', 'stamped'])
 def test_valid_marker_text_preserves_fields_and_bytes(owned, text, mode):
-    record = decoded({'extra': {'future': True}, **text})
+    record = _decoded({'extra': {'future': True}, **text})
     run = mac.run_binding(owned)
     if mode == 'stamped':
         record['mac'] = mac.mint(mac.audit_degraded_fields(record, run))

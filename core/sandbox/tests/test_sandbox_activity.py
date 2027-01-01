@@ -16,7 +16,7 @@ def owned_receipts(tmp_path, monkeypatch):
             yield
 
 
-def receipt(run, *, hidden=True, returncode=0):
+def _receipt(run, *, hidden=True, returncode=0):
     result = CompletedProcess(['/owned/not-executed'], returncode)
     result.sandbox_info = {'mount_ns_active': hidden, 'restrict_reads': hidden,
                            'containment_tier': 'mount-ns' if hidden else 'none'}
@@ -26,7 +26,7 @@ def receipt(run, *, hidden=True, returncode=0):
 
 
 def test_parent_receipt_signed_files_and_incomplete_empty_observation(tmp_path):
-    receipt(tmp_path)
+    _receipt(tmp_path)
     report = activity.finalize(tmp_path)
     assert report['execution_count'] == 1
     assert report['event_count'] == 1
@@ -43,7 +43,7 @@ def test_parent_receipt_signed_files_and_incomplete_empty_observation(tmp_path):
 
 
 def test_edited_events_and_cross_run_replay_rejected(tmp_path):
-    receipt(tmp_path)
+    _receipt(tmp_path)
     report = activity.finalize(tmp_path)
     path = tmp_path / activity.EVENTS_FILE
     original = path.read_bytes()
@@ -57,7 +57,7 @@ def test_edited_events_and_cross_run_replay_rejected(tmp_path):
 
 
 def test_target_forged_unsigned_policy_not_promoted(tmp_path):
-    receipt(tmp_path)
+    _receipt(tmp_path)
     (tmp_path / summary.SUMMARY_FILE).write_text(json.dumps({
         'total_denials': 1, 'denials': [{'type': 'fake', 'path': '/invented'}]}))
     report = activity.finalize(tmp_path)
@@ -67,7 +67,7 @@ def test_target_forged_unsigned_policy_not_promoted(tmp_path):
 
 
 def test_known_key_exposed_receipt_never_claims_verified(tmp_path):
-    receipt(tmp_path, hidden=False)
+    _receipt(tmp_path, hidden=False)
     report = activity.finalize(tmp_path)
     assert report['integrity'] == 'unavailable'
     assert not activity.verify_report(tmp_path, report, key_hidden=True)
@@ -76,7 +76,7 @@ def test_known_key_exposed_receipt_never_claims_verified(tmp_path):
 
 def test_valid_proxy_event_retains_tunnel_semantics(tmp_path):
     from core.sandbox import context
-    receipt(tmp_path)
+    _receipt(tmp_path)
     event = {'t': 1.0, 'host': 'example.org', 'port': 443, 'result': 'allowed',
              'resolved_ip': '93.184.216.34', 'bytes_c2u': 12, 'bytes_u2c': 24, 'duration': .2}
     context._persist_proxy_events([event], output=str(tmp_path), target=None)
@@ -117,8 +117,8 @@ def test_observe_paths_are_attempts_not_reads_succeeded(tmp_path, monkeypatch):
 
 def test_activity_cap_is_visible_and_output_is_sanitised(tmp_path, monkeypatch):
     monkeypatch.setattr(activity, 'MAX_EVENTS', 1)
-    receipt(tmp_path)
-    receipt(tmp_path, returncode=1)
+    _receipt(tmp_path)
+    _receipt(tmp_path, returncode=1)
     report = activity.finalize(tmp_path)
     assert report['event_count'] == 1
     assert report['execution_count'] == 2
@@ -149,7 +149,7 @@ def test_prefork_signer_uses_existing_canonical_format_without_key_reopen(monkey
 def test_watcher_receipt_is_joined_without_duplicate_parent_job(tmp_path):
     from core.sandbox import evidence, job_budget
     job_id = 'a' * 32
-    receipt(tmp_path)
+    _receipt(tmp_path)
     row = {'run': tmp_path.name, 'job_id': job_id,
            'requested': {'pids.max': '16'}, 'result': {'cleanup': 'complete'},
            'policy': 'full_mount_pid_namespace_required'}
@@ -187,7 +187,7 @@ def test_orphan_receipt_without_known_key_hiding_posture_is_not_attested(tmp_pat
 def test_proxy_timing_and_bytes_cannot_be_changed_under_legacy_mac(tmp_path):
     from core.sandbox import context
     from core.sandbox.proxy import PROXY_EVENTS_FILENAME
-    receipt(tmp_path)
+    _receipt(tmp_path)
     context._persist_proxy_events([{'t': 1., 'host': 'example.org', 'port': 443,
         'result': 'allowed', 'resolved_ip': '93.184.216.34', 'bytes_c2u': 12,
         'bytes_u2c': 24, 'duration': .5}], output=str(tmp_path), target=None)
@@ -206,7 +206,7 @@ def test_proxy_timing_and_bytes_cannot_be_changed_under_legacy_mac(tmp_path):
 
 @pytest.mark.parametrize('tamper', [False, True])
 def test_allowed_policy_activity_has_its_own_provenance(tmp_path, tamper):
-    receipt(tmp_path)
+    _receipt(tmp_path)
     report = summary._assemble_and_write_summary(tmp_path,
         records=[{'type': 'read', 'path': '/owned/allowed', 'verdict': 'allow', 'ts': 'owned'}],
         refusals=[], corrupt_lines=0, inode_mismatch=False, planted_object='')
@@ -267,7 +267,7 @@ def test_decode_error_without_completed_posture_cannot_verify_activity(tmp_path)
 
 
 def test_unknown_error_posture_cannot_be_upgraded_by_a_previous_hidden_call(tmp_path):
-    receipt(tmp_path)
+    _receipt(tmp_path)
     activity.record_execution(tmp_path, error=RuntimeError('owned error with unknown posture'))
     report = activity.finalize(tmp_path)
     assert report['execution_count'] == 2

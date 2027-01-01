@@ -13,7 +13,7 @@ PROFILES = ("lf", "crlf", "bare-cr", "unicode-comment")
 GUARD = '    if not re.fullmatch(r"[a-z]+", value): return'
 
 
-def source_text(profile, body):
+def _source_text(profile, body):
     prefix = "# pad\r# pad\r# pad\n" if profile == "bare-cr" else "# pad\n"
     if profile == "unicode-comment":
         prefix = "# pad\u2028\u2029\u0085\v\fstill-comment\n"
@@ -28,7 +28,7 @@ def test_reported_sink_row_cannot_borrow_an_earlier_sink(tmp_path, profile, over
     body = "import re\ndef process(value):\n" + (GUARD + "\n") * 3
     if overwritten:
         body += "    sink(value)\n    value = '<raw marker>'\n"
-    source = source_text(profile, body + "    sink(value)\n")
+    source = _source_text(profile, body + "    sink(value)\n")
     seen = []
     namespace = {"sink": seen.append}
     exec(compile(source, "owned-source-rows.py", "exec"), namespace)
@@ -47,7 +47,7 @@ def test_reported_sink_row_cannot_borrow_an_earlier_sink(tmp_path, profile, over
 @pytest.mark.parametrize("profile", PROFILES)
 def test_curated_call_requires_verified_source_rows(tmp_path, profile):
     line = "    safe = html.escape('abc')"
-    source = source_text(profile, "import html\ndef process():\n    pass\n    pass\n" + line + "\n    sink(safe)\n")
+    source = _source_text(profile, "import html\ndef process():\n    pass\n    pass\n" + line + "\n    sink(safe)\n")
     (tmp_path / "app.py").write_bytes(source.encode())
     reply = json.dumps({"kind": "known_safe_call", "validator_source_line": line,
                         "variable_name": "safe", "charset": "", "forbidden": "",
@@ -67,7 +67,7 @@ def test_curated_call_requires_verified_source_rows(tmp_path, profile):
 @pytest.mark.parametrize("profile", PROFILES)
 def test_prescreen_uses_the_same_row_profile(profile):
     pytest.importorskip("z3")
-    source = source_text(profile, "import re\ndef process(value):\n" + (GUARD + "\n") * 3 + "    sink(value)\n")
+    source = _source_text(profile, "import re\ndef process(value):\n" + (GUARD + "\n") * 3 + "    sink(value)\n")
     spec = sb.extract_validator_from_line(GUARD, "python")
     assert spec is not None
     refuted, _, _ = injection_prescreen._step_refutes_path(

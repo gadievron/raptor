@@ -25,21 +25,21 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def log_line(path):
+def _log_line(path):
     return (json.dumps({'senderImagePath': audit.SANDBOX_KEXT_SENDER,
                         'eventMessage': f'Sandbox: tool(123) deny(1) file-read-data {path}'},
                        ensure_ascii=False) + '\n').encode('utf-8')
 
 
 @pytest.mark.parametrize('data,paths,incomplete', [
-    (log_line('/tmp/first') + b'\xff\n' + log_line('/tmp/last'), ['/tmp/first', '/tmp/last'], True),
-    (log_line('/tmp/MARKER').replace(b'MARKER', b'\xff') + log_line('/tmp/last'), ['/tmp/last'], True),
-    (log_line('/tmp/caf\u00e9'), ['/tmp/caf\u00e9'], False),
-    (log_line('/tmp/replacement-\ufffd'), ['/tmp/replacement-\ufffd'], False),
-    (b'null\n' + log_line('/tmp/last'), ['/tmp/last'], True),
-    (b'{bad json\n' + log_line('/tmp/last'), ['/tmp/last'], True),
-    (b'{"eventMessage":"unrelated"}\n' + log_line('/tmp/last'), ['/tmp/last'], False),
-    (b'\n \n' + log_line('/tmp/last'), ['/tmp/last'], False),
+    (_log_line('/tmp/first') + b'\xff\n' + _log_line('/tmp/last'), ['/tmp/first', '/tmp/last'], True),
+    (_log_line('/tmp/MARKER').replace(b'MARKER', b'\xff') + _log_line('/tmp/last'), ['/tmp/last'], True),
+    (_log_line('/tmp/caf\u00e9'), ['/tmp/caf\u00e9'], False),
+    (_log_line('/tmp/replacement-\ufffd'), ['/tmp/replacement-\ufffd'], False),
+    (b'null\n' + _log_line('/tmp/last'), ['/tmp/last'], True),
+    (b'{bad json\n' + _log_line('/tmp/last'), ['/tmp/last'], True),
+    (b'{"eventMessage":"unrelated"}\n' + _log_line('/tmp/last'), ['/tmp/last'], False),
+    (b'\n \n' + _log_line('/tmp/last'), ['/tmp/last'], False),
 ])
 def test_live_capture_retains_valid_data_and_loss_state(owned_audit_source, data, paths, incomplete):
     owner, profile = owned_audit_source(data)
@@ -58,7 +58,7 @@ def test_live_capture_retains_valid_data_and_loss_state(owned_audit_source, data
 def test_warmup_preserves_damage_until_per_line_validation():
     import socket
     import time
-    data = log_line('/tmp/MARKER').replace(b'MARKER', b'\xff') + log_line('/tmp/last')
+    data = _log_line('/tmp/MARKER').replace(b'MARKER', b'\xff') + _log_line('/tmp/last')
     reader, writer = socket.socketpair()
     try:
         reader.settimeout(2)

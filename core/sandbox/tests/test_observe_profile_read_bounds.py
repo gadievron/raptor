@@ -12,7 +12,7 @@ from core.sandbox import observe_profile as observe
 from core.security import capped_read
 
 
-def line(path):
+def _line(path):
     return json.dumps({
         "syscall": "openat", "path": path,
         "args": [-100, 0, 0], "observe": True,
@@ -21,7 +21,7 @@ def line(path):
 
 def test_growth_past_cap_refuses_the_entire_log(tmp_path, monkeypatch, caplog):
     path = tmp_path / observe.OBSERVE_FILENAME
-    original = line("/first") + b"\n"
+    original = _line("/first") + b"\n"
     path.write_bytes(original)
     monkeypatch.setattr(observe, "_MAX_OBSERVE_BYTES", len(original))
     real_fstat = os.fstat
@@ -29,7 +29,7 @@ def test_growth_past_cap_refuses_the_entire_log(tmp_path, monkeypatch, caplog):
     def grow(fd):
         metadata = real_fstat(fd)
         with path.open("ab") as output:
-            output.write(line("/last") + b"\n")
+            output.write(_line("/last") + b"\n")
         return metadata
 
     patch_module_attribute(monkeypatch, capped_read, 'os', "fstat", grow)
@@ -39,7 +39,7 @@ def test_growth_past_cap_refuses_the_entire_log(tmp_path, monkeypatch, caplog):
 
 @pytest.mark.parametrize("terminator", [b"", b"\n", b"\r\n"])
 def test_record_boundary_preserves_terminator_accounting(tmp_path, monkeypatch, terminator):
-    raw = line("/exact-limit")
+    raw = _line("/exact-limit")
     path = tmp_path / observe.OBSERVE_FILENAME
     path.write_bytes(raw + terminator)
     # Previous records counted CR but excluded LF from their byte cap.
@@ -50,8 +50,8 @@ def test_record_boundary_preserves_terminator_accounting(tmp_path, monkeypatch, 
 
 
 def test_large_record_is_skipped_without_hiding_neighbors(tmp_path, monkeypatch):
-    first, last = line("/first"), line("/last")
-    too_large = line("/" + "x" * 2000)
+    first, last = _line("/first"), _line("/last")
+    too_large = _line("/" + "x" * 2000)
     (tmp_path / observe.OBSERVE_FILENAME).write_bytes(
         first + b"\n" + too_large + b"\n" + last,
     )

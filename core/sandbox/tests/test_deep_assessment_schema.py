@@ -10,13 +10,13 @@ from core.sandbox import triage_deep as deep
 REPORT = {'signals': [{'type': 'known'}]}
 
 
-def parse(items):
+def _parse(items):
     return deep._parse_assessments(json.dumps({'assessments': items}), REPORT)
 
 
 @pytest.mark.parametrize('signal_type', [[], {}, ['known'], 1, None])
 def test_invalid_signal_type_is_dropped_without_hiding_later_item(signal_type):
-    assessments, _, dropped = parse([
+    assessments, _, dropped = _parse([
         {'signal_type': signal_type},
         {'signal_type': 'known', 'judgement': 'tool_noise', 'confidence': 0.7}])
     assert dropped == 1
@@ -26,13 +26,13 @@ def test_invalid_signal_type_is_dropped_without_hiding_later_item(signal_type):
 
 @pytest.mark.parametrize('judgement', [[], {}, ['tool_noise'], 1, None])
 def test_invalid_judgement_becomes_unclear(judgement):
-    assessments, _, dropped = parse([{'signal_type': 'known', 'judgement': judgement}])
+    assessments, _, dropped = _parse([{'signal_type': 'known', 'judgement': judgement}])
     assert dropped == 0
     assert assessments[0]['judgement'] == 'unclear'
 
 
 def test_integer_confidence_overflow_becomes_zero():
-    assessments, _, dropped = parse([{'signal_type': 'known', 'confidence': 10 ** 400}])
+    assessments, _, dropped = _parse([{'signal_type': 'known', 'confidence': 10 ** 400}])
     assert dropped == 0
     assert assessments[0]['confidence'] == 0.0
 

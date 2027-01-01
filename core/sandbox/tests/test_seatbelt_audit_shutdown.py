@@ -14,7 +14,7 @@ import pytest
 from core.sandbox import evidence, seatbelt_audit
 
 
-def records(tmp_path):
+def _records(tmp_path):
     path = tmp_path / evidence.AUDIT_SUBDIR / seatbelt_audit.DENIALS_FILE
     return path.read_bytes(), [json.loads(line) for line in path.read_bytes().splitlines()]
 
@@ -23,12 +23,12 @@ def test_concurrent_and_repeated_stops_finalise_only_once(tmp_path):
     streamer = seatbelt_audit.LogStreamer(tmp_path)
     with ThreadPoolExecutor(max_workers=4) as executor:
         list(executor.map(lambda _: streamer.stop(), range(8)))
-    before, parsed = records(tmp_path)
+    before, parsed = _records(tmp_path)
     assert len(parsed) == 1
     assert parsed[0]["type"] == "audit_summary"
     assert parsed[0]["reader_drained"] is True
     streamer.stop()
-    assert records(tmp_path)[0] == before
+    assert _records(tmp_path)[0] == before
     assert streamer._evidence is None
     with pytest.raises(RuntimeError, match="stopped"):
         streamer.start()
@@ -45,7 +45,7 @@ def test_signal_errors_do_not_skip_finalisation(tmp_path, signal):
     streamer._proc = proc
     streamer.stop()
     assert proc.stdout.closed
-    assert records(tmp_path)[1][-1]["type"] == "audit_summary"
+    assert _records(tmp_path)[1][-1]["type"] == "audit_summary"
     waits = proc.wait.call_count
     streamer.stop()
     assert proc.wait.call_count == waits
@@ -64,10 +64,10 @@ def test_summary_failure_still_closes_evidence(tmp_path, monkeypatch):
     with pytest.raises(OSError) as exc:
         os.fstat(fd)
     assert exc.value.errno == errno.EBADF
-    before, _ = records(tmp_path)
+    before, _ = _records(tmp_path)
     streamer._append_record({"type": "late"})
     streamer.stop()
-    assert records(tmp_path)[0] == before
+    assert _records(tmp_path)[0] == before
 
 
 def test_abandoned_reader_cannot_append_after_summary(tmp_path, monkeypatch, caplog):
@@ -106,7 +106,7 @@ def test_abandoned_reader_cannot_append_after_summary(tmp_path, monkeypatch, cap
         # Simulate expiry of the bounded join without a three-second test.
         monkeypatch.setattr(reader, "join", lambda timeout: None)
         streamer.stop()
-        before, parsed = records(tmp_path)
+        before, parsed = _records(tmp_path)
         assert parsed[-1]["reader_drained"] is False
         assert "capture is incomplete" in caplog.text
         assert stream.closed is False
@@ -114,7 +114,7 @@ def test_abandoned_reader_cannot_append_after_summary(tmp_path, monkeypatch, cap
         real_join(5)
         assert not reader.is_alive()
         assert stream.closed is True
-        assert records(tmp_path)[0] == before
+        assert _records(tmp_path)[0] == before
         assert streamer._budget.total_records_emitted == 0
         assert streamer._evidence is None
     finally:

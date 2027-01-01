@@ -34,7 +34,7 @@ def handle(tmp_path):
         owned.close(verify=False)
 
 
-def close_fault(monkeypatch, handle, error):
+def _close_fault(monkeypatch, handle, error):
     private = ModuleType('evidence_close_os')
     vars(private).update(vars(os))
     closed = []
@@ -54,7 +54,7 @@ def close_fault(monkeypatch, handle, error):
     return closed, private
 
 
-def forbid_inspection(private):
+def _forbid_inspection(private):
     def forbidden(*args, **kwargs):
         pytest.fail('finalized evidence descriptor was inspected or closed again')
     for name in ('stat', 'fstat', 'lseek', 'close'):
@@ -65,12 +65,12 @@ def forbid_inspection(private):
 @pytest.mark.parametrize('error_number', [errno.EIO, errno.ENOSPC], ids=['io', 'storage'])
 def test_close_error_returns_and_caches_failure(handle, monkeypatch, caplog, verify, error_number):
     before = handle.path.read_bytes()
-    closed, private = close_fault(monkeypatch, handle, OSError(error_number, 'close failed'))
+    closed, private = _close_fault(monkeypatch, handle, OSError(error_number, 'close failed'))
     assert handle.close(verify=verify) is False
     assert 'evidence close failed' in caplog.text
     assert closed == [handle.fd]
     assert handle.path.read_bytes() == before
-    forbid_inspection(private)
+    _forbid_inspection(private)
     assert handle.verify() is False
     assert handle.close() is False
     assert handle.write_record({'after': 'close'}) is False
@@ -80,12 +80,12 @@ def test_close_error_returns_and_caches_failure(handle, monkeypatch, caplog, ver
 @pytest.mark.parametrize('failure', [RuntimeError, KeyboardInterrupt])
 def test_interrupted_close_keeps_failed_verdict(handle, monkeypatch, verify, failure):
     error = failure('close interrupted')
-    closed, private = close_fault(monkeypatch, handle, error)
+    closed, private = _close_fault(monkeypatch, handle, error)
     with pytest.raises(failure) as raised:
         handle.close(verify=verify)
     assert raised.value is error
     assert closed == [handle.fd]
-    forbid_inspection(private)
+    _forbid_inspection(private)
     assert handle.verify() is False
     assert handle.close() is False
 
@@ -93,7 +93,7 @@ def test_interrupted_close_keeps_failed_verdict(handle, monkeypatch, verify, fai
 @pytest.mark.parametrize('failure', [RuntimeError, KeyboardInterrupt])
 def test_verification_error_survives_secondary_close_error(handle, monkeypatch, failure):
     error = failure('verification interrupted')
-    closed, private = close_fault(monkeypatch, handle, OSError(errno.EIO, 'secondary close failure'))
+    closed, private = _close_fault(monkeypatch, handle, OSError(errno.EIO, 'secondary close failure'))
 
     def fail():
         raise error
@@ -103,7 +103,7 @@ def test_verification_error_survives_secondary_close_error(handle, monkeypatch, 
         handle.close()
     assert raised.value is error
     assert closed == [handle.fd]
-    forbid_inspection(private)
+    _forbid_inspection(private)
     assert handle.verify() is False
     assert handle.close() is False
 
@@ -115,7 +115,7 @@ def test_verification_failure_survives_interrupted_close(
 ):
     primary = primary_type('owned verification failure')
     secondary = secondary_type('owned secondary close interruption')
-    closed, private = close_fault(monkeypatch, handle, secondary)
+    closed, private = _close_fault(monkeypatch, handle, secondary)
 
     def fail():
         raise primary
@@ -125,17 +125,17 @@ def test_verification_failure_survives_interrupted_close(
         handle.close()
     assert caught.value is primary
     assert closed == [handle.fd]
-    forbid_inspection(private)
+    _forbid_inspection(private)
     assert handle.verify() is False
     assert handle.close() is False
 
 
 def test_failed_verification_remains_failed_after_close_error(handle, monkeypatch):
     handle.path.write_bytes(b'')
-    closed, private = close_fault(monkeypatch, handle, OSError(errno.EIO, 'close failed'))
+    closed, private = _close_fault(monkeypatch, handle, OSError(errno.EIO, 'close failed'))
     assert handle.close() is False
     assert closed == [handle.fd]
-    forbid_inspection(private)
+    _forbid_inspection(private)
     assert handle.verify() is False
 
 
@@ -165,7 +165,7 @@ def test_close_failure_reaches_authenticated_parent_summary(tmp_path, monkeypatc
         owned = summary._evidence_handle
         assert owned is not None
         with monkeypatch.context() as scoped:
-            closed, _ = close_fault(scoped, owned, OSError(errno.EIO, 'evidence writeback failed'))
+            closed, _ = _close_fault(scoped, owned, OSError(errno.EIO, 'evidence writeback failed'))
             if deactivate:
                 summary.set_active_run_dir(None)
             result = summary.summarize_and_write(run)

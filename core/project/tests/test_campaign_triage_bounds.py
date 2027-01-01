@@ -34,7 +34,7 @@ def escape(command):
     return {"type": "seccomp", "cmd": command}
 
 
-def assert_refusal(result, reason, severity):
+def _assert_refusal(result, reason, severity):
     assert result["integrity"] == "degraded"
     assert result["campaign_severity"] == severity
     assert result["aggregation"]["complete"] is False
@@ -51,7 +51,7 @@ def test_run_path_overflow_refuses_before_evidence_reads(runs, monkeypatch):
         pytest.fail("over-budget input must be refused before reading evidence")
     monkeypatch.setattr(campaign, "_read_entry", unexpected_read)
     result = _correlate_sandbox_triage(directories)
-    assert_refusal(result, "run-path", "elevated")
+    _assert_refusal(result, "run-path", "elevated")
     assert result["aggregation"]["runs_considered"] == 0
 
 
@@ -92,7 +92,7 @@ def test_overflow_preserves_known_attack_and_stops_reading(
         return read(directory)
     monkeypatch.setattr(campaign, "_read_entry", checked_read)
     result = campaign.correlate_campaign(directories)
-    assert_refusal(result, reason, "critical")
+    _assert_refusal(result, reason, "critical")
     assert seen == directories[:expected_reads]
     assert result["aggregation"]["runs_considered"] == expected_reads
 

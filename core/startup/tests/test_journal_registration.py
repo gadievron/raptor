@@ -59,47 +59,47 @@ def asked(account, monkeypatch):
     return questions
 
 
-def private_directory(path):
+def _private_directory(path):
     for directory in (*reversed(path.parents), path):
         if not directory.exists():
             directory.mkdir(mode=0o700)
     return path
 
 
-def config(home):
-    return private_directory(home / ".config/raptor")
+def _config(home):
+    return _private_directory(home / ".config/raptor")
 
 
-def store(home):
-    return private_directory(home / ".local/share/raptor")
+def _store(home):
+    return _private_directory(home / ".local/share/raptor")
 
 
-def private_file(path, content=b""):
+def _private_file(path, content=b""):
     path.write_bytes(content)
     path.chmod(0o600)
     return path
 
 
-def material(home):
+def _material(home):
     """A usable key with its lock, as a running RAPTOR leaves them."""
-    leaf = store(home)
-    private_file(leaf / ".journal-mac.lock")
-    return private_file(leaf / "journal-mac.key", b"k" * 32)
+    leaf = _store(home)
+    _private_file(leaf / ".journal-mac.lock")
+    return _private_file(leaf / "journal-mac.key", b"k" * 32)
 
 
-def registered(home):
-    return private_file(config(home) / "journal-owner.json", json.dumps(
+def _registered(home):
+    return _private_file(_config(home) / "journal-owner.json", json.dumps(
         {"version": 1, "journal_data_home": str(home / ".local/share")}).encode())
 
 
-def state(path):
+def _state(path):
     info = path.lstat()  # Everything except atime, which reading may change.
     return (info.st_mode, info.st_ino, info.st_nlink, info.st_uid, info.st_size,
             info.st_mtime_ns, info.st_ctime_ns)
 
 
-def tree(home):
-    return {str(path.relative_to(home)): state(path) for path in home.rglob("*")}
+def _tree(home):
+    return {str(path.relative_to(home)): _state(path) for path in home.rglob("*")}
 
 
 def test_fresh_account_registers_default_once(account, asked):
@@ -109,14 +109,14 @@ def test_fresh_account_registers_default_once(account, asked):
         ".config", ".config/raptor", ".local", ".local/share", ".local/share/raptor",
         ".local/share/raptor/journal-mac.key", ".local/share/raptor/.journal-mac.lock",
         ".config/raptor/journal-owner.json"]]
-    assert sorted(tree(account)) == sorted(asked[0])
+    assert sorted(_tree(account)) == sorted(asked[0])
     path = account / ".config/raptor/journal-owner.json"
     assert json.loads(path.read_text()) == {"version": 1, "journal_data_home": root}
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     key = account / ".local/share/raptor/journal-mac.key"
-    before = state(path), key.read_bytes()
+    before = _state(path), key.read_bytes()
     assert registration.register_journal_root() == (root, False)
-    assert (state(path), key.read_bytes()) == before
+    assert (_state(path), key.read_bytes()) == before
     assert len(asked) == 1  # Nothing to create, so nothing to confirm.
 
 
@@ -126,7 +126,7 @@ def test_refused_confirmation_creates_nothing(account, monkeypatch):
     monkeypatch.setattr(registration, "_confirm", refuse)
     with pytest.raises(Refused, match="no"):
         registration.register_journal_root()
-    assert tree(account) == {}
+    assert _tree(account) == {}
 
 
 def test_confirmation_needs_the_foreground(monkeypatch):
@@ -147,11 +147,11 @@ def test_confirmation_needs_the_foreground(monkeypatch):
 
 
 def test_inherited_environment_cannot_choose_the_root(account, asked, tmp_path, monkeypatch):
-    other = private_directory(tmp_path / "other")
+    other = _private_directory(tmp_path / "other")
     monkeypatch.setenv("XDG_DATA_HOME", str(other))
     with pytest.raises(Refused, match="data home"):
         registration.register_journal_root()
-    assert tree(account) == tree(other) == {} and asked == []
+    assert _tree(account) == _tree(other) == {} and asked == []
     assert registration.register_journal_root(str(other)) == (str(other), True)
 
 
@@ -159,7 +159,7 @@ def test_other_home_does_not_match_the_account(account, asked, tmp_path, monkeyp
     monkeypatch.setenv("HOME", str(tmp_path))
     with pytest.raises(Refused, match="home directory is"):
         registration.register_journal_root()
-    assert tree(account) == {} and asked == []
+    assert _tree(account) == {} and asked == []
 
 
 @pytest.mark.parametrize("home", ["relative", "", None])
@@ -172,7 +172,7 @@ def test_unusable_home_refuses_before_anything_is_created(account, asked, monkey
         monkeypatch.setenv("HOME", home)
     with pytest.raises(RootStoreRefused, match="absolute HOME"):
         registration.register_journal_root(root)
-    assert tree(account) == {} and asked == []
+    assert _tree(account) == {} and asked == []
 
 
 def test_root_account_refuses(account, asked, monkeypatch):
@@ -180,7 +180,7 @@ def test_root_account_refuses(account, asked, monkeypatch):
                         lambda **_: SimpleNamespace(uid=0, gid=0, home=str(account)))
     with pytest.raises(Refused, match="root account"):
         registration.register_journal_root()
-    assert tree(account) == {} and asked == []
+    assert _tree(account) == {} and asked == []
 
 
 def test_missing_custom_root_is_not_created(account, asked, monkeypatch):
@@ -189,20 +189,20 @@ def test_missing_custom_root_is_not_created(account, asked, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(root))
     with pytest.raises(Refused, match="data does not exist"):
         registration.register_journal_root(str(root))
-    private_directory(root.parent)
+    _private_directory(root.parent)
     with pytest.raises(Refused, match="custom does not exist"):
         registration.register_journal_root(str(root))
-    assert sorted(tree(account)) == ["data"] and asked == []
+    assert sorted(_tree(account)) == ["data"] and asked == []
 
 
 @pytest.mark.parametrize("kind", [
     "symlink", "dangling", "directory", "invalid", "other-root", "mode", "linked"])
 def test_occupied_registration_is_never_replaced(account, asked, tmp_path, kind):
-    path = config(account) / "journal-owner.json"
+    path = _config(account) / "journal-owner.json"
     good = json.dumps({"version": 1, "journal_data_home": str(account / ".local/share")})
     outside = tmp_path / "outside"
     if kind in ("symlink", "linked"):
-        private_file(outside, good.encode())
+        _private_file(outside, good.encode())
     if kind in ("symlink", "dangling"):
         path.symlink_to(outside)
     elif kind == "linked":
@@ -213,17 +213,17 @@ def test_occupied_registration_is_never_replaced(account, asked, tmp_path, kind)
         path.write_text({"invalid": "{", "mode": good, "other-root": json.dumps(
             {"version": 1, "journal_data_home": str(tmp_path)})}[kind])
         path.chmod(0o644 if kind == "mode" else 0o600)
-    before = tree(account)
+    before = _tree(account)
     expected = {"symlink": OSError, "dangling": OSError, "mode": FilePermissionRefused,
                 "linked": FilePermissionRefused}
     with pytest.raises(expected.get(kind, RootStoreRefused)):
         registration.register_journal_root()
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
 
 
 @pytest.mark.parametrize("mode", [0o000, 0o500, 0o755])
 def test_unusable_config_directory_refuses(account, asked, mode):
-    directory = config(account)
+    directory = _config(account)
     directory.chmod(mode)
     try:
         with pytest.raises((PermissionError, Refused)):
@@ -231,12 +231,12 @@ def test_unusable_config_directory_refuses(account, asked, mode):
         assert stat.S_IMODE(directory.stat().st_mode) == mode
     finally:
         directory.chmod(0o700)
-    assert sorted(tree(account)) == [".config", ".config/raptor"] and asked == []
+    assert sorted(_tree(account)) == [".config", ".config/raptor"] and asked == []
 
 
 @pytest.mark.parametrize("mode", [0o500, 0o750, 0o755])
 def test_data_directory_must_be_exactly_private(account, asked, mode):
-    directory = store(account)
+    directory = _store(account)
     directory.chmod(mode)
     with pytest.raises(Refused, match="share/raptor must belong to you with mode 0700"):
         registration.register_journal_root()
@@ -245,7 +245,7 @@ def test_data_directory_must_be_exactly_private(account, asked, mode):
 
 @pytest.mark.parametrize("parent", [".config", ".local/share"])
 def test_unsafe_directory_from_a_racing_creator_refuses(account, asked, monkeypatch, parent):
-    private_directory(account / parent)
+    _private_directory(account / parent)
     inode = (account / parent).stat().st_ino
     mkdir = os.mkdir
 
@@ -264,7 +264,7 @@ def test_unsafe_directory_from_a_racing_creator_refuses(account, asked, monkeypa
 @pytest.mark.parametrize("name", [".config", ".local"])
 @pytest.mark.parametrize("problem", ["group-write", "other-write", "setgid", "owner"])
 def test_unsafe_ancestor_refuses(account, asked, monkeypatch, name, problem):
-    private_directory(account / name / ("raptor" if name == ".config" else "share"))
+    _private_directory(account / name / ("raptor" if name == ".config" else "share"))
     ancestor = account / name
     if problem == "owner":
         inode, fstat = ancestor.stat().st_ino, os.fstat
@@ -277,10 +277,10 @@ def test_unsafe_ancestor_refuses(account, asked, monkeypatch, name, problem):
         monkeypatch.setattr(os, "fstat", foreign)
     else:
         ancestor.chmod({"group-write": 0o720, "other-write": 0o702, "setgid": 0o2700}[problem])
-    before = tree(account)
+    before = _tree(account)
     with pytest.raises(Refused, match=f"{name} must belong to you or root"):
         registration.register_journal_root()
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
 
 
 @pytest.mark.parametrize("name", [".config", ".local"])
@@ -292,14 +292,14 @@ def test_linked_ancestor_refuses(account, asked, tmp_path, name, dangling):
     (account / name).symlink_to(outside)
     with pytest.raises(OSError):
         registration.register_journal_root()
-    assert sorted(tree(account)) == [name] and asked == []
+    assert sorted(_tree(account)) == [name] and asked == []
     assert outside.exists() is not dangling
 
 
 def test_unusable_key_blocks_publication_and_survives(account, asked, monkeypatch):
     def unreadable(**_):
         raise OSError("unreadable")
-    key = material(account)
+    key = _material(account)
     key.write_bytes(b"\xff" * 32)
     key.chmod(0o400)
     monkeypatch.setattr("core.coverage.journal_mac.existing_key_verification", unreadable)
@@ -313,15 +313,15 @@ def test_unusable_key_blocks_publication_and_survives(account, asked, monkeypatc
 @pytest.mark.parametrize("already", [False, True])
 def test_key_of_the_wrong_length_is_refused_before_asking(account, asked, size, already):
     # What a kill or a full disk leaves while the key is being written.
-    key = material(account)
+    key = _material(account)
     key.write_bytes(b"k" * size)
     if already:
-        registered(account)
-    before = tree(account)
+        _registered(account)
+    before = _tree(account)
     with pytest.raises(Refused, match=f"has {size} bytes instead of 32") as refusal:
         registration.register_journal_root()
     assert str(key) in str(refusal.value) and "backup" in str(refusal.value)
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
     key.unlink()  # The remedy works, unless a registration says the key is lost.
     if not already:
         assert registration.register_journal_root()[1] is True
@@ -329,7 +329,7 @@ def test_key_of_the_wrong_length_is_refused_before_asking(account, asked, size, 
 
 def test_key_cut_short_during_creation_is_reported_with_its_size(account, asked, monkeypatch):
     def cut():
-        private_file(store(account) / "journal-mac.key", b"k" * 16)
+        _private_file(_store(account) / "journal-mac.key", b"k" * 16)
         return False
     monkeypatch.setattr("core.coverage.journal_mac.key_usable", cut)
     with pytest.raises(Refused, match="has 16 bytes instead of 32"):
@@ -373,8 +373,8 @@ def test_failed_sync_publishes_nothing(account, asked, monkeypatch):
 def test_file_system_without_unnamed_files_is_refused_before_asking(
         account, asked, monkeypatch, existing):
     if existing:
-        private_directory(account / existing)
-    before, real = tree(account), os.open
+        _private_directory(account / existing)
+    before, real = _tree(account), os.open
 
     def unsupported(path, flags, *args, **kwargs):
         if flags & os.O_TMPFILE == os.O_TMPFILE:
@@ -384,11 +384,11 @@ def test_file_system_without_unnamed_files_is_refused_before_asking(
     with pytest.raises(Refused, match="O_TMPFILE") as refusal:
         registration.register_journal_root()
     assert f"in {account / existing} (" in str(refusal.value)
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
 
 
 def test_key_that_vanishes_during_the_question_is_not_created(account, monkeypatch):
-    key = material(account)
+    key = _material(account)
     (key.parent / ".journal-mac.lock").unlink()
     use, writers = journal_mac._journal_material_use, []
 
@@ -412,14 +412,14 @@ def test_only_an_internal_confirmer_that_returns_true_approves(account, answer):
 
     def confirmer(question):
         questions.append(question)
-        assert tree(account) == {}
+        assert _tree(account) == {}
         return answer
     if answer is True:
         assert registration.register_journal_root(confirmer=confirmer)[1] is True
     else:
         with pytest.raises(Refused, match="not confirmed. Nothing was created"):
             registration.register_journal_root(confirmer=confirmer)
-        assert tree(account) == {}
+        assert _tree(account) == {}
     [question] = questions
     assert f"  {account}/.config/raptor/journal-owner.json" in question.splitlines()
 
@@ -429,10 +429,10 @@ def test_interrupted_question_creates_nothing(account):
         raise KeyboardInterrupt
     with pytest.raises(Refused, match="interrupted. Nothing was created"):
         registration.register_journal_root(confirmer=interrupt)
-    assert tree(account) == {}
+    assert _tree(account) == {}
 
 
-def damage(home, kind):
+def _damage(home, kind):
     if kind == "hard link":
         (home / "second").hardlink_to(home / ".local/share/raptor/journal-mac.key")
     else:
@@ -443,20 +443,20 @@ def damage(home, kind):
 @pytest.mark.parametrize("kind", ["hard link", "readable subfolder"])
 @pytest.mark.parametrize("already", [False, True])
 def test_store_that_record_refuses_is_refused_before_asking(account, asked, kind, already):
-    material(account)
+    _material(account)
     if already:
-        registered(account)
-    damage(account, kind)
-    before = tree(account)
+        _registered(account)
+    _damage(account, kind)
+    before = _tree(account)
     with pytest.raises(Refused, match="record would refuse"):
         registration.register_journal_root()
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
 
 
 @pytest.mark.parametrize("kind", ["hard link", "readable subfolder"])
 def test_store_damaged_during_the_question_is_not_registered(account, monkeypatch, kind):
-    material(account)
-    monkeypatch.setattr(registration, "_confirm", lambda *_, **__: damage(account, kind))
+    _material(account)
+    monkeypatch.setattr(registration, "_confirm", lambda *_, **__: _damage(account, kind))
     with pytest.raises(Refused, match="record would refuse"):
         registration.register_journal_root()
     assert list((account / ".config/raptor").iterdir()) == []
@@ -470,12 +470,12 @@ def test_key_that_record_cannot_read_is_not_registered(account, asked, monkeypat
 
 
 def test_registered_key_that_was_lost_is_never_replaced(account, asked):
-    material(account).unlink()
-    path = registered(account)
-    before = tree(account)
+    _material(account).unlink()
+    path = _registered(account)
+    before = _tree(account)
     with pytest.raises(Refused, match="already registered, but the journal key .* is missing"):
         registration.register_journal_root()
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
     # The remedy in the message works, and only the operator can apply it.
     path.unlink()
     assert registration.register_journal_root()[1] is True
@@ -493,12 +493,12 @@ def test_results_signed_with_a_lost_key_block_a_new_one(account, asked, tmp_path
     path.write_text('{"verdict": "clean"}\n{"verdict": "clean", "integrity": "00"}\n')
     with pytest.raises(Refused, match="signed with an earlier key") as refusal:
         registration.register_journal_root()
-    assert str(path) in str(refusal.value) and tree(account) == {} and asked == []
+    assert str(path) in str(refusal.value) and _tree(account) == {} and asked == []
 
 
 def test_shared_lock_and_unsigned_results_do_not_block_a_first_key(account, asked, tmp_path):
     # Building a checklist leaves this lock without ever creating a journal key.
-    material(account).unlink()
+    _material(account).unlink()
     path = tmp_path / "out/run/review-journal.jsonl"
     path.parent.mkdir(parents=True)
     path.write_text('{"verdict": "clean"}\n')
@@ -533,7 +533,7 @@ def test_unreadable_results_never_count_as_none(account, asked, tmp_path, unread
     with pytest.raises(Refused, match="could not be checked for results") as refusal:
         registration.register_journal_root()
     assert str(tmp_path / place) in str(refusal.value)
-    assert tree(account) == {} and asked == []
+    assert _tree(account) == {} and asked == []
 
 
 def test_folder_that_can_be_entered_but_not_listed_never_counts_as_empty(
@@ -544,7 +544,7 @@ def test_folder_that_can_be_entered_but_not_listed_never_counts_as_empty(
     projects.chmod(0o300)
     with pytest.raises(Refused, match="could not be checked for results") as refusal:
         registration.register_journal_root()
-    assert str(projects) in str(refusal.value) and tree(account) == {} and asked == []
+    assert str(projects) in str(refusal.value) and _tree(account) == {} and asked == []
 
 
 @pytest.mark.parametrize("content", ["{", "[]", "{}", '{"output_dir": ""}', '{"output_dir": 1}'])
@@ -554,7 +554,7 @@ def test_corrupt_project_record_is_refused(account, asked, tmp_path, content):
     record.write_text(content)
     with pytest.raises(Refused, match="could not be checked for results") as refusal:
         registration.register_journal_root()
-    assert str(record) in str(refusal.value) and tree(account) == {} and asked == []
+    assert str(record) in str(refusal.value) and _tree(account) == {} and asked == []
 
 
 @pytest.mark.parametrize("kind", ["fifo", "symlink", "directory"])
@@ -572,7 +572,7 @@ def test_results_that_are_not_regular_files_are_refused(account, asked, tmp_path
         path.mkdir()
     with pytest.raises(Refused, match="is not a regular file"):
         registration.register_journal_root()
-    assert tree(account) == {} and asked == []
+    assert _tree(account) == {} and asked == []
 
 
 def test_missing_result_folders_are_named_in_the_question(account, tmp_path):
@@ -589,7 +589,7 @@ def test_missing_result_folders_are_named_in_the_question(account, tmp_path):
     for expected in (str(tmp_path / "gone"), str(tmp_path / "out/unmounted"),
                      f"somewhere (from {projects / 'near.json'})"):
         assert f"  {expected}" in lines
-    assert tree(account) == {}
+    assert _tree(account) == {}
 
 
 def test_result_folder_that_goes_missing_during_the_question_refuses(account, tmp_path):
@@ -611,15 +611,15 @@ def test_looking_for_signed_results_creates_nothing(account, tmp_path, monkeypat
 
 
 def test_missing_data_directory_of_a_registration_is_a_lost_key(account, asked):
-    registered(account)
+    _registered(account)
     with pytest.raises(Refused, match="journal-mac.key is missing"):
         registration.register_journal_root()
     assert not (account / ".local").exists() and asked == []
 
 
 def test_missing_lock_is_the_only_thing_created(account, asked):
-    key = material(account)
-    registered(account)
+    key = _material(account)
+    _registered(account)
     lock = key.parent / ".journal-mac.lock"
     lock.unlink()
     assert registration.register_journal_root()[1] is False
@@ -628,7 +628,7 @@ def test_missing_lock_is_the_only_thing_created(account, asked):
 
 
 def test_only_the_listed_paths_are_created(account, monkeypatch):
-    key = material(account)
+    key = _material(account)
     lock = key.parent / ".journal-mac.lock"
     monkeypatch.setattr(registration, "_confirm", lambda *_, **__: lock.unlink())
     with pytest.raises(Refused, match="changed while waiting"):
@@ -638,13 +638,13 @@ def test_only_the_listed_paths_are_created(account, monkeypatch):
 
 
 def test_readable_models_configuration_is_refused_before_asking(account, asked, monkeypatch):
-    models = private_file(config(account) / "models.json", b'{"models": []}')
+    models = _private_file(_config(account) / "models.json", b'{"models": []}')
     models.chmod(0o644)
     monkeypatch.setenv("RAPTOR_CONFIG", str(models))
-    before = tree(account)
+    before = _tree(account)
     with pytest.raises(Refused, match="models configuration"):
         registration.register_journal_root()
-    assert tree(account) == before and asked == []
+    assert _tree(account) == before and asked == []
 
 
 def test_strict_reader_checks_the_published_file(account, asked, tmp_path, monkeypatch):
@@ -663,12 +663,12 @@ def test_caller_umask_does_not_change_the_modes(account, asked, umask):
         assert os.umask(umask) == umask
     finally:
         os.umask(before)
-    assert {stat.S_IMODE(mode) for mode, *_ in tree(account).values()} == {0o600, 0o700}
+    assert {stat.S_IMODE(mode) for mode, *_ in _tree(account).values()} == {0o600, 0o700}
 
 
 @pytest.fixture
 def directory(account):
-    fd = os.open(config(account), os.O_RDONLY | os.O_DIRECTORY)
+    fd = os.open(_config(account), os.O_RDONLY | os.O_DIRECTORY)
     yield fd
     os.close(fd)
 
@@ -684,10 +684,10 @@ def test_publication_refuses_any_occupied_name(account, directory, tmp_path, kin
         path.mkdir()
     else:
         path.symlink_to(outside)
-    before = state(path)
+    before = _state(path)
     with pytest.raises(FileExistsError):
         registration._publish(directory, "/root")
-    assert state(path) == before and os.listdir(path.parent) == ["journal-owner.json"]
+    assert _state(path) == before and os.listdir(path.parent) == ["journal-owner.json"]
     if kind == "dangling":
         assert not outside.exists()
     elif kind != "directory":
@@ -758,7 +758,7 @@ def test_register_waits_for_another_one_then_gives_up(account, asked, directory,
     with pytest.raises(Refused, match="still running"):
         registration.register_journal_root()
     assert time.monotonic() - started >= 0.2
-    assert sorted(tree(account)) == [".config", ".config/raptor"]
+    assert sorted(_tree(account)) == [".config", ".config/raptor"]
     fcntl.flock(directory, fcntl.LOCK_UN)
     assert registration.register_journal_root()[1] is True
 
@@ -766,8 +766,8 @@ def test_register_waits_for_another_one_then_gives_up(account, asked, directory,
 def test_refusals_name_the_item_and_its_remedy(account, monkeypatch):
     root = str(account / ".local/share")
     monkeypatch.setenv("XDG_DATA_HOME", root)
-    key = material(account)
-    path = registered(account)
+    key = _material(account)
+    path = _registered(account)
     explain = registration.explain_refusal
     # main passes the Path that the strict reader selected.
     assert explain(root) is None and explain(Path(root)) is None
@@ -805,14 +805,14 @@ def test_refusals_name_the_item_and_its_remedy(account, monkeypatch):
 
 @pytest.mark.parametrize("kind", ["files", "folders", "depth"])
 def test_too_large_a_store_gets_advice_that_fits(account, asked, kind):
-    material(account)
-    many = store(account) / "sessions.d"
+    _material(account)
+    many = _store(account) / "sessions.d"
     many.mkdir(mode=0o700)
     if kind == "depth":
-        private_directory(many / "/".join("abcdefghi"))
+        _private_directory(many / "/".join("abcdefghi"))
     for index in range({"files": 126, "folders": 63, "depth": 0}[kind]):
         path = many / str(index)
-        path.mkdir(mode=0o700) if kind == "folders" else private_file(path)
+        path.mkdir(mode=0o700) if kind == "folders" else _private_file(path)
     with pytest.raises(Refused, match={
             "files": "holds 129 files and folders, and record accepts at most 128",
             "folders": "holds 65 folders, and record accepts at most 64",

@@ -10,7 +10,7 @@ from core.testing.module_bindings import patch_module_attribute
 from core.sandbox import calibrate as cal
 
 
-def profile_dict():
+def _profile_dict():
     return {
         "binary_path": "/tool", "binary_sha256": "hash",
         "env_signature": "env", "captured_at": "timestamp",
@@ -27,7 +27,7 @@ def profile_dict():
 ])
 @pytest.mark.parametrize("value", [None, 42, [], {}])
 def test_identity_fields_require_strings(field, value):
-    profile = profile_dict()
+    profile = _profile_dict()
     profile[field] = value
     with pytest.raises(TypeError):
         cal.SandboxProfile.from_json(json.dumps(profile))
@@ -38,7 +38,7 @@ def test_identity_fields_require_strings(field, value):
 ])
 @pytest.mark.parametrize("value", ["example.test", {}, None, [42], [None]])
 def test_collection_fields_require_string_lists(field, value):
-    profile = profile_dict()
+    profile = _profile_dict()
     profile[field] = value
     with pytest.raises(TypeError):
         cal.SandboxProfile.from_json(json.dumps(profile))
@@ -46,7 +46,7 @@ def test_collection_fields_require_string_lists(field, value):
 
 @pytest.mark.parametrize("value", [True, None, "1", 1.0])
 def test_schema_version_requires_an_integer(value):
-    profile = profile_dict()
+    profile = _profile_dict()
     profile["cache_version"] = value
     with pytest.raises(TypeError):
         cal.SandboxProfile.from_json(json.dumps(profile))
@@ -60,14 +60,14 @@ def test_schema_version_requires_an_integer(value):
     [{"ip": "127.0.0.1", "port": 443, "family": []}],
 ])
 def test_connection_fields_are_validated(value):
-    profile = profile_dict()
+    profile = _profile_dict()
     profile["connect_targets"] = value
     with pytest.raises(TypeError):
         cal.SandboxProfile.from_json(json.dumps(profile))
 
 
 def test_missing_optional_fields_preserve_defaults():
-    profile = profile_dict()
+    profile = _profile_dict()
     required = {field: profile[field] for field in (
         "binary_path", "binary_sha256", "env_signature", "captured_at",
     )}
@@ -81,7 +81,7 @@ def test_missing_optional_fields_preserve_defaults():
 def test_corrupt_field_is_a_cache_miss(tmp_path, monkeypatch):
     monkeypatch.setattr(cal, "_CACHE_DIR", tmp_path)
     path = cal._cache_path_for("fingerprint")
-    profile = profile_dict()
+    profile = _profile_dict()
     profile["proxy_hosts"] = "example.test"
     path.write_text(json.dumps(profile))
     assert cal._load_from_cache("fingerprint") is None

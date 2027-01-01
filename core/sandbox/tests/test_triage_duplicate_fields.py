@@ -34,7 +34,7 @@ def test_whole_json_refuses_duplicates(tmp_path, text):
     assert triage._load_json(path) is None
 
 
-def duplicate(record, field, earlier):
+def _duplicate(record, field, earlier):
     return '{' + json.dumps(field) + ':' + json.dumps(earlier) + ',' + json.dumps(record)[1:]
 
 
@@ -56,7 +56,7 @@ def test_ambiguous_signed_artifact_cannot_verify(tmp_path, artifact):
         record['mac'] = mac.mint(mac.proxy_events_count_fields(0, [], binding))
         name, field, earlier, integrity = triage.PROXY_EVENTS_COUNT_FILENAME, 'count', 1, 'proxy_events'
     assert record['mac']
-    (run / name).write_text(duplicate(record, field, earlier))
+    (run / name).write_text(_duplicate(record, field, earlier))
     report = triage.triage_run(run, allow_legacy=False)
     assert report is not None
     assert report['inputs']['integrity'][integrity] == triage._INTEGRITY_TAMPERED
@@ -76,7 +76,7 @@ def test_stream_discards_ambiguity_and_retains_verified_peers(tmp_path, monkeypa
     if nested:
         ambiguous = json.dumps(records[1])[:-1] + ',"metadata":{"detail":1,"detail":2}}'
     else:
-        ambiguous = duplicate(records[1], 'host', 'earlier.test')
+        ambiguous = _duplicate(records[1], 'host', 'earlier.test')
     path = run / triage.PROXY_EVENTS_FILENAME
     path.write_text(json.dumps(records[0]) + '\n' + ambiguous + '\n' + json.dumps(records[2]) + '\n')
     # Copy the consumer OS binding; chunk injection must not affect others.

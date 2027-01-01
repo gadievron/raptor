@@ -8,7 +8,7 @@ import pytest
 from core.sandbox import parser_jail as jail
 
 
-def read_ready(value):
+def _read_ready(value):
     payload = json.dumps(value).encode()
     with ExitStack() as cleanup:
         reader, writer = socket.socketpair()
@@ -33,7 +33,7 @@ def read_ready(value):
         'nonstring-limit', 'object-error'])
 def test_ready_rejects_malformed_consumed_metadata(value):
     with pytest.raises(jail._ProtocolError):
-        read_ready(value)
+        _read_ready(value)
 
 
 @pytest.mark.parametrize('value', [
@@ -46,4 +46,4 @@ def test_ready_rejects_malformed_consumed_metadata(value):
 ], ids=['confined', 'degraded', 'empty-limits', 'partial-limits',
         'refused', 'null-error', 'reason'])
 def test_ready_preserves_supported_metadata(value):
-    assert read_ready(value) == value
+    assert _read_ready(value) == value

@@ -18,13 +18,13 @@ def refuse(ctx, cfg):
     raise ValueError("late_joern_continuation_deferred")
 
 
-def report_of(result, out):
+def _report_of(result, out):
     return generate_report(out, processing_limitations=list(result.processing_limitations))["completeness"]
 
 
-def assert_reported(result, out):
+def _assert_reported(result, out):
     assert result.processing_limitations.count(availability.RE_REVIEW_INCOMPLETE) == 1
-    completeness = report_of(result, out)
+    completeness = _report_of(result, out)
     assert availability.RE_REVIEW_INCOMPLETE in completeness["missing"]
     assert completeness["partial"] is True
 
@@ -49,7 +49,7 @@ def joern_pass(monkeypatch, tmp_path, reviewer):
 def test_a_refused_joern_re_review_is_reported(monkeypatch, tmp_path):
     result, prior = joern_pass(monkeypatch, tmp_path, refuse)
     assert result.outcomes == [prior]
-    assert_reported(result, tmp_path)
+    _assert_reported(result, tmp_path)
 
 
 def test_a_completed_joern_re_review_is_not(monkeypatch, tmp_path):
@@ -62,7 +62,7 @@ def test_a_refused_disagreement_re_review_is_reported(actual):  # noqa: F811
     _, cfg, runtime, _, result, prior, _, run = actual
     run(refuse)
     assert result.outcomes[0] is prior and not runtime._active
-    assert_reported(result, cfg.out_dir)
+    _assert_reported(result, cfg.out_dir)
 
 
 def test_a_disagreement_re_review_without_a_runtime_is_reported_too(actual, monkeypatch):  # noqa: F811
@@ -70,7 +70,7 @@ def test_a_disagreement_re_review_without_a_runtime_is_reported_too(actual, monk
     disagreements = run.__closure__[[*run.__code__.co_freevars].index("disagreement")].cell_contents
     orch._re_review_disagreements([disagreements], result, cfg, refuse, checklist, None, {}, 0, None)
     assert result.outcomes[0] is prior
-    assert_reported(result, cfg.out_dir)
+    _assert_reported(result, cfg.out_dir)
 
 
 @pytest.mark.slow
@@ -89,7 +89,7 @@ def test_a_refused_live_sink_re_review_is_reported(tmp_path, monkeypatch):
     # The runtime itself refuses the second dispatch to a plain callback.
     assert calls == ["caller"]
     assert result.outcomes[0].body == "Initial assessment"
-    assert_reported(result, config.out_dir)
+    _assert_reported(result, config.out_dir)
 
 
 @pytest.mark.parametrize("name", [

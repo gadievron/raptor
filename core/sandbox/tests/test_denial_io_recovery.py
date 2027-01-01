@@ -33,7 +33,7 @@ def isolated_run(tmp_path, monkeypatch):
             monkeypatch.undo()
 
 
-def deny(cmd='test command'):
+def _deny(cmd='test command'):
     summary.record_denial(cmd, 1, 'network', host='example.test')
 
 
@@ -54,12 +54,12 @@ def test_open_retry_obeys_backoff_and_keeps_loss_flag(tmp_path, monkeypatch):
     monkeypatch.setattr(summary, '_monotonic', lambda: clock[0], raising=False)
     monkeypatch.setattr(evidence.EvidenceFile, 'open', staticmethod(open_once_failed))
     summary.set_active_run_dir(tmp_path)
-    deny('lost first')
+    _deny('lost first')
     clock[0] = 0.5
-    deny('backing off')
+    _deny('backing off')
     assert attempts == [0.0]
     clock[0] = 1.1
-    deny('recovered')
+    _deny('recovered')
     assert attempts == [0.0, 1.1]
     result = summary.summarize_and_write(tmp_path)
     assert result['total_denials'] == 1
@@ -68,7 +68,7 @@ def test_open_retry_obeys_backoff_and_keeps_loss_flag(tmp_path, monkeypatch):
     assert summary.get_evidence_write_failure(tmp_path)
     report = triage.triage_run(tmp_path, allow_legacy=False)
     assert report['inputs']['integrity']['sandbox_summary'] == triage._INTEGRITY_TAMPERED
-    deny('later batch')
+    _deny('later batch')
     assert summary.summarize_and_write(tmp_path)['evidence_write_failure'] is True
 
 
@@ -84,9 +84,9 @@ def test_new_run_resets_open_retry_deadline(tmp_path, monkeypatch):
     monkeypatch.setattr(summary, '_monotonic', lambda: 0.0, raising=False)
     monkeypatch.setattr(evidence.EvidenceFile, 'open', staticmethod(refuse_first))
     summary.set_active_run_dir(first)
-    deny()
+    _deny()
     summary.set_active_run_dir(second)
-    deny()
+    _deny()
     result = summary.summarize_and_write(second)
     assert result['total_denials'] == 1
     assert 'evidence_write_failure' not in result
@@ -97,7 +97,7 @@ def test_new_run_resets_open_retry_deadline(tmp_path, monkeypatch):
 def test_open_failure_without_disk_artifacts_still_reports(tmp_path, monkeypatch):
     summary.set_active_run_dir(tmp_path)
     monkeypatch.setattr(evidence.EvidenceFile, 'open', staticmethod(fail_open))
-    deny()
+    _deny()
     assert not (tmp_path / summary.SUMMARY_FILE).exists()
     report = triage.triage_run(tmp_path, allow_legacy=False)
     assert report is not None
@@ -107,7 +107,7 @@ def test_open_failure_without_disk_artifacts_still_reports(tmp_path, monkeypatch
 def test_empty_failure_summary_retries_and_is_idempotent(tmp_path, monkeypatch):
     summary.set_active_run_dir(tmp_path)
     monkeypatch.setattr(evidence.EvidenceFile, 'open', staticmethod(fail_open))
-    deny()
+    _deny()
 
     def fail_summary(*args, **kwargs):
         raise OSError(errno.ENOSPC, 'summary unavailable')
@@ -125,7 +125,7 @@ def test_empty_failure_summary_retries_and_is_idempotent(tmp_path, monkeypatch):
 
 def test_append_failure_keeps_surviving_record_and_mac_binding(tmp_path, monkeypatch):
     summary.set_active_run_dir(tmp_path)
-    deny('surviving')
+    _deny('surviving')
     fd = summary._evidence_handle.fd
     original = os.write
 
@@ -134,7 +134,7 @@ def test_append_failure_keeps_surviving_record_and_mac_binding(tmp_path, monkeyp
 
     with monkeypatch.context() as scoped:
         patch_module_attribute(scoped, _os_fault_consumer, "os", 'write', fail_append)
-        deny('lost append')
+        _deny('lost append')
     result = summary.summarize_and_write(tmp_path)
     assert result['total_denials'] == 1
     assert result['denials'][0]['cmd'] == 'surviving'
@@ -172,7 +172,7 @@ def test_persistent_outage_limits_attempts_and_open_warnings(tmp_path, monkeypat
     summary.set_active_run_dir(tmp_path)
     for now in [0.0, 0.5, 1.5, 2.6]:
         clock[0] = now
-        deny()
+        _deny()
     assert attempts == [0.0, 1.5, 2.6]
     opens = [call for call in warning.call_args_list if 'cannot open evidence' in str(call.args[0])]
     assert len(opens) == 1
@@ -186,4 +186,4 @@ def test_failure_state_path_error_is_nonfatal(tmp_path, monkeypatch):
     summary.set_active_run_dir(tmp_path)
     monkeypatch.setattr(summary, '_active_run_dir', Unresolvable(tmp_path))
     monkeypatch.setattr(evidence.EvidenceFile, 'open', staticmethod(fail_open))
-    deny()  # the original I/O failure and its accounting remain best-effort
+    _deny()  # the original I/O failure and its accounting remain best-effort

@@ -18,7 +18,7 @@ def state(monkeypatch):
     return event
 
 
-def fail_once(monkeypatch):
+def _fail_once(monkeypatch):
     write = summary.write_text_atomically
     calls = []
 
@@ -33,7 +33,7 @@ def fail_once(monkeypatch):
 
 
 def test_initial_failure_is_retried_without_tamper_claim(tmp_path, monkeypatch, state):
-    calls = fail_once(monkeypatch)
+    calls = _fail_once(monkeypatch)
     summary.record_audit_degraded(tmp_path, reason='audit unavailable')
     marker = tmp_path / summary.AUDIT_DEGRADED_FILE
     assert not marker.exists()
@@ -45,7 +45,7 @@ def test_initial_failure_is_retried_without_tamper_claim(tmp_path, monkeypatch, 
 
 
 def test_finalization_retries_pending_marker(tmp_path, monkeypatch, state):
-    fail_once(monkeypatch)
+    _fail_once(monkeypatch)
     summary.record_audit_degraded(tmp_path, reason='audit unavailable')
     assert summary.summarize_and_write(tmp_path) is None
     assert (tmp_path / summary.AUDIT_DEGRADED_FILE).exists()
@@ -53,7 +53,7 @@ def test_finalization_retries_pending_marker(tmp_path, monkeypatch, state):
 
 
 def test_deletion_after_successful_retry_remains_tampering(tmp_path, monkeypatch, state):
-    fail_once(monkeypatch)
+    _fail_once(monkeypatch)
     summary.record_audit_degraded(tmp_path, reason='audit unavailable')
     assert summary.reassert_audit_degraded(tmp_path) is False
     (tmp_path / summary.AUDIT_DEGRADED_FILE).unlink()

@@ -68,7 +68,7 @@ def saved(tmp_path, monkeypatch):
             assert path.read_bytes() == state.payload
 
 
-def retired(saved):
+def _retired(saved):
     seen = ''.join(saved.lines).encode()
     assert seen and saved.payload.startswith(seen)
     assert saved.closes == 1 and all(stream.closed for stream in saved.streams)
@@ -87,7 +87,7 @@ def test_public_strict_csv_read_error_survives_consumed_close(saved, phase, prim
     with pytest.raises(primary) as caught:
         saved.run()
     assert caught.value is saved.primary and len(saved.lines) == phase
-    retired(saved)
+    _retired(saved)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt, MemoryError])
@@ -96,7 +96,7 @@ def test_public_strict_csv_fresh_close_failure_remains_visible(saved, cleanup):
     with pytest.raises(cleanup) as caught:
         saved.run()
     assert caught.value is saved.cleanup
-    retired(saved)
+    _retired(saved)
 
 
 def test_public_strict_csv_healthy_metrics_are_unchanged(saved):
@@ -106,7 +106,7 @@ def test_public_strict_csv_healthy_metrics_are_unchanged(saved):
             result.suppressed_on_fp) == (0, 1, 1, 1)
     assert result.coverage == result.suppression_precision == 1.0
     assert result.false_suppression_rate == 0.0 and result.is_sound
-    retired(saved)
+    _retired(saved)
 
 
 @pytest.mark.parametrize('payload,pattern', [
@@ -122,7 +122,7 @@ def test_public_strict_csv_validation_error_survives_close_failure(saved, payloa
     saved.cleanup = MemoryError('after consumed close during strict refusal')
     with pytest.raises(ValueError, match=pattern):
         saved.run()
-    retired(saved)
+    _retired(saved)
 
 
 def test_public_strict_csv_zero_tp_is_not_sound(saved):
@@ -130,7 +130,7 @@ def test_public_strict_csv_zero_tp_is_not_sound(saved):
     saved.path.write_bytes(saved.payload)
     result = saved.run()
     assert result.tp == 0 and not result.is_sound and result.false_suppression_rate is None
-    retired(saved)
+    _retired(saved)
 
 
 def test_public_strict_csv_bad_quotes_still_refuse(saved):
@@ -139,7 +139,7 @@ def test_public_strict_csv_bad_quotes_still_refuse(saved):
     saved.cleanup = OSError('after close during quote refusal')
     with pytest.raises(csv.Error):
         saved.run()
-    retired(saved)
+    _retired(saved)
 
 
 def test_public_strict_csv_missing_file_still_raises(saved):

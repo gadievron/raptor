@@ -38,7 +38,7 @@ def inventory(tmp_path, metadata_owner):
         assert all(r["attempted"] and r["child_token"].state == "closed" for r in owner.records)
 
 
-def private_file(path):
+def _private_file(path):
     path.write_bytes(b"unread-synthetic-material")
     path.chmod(0o600)
     return path
@@ -46,10 +46,10 @@ def private_file(path):
 
 def test_unread_inventory_pins_actual_objects_without_content_reads(inventory, monkeypatch):
     owner, root, fd = inventory
-    key = private_file(root / "unread.key")
+    key = _private_file(root / "unread.key")
     directory = root / "nested"
     directory.mkdir(mode=0o700)
-    nested = private_file(directory / "second.key")
+    nested = _private_file(directory / "second.key")
     expected = {store._identity(os.stat(path)) for path in (key, nested)}
     reads = []
 
@@ -71,7 +71,7 @@ def test_unread_inventory_pins_actual_objects_without_content_reads(inventory, m
 @pytest.mark.parametrize("kind", ["public", "hardlink", "symlink"])
 def test_unsafe_unread_leaf_refuses_without_reading(inventory, monkeypatch, kind):
     owner, root, fd = inventory
-    key = private_file(root / "unread.key")
+    key = _private_file(root / "unread.key")
     if kind == "public":
         key.chmod(0o640)
     elif kind == "hardlink":
@@ -95,14 +95,14 @@ def test_unsafe_unread_leaf_refuses_without_reading(inventory, monkeypatch, kind
 @pytest.mark.parametrize("mutation", ["add", "remove", "replace"])
 def test_observed_membership_mutation_refuses(inventory, mutation):
     owner, root, fd = inventory
-    key = private_file(root / "unread.key")
+    key = _private_file(root / "unread.key")
     owner._inventory(fd)
     if mutation == "add":
-        private_file(root / "new.key")
+        _private_file(root / "new.key")
     elif mutation == "remove":
         key.unlink()
     else:
-        replacement = private_file(root / "replacement")
+        replacement = _private_file(root / "replacement")
         replacement.replace(key)
     with pytest.raises(mac_key.ExistingKeyRefused, match="membership changed"):
         owner._require_inventory_current()
@@ -115,7 +115,7 @@ def test_streaming_entry_budget_boundary(inventory, monkeypatch, entries):
     # a scaled unit boundary, not a 128-FD resource qualification.
     monkeypatch.setattr(store, "_ENTRY_CAP", 2)
     for index in range(entries):
-        private_file(root / f"key-{index}")
+        _private_file(root / f"key-{index}")
     if entries == 2:
         owner._inventory(fd)
         assert len(owner.files) == 2
@@ -144,7 +144,7 @@ def test_directory_budget_charged_before_second_directory_open(inventory, monkey
 
 def test_private_leaf_mode_drift_refuses_without_a_directory_change(inventory):
     owner, root, fd = inventory
-    key = private_file(root / "unread.key")
+    key = _private_file(root / "unread.key")
     owner._inventory(fd)
     directory_before = store._directory_stamp(os.fstat(fd))
     key.chmod(0o640)

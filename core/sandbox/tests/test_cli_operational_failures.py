@@ -16,7 +16,7 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setattr(calibrate, '_CACHE_DIR', tmp_path / 'cache')
 
 
-def cli_case(cli, tmp_path, monkeypatch, failure, json_output):
+def _cli_case(cli, tmp_path, monkeypatch, failure, json_output):
     import core.sandbox as sandbox
 
     calls = []
@@ -48,7 +48,7 @@ def cli_case(cli, tmp_path, monkeypatch, failure, json_output):
 def test_calibration_timeout_is_a_cli_outcome(tmp_path, monkeypatch, capsys, json_output):
     failure = subprocess.TimeoutExpired(['private-argv-\x1b[31m'], 0.25,
                                         output=b'private output', stderr=b'private error')
-    module, args, calls = cli_case('calibrate', tmp_path, monkeypatch, failure, json_output)
+    module, args, calls = _cli_case('calibrate', tmp_path, monkeypatch, failure, json_output)
     assert module._cli_main(args + ['--timeout', '0.25']) == 124
     assert len(calls) == 1
     assert calls[0][1]['timeout'] == 0.25
@@ -65,7 +65,7 @@ def test_calibration_timeout_is_a_cli_outcome(tmp_path, monkeypatch, capsys, jso
 @pytest.mark.parametrize('cli', ['observe', 'calibrate'])
 def test_execution_os_errors_are_cli_outcomes(tmp_path, monkeypatch, capsys, json_output, code, cli):
     failure = OSError(code, 'owned-\x1b[31m\r\u202e', 'owned tool')
-    module, args, calls = cli_case(cli, tmp_path, monkeypatch, failure, json_output)
+    module, args, calls = _cli_case(cli, tmp_path, monkeypatch, failure, json_output)
     assert module._cli_main(args) == 70
     assert len(calls) == 1
     captured = capsys.readouterr()

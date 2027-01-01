@@ -28,13 +28,13 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def source(run, kind='write'):
+def _source(run, kind='write'):
     path = evidence.evidence_write_path(run, summary.DENIALS_FILE)
     path.parent.mkdir(mode=0o700, parents=True)
     path.write_text(json.dumps({'type': kind, 'path': '/tmp/owned'}) + '\n')
 
 
-def safe(text):
+def _safe(text):
     for value in ('\x1b', '\r', '\x85', '\u202e'):
         assert value not in text
     assert 'owned-' in text
@@ -47,10 +47,10 @@ def test_single_run_directory_metadata_is_escaped(tmp_path, capsys, branch, code
     if branch != 'missing':
         run.mkdir(mode=0o700)
     if branch == 'written':
-        source(run)
+        _source(run)
     assert summary._cli_main([str(run)]) == code
     output = capsys.readouterr()
-    safe(output.out + output.err)
+    _safe(output.out + output.err)
     if branch == 'written':
         result = json.loads((run / summary.SUMMARY_FILE).read_text())
         assert result['total_denials'] == 1
@@ -62,9 +62,9 @@ def test_single_run_directory_metadata_is_escaped(tmp_path, capsys, branch, code
 def test_sweep_directory_metadata_is_escaped(tmp_path, capsys, position):
     project = tmp_path / (CONTROL if position == 'project' else 'project')
     run = project / (CONTROL if position == 'child' else 'run')
-    source(run)
+    _source(run)
     assert summary._cli_main(['--sweep', str(project)]) == 0
-    safe(capsys.readouterr().out)
+    _safe(capsys.readouterr().out)
     result = json.loads((run / summary.SUMMARY_FILE).read_text())
     assert result['total_denials'] == 1
     assert result['run_dir'] == str(run)
@@ -76,13 +76,13 @@ def test_sweep_listing_error_escapes_exception_metadata(tmp_path, monkeypatch, c
             raise OSError(errno.EIO, CONTROL)
     monkeypatch.setattr(summary, 'Path', OwnedListingPath)
     assert summary._cli_main(['--sweep', str(tmp_path)]) == 1
-    safe(capsys.readouterr().err)
+    _safe(capsys.readouterr().err)
 
 
 def test_type_breakdown_is_bounded_but_stored_data_is_complete(tmp_path, capsys):
     run = tmp_path / 'run'
     label = 'future-' + 'x' * 5000
-    source(run, label)
+    _source(run, label)
     assert summary._cli_main([str(run)]) == 0
     output = capsys.readouterr().out
     assert len(output) < 1500
@@ -94,7 +94,7 @@ def test_type_breakdown_is_bounded_but_stored_data_is_complete(tmp_path, capsys)
 
 def test_plain_output_preserves_existing_breakdown(tmp_path, capsys):
     run = tmp_path / 'run'
-    source(run)
+    _source(run)
     assert summary._cli_main([str(run)]) == 0
     output = capsys.readouterr().out
     expected_path = sanitise_for_terminal(str(run / summary.SUMMARY_FILE))

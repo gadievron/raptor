@@ -17,7 +17,7 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
 
 
-def reply(confidence=0.75, rationale='owned', overall_note='owned'):
+def _reply(confidence=0.75, rationale='owned', overall_note='owned'):
     return json.dumps({'assessments': [{
         'signal_type': 'volume_anomaly', 'judgement': 'unclear',
         'confidence': confidence, 'rationale': rationale,
@@ -41,7 +41,7 @@ def reply(confidence=0.75, rationale='owned', overall_note='owned'):
     pytest.param(10 ** 400, 0.0, id='float-overflow'),
 ])
 def test_confidence_coercion_does_not_treat_booleans_as_probabilities(value, expected):
-    assessments, _, dropped = deep._parse_assessments(reply(confidence=value), REPORT)
+    assessments, _, dropped = deep._parse_assessments(_reply(confidence=value), REPORT)
     assert dropped == 0
     assert assessments[0]['confidence'] == expected
 
@@ -65,7 +65,7 @@ def test_escaping_work_is_bounded_and_keeps_the_existing_output_prefix(
         return original(value, **kwargs)
 
     monkeypatch.setattr(deep, 'sanitise_for_terminal', sanitise)
-    assessments, note, dropped = deep._parse_assessments(reply(**{field: text}), REPORT)
+    assessments, note, dropped = deep._parse_assessments(_reply(**{field: text}), REPORT)
     assert dropped == 0
     actual = assessments[0]['rationale'] if field == 'rationale' else note
     assert actual == expected
@@ -97,7 +97,7 @@ def test_signed_advisory_report_preserves_rules_and_bounded_text(
     expected_text = original_sanitise(
         text[:deep._MAX_RATIONALE_CHARS],
         max_len=deep._MAX_RATIONALE_CHARS)
-    client = _FakeClient(reply(confidence, text, text))
+    client = _FakeClient(_reply(confidence, text, text))
     result = deep.deep_analyse(tmp_path, client=client)
     assert result['assessments'][0]['confidence'] == expected
     assert result['assessments'][0]['rationale'] == expected_text

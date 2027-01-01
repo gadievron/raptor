@@ -58,7 +58,7 @@ def database(tmp_path, monkeypatch):
             sqlite3.Connection.close(con)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.closes == len(state.connections) == 1
     with pytest.raises(sqlite3.ProgrammingError, match='closed'):
         state.connections[0].execute('SELECT 1')
@@ -72,7 +72,7 @@ def test_native_schema_error_survives_secondary_close(database, entry):
     with pytest.raises(sqlite3.OperationalError) as caught:
         database.run(entry)
     assert caught.value is database.native_error
-    assert_retired(database)
+    _assert_retired(database)
 
 
 @pytest.mark.parametrize('entry', ['walk', 'promote'])
@@ -84,7 +84,7 @@ def test_unhandled_operation_keeps_identity(database, entry, primary, cleanup):
     with pytest.raises(primary) as caught:
         database.run(entry)
     assert caught.value is database.primary
-    assert_retired(database)
+    _assert_retired(database)
 
 
 @pytest.mark.parametrize('entry', ['walk', 'promote'])
@@ -98,4 +98,4 @@ def test_healthy_empty_pass_and_fresh_close_policy(database, entry, cleanup):
     else:
         expected = {'total': 0, 'yield': 0, 'fp_candidate': 0} if entry == 'walk' else {'candidates': 0, 'promoted': 0}
         assert database.run(entry) == expected
-    assert_retired(database)
+    _assert_retired(database)

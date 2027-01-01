@@ -63,7 +63,7 @@ def databases(tmp_path, monkeypatch):
             sqlite3.Connection.close(con)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert len(state.closes) == len(state.connections)
     assert state.closes == (['source'] if state.role == 'source' else ['source', 'target'])
     for con in state.connections:
@@ -90,7 +90,7 @@ def test_native_query_error_survives_secondary_close(databases, role):
     assert state.source.read_bytes() == before
     if role == 'source':
         assert not state.target.exists()
-    assert_retired(state)
+    _assert_retired(state)
 
 
 @pytest.mark.parametrize('role', ['source', 'target'])
@@ -104,7 +104,7 @@ def test_unhandled_query_failure_keeps_identity(databases, role, primary, second
     with pytest.raises(primary) as caught:
         state.run()
     assert caught.value is state.operation
-    assert_retired(state)
+    _assert_retired(state)
 
 
 @pytest.mark.parametrize('role', ['source', 'target'])
@@ -122,4 +122,4 @@ def test_empty_metadata_pass_and_fresh_close_errors(databases, role, cleanup):
         assert report.total == report.sound == report.not_sound == report.no_barrier == 0
         assert len(state.connections) == 2
         state.role = 'target'
-    assert_retired(state)
+    _assert_retired(state)

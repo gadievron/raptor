@@ -70,7 +70,7 @@ SPEC = [
 ]
 
 
-def exercise(tmp_path, deny, expected_closed):
+def _exercise(tmp_path, deny, expected_closed):
     connections, objects, events, imports, lookups, denials = [], [], [], [], [], []
     database = tmp_path / "osv.sqlite"
     logger = logging.Logger("owned.osv.reconnect", logging.CRITICAL)
@@ -254,4 +254,4 @@ def exercise(tmp_path, deny, expected_closed):
     "deny", [False, True], ids=["empty-query", "reopened-read-refusal"]
 )
 def test_reconnected_fixture_retires_both_connections(tmp_path, deny):
-    exercise(tmp_path, deny, True)
+    _exercise(tmp_path, deny, True)

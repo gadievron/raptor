@@ -22,12 +22,12 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def event(host='example.test', **fields):
+def _event(host='example.test', **fields):
     return {'host': host, 'port': 443, 'result': 'allowed',
             'bytes_u2c': 20, 'bytes_c2u': 10, **fields}
 
 
-def encoded(record):
+def _encoded(record):
     return json.dumps(record, ensure_ascii=False).encode('utf-8')
 
 
@@ -36,10 +36,10 @@ def encoded(record):
 @pytest.mark.parametrize('damaged', [b'\xff', b'\xc3', b'\xed\xa0\x80'],
                          ids=['invalid-start', 'truncated-sequence', 'surrogate'])
 def test_damaged_record_does_not_change_counts_or_hide_neighbors(tmp_path, separator, field, damaged):
-    first, last = event('first.test'), event('last.test', result='denied_host')
-    bad = encoded(event(**{field: 'damage-marker'})).replace(b'damage-marker', b'bad-' + damaged)
+    first, last = _event('first.test'), _event('last.test', result='denied_host')
+    bad = _encoded(_event(**{field: 'damage-marker'})).replace(b'damage-marker', b'bad-' + damaged)
     path = tmp_path / PROXY_EVENTS_FILENAME
-    path.write_bytes(separator.join([encoded(first), bad, encoded(last)]))
+    path.write_bytes(separator.join([_encoded(first), bad, _encoded(last)]))
     result = summary.finalize_egress_summary(tmp_path)
     assert result is not None
     assert result['total_connections'] == 2
@@ -51,7 +51,7 @@ def test_damaged_record_does_not_change_counts_or_hide_neighbors(tmp_path, separ
 
 
 def test_all_damaged_records_produce_no_summary(tmp_path):
-    (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(encoded(event()).replace(b'example', b'\xff'))
+    (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(_encoded(_event()).replace(b'example', b'\xff'))
     assert summary.finalize_egress_summary(tmp_path) is None
     assert not (tmp_path / summary.EGRESS_SUMMARY_FILE).exists()
 
@@ -59,7 +59,7 @@ def test_all_damaged_records_produce_no_summary(tmp_path):
 @pytest.mark.parametrize('name', ['snowman \u2603', 'replacement \ufffd',
                                  'separator \u2028', 'separator \u2029'])
 def test_valid_unicode_is_preserved(tmp_path, name):
-    (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(encoded(event(name)))
+    (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(_encoded(_event(name)))
     result = summary.finalize_egress_summary(tmp_path)
     assert result is not None
     assert result['hosts'][0]['host'] == name
@@ -67,14 +67,14 @@ def test_valid_unicode_is_preserved(tmp_path, name):
 
 
 def test_damaged_record_still_consumes_line_budget(tmp_path, monkeypatch):
-    good = encoded(event())
+    good = _encoded(_event())
     (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(b'{"bad":"\xff"}\n' + good + b'\n' + good)
     monkeypatch.setattr(summary, '_MAX_LINES', 2)
     assert summary.summarise_egress(tmp_path)['total_connections'] == 1
 
 
 def test_character_budget_and_universal_newlines_are_preserved(tmp_path, monkeypatch):
-    line = encoded(event('snowman \u2603'))
+    line = _encoded(_event('snowman \u2603'))
     # Existing budget includes the one-character normalized terminator.
     monkeypatch.setattr(summary, '_MAX_LINE_CHARS', len(line.decode('utf-8')) + 1)
     (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(line + b'\r\n')

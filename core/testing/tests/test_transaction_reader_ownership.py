@@ -81,7 +81,7 @@ assert got["f3"] == ("ok", 2, 0)''',
 ]
 
 
-def exercise(case, deny, expected_closed, tmp_path):
+def _exercise(case, deny, expected_closed, tmp_path):
     root = Path(__file__).resolve().parents[3]
     source = root / case["path"]
     text = source.read_text()
@@ -343,4 +343,4 @@ def exercise(case, deny, expected_closed, tmp_path):
 @pytest.mark.parametrize("case", CASES, ids=lambda row: row["id"])
 @pytest.mark.parametrize("deny", [False, True], ids=["normal", "read-refusal"])
 def test_reader_component_retires_connection(case, deny, tmp_path):
-    exercise(case, deny, True, tmp_path)
+    _exercise(case, deny, True, tmp_path)

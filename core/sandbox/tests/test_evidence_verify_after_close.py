@@ -9,7 +9,7 @@ import pytest
 from core.sandbox import evidence
 
 
-def forbid_inspection(monkeypatch):
+def _forbid_inspection(monkeypatch):
     local_os = ModuleType('closed_evidence_os')
     vars(local_os).update(vars(os))
 
@@ -30,7 +30,7 @@ def test_verify_after_close_returns_final_result(tmp_path, monkeypatch, outcome)
             handle.path.write_bytes(b'')
         expected = outcome != 'truncated'
         assert handle.close(verify=outcome != 'skipped') is expected
-        forbid_inspection(monkeypatch)
+        _forbid_inspection(monkeypatch)
         assert handle.verify() is expected
         assert handle.close() is expected
         assert handle.write_line('after close\n') is False
@@ -54,7 +54,7 @@ def test_verify_after_interrupted_close_keeps_failed_result(tmp_path, monkeypatc
         assert raised.value is error
         with pytest.raises(OSError):
             os.fstat(handle.fd)
-        forbid_inspection(monkeypatch)
+        _forbid_inspection(monkeypatch)
         assert handle.verify() is False
         assert handle.close() is False
     finally:

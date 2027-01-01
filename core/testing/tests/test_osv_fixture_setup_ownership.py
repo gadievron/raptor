@@ -24,7 +24,7 @@ class SetupBoundary(Exception):
     pass
 
 
-def exercise(tmp_path, deny, expected_closed):
+def _exercise(tmp_path, deny, expected_closed):
     source = ROOT / "packages/sca/tests/test_distro_matching.py"
     text = source.read_text()
     names = {"record", "test_offline_database_scopes_matches_and_fixes_to_release"}
@@ -165,4 +165,4 @@ def exercise(tmp_path, deny, expected_closed):
     "deny", [False, True], ids=["setup-boundary", "schema-refusal"]
 )
 def test_offline_fixture_owns_schema_connection(tmp_path, deny):
-    exercise(tmp_path, deny, True)
+    _exercise(tmp_path, deny, True)

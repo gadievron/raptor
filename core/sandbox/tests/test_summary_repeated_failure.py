@@ -24,14 +24,14 @@ def isolated_run(tmp_path, monkeypatch):
             monkeypatch.undo()
 
 
-def deny(cmd='test command'):
+def _deny(cmd='test command'):
     summary.record_denial(cmd, 1, 'network', host='example.test')
 
 
 @pytest.mark.parametrize('deactivate', [False, True])
 def test_repeated_inode_failure_keeps_completed_summary(tmp_path, deactivate):
     summary.set_active_run_dir(tmp_path)
-    deny()
+    _deny()
     path = summary._evidence_handle.path
     path.unlink()
     path.write_text(json.dumps({'type': 'network', 'cmd': 'surviving forensic record'}) + '\n')
@@ -41,7 +41,7 @@ def test_repeated_inode_failure_keeps_completed_summary(tmp_path, deactivate):
     output = tmp_path / summary.SUMMARY_FILE
     before = output.read_bytes()
 
-    deny('later lost record')
+    _deny('later lost record')
     summary._evidence_handle.path.unlink()
     if deactivate:
         summary.set_active_run_dir(None)
@@ -52,10 +52,10 @@ def test_repeated_inode_failure_keeps_completed_summary(tmp_path, deactivate):
 
 def test_repeated_write_failure_keeps_completed_summary(tmp_path, monkeypatch):
     summary.set_active_run_dir(tmp_path)
-    deny('surviving forensic record')
+    _deny('surviving forensic record')
     with monkeypatch.context() as scoped:
         scoped.setattr(summary._evidence_handle, 'write_line', lambda line: False)
-        deny('first lost record')
+        _deny('first lost record')
     first = summary.summarize_and_write(tmp_path)
     assert first['evidence_write_failure'] is True
     assert first['total_denials'] == 1
@@ -66,7 +66,7 @@ def test_repeated_write_failure_keeps_completed_summary(tmp_path, monkeypatch):
         raise OSError('later evidence open failed')
 
     monkeypatch.setattr(evidence.EvidenceFile, 'open', staticmethod(unavailable))
-    deny('later lost record')
+    _deny('later lost record')
     assert summary.summarize_and_write(tmp_path) is None
     assert output.read_bytes() == before
     assert summary.get_evidence_write_failure(tmp_path)

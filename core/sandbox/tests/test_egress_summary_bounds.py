@@ -17,7 +17,7 @@ from core.testing.module_bindings import patch_module_attribute
 pytestmark = pytest.mark.usefixtures("private_egress_readers")
 
 
-def event():
+def _event():
     return {"host": "example.test", "port": 443, "result": "allowed"}
 
 
@@ -31,8 +31,8 @@ def test_oversized_file_is_refused_before_parsing(tmp_path, monkeypatch):
 
 
 def test_oversized_line_does_not_hide_valid_neighbors(tmp_path, monkeypatch):
-    good = json.dumps(event())
-    huge = json.dumps({**event(), "padding": "x" * 500})
+    good = json.dumps(_event())
+    huge = json.dumps({**_event(), "padding": "x" * 500})
     (tmp_path / "proxy-events.jsonl").write_text(good + "\n" + huge + "\n" + good + "\n")
     monkeypatch.setattr(summary, "_MAX_LINE_CHARS", 128)
     real_loads = json.loads
@@ -50,20 +50,20 @@ def test_oversized_line_does_not_hide_valid_neighbors(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("newline", ["\n", "\r", "\r\n"])
 def test_newline_variants_and_final_unterminated_record(tmp_path, newline):
-    line = json.dumps(event(), ensure_ascii=False)
+    line = json.dumps(_event(), ensure_ascii=False)
     (tmp_path / "proxy-events.jsonl").write_bytes((line + newline + line).encode())
     assert summary.summarise_egress(tmp_path)["total_connections"] == 2
 
 
 def test_existing_line_count_limit_is_preserved(tmp_path, monkeypatch):
-    line = json.dumps(event())
+    line = json.dumps(_event())
     (tmp_path / "proxy-events.jsonl").write_text("\n".join([line] * 5))
     monkeypatch.setattr(summary, "_MAX_LINES", 2)
     assert summary.summarise_egress(tmp_path)["total_connections"] == 2
 
 
 def test_stat_failure_closes_descriptor_and_returns_no_summary(tmp_path, monkeypatch):
-    (tmp_path / "proxy-events.jsonl").write_text(json.dumps(event()))
+    (tmp_path / "proxy-events.jsonl").write_text(json.dumps(_event()))
     opened = []
     real_open = os.open
 
@@ -84,14 +84,14 @@ def test_stat_failure_closes_descriptor_and_returns_no_summary(tmp_path, monkeyp
 
 def test_growth_past_cap_is_not_accepted_as_a_partial_log(tmp_path, monkeypatch):
     path = tmp_path / "proxy-events.jsonl"
-    path.write_text(json.dumps(event()) + "\n")
+    path.write_text(json.dumps(_event()) + "\n")
     monkeypatch.setattr(summary, "_MAX_INPUT_BYTES", path.stat().st_size)
     real_fstat = os.fstat
 
     def grow(fd):
         metadata = real_fstat(fd)
         with path.open("ab") as output:
-            output.write(json.dumps(event()).encode() + b"\n")
+            output.write(json.dumps(_event()).encode() + b"\n")
         return metadata
 
     patch_module_attribute(monkeypatch, capped_read, 'os', "fstat", grow)

@@ -31,7 +31,7 @@ class SetupBoundary(Exception):
     pass
 
 
-def exercise(case, deny, expected_closed, tmp_path):
+def _exercise(case, deny, expected_closed, tmp_path):
     root = Path(__file__).resolve().parents[3]
     source = root / "core/dataflow/tests/test_cvefix_walk.py"
     text = source.read_text()
@@ -210,4 +210,4 @@ def exercise(case, deny, expected_closed, tmp_path):
 @pytest.mark.parametrize("case", CASES, ids=lambda row: row["name"])
 @pytest.mark.parametrize("deny", [False, True], ids=["normal-setup", "schema-refusal"])
 def test_direct_setup_closes_connection(case, deny, tmp_path):
-    exercise(case, deny, True, tmp_path)
+    _exercise(case, deny, True, tmp_path)

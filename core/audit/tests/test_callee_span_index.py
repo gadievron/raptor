@@ -13,14 +13,14 @@ class Rows(list):
         return super().__iter__()
 
 
-def write_source(tmp_path, prefix='line'):
+def _write_source(tmp_path, prefix='line'):
     (tmp_path / 'callee.c').write_text(''.join(f'{prefix}{i}\n' for i in range(1, 41)))
 
 
 @pytest.mark.parametrize('field', ['items', 'functions'])
 @pytest.mark.parametrize('name', ['Decode', 'NumberReader.Decode'])
 def test_same_name_callee_uses_its_exact_span(tmp_path, field, name):
-    write_source(tmp_path)
+    _write_source(tmp_path)
     checklist = {'files': [{'path': 'callee.c', field: [
         {'name': 'Decode', 'line_start': 2, 'line_end': 4,
          'metadata': {'class_name': 'TextReader'}},
@@ -36,7 +36,7 @@ def test_same_name_callee_uses_its_exact_span(tmp_path, field, name):
 
 
 def test_repeated_callee_walks_inventory_and_items_once(tmp_path):
-    write_source(tmp_path)
+    _write_source(tmp_path)
     items = Rows([{'name': 'helper', 'line_start': 2, 'line_end': 4}])
     files = Rows([{'path': f'unrelated{i}.c', 'items': []} for i in range(1000)])
     files.append({'path': 'callee.c', 'items': items})
@@ -50,7 +50,7 @@ def test_repeated_callee_walks_inventory_and_items_once(tmp_path):
 
 
 def test_ambiguous_occurrence_uses_bounded_unknown_end_fallback(tmp_path):
-    write_source(tmp_path)
+    _write_source(tmp_path)
     checklist = {'files': [{'path': 'callee.c', 'items': [
         {'name': 'helper', 'line_start': 20, 'line_end': 22},
         {'name': 'helper', 'line_start': 20, 'line_end': 30},
@@ -63,7 +63,7 @@ def test_ambiguous_occurrence_uses_bounded_unknown_end_fallback(tmp_path):
 
 
 def test_span_cache_is_local_to_one_enrichment(tmp_path):
-    write_source(tmp_path)
+    _write_source(tmp_path)
     item = {'name': 'helper', 'line_start': 2, 'line_end': 4}
     checklist = {'files': [{'path': 'callee.c', 'items': [item]}]}
     first = [{'file': 'callee.c', 'name': 'helper', 'line_start': 2}]
@@ -76,7 +76,7 @@ def test_span_cache_is_local_to_one_enrichment(tmp_path):
 
 
 def test_repeated_callee_still_reads_fresh_source(tmp_path, monkeypatch):
-    write_source(tmp_path, 'before')
+    _write_source(tmp_path, 'before')
     real_read = context._read_target_line_window
     reads = []
 
@@ -85,7 +85,7 @@ def test_repeated_callee_still_reads_fresh_source(tmp_path, monkeypatch):
         lines = real_read(*args, **kwargs)
         reads.append(args)
         if len(reads) == 1:
-            write_source(tmp_path, 'after')
+            _write_source(tmp_path, 'after')
         return lines
 
     monkeypatch.setattr(context, '_read_target_line_window', read)

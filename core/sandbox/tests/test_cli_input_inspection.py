@@ -42,11 +42,11 @@ def monkeypatch(owned):
         yield patch
 
 
-def arguments(module, flags, path):
+def _arguments(module, flags, path):
     return ['--bin', str(path), *flags] if module is calibrate_cli else [*flags, str(path)]
 
 
-def refuse_later_work(monkeypatch):
+def _refuse_later_work(monkeypatch):
     calls = []
 
     def unexpected(*args, **kwargs):
@@ -61,7 +61,7 @@ def refuse_later_work(monkeypatch):
     return calls
 
 
-def fail_inspection(monkeypatch, module, target, error):
+def _fail_inspection(monkeypatch, module, target, error):
     """Model pre-3.14 pathlib errors on the consumer's native Path subclass."""
     calls = []
 
@@ -93,10 +93,10 @@ def test_inspection_error_is_bounded_and_stops_work(owned, monkeypatch, capsys,
     target.mkdir(parents=True)
     sentinel = target / 'owned-sentinel'
     sentinel.write_bytes(b'preserve existing input')
-    calls = refuse_later_work(monkeypatch)
+    calls = _refuse_later_work(monkeypatch)
     error = OSError(error_number, CONTROL + 'x' * 1000, str(target))
-    inspected = fail_inspection(monkeypatch, module, target, error)
-    assert module._cli_main(arguments(module, flags, target)) == status
+    inspected = _fail_inspection(monkeypatch, module, target, error)
+    assert module._cli_main(_arguments(module, flags, target)) == status
     captured = capsys.readouterr()
     assert captured.out == ''
     assert 'cannot inspect' in captured.err
@@ -114,10 +114,10 @@ def test_inspection_error_is_bounded_and_stops_work(owned, monkeypatch, capsys,
 def test_inspection_cancellation_propagates(owned, monkeypatch, module, flags, status, error_type):
     target = owned / 'cancelled'
     error = error_type('owned cancellation')
-    calls = refuse_later_work(monkeypatch)
-    inspected = fail_inspection(monkeypatch, module, target, error)
+    calls = _refuse_later_work(monkeypatch)
+    inspected = _fail_inspection(monkeypatch, module, target, error)
     with pytest.raises(error_type) as caught:
-        module._cli_main(arguments(module, flags, target))
+        module._cli_main(_arguments(module, flags, target))
     assert caught.value is error
     assert len(inspected) == 1
     assert calls == []
@@ -127,9 +127,9 @@ def test_inspection_cancellation_propagates(owned, monkeypatch, module, flags, s
 @pytest.mark.parametrize('module,flags,status', MODES, ids=IDS)
 def test_missing_input_keeps_existing_status_and_message(owned, monkeypatch, capsys, module, flags, status):
     target = owned / 'missing'
-    calls = refuse_later_work(monkeypatch)
+    calls = _refuse_later_work(monkeypatch)
     expected = 64 if module is calibrate_cli else 1
-    assert module._cli_main(arguments(module, flags, target)) == expected
+    assert module._cli_main(_arguments(module, flags, target)) == expected
     captured = capsys.readouterr()
     assert captured.out == ''
     assert ('not found' if module is calibrate_cli else 'is not a directory') in captured.err
@@ -141,8 +141,8 @@ def test_missing_input_keeps_existing_status_and_message(owned, monkeypatch, cap
 def test_regular_file_is_still_not_a_run_directory(owned, monkeypatch, capsys, module, flags, status):
     target = owned / 'plain-file'
     target.write_bytes(b'preserve')
-    calls = refuse_later_work(monkeypatch)
-    assert module._cli_main(arguments(module, flags, target)) == 1
+    calls = _refuse_later_work(monkeypatch)
+    assert module._cli_main(_arguments(module, flags, target)) == 1
     captured = capsys.readouterr()
     assert captured.out == ''
     assert 'is not a directory' in captured.err
@@ -154,7 +154,7 @@ def test_regular_file_is_still_not_a_run_directory(owned, monkeypatch, capsys, m
 def test_empty_run_directory_keeps_existing_success(owned, capsys, module, flags, status):
     target = owned / 'empty-run'
     target.mkdir()
-    assert module._cli_main(arguments(module, flags, target)) == 0
+    assert module._cli_main(_arguments(module, flags, target)) == 0
     captured = capsys.readouterr()
     assert captured.err == ''
     if module is triage and '--json' in flags:

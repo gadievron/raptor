@@ -26,7 +26,7 @@ def owned(tmp_path, monkeypatch):
     return mac._key_path(), private
 
 
-def broken_error(formatting, attempts):
+def _broken_error(formatting, attempts):
     class BrokenError(OSError):
         def __str__(self):
             attempts.append("str")
@@ -41,7 +41,7 @@ def broken_error(formatting, attempts):
     return BrokenError()
 
 
-def install_faults(monkeypatch, request, owned, original, secondary, route):
+def _install_faults(monkeypatch, request, owned, original, secondary, route):
     path, private = owned
     opened, closed, active = [], [], set()
     writes = []
@@ -99,9 +99,9 @@ def test_cleanup_formatting_keeps_primary(owned, monkeypatch, request, caplog,
     path, _private = owned
     original = kind("original write failure")
     attempts = []
-    secondary = broken_error(formatting, attempts)
+    secondary = _broken_error(formatting, attempts)
     with monkeypatch.context() as patch:
-        opened, closed, active = install_faults(
+        opened, closed, active = _install_faults(
             patch, request, owned, original, secondary, route,
         )
         with pytest.raises(kind) as caught:
@@ -139,8 +139,8 @@ def test_close_only_failure_retains_original_identity(owned, monkeypatch, reques
                                                      caplog, formatting):
     path, private = owned
     attempts = []
-    secondary = broken_error(formatting, attempts)
-    opened, closed, active = install_faults(
+    secondary = _broken_error(formatting, attempts)
+    opened, closed, active = _install_faults(
         monkeypatch, request, owned, None, secondary, "close-only",
     )
     with pytest.raises(OSError) as caught:

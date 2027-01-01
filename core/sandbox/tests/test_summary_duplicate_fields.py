@@ -35,7 +35,7 @@ BAD_RECORDS = [
 ]
 
 
-def source(run, canonical):
+def _source(run, canonical):
     path = (evidence.evidence_write_path(run, summary.DENIALS_FILE) if canonical else
             evidence.legacy_read_path(run, summary.DENIALS_FILE))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,7 +48,7 @@ def test_duplicate_fields_flag_summary_and_preserve_neighbors(tmp_path, canonica
     run = tmp_path / 'run'
     first = {'type': 'write', 'path': '/tmp/first'}
     last = {'type': 'write', 'path': '/tmp/last'}
-    path = source(run, canonical)
+    path = _source(run, canonical)
     path.write_text(json.dumps(first) + '\n' + bad + '\n' + json.dumps(last) + '\n')
     result = summary.summarize_and_write(run)
     assert result is not None
@@ -72,7 +72,7 @@ def test_duplicate_fields_flag_summary_and_preserve_neighbors(tmp_path, canonica
 ])
 def test_unique_fields_remain_compatible(tmp_path, text):
     run = tmp_path / 'run'
-    path = source(run, True)
+    path = _source(run, True)
     path.write_text(text + '\n')
     result = summary.summarize_and_write(run)
     assert result is not None

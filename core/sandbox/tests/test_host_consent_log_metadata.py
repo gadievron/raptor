@@ -114,7 +114,7 @@ def seed(path, release, scenario):
     return value if scenario not in {'invalid-json', 'duplicate-json', 'nonobject', 'permissive'} else None
 
 
-def snapshot(path):
+def _snapshot(path):
     if path.is_symlink():
         return 'symlink', os.readlink(path), path.with_name('owned-target').read_bytes()
     if path.is_dir():
@@ -146,14 +146,14 @@ def call(endpoint):
 def test_warning_and_repeat_debug_preserve_inertness(owned, caplog, endpoint, scenario, reason):
     path, release, layout = owned
     expected_record = seed(path, release, scenario)
-    before = snapshot(path)
+    before = _snapshot(path)
     first = call(endpoint)
     check_result(endpoint, first, path, reason, expected_record)
     assert hc._warned_reasons == {reason}
     second = call(endpoint)
     check_result(endpoint, second, path, reason, expected_record)
     assert hc._warned_reasons == {reason}
-    assert snapshot(path) == before
+    assert _snapshot(path) == before
     entries = [r for r in caplog.records if r.name == hc.__name__]
     assert [r.levelno for r in entries] == [logging.WARNING, logging.DEBUG]
     for entry in entries:
@@ -180,12 +180,12 @@ def test_silent_and_matching_controls_keep_native_status(owned, monkeypatch, cap
             monkeypatch.setattr(hc, '_is_wsl', lambda: False)
         elif scenario == 'landlock':
             monkeypatch.setattr(hc, '_landlock_available', lambda: True)
-    before = snapshot(path)
+    before = _snapshot(path)
     for _ in range(2):
         result = call(endpoint)
         check_result(endpoint, result, path, reason, expected_record, active=scenario == 'matching-minor')
     assert hc._warned_reasons == set()
-    assert snapshot(path) == before
+    assert _snapshot(path) == before
     assert [r for r in caplog.records if r.name == hc.__name__] == []
 
 
@@ -204,12 +204,12 @@ def test_family_excerpts_are_bounded_on_plain_paths(owned, tmp_path, monkeypatch
         path.write_text(json.dumps(expected_record))
     elif which == 'granted':
         release.write_text(RUNNING + '\n', encoding='ascii')
-    before = snapshot(path)
+    before = _snapshot(path)
     for _ in range(2):
         result = hc.marker_status()
         check_result('status', result, path, 'kernel-family-mismatch', expected_record)
     assert hc._warned_reasons == {'kernel-family-mismatch'}
-    assert snapshot(path) == before
+    assert _snapshot(path) == before
     entries = [r for r in caplog.records if r.name == hc.__name__]
     assert [r.levelno for r in entries] == [logging.WARNING, logging.DEBUG]
     for entry in entries:

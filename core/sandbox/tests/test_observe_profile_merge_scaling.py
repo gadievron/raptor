@@ -7,7 +7,7 @@ from core.sandbox.observe_profile import ConnectTarget, ObserveProfile
 FIELDS = ("paths_read", "paths_written", "paths_stat", "connect_targets")
 
 
-def value(field, number):
+def _value(field, number):
     if field == "connect_targets":
         return ConnectTarget(f"2001:db8::{number:x}", 443, "AF_INET6")
     return f"/path/{number}"
@@ -15,12 +15,12 @@ def value(field, number):
 
 @pytest.mark.parametrize("field", FIELDS)
 def test_merge_preserves_existing_duplicates_and_first_seen_order(field):
-    original = [value(field, i) for i in (1, 1, 0)]
-    incoming = [value(field, i) for i in (2, 1, 3, 2)]
+    original = [_value(field, i) for i in (1, 1, 0)]
+    incoming = [_value(field, i) for i in (2, 1, 3, 2)]
     left = ObserveProfile(**{field: list(original)})
     right = ObserveProfile(**{field: list(incoming)})
     left.merge(right)
-    assert getattr(left, field) == original + [value(field, 2), value(field, 3)]
+    assert getattr(left, field) == original + [_value(field, 2), _value(field, 3)]
     assert getattr(right, field) == incoming
 
 

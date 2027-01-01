@@ -24,7 +24,7 @@ def monkeypatch(owned_run_state):
         yield patch
 
 
-def deny(count):
+def _deny(count):
     for index in range(count):
         summary.record_denial(f'owned fixture {index}', 1, 'network')
 
@@ -35,7 +35,7 @@ def test_cap_loss_is_persisted_and_mac_bound(tmp_path, monkeypatch, caplog, limi
     run.mkdir()
     monkeypatch.setattr(summary, 'MAX_DENIALS_PER_RUN', limit)
     summary.set_active_run_dir(run)
-    deny(limit + 3)
+    _deny(limit + 3)
     assert summary.get_evidence_write_failure(run)
     result = summary.summarize_and_write(run)
     assert result is not None
@@ -60,7 +60,7 @@ def test_reaching_budget_without_dropping_is_not_loss(tmp_path, monkeypatch, lim
     run.mkdir()
     monkeypatch.setattr(summary, 'MAX_DENIALS_PER_RUN', limit)
     summary.set_active_run_dir(run)
-    deny(limit)
+    _deny(limit)
     assert not summary.get_evidence_write_failure(run)
     result = summary.summarize_and_write(run)
     if limit:
@@ -76,16 +76,16 @@ def test_published_loss_is_idempotent_and_run_scoped(tmp_path, monkeypatch):
     second.mkdir()
     monkeypatch.setattr(summary, 'MAX_DENIALS_PER_RUN', 1)
     summary.set_active_run_dir(first)
-    deny(2)
+    _deny(2)
     result = summary.summarize_and_write(first)
     assert result['evidence_write_failure'] is True
     output = first / summary.SUMMARY_FILE
     before = output.read_bytes()
-    deny(2)
+    _deny(2)
     assert summary.summarize_and_write(first) is None
     assert output.read_bytes() == before
     summary.set_active_run_dir(second)
-    deny(1)
+    _deny(1)
     result = summary.summarize_and_write(second)
     assert result['total_denials'] == 1
     assert 'evidence_write_failure' not in result

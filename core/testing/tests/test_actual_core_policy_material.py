@@ -78,7 +78,7 @@ def copied_sources(policy_sources, tmp_path):
     return root
 
 
-def build(normal, required, root):
+def _build(normal, required, root):
     reader = BoundedSources(required)
     policy = {"max_model_calls": 2}
     material = normal._selected_policy_material(
@@ -92,7 +92,7 @@ def build(normal, required, root):
 
 def test_actual_policy_binds_every_selected_source_and_absent_family(policy_sources):
     normal, required, unsupported = policy_sources
-    material = build(normal, required, ROOT)
+    material = _build(normal, required, ROOT)
     fresh = BoundedSources(required)
     expected = [(name, hashlib.sha256(fresh(ROOT, name, MAX_SOURCE_BYTES)).hexdigest())
                 for name in required]
@@ -120,11 +120,11 @@ def test_complete_source_copy_refuses_present_full_family_before_reads(
 
 def test_complete_source_copy_tracks_changed_hooks_bytes(policy_sources, copied_sources):
     normal, required, _ = policy_sources
-    before = build(normal, required, copied_sources)
+    before = _build(normal, required, copied_sources)
     hooks = copied_sources / HOOKS
     with hooks.open("ab") as stream:
         stream.write(b"\n# owned policy source-byte change\n")
-    after = build(normal, required, copied_sources)
+    after = _build(normal, required, copied_sources)
     assert before[0] == after[0] and before[2] == after[2]
     assert before[3] == after[3]
     changed = [name for (name, old), (same, new) in zip(before[1], after[1], strict=True)

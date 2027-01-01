@@ -23,12 +23,12 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def tail(**fields):
+def _tail(**fields):
     return {'type': 'audit_summary', 'nonce': 'trusted',
             'dropped_by_category': {'file-read': 2}, **fields}
 
 
-def parse(run, summaries):
+def _parse(run, summaries):
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     path.parent.mkdir(mode=0o700, parents=True)
     events = [{'type': 'write', 'syscall': 'stat', 'path': '/first',
@@ -48,7 +48,7 @@ BAD_STATUS = [
 
 @pytest.mark.parametrize('field,value', BAD_STATUS)
 def test_malformed_status_preserves_data_but_marks_capture_incomplete(tmp_path, field, value):
-    profile = parse(tmp_path / 'run', [tail(**{field: value})])
+    profile = _parse(tmp_path / 'run', [_tail(**{field: value})])
     assert profile.capture_incomplete is True
     assert profile.paths_stat == ['/first', '/last']
     assert profile.dropped_by_category == {'file-read': 2}
@@ -61,7 +61,7 @@ def test_malformed_status_preserves_data_but_marks_capture_incomplete(tmp_path, 
     {'reader_failed': False, 'reader_drained': True, 'append_failures': 0},
 ])
 def test_legacy_omission_and_typed_clean_status_remain_complete(tmp_path, fields):
-    profile = parse(tmp_path / 'run', [tail(**fields)])
+    profile = _parse(tmp_path / 'run', [_tail(**fields)])
     assert profile.capture_incomplete is False
     assert profile.paths_stat == ['/first', '/last']
     assert profile.dropped_by_category == {'file-read': 2}
@@ -72,8 +72,8 @@ def test_legacy_omission_and_typed_clean_status_remain_complete(tmp_path, fields
     ('reader_failed', 'false'), ('reader_drained', 1), ('append_failures', -1),
 ])
 def test_later_clean_tail_does_not_erase_invalid_status(tmp_path, field, value):
-    profile = parse(tmp_path / 'run', [tail(**{field: value}),
-                    tail(reader_failed=False, reader_drained=True, append_failures=0,
+    profile = _parse(tmp_path / 'run', [_tail(**{field: value}),
+                    _tail(reader_failed=False, reader_drained=True, append_failures=0,
                          dropped_by_category={})])
     assert profile.capture_incomplete is True
     assert profile.dropped_by_category == {'file-read': 2}
@@ -83,8 +83,8 @@ def test_later_clean_tail_does_not_erase_invalid_status(tmp_path, field, value):
     ('reader_failed', 'false'), ('reader_drained', 1), ('append_failures', -1),
 ])
 def test_unmatched_nonce_cannot_set_capture_state(tmp_path, field, value):
-    profile = parse(tmp_path / 'run', [tail(nonce='wrong', **{field: value}),
-                    tail(reader_failed=False, reader_drained=True, append_failures=0,
+    profile = _parse(tmp_path / 'run', [_tail(nonce='wrong', **{field: value}),
+                    _tail(reader_failed=False, reader_drained=True, append_failures=0,
                          dropped_by_category={})])
     assert profile.capture_incomplete is False
     assert profile.dropped_by_category == {}
@@ -95,6 +95,6 @@ def test_unmatched_nonce_cannot_set_capture_state(tmp_path, field, value):
     {'reader_failed': True}, {'reader_drained': False}, {'append_failures': 2},
 ])
 def test_explicit_capture_loss_stays_incomplete(tmp_path, fields):
-    profile = parse(tmp_path / 'run', [tail(**fields)])
+    profile = _parse(tmp_path / 'run', [_tail(**fields)])
     assert profile.capture_incomplete is True
     assert profile.paths_stat == ['/first', '/last']

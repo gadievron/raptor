@@ -24,7 +24,7 @@ def monkeypatch(owned_state):
         yield patch
 
 
-def aliases(tmp_path, key, count):
+def _aliases(tmp_path, key, count):
     linked = [tmp_path / f'key-alias-{index}' for index in range(count)]
     for alias in linked:
         os.link(key, alias)
@@ -39,7 +39,7 @@ def test_linked_key_is_classified_before_reading_secret(tmp_path, monkeypatch, c
     contents = b'k' * mac._KEY_LEN
     key.write_bytes(contents)
     key.chmod(0o600)
-    linked = aliases(tmp_path, key, count)
+    linked = _aliases(tmp_path, key, count)
     private = ModuleType('linked_key_os')
     vars(private).update(vars(os))
 
@@ -64,7 +64,7 @@ def test_recovery_rekeys_without_modifying_aliases(tmp_path, count):
     key = mac._key_path()
     original = key.read_bytes()
     identity = (key.stat().st_dev, key.stat().st_ino)
-    linked = aliases(tmp_path, key, count)
+    linked = _aliases(tmp_path, key, count)
     fresh_token = mac.mint(fields)
     assert fresh_token is not None
     assert fresh_token != previous_token
@@ -90,7 +90,7 @@ def test_foreign_owner_still_refuses_without_quarantine(tmp_path, monkeypatch, c
     original = b'k' * mac._KEY_LEN
     key.write_bytes(original)
     key.chmod(0o600)
-    linked = aliases(tmp_path, key, count)
+    linked = _aliases(tmp_path, key, count)
     identity = (key.stat().st_dev, key.stat().st_ino)
     private = ModuleType('foreign_linked_key_os')
     vars(private).update(vars(os))
@@ -119,7 +119,7 @@ def test_single_link_key_remains_usable(tmp_path, removed_alias):
     key = mac._key_path()
     original = key.read_bytes()
     if removed_alias:
-        alias = aliases(tmp_path, key, 1)[0]
+        alias = _aliases(tmp_path, key, 1)[0]
         alias.unlink()
     assert key.stat().st_nlink == 1
     assert mac._read_existing_key(key) == original

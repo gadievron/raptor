@@ -29,7 +29,7 @@ def owned(tmp_path, monkeypatch):
     return binary, cache
 
 
-def configure(monkeypatch, owned, route, error):
+def _configure(monkeypatch, owned, route, error):
     binary, cache = owned
     args = ["--bin", str(binary)]
 
@@ -87,7 +87,7 @@ def configure(monkeypatch, owned, route, error):
     return args
 
 
-def error_base(route):
+def _error_base(route):
     if route == "missing":
         return FileNotFoundError
     if route in {"expand", "probe-runtime"}:
@@ -100,7 +100,7 @@ def error_base(route):
 def test_cli_failure_keeps_status(owned, monkeypatch, capsys, route, formatting):
     attempts = []
 
-    class BrokenError(error_base(route)):
+    class BrokenError(_error_base(route)):
         def __str__(self):
             attempts.append("str")
             if formatting == "non-string":
@@ -113,7 +113,7 @@ def test_cli_failure_keeps_status(owned, monkeypatch, capsys, route, formatting)
             raise AssertionError("diagnostics must not try repr")
 
     with monkeypatch.context() as patch:
-        argv = configure(patch, owned, route, BrokenError())
+        argv = _configure(patch, owned, route, BrokenError())
         expected = cli._USAGE_EX if route in {"expand", "missing"} else cli._SOFTWARE_EX
         assert cli._cli_main(argv) == expected
     output = capsys.readouterr()
@@ -141,7 +141,7 @@ def test_cli_failure_keeps_status(owned, monkeypatch, capsys, route, formatting)
 def test_cli_cancellation_retains_identity(owned, monkeypatch, route, kind):
     error = kind("stop")
     with monkeypatch.context() as patch:
-        argv = configure(patch, owned, route, error)
+        argv = _configure(patch, owned, route, error)
         with pytest.raises(kind) as caught:
             cli._cli_main(argv)
     assert caught.value is error
@@ -149,7 +149,7 @@ def test_cli_cancellation_retains_identity(owned, monkeypatch, route, kind):
 
 def test_cli_ordinary_error_is_sanitised(owned, monkeypatch, capsys):
     with monkeypatch.context() as patch:
-        argv = configure(patch, owned, "probe-os", OSError("bad\x1b[31m\nmessage"))
+        argv = _configure(patch, owned, "probe-os", OSError("bad\x1b[31m\nmessage"))
         assert cli._cli_main(argv) == cli._SOFTWARE_EX
     output = capsys.readouterr()
     assert "\x1b" not in output.err

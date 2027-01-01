@@ -40,7 +40,7 @@ def monkeypatch(owned):
         yield patch
 
 
-def failing_path(monkeypatch, error):
+def _failing_path(monkeypatch, error):
     """Patch only summary's native Path subclass, never pathlib globally.
 
     Python <3.13 raises RuntimeError for resolve() symlink loops even with
@@ -66,7 +66,7 @@ def test_resolution_failure_preserves_existing_state(owned, monkeypatch, functio
         registry['owned-existing-run'] = {'sentinel': True}
     before = {name: value.copy() for name, value in registries.items()}
     error = error_type('owned resolution failure')
-    path_type, calls = failing_path(monkeypatch, error)
+    path_type, calls = _failing_path(monkeypatch, error)
     assert function(path_type(owned / 'unresolvable'), **kwargs) is expected
     assert len(calls) == 1
     for name, registry in registries.items():
@@ -79,7 +79,7 @@ def test_resolution_failure_preserves_existing_state(owned, monkeypatch, functio
 @pytest.mark.parametrize('error_type', [KeyboardInterrupt, SystemExit, GeneratorExit])
 def test_resolution_cancellation_propagates(owned, monkeypatch, function, kwargs, expected, error_type):
     error = error_type('owned cancellation')
-    path_type, calls = failing_path(monkeypatch, error)
+    path_type, calls = _failing_path(monkeypatch, error)
     with pytest.raises(error_type) as caught:
         function(path_type(owned / 'cancelled'), **kwargs)
     assert caught.value is error

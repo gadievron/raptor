@@ -66,7 +66,7 @@ def cache(tmp_path):
         assert sorted(cache_root.iterdir()) == [path]
 
 
-def retired(cache):
+def _retired(cache):
     assert cache.reads == [(len(cache.payload) + 1, cache.payload)]
     assert cache.closes == 1 and all(stream.closed for stream in cache.streams)
     with pytest.raises(OSError) as caught:
@@ -82,7 +82,7 @@ def test_existing_cache_read_error_survives_consumed_close(cache, primary, clean
     with pytest.raises(primary) as caught:
         cache.run()
     assert caught.value is cache.primary
-    retired(cache)
+    _retired(cache)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, KeyboardInterrupt, MemoryError])
@@ -91,12 +91,12 @@ def test_existing_cache_fresh_close_error_remains_visible(cache, cleanup):
     with pytest.raises(cleanup) as caught:
         cache.run()
     assert caught.value is cache.cleanup
-    retired(cache)
+    _retired(cache)
 
 
 def test_matching_inert_cache_returns_without_writing(cache):
     assert cache.run() is None
-    retired(cache)
+    _retired(cache)
 
 
 def test_no_expected_cache_bytes_does_not_open_or_write(cache):
