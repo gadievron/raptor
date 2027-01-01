@@ -164,7 +164,7 @@ def _classify_spec_string(
         return PinStyle.WILDCARD, None, None, None
     try:
         from packaging.specifiers import SpecifierSet
-    except ImportError:                   # pragma: no cover — env-dependent
+    except ImportError:
         return _classify_fallback(s)
     try:
         sset = SpecifierSet(s)
@@ -179,11 +179,30 @@ def _classify_spec_string(
 def _classify_fallback(
     s: str,
 ) -> tuple[PinStyle, str | None, str | None, str | None]:
-    """Best-effort shapes when ``packaging`` is absent or the
-    grammar is unrecognised. Bare versions are treated as exact;
-    anything else stays UNKNOWN rather than guessing."""
-    if s.startswith("=="):
-        return PinStyle.EXACT, s[2:].strip() or None, None, None
+    """Recognise bare versions and single equality clauses without packaging.
+
+    A wildcard prefix under ``==`` denotes a range. Under ``===`` the operand
+    is literal. Leave compound and unrecognised constraints unknown.
+    """
+    if "," in s:
+        # Compound constraints need the full specifier parser.
+        return PinStyle.UNKNOWN, None, None, None
+    if s.startswith("==="):
+        literal = s[3:].strip()
+        if literal and not any(c.isspace() for c in literal):
+            return PinStyle.EXACT, literal, None, None
+    elif s.startswith("=="):
+        version = s[2:].strip()
+        operand = version[1:] if version.startswith(("v", "V")) else version
+        if operand.isascii() and operand[:1].isdigit():
+            if operand.endswith(".*"):
+                epoch, separator, release = operand[:-2].rpartition("!")
+                if (not separator or epoch.isdigit()) and all(
+                    part.isdigit() for part in release.split(".")
+                ):
+                    return PinStyle.RANGE, None, None, None
+            elif all(c.isalnum() or c in ".!+_-" for c in operand):
+                return PinStyle.EXACT, version, None, None
     if re.fullmatch(r"v?\d+(?:\.\d+)*(?:[-+.][\w.]+)?", s):
         return PinStyle.EXACT, s, None, None
     return PinStyle.UNKNOWN, None, None, None

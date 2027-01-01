@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+
+import pytest
 
 from packages.sca.models import PinStyle
 from packages.sca.parsers.pipfile import parse
@@ -71,3 +74,37 @@ def test_dispatch_via_registry(tmp_path: Path) -> None:
     fn = _resolve(p)
     assert fn is not None
     assert fn.__module__.endswith(".pipfile")
+
+
+@pytest.mark.parametrize(
+    ("spec", "style", "version"),
+    [
+        ("==1.2.*", PinStyle.RANGE, None),
+        ("===legacy-build", PinStyle.EXACT, "legacy-build"),
+        ("===1.2.*", PinStyle.EXACT, "1.2.*"),
+        ("==4.2.7", PinStyle.EXACT, "4.2.7"),
+        ("==1.2.*,!=1.2.3", PinStyle.UNKNOWN, None),
+    ],
+)
+def test_equality_without_packaging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    spec: str, style: PinStyle, version: str | None,
+) -> None:
+    monkeypatch.setitem(sys.modules, "packaging.specifiers", None)
+    path = _write(
+        tmp_path,
+        f'[packages]\nmain_pkg = "{spec}"\n'
+        f'[dev-packages]\ndev_pkg = {{version = "{spec}"}}\n',
+    )
+    deps = {d.name: d for d in parse(path)}
+    assert set(deps) == {"main-pkg", "dev-pkg"}
+    for scope in ("main", "dev"):
+        dep = deps[f"{scope}-pkg"]
+        assert dep.declared_in == path
+        assert dep.direct and not dep.is_lockfile
+        assert dep.scope == scope
+        assert dep.pin_style is style
+        assert dep.version == version
+        assert dep.version_floor is dep.version_ceiling is None
+        suffix = f"@{version}" if version else ""
+        assert dep.purl == f"pkg:pypi/{dep.name}{suffix}"
