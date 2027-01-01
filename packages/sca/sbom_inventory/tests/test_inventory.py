@@ -39,6 +39,41 @@ def test_compound_license_filter_and_embedded_original_bytes(cdx, write_json):
     assert inventory.records[0].notice_status == "captured"
 
 
+@pytest.mark.parametrize("reference_type", [
+    "purl", "http://spdx.org/rdf/references/purl", "https://spdx.org/rdf/references/purl",
+])
+def test_spdx_purl_matches_cyclonedx(spdx, cdx, write_json, reference_type):
+    ref = spdx["packages"][0]["externalRefs"][0]
+    ref["referenceType"] = reference_type
+    inventory, _ = load(write_json(spdx))
+    cyclone, _ = load(write_json(cdx))
+    assert inventory.records[0].purl == cyclone.records[0].purl == ref["referenceLocator"]
+    assert selected(inventory, package=ref["referenceLocator"]) == inventory.records
+
+
+def test_spdx_ignores_unrelated_purl_suffix(spdx, write_json):
+    spdx["packages"][0]["externalRefs"][0]["referenceType"] = "https://example.invalid/purl"
+    inventory, _ = load(write_json(spdx))
+    assert inventory.records[0].purl == ""
+
+
+def test_spdx_distinct_purls_across_reference_types_are_ambiguous(spdx, write_json):
+    refs = spdx["packages"][0]["externalRefs"]
+    refs.append(dict(refs[0], referenceType="https://spdx.org/rdf/references/purl"))
+    inventory, _ = load(write_json(spdx))
+    assert inventory.records[0].purl == refs[0]["referenceLocator"]
+    refs[1]["referenceLocator"] = "pkg:npm/other@1"
+    with pytest.raises(ValueError, match="multiple distinct purls"):
+        load(write_json(spdx))
+
+
+def test_spdx_rdf_purl_requires_package_manager_category(spdx, write_json):
+    spdx["packages"][0]["externalRefs"][0].update(
+        referenceType="http://spdx.org/rdf/references/purl", referenceCategory="OTHER")
+    with pytest.raises(ValueError, match="PACKAGE-MANAGER"):
+        load(write_json(spdx))
+
+
 def test_spdx_conclusion_does_not_replace_missing_declaration(spdx, write_json):
     spdx["packages"][0].update(licenseDeclared="NOASSERTION", licenseConcluded="MIT")
     inventory, _ = load(write_json(spdx))

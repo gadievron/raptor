@@ -25,6 +25,9 @@ _LOCAL_ID = re.compile(r"SPDXRef-[A-Za-z0-9.-]+")
 _DOCUMENT_ID = re.compile(r"DocumentRef-[A-Za-z0-9.+-]+")
 _LICENSE_REF = re.compile(r"(?:(DocumentRef-[A-Za-z0-9.+-]+):)?(LicenseRef-[A-Za-z0-9.-]+)")
 _LICENSE_TOKEN = re.compile(r"(?:DocumentRef-[A-Za-z0-9.+-]+:)?[A-Za-z0-9][A-Za-z0-9.+-]*|[()]")
+_PURL_REFERENCE_TYPES = frozenset({
+    "purl", "http://spdx.org/rdf/references/purl", "https://spdx.org/rdf/references/purl",
+})
 _DEPENDENCY_OF = {
     "DEPENDENCY_OF", "BUILD_DEPENDENCY_OF", "DEV_DEPENDENCY_OF",
     "OPTIONAL_DEPENDENCY_OF", "PROVIDED_DEPENDENCY_OF",
@@ -262,7 +265,7 @@ def _read_spdx(data: dict, path: Path) -> ImportedBom:
             _string_field(external_ref, "referenceCategory")
             kind = _string_field(external_ref, "referenceType")
             locator = _string_field(external_ref, "referenceLocator")
-            if kind in {"purl", "http://spdx.org/rdf/references/purl", "https://spdx.org/rdf/references/purl"}:
+            if kind in _PURL_REFERENCE_TYPES:
                 if external_ref["referenceCategory"] != "PACKAGE-MANAGER":
                     raise ValueError("SPDX purl must use PACKAGE-MANAGER referenceCategory")
                 purls.add(locator)

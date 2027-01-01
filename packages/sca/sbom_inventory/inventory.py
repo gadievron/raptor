@@ -10,7 +10,7 @@ import urllib.parse
 
 from core.oci.evidence import read_catalogue
 from ..sbom_import import _check_document, _components, _license_declarations, _read_cyclonedx
-from ..sbom_spdx_import import _DEPENDENCY_OF, _read_spdx
+from ..sbom_spdx_import import _DEPENDENCY_OF, _PURL_REFERENCE_TYPES, _read_spdx
 from .coverage import collect
 from .source import MAX_NOTICE_BYTES
 from .projection import CycloneProjection, spdx_file, native_file, native_package, discard
@@ -49,9 +49,10 @@ def _document_inventory(data, sha, name, *, known_refs=None):
                 extra_notices.append(extracted[entry["licenseId"]])
         for package in data.get("packages", []):
             declared = package.get("licenseDeclared", "")
-            purls = [r["referenceLocator"] for r in package.get("externalRefs", []) if r.get("referenceType") == "purl"]
+            purl = next((r["referenceLocator"] for r in package.get("externalRefs", [])
+                         if r["referenceType"] in _PURL_REFERENCE_TYPES), "")
             row = Record(package["SPDXID"], package["name"], package.get("versionInfo", ""), "package",
-                         purls[0] if purls else "", declarations=[declared] if declared else [])
+                         purl, declarations=[declared] if declared else [])
             if package.get("primaryPackagePurpose") in {"OPERATING-SYSTEM", "CONTAINER"}:
                 row.scope = "subjects"
             row.evidence["license_concluded"] = package.get("licenseConcluded", "")
