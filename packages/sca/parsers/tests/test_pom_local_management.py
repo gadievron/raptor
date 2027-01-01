@@ -49,5 +49,5 @@ def test_local_version_source(
         assert constraint.version == managed_version
         assert dep.pin_style is PinStyle.RANGE
         assert (dep.version_floor, dep.version_ceiling) == ("1.0", "2.0")
-        assert dep.purl == constraint.purl == f"{purl}@{managed_version}"
+        assert dep.purl == constraint.purl == f"{purl}@%5B1.0%2C2.0%29"
         assert dep.parser_confidence.level == "high"
