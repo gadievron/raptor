@@ -72,6 +72,7 @@ serialisation).
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import json
 import logging
@@ -462,6 +463,22 @@ def _prior_run_terminal(out_dir: Path) -> bool:
     status = meta.get("status")
     return isinstance(status, str) and bool(status) \
         and status != STATUS_RUNNING
+
+
+@atexit.register
+def _forget_concluded_runs() -> None:
+    """Empty the stamps of this process's concluded runs, still under their locks.
+
+    Another container or machine cannot tell whether the named process is
+    gone, and would refuse to resume the run. A process that is killed, or
+    that ends while its run is still marked as running, leaves its stamp.
+    """
+    with _HELD_LOCK:
+        handles = [h for h in _HELD if h.held and h._origin_pid == os.getpid()]
+    for handle in handles:
+        if _HAS_FCNTL and _prior_run_terminal(handle.lock_path.parent):
+            with contextlib.suppress(OSError):
+                os.ftruncate(handle.fd, 0)
 
 
 def acquire_run_lock(out_dir: Path, operation: str, *,

@@ -141,7 +141,7 @@
     "core/audit/tests/test_resume_settings_before_codeql_build.py": "0751819e5b4ca7c37f2171b0dd17937bcdca3a784b6c28eb81d864f85ad54dec",
     "core/audit/tests/test_review_cli_toolruns.py": "ac2f0bc20b2e5c89bd22b9fdf73d3b18fb86ffa9b31454bf22f031311c62002e",
     "core/audit/tests/test_run_keys.py": "3bc8e51df37e4701d022b014e855be81a458c0086ab9d89a9fb06acaf7247e80",
-    "core/audit/tests/test_run_lock.py": "3091a22aabc8360895982914034789442d7d85ee400ab085ebd24263a0f64b1a",
+    "core/audit/tests/test_run_lock.py": "cdb7daa9219f1519749e73609e44d022280b16fb70b5702d6e6ca766ead3c431",
     "core/audit/tests/test_sandbox_refusal_exit.py": "8a2a0169008ab2dfd92ea17ee6583ece07934a19137c037c003ea85f4d75d21a",
     "core/audit/tests/test_sanwit_channel.py": "94afd2a5eb8c856f221f1b251b5e8573ba3fbad3d61534692872f81ade2162f0",
     "core/audit/tests/test_sanwit_live.py": "cecadeda61fa8d0eb662770c26f370b6abc765443af5b06bc33241c25d4e43c7",
@@ -8373,6 +8373,15 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start a lock holder and allow five seconds for it to acknowledge termination. Check that it keeps the lock while finishing work and releases it on exit."
+    },
+    {
+      "index": 7607,
+      "path": "core/audit/tests/test_run_lock.py",
+      "scope": "test_only_a_concluded_run_leaves_no_holder",
+      "signature": "04e477e60a76df07e2f1b3096aa9a3de658f0065f013c9d80f46bb66d4011abf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a program that takes the lock of a run and ends in one of four ways. Only a run that ended in good order leaves an empty lock file."
     },
     {
       "index": 6986,

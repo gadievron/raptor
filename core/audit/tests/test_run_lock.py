@@ -242,6 +242,32 @@ def test_foreign_boot_stamp_fails_closed_with_remedy(tmp_path):
         acquire_run_lock(run_dir, "run")
 
 
+@pytest.mark.parametrize(("status", "end", "left"), [
+    ("interrupted", "", False),
+    ("interrupted", "sys.exit(1)", False),
+    ("running", "", True),
+    ("interrupted", "os.kill(os.getpid(), 9)", True),
+])
+def test_only_a_concluded_run_leaves_no_holder(tmp_path, status, end, left):
+    script = f"""
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[2])
+from core.audit.run_lock import acquire_run_lock
+out = Path(sys.argv[1])
+acquire_run_lock(out, "run")
+(out / ".raptor-run.json").write_text(json.dumps({{"status": {status!r}}}))
+print("READY", flush=True)
+sys.stdin.read()
+{end}
+"""
+    with reap_on_exit(_spawn(script, str(tmp_path), str(_REPO_ROOT))) as proc:
+        assert read_holder(run_lock_path(tmp_path))
+        proc.stdin.close()
+        proc.wait(timeout=60)
+    assert bool((tmp_path / RUN_LOCK_NAME).read_text()) is left
+
+
 def test_malformed_stamp_fails_closed(tmp_path):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
