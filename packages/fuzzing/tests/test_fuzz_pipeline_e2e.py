@@ -16,6 +16,8 @@ from core.binary.inspect import InspectResult
 from packages.fuzzing.capability import CapabilityReport
 from packages.fuzzing.orchestrator import CampaignPlan, FuzzingOrchestrator
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 def _linux_caps():
     return CapabilityReport(

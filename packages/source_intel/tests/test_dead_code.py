@@ -28,6 +28,8 @@ from packages.source_intel.adapter import (
     _function_referenced_as_pointer,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.fixture
 def _live_tool_probe_state():
