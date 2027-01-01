@@ -31,7 +31,7 @@ def proxy(monkeypatch):
             sock.close()
 
 
-def stop_loop(proxy):
+def _stop_loop(proxy):
     proxy._loop.call_soon_threadsafe(proxy._loop.stop)
     proxy._thread.join(5)
     assert not proxy.is_alive()
@@ -49,7 +49,7 @@ def test_all_listener_sockets_close_on_loop_exit(proxy, public_stop):
         if public_stop:
             proxy.stop(drain_timeout=0)
         else:
-            stop_loop(proxy)
+            _stop_loop(proxy)
         assert proxy._loop.is_closed()
         assert all(not server.is_serving() for server in servers)
         assert all(server.sockets == () for server in servers)
@@ -66,7 +66,7 @@ def test_one_close_error_does_not_skip_other_listeners(proxy, monkeypatch):
         raise OSError("close reported an error")
 
     monkeypatch.setattr(server, "close", close)
-    stop_loop(proxy)
+    _stop_loop(proxy)
     assert proxy._loop.is_closed()
     assert proxy._server.sockets == ()
     assert proxy._tcp_lane_servers[first].sockets == ()
@@ -90,7 +90,7 @@ def test_tracked_unix_handlers_are_cancelled_on_unexpected_exit(proxy):
         return task
 
     task = asyncio.run_coroutine_threadsafe(install(), proxy._loop).result(5)
-    stop_loop(proxy)
+    _stop_loop(proxy)
     assert task.cancelled()
     assert finalized == [True]
     assert proxy._unix_tasks == set()

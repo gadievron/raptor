@@ -19,11 +19,11 @@ class _Supervisor:
 
     def retire_native(self, deadline):
         assert self.closed.is_set()
-        assert not registry_thread_alive(self)
+        assert not _registry_thread_alive(self)
         self.retired = True
 
 
-def registry_thread_alive(supervisor):
+def _registry_thread_alive(supervisor):
     receiver = getattr(supervisor, 'receiver', None)
     return receiver is not None and receiver.is_alive()
 
