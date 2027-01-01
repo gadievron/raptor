@@ -204,7 +204,14 @@ def _build_addl_dep(
     """
     # PyPI extras like ``foo[bar]`` strip the brackets for purl /
     # name. ``foo[bar]>=1.0`` → name=``foo``, version=``>=1.0``.
-    name, version, pin_style = _classify_addl_spec(spec, ecosystem)
+    # Keep environment markers in provenance without evaluating them.
+    # A semicolon in a direct reference or bare URL can be URL data.
+    requirement = spec
+    if ecosystem == "PyPI" and ";" in spec:
+        prefix = spec.partition(";")[0]
+        if "@" not in prefix and ":" not in prefix:
+            requirement = prefix.rstrip()
+    name, version, pin_style = _classify_addl_spec(requirement, ecosystem)
     if not name:
         return None
     purl_type = _eco_to_purl(ecosystem)

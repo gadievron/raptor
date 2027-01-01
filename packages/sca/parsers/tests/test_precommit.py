@@ -488,6 +488,47 @@ repos:
     assert addl[0].version == ">=2.5"
 
 
+def test_pep508_markers_preserved_only_in_provenance(tmp_path):
+    pinned = 'helper[cli]==2.0 ; python_version < "2"'
+    unpinned = 'other;sys_platform == "win32"'
+    p = _write(tmp_path, f"""\
+repos:
+  - repo: local
+    hooks:
+      - id: check
+        additional_dependencies:
+          - '{pinned}'
+          - '{unpinned}'
+""")
+    exact, wildcard = parse(p)
+    assert exact.version == "2.0"
+    assert exact.pin_style is PinStyle.EXACT
+    assert exact.purl == "pkg:pypi/helper@2.0"
+    assert exact.source_extra["spec"] == pinned
+    assert wildcard.version is None
+    assert wildcard.pin_style is PinStyle.WILDCARD
+    assert wildcard.purl == "pkg:pypi/other"
+    assert wildcard.source_extra["spec"] == unpinned
+
+
+def test_additional_dependencies_keep_url_semicolons(tmp_path):
+    url = "https://example.org/files;v=1/helper.zip"
+    p = _write(tmp_path, f"""\
+repos:
+  - repo: local
+    hooks:
+      - id: check
+        additional_dependencies: ["helper @ {url}"]
+""")
+    dep, = parse(p)
+    assert dep.version == url
+
+    p = _write(tmp_path, _addl_config(f"helper@{url}"))
+    npm = next(d for d in parse(p) if d.name == "helper")
+    assert npm.ecosystem == "npm"
+    assert npm.version == url
+
+
 def test_additional_dependencies_string_form_skipped(tmp_path):
     """``additional_dependencies: "foo"`` (string, not list) — non-
     standard, skip silently."""
