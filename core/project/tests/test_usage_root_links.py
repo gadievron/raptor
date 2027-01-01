@@ -202,3 +202,22 @@ def test_receipt_checks_link_loss_without_building_differences():
     remaining.incomplete = True
     assert not before.has_removals(remaining)
     assert differences == []
+
+
+def test_single_root_skips_owner_selection(tmp_path, monkeypatch):
+    selected = tmp_path / 'selected'
+    selected.write_bytes(b'data')
+    retained = tmp_path / 'retained'
+    os.link(selected, retained)
+    owners = []
+
+    def counted_max(*args, **kwargs):
+        if 'key' in kwargs:
+            owners.append(args[0])
+        return max(*args, **kwargs)
+
+    monkeypatch.setattr(disk, 'max', counted_max, raising=False)
+    assert disk.estimate_removals([selected, selected]) == ({selected: 0}, False)
+    assert disk.estimate_removals([tmp_path, tmp_path]) == (
+        {tmp_path: _allocated(tmp_path) + _allocated(selected)}, False)
+    assert not owners

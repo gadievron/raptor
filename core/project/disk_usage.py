@@ -250,6 +250,8 @@ def estimate_removals(paths):
     remaining = iter(paths)
     first = next(remaining, None)
     inventory = scan_usage(first) if first is not None else Usage()
+    if len(paths) == 1:
+        return {first: inventory.reclaimable_bytes}, inventory.incomplete
     for path in remaining:
         if inventory.truncated:
             break
