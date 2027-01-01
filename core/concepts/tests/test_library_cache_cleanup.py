@@ -14,7 +14,7 @@ import core.concepts.library_detect as _os_fault_consumer
 from core.testing.module_bindings import patch_module_attribute
 
 
-def write_archive(path, value=b"new", roots=("library",)):
+def _write_archive(path, value=b"new", roots=("library",)):
     with tarfile.open(path, "w") as tar:
         for root in roots:
             directory = tarfile.TarInfo(root)
@@ -29,7 +29,7 @@ def write_archive(path, value=b"new", roots=("library",)):
 
 @pytest.fixture
 def archive(tmp_path):
-    return write_archive(tmp_path / "source.tar")
+    return _write_archive(tmp_path / "source.tar")
 
 
 @pytest.mark.parametrize("existing", [False, True])
@@ -39,10 +39,10 @@ def test_failed_extraction_discards_partial_tree_and_preserves_previous_cache(
 ):
     cache = tmp_path / "cache"
     if existing:
-        write_archive(archive, b"old")
+        _write_archive(archive, b"old")
         assert ld._extract_tarball(archive, cache)
         old = archive.stat().st_mtime
-        write_archive(archive, b"new")
+        _write_archive(archive, b"new")
         os.utime(archive, (old + 5, old + 5))
     extract = tarfile.TarFile.extractall
 
@@ -82,21 +82,21 @@ def test_archive_change_with_preserved_mtime_invalidates_cache(
     tmp_path, archive, replacement
 ):
     cache = tmp_path / "cache"
-    write_archive(archive, b"old")
+    _write_archive(archive, b"old")
     root = ld._extract_tarball(archive, cache)
     before = archive.stat()
     if replacement:
-        other = write_archive(tmp_path / "replacement.tar", b"new")
+        other = _write_archive(tmp_path / "replacement.tar", b"new")
         os.replace(other, archive)
     else:
-        write_archive(archive, b"new")
+        _write_archive(archive, b"new")
     os.utime(archive, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert ld._extract_tarball(archive, cache) == root
     assert (root / "first.c").read_bytes() == b"new"
 
 
 def test_multiroot_archive_leaves_no_unowned_extractions(tmp_path):
-    archive = write_archive(tmp_path / "source.tar", roots=("library", "extra"))
+    archive = _write_archive(tmp_path / "source.tar", roots=("library", "extra"))
     cache = tmp_path / "cache"
     assert ld._extract_tarball(archive, cache) is None
     assert not (cache / "library").exists()
@@ -119,12 +119,12 @@ def test_changed_archive_during_extraction_is_not_stamped_as_new_source(
     tmp_path, archive, monkeypatch
 ):
     cache = tmp_path / "cache"
-    write_archive(archive, b"old")
+    _write_archive(archive, b"old")
     extract = tarfile.TarFile.extractall
 
     def change(self, path, **kwargs):
         extract(self, path, **kwargs)
-        write_archive(archive, b"new")
+        _write_archive(archive, b"new")
 
     with monkeypatch.context() as fault:
         fault.setattr(tarfile.TarFile, "extractall", change)
@@ -187,9 +187,9 @@ def test_failed_cache_publication_restores_previous_tree(
     tmp_path, archive, monkeypatch, error, phase
 ):
     cache = tmp_path / "cache"
-    write_archive(archive, b"old")
+    _write_archive(archive, b"old")
     root = ld._extract_tarball(archive, cache)
-    write_archive(archive, b"new")
+    _write_archive(archive, b"new")
     rename = os.rename
 
     def move(src, dst, *args, **kwargs):
@@ -223,9 +223,9 @@ def test_failed_cache_publication_restores_previous_tree(
 
 def test_failed_rollback_preserves_recovery_tree(tmp_path, archive, monkeypatch):
     cache = tmp_path / "cache"
-    write_archive(archive, b"old")
+    _write_archive(archive, b"old")
     root = ld._extract_tarball(archive, cache)
-    write_archive(archive, b"new")
+    _write_archive(archive, b"new")
     rename = os.rename
 
     def move(src, dst, *args, **kwargs):
@@ -248,9 +248,9 @@ def test_changed_destination_is_not_retired_or_deleted(
     cache = tmp_path / "cache"
     root = cache / "library"
     if existing:
-        write_archive(archive, b"old")
+        _write_archive(archive, b"old")
         assert ld._extract_tarball(archive, cache) == root
-        write_archive(archive, b"new")
+        _write_archive(archive, b"new")
     extract = tarfile.TarFile.extractall
 
     def change(self, path, **kwargs):
@@ -272,7 +272,7 @@ def test_source_archive_inside_destination_is_never_removed(tmp_path, legacy_sta
     cache = tmp_path / "cache"
     root = cache / "library"
     root.mkdir(parents=True)
-    archive = write_archive(root / "source.tar")
+    archive = _write_archive(root / "source.tar")
     if legacy_stamp:
         (root / ".raptor-extract-mtime").write_text("0")
     before = archive.read_bytes()
@@ -282,7 +282,7 @@ def test_source_archive_inside_destination_is_never_removed(tmp_path, legacy_sta
 
 @pytest.mark.parametrize("kind", ["file", "root", "hard"])
 def test_in_tree_library_links_remain_supported(tmp_path, kind):
-    archive = write_archive(tmp_path / "source.tar")
+    archive = _write_archive(tmp_path / "source.tar")
     with tarfile.open(archive, "a") as tar:
         link = tarfile.TarInfo("library/alias")
         link.type = tarfile.LNKTYPE if kind == "hard" else tarfile.SYMTYPE
@@ -303,10 +303,10 @@ def test_replacement_reclaims_restricted_old_cache(tmp_path, archive, mode):
     from core.testing.restricted_tree import restricted_tree
 
     cache = tmp_path / "cache"
-    write_archive(archive, b"old")
+    _write_archive(archive, b"old")
     root = ld._extract_tarball(archive, cache)
     with restricted_tree(root / "locked", mode):
-        write_archive(archive, b"new")
+        _write_archive(archive, b"new")
         assert ld._extract_tarball(archive, cache) == root
         assert (root / "first.c").read_bytes() == b"new"
         assert list(cache.glob(".library-stale-*")) == []

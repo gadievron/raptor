@@ -26,7 +26,7 @@ def cache(request, tmp_path, monkeypatch):
     return root, evict
 
 
-def entries(root, count=4):
+def _entries(root, count=4):
     result = []
     for i in range(count):
         path = root / f"{i}.json"
@@ -39,7 +39,7 @@ def entries(root, count=4):
 @pytest.mark.parametrize("kind", ["directory", "fifo"])
 def test_non_cache_entries_do_not_consume_quota(cache, kind):
     root, evict = cache
-    values = entries(root, 3)
+    values = _entries(root, 3)
     blocker = root / "newest.json"
     if kind == "directory":
         blocker.mkdir()
@@ -56,7 +56,7 @@ def test_non_cache_entries_do_not_consume_quota(cache, kind):
 
 def test_dangling_links_do_not_cause_negative_eviction_slice(cache):
     root, evict = cache
-    values = entries(root, 2)
+    values = _entries(root, 2)
     for i in range(4):
         link = root / f"dangling-{i}.json"
         link.symlink_to(root / "absent")
@@ -73,7 +73,7 @@ def test_failed_oldest_delete_does_not_stop_quota_enforcement(
     cache, monkeypatch, error
 ):
     root, evict = cache
-    values = entries(root)
+    values = _entries(root)
     unlink = Path.unlink
 
     def refuse(path, *args, **kwargs):
@@ -90,7 +90,7 @@ def test_failed_oldest_delete_does_not_stop_quota_enforcement(
 
 def test_concurrent_unlink_counts_as_already_gone(cache, monkeypatch):
     root, evict = cache
-    values = entries(root)
+    values = _entries(root)
     unlink = Path.unlink
 
     def race(path, *args, **kwargs):
@@ -118,7 +118,7 @@ def test_equal_timestamps_use_deterministic_path_order(cache):
 
 def test_symlink_target_is_never_deleted_or_counted_by_target_mtime(cache, tmp_path):
     root, evict = cache
-    values = entries(root, 2)
+    values = _entries(root, 2)
     outside = tmp_path / "outside"
     outside.write_text("operator data")
     os.utime(outside, (99999,) * 2)
@@ -151,7 +151,7 @@ def test_reachability_clear_ignores_directories_and_preserves_link_targets(
 def test_each_cache_routes_eviction_through_generation_checks(cache, monkeypatch, change):
     from core.atomic_fs import cache_eviction
     root, evict = cache
-    values = entries(root)
+    values = _entries(root)
     target = values[0]
     before = target.stat()
     preserved = root.parent / 'preserved'

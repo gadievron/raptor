@@ -45,17 +45,17 @@ def owned(tmp_path, monkeypatch, _owned_calibration_keepalive):
         assert rmtree_hardened(runtime)
 
 
-def sample(name="fixture"):
+def _sample(name="fixture"):
     return project_samples.ProjectSample(name=name, ecosystem="PyPI",
         repo_url="https://example.invalid/fixture.git", git_ref="v1", license_spdx="MIT")
 
 
-def result(name="fixture"):
+def _result(name="fixture"):
     return stress.StressResult(project=name, ecosystem="PyPI", elapsed_seconds=0,
         deps_analysed=1, vuln_findings=0, eco_breakdown={})
 
 
-def dirty(root):
+def _dirty(root):
     child = root / "download-cache" / "restricted"
     if child.exists():
         child.chmod(0o700)
@@ -72,7 +72,7 @@ def test_workspace_tracks_queued_future(owned, completion, early):
     pool = SimpleNamespace(submit=lambda *args, **kwargs: future)
     try:
         workspace.submit(pool, lambda: None)
-        dirty(workspace.path)
+        _dirty(workspace.path)
         assert str(workspace.path) in owned.pins
         if not early:
             workspace.release()
@@ -153,10 +153,10 @@ def test_live_abandoned_worker_keeps_root_until_exit(owned, interrupt, worker_er
         assert release.wait(10), "test worker was not released"
         assert (root / "started").read_text() == "owned"
         (root / "late-result").write_text("complete")
-        dirty(root)
+        _dirty(root)
         if worker_error:
             raise worker_error("late failure")
-        return result(item.name)
+        return _result(item.name)
 
     with pytest.MonkeyPatch.context() as patch:
         with isolated_stress_workers(stress, patch):
@@ -176,10 +176,10 @@ def test_live_abandoned_worker_keeps_root_until_exit(owned, interrupt, worker_er
             try:
                 if interrupt:
                     with pytest.raises(KeyboardInterrupt, match="driver interrupted"):
-                        stress.run_stress_sweep(samples=[sample(), sample("queued")], max_workers=1,
+                        stress.run_stress_sweep(samples=[_sample(), _sample("queued")], max_workers=1,
                             git_clone_timeout=0, sca_timeout=0)
                 else:
-                    outcomes = stress.run_stress_sweep(samples=[sample(), sample("queued")], max_workers=1,
+                    outcomes = stress.run_stress_sweep(samples=[_sample(), _sample("queued")], max_workers=1,
                         git_clone_timeout=0, sca_timeout=0)
                     assert len(outcomes) == 2
                     assert all(r.error for r in outcomes)
@@ -238,7 +238,7 @@ def test_stale_scan_cleanup_handles_node_shapes(owned, shape):
     (outside / "keep").write_text("operator")
     if shape == "restricted-tree":
         path.mkdir()
-        dirty(path)
+        _dirty(path)
     elif shape == "file":
         path.write_text("partial result")
     elif shape in ("symlink", "dangling"):
@@ -271,7 +271,7 @@ def test_retained_stale_scan_prevents_clone_and_scan(owned, monkeypatch):
     # Clone is incidental and must not be reached after failed cleanup.
     monkeypatch.setattr(stress, "subprocess", SimpleNamespace(run=lambda *a, **kw: pytest.fail("clone started")))
     with pytest.raises(OSError, match="cleanup incomplete"):
-        stress._scan_one_inner(sample(), root, git_clone_timeout=1)
+        stress._scan_one_inner(_sample(), root, git_clone_timeout=1)
     assert (stale / "keep").read_text() == "old checkout"
 
 
@@ -283,7 +283,7 @@ def test_sample_collection_owns_clone_and_output(owned, monkeypatch, stage, erro
     def action(where):
         root = owned.roots[-1]
         assert str(root) in owned.pins
-        dirty(root)
+        _dirty(root)
         if stage == where and error:
             raise error("collection failed")
         return root
@@ -302,7 +302,7 @@ def test_sample_collection_owns_clone_and_output(owned, monkeypatch, stage, erro
     view = SimpleNamespace(**{**vars(subprocess), "run": clone})
     monkeypatch.setattr(project_samples, "subprocess", view)
     monkeypatch.setattr(pipeline, "run_sca", scan)
-    call = lambda: project_samples._collect_one(sample(), owned.tmp / "samples", http=None,
+    call = lambda: project_samples._collect_one(_sample(), owned.tmp / "samples", http=None,
         cache=None, git_clone_timeout=1, sca_timeout=1)
     if error and (stage == "clone" or error is not RuntimeError):
         with pytest.raises(error, match="collection failed"):
@@ -329,18 +329,18 @@ def test_timed_out_retry_keeps_ephemeral_root(owned, error):
     def scan(item, root, **kwargs):
         if item.name == "quick":
             assert first_done.wait(5), "orphan did not complete"
-            return result(item.name)
+            return _result(item.name)
         slow_calls.append(root)
         if len(slow_calls) == 1:
             assert first_timed_out.wait(5), "driver did not record timeout"
-            return result(item.name)
+            return _result(item.name)
         retry_started.set()
         assert release.wait(10), "retry was not released"
         assert root.is_dir() and str(root) in owned.pins
         (root / "late-retry-result").write_text("complete")
         if error:
             raise error("retry failed late")
-        return result(item.name)
+        return _result(item.name)
 
     with pytest.MonkeyPatch.context() as patch:
         with isolated_stress_workers(stress, patch):
@@ -361,7 +361,7 @@ def test_timed_out_retry_keeps_ephemeral_root(owned, error):
             patch.setattr(stress, "_scan_started_at",
                 lambda label: None if label == "PyPI/quick" else original_started_at(label))
             try:
-                outcomes = stress.run_stress_sweep(samples=[sample("slow"), sample("quick")],
+                outcomes = stress.run_stress_sweep(samples=[_sample("slow"), _sample("quick")],
                     max_workers=2, git_clone_timeout=0.05, sca_timeout=0.05, results_sink=Sink())
                 assert retry_started.wait(5), "retry never started"
                 assert len(slow_calls) == 2 and slow_calls[0] == slow_calls[1]
