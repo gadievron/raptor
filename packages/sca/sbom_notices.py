@@ -347,20 +347,33 @@ def append_notices(cdx: dict, spdx: dict, components: dict, packages: dict, summ
             package["licenseDeclared"] = declaration["expression"]
         encoded = dumps_artifact(record)
         component.setdefault("properties", []).append({"name": "raptor:notice-evidence", "value": encoded})
+
+        # Narrow equality checks by URL while keeping the original list in first-seen order.
+        by_url = defaultdict(list)
+        for existing in component.get("externalReferences") or ():
+            if isinstance(existing, dict):
+                url = existing.get("url")
+                by_url[url if isinstance(url, str) else None].append(existing)
+
+        def add_reference(reference: dict) -> None:
+            url = reference["url"]
+            bucket = by_url[url if isinstance(url, str) else None]
+            if reference not in bucket:
+                component.setdefault("externalReferences", []).append(reference)
+                bucket.append(reference)
+
         for row in record["files"]:
             reference = {"type": "evidence", "url": row["notice_file"],
                          "hashes": [{"alg": "SHA-256", "content": row["sha256"]}],
                          "comment": "Captured " + row["content_kind"] + "; applicable terms remain unreviewed"}
-            if reference not in component.setdefault("externalReferences", []):
-                component["externalReferences"].append(reference)
+            add_reference(reference)
         for context in contexts:
             for row in context["files"]:
                 enclosing = "distro package" if context['scope'].startswith('enclosing_distro_') else "Python distribution"
                 reference = {"type": "evidence", "url": row["notice_file"],
                              "hashes": [{"alg": "SHA-256", "content": row["sha256"]}],
                              "comment": "Enclosing " + enclosing + " notice context; component coverage unreviewed"}
-                if reference not in component.setdefault("externalReferences", []):
-                    component["externalReferences"].append(reference)
+                add_reference(reference)
         package["comment"] = package.get("comment", "") + "\nRAPTOR notice evidence: " + encoded
     cdx.pop("signature", None)
     cdx.setdefault("properties", []).append({"name": "raptor:notice-evidence:scope", "value": summary["scope"]})
