@@ -13,6 +13,8 @@ from core.sandbox import context, _spawn, _pathpin, landlock, probes, seccomp, s
 from core.testing.module_views import module_function_view
 from core.sandbox.tests.test_context_decision_pins import _FakeProxy
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux O_PATH grant owner")
 @pytest.mark.parametrize("failure_type,operation_failure", [

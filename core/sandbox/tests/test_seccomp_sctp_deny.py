@@ -44,6 +44,7 @@ pytestmark = [
     pytest.mark.skipif(
         shutil.which("python3") is None, reason="python3 required",
     ),
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 

@@ -49,6 +49,7 @@ pytestmark = [
         not tracer_mod._is_supported_arch(),
         reason=f"tracer doesn't support {platform.machine()}",
     ),
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 

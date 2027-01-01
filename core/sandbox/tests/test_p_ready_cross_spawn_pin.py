@@ -44,6 +44,7 @@ pytestmark = [
         reason="Linux-only sandbox internals (fork+newuidmap spawn path)",
     ),
     _pytest.mark.linux_native,
+    _pytest.mark.fresh_process(whole_file=True),
 ]
 
 import contextlib  # noqa: E402

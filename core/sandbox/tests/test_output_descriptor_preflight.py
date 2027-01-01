@@ -9,7 +9,8 @@ import pytest
 from core.sandbox import context
 from core.sandbox.tests.test_capture_limit_preflight import prepared as prepared
 
-pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux dispatcher preparation')
+pytestmark = [pytest.mark.skipif(sys.platform != 'linux', reason='Linux dispatcher preparation'),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @pytest.mark.parametrize('stream', ['stdout', 'stderr'])

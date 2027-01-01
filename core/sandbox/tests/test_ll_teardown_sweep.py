@@ -31,9 +31,10 @@ from unittest.mock import patch
 import pytest
 from core.sandbox.tests.capability import requires_landlock
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="Landlock-only posture is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 _SYS_PY = "/usr/bin/python3"
 

@@ -14,6 +14,8 @@ import pytest
 
 from core.sandbox._pathpin import PythonRuntimeAlias, _HAVE_O_PATH, python_runtime_aliases
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.fixture
 def runtime(tmp_path):

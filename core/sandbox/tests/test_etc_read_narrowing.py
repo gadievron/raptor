@@ -20,9 +20,10 @@ import unittest
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="Landlock read restriction is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 _PROBE = textwrap.dedent("""
     try:

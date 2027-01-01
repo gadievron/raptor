@@ -8,7 +8,8 @@ import pytest
 
 from core.sandbox.tests.capability import requires_landlock, requires_mount, requires_userns
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux fork backend")
+pytestmark = [pytest.mark.skipif(sys.platform != "linux", reason="Linux fork backend"),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def test_exec_descriptor_sweep_preserves_only_declared_capabilities(tmp_path):

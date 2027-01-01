@@ -34,9 +34,10 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns backend is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 from core.sandbox.tests.capability import (  # noqa: E402
     SYSTEM_READ_PATHS,

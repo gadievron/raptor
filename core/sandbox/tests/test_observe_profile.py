@@ -30,6 +30,8 @@ from core.sandbox.observe_profile import (
 )
 from core.sandbox.tests.capability import requires_landlock, requires_userns
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 def _write_jsonl(path: Path, records: list) -> None:
     """Materialise a JSONL fixture exactly as the tracer would."""

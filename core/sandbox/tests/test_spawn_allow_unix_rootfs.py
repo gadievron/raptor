@@ -26,9 +26,10 @@ import pytest
 
 from core.sandbox.tests.capability import SYSTEM_READ_PATHS
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns backend is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _allow_unix_for(tmp_path, **path_kwargs) -> bool:

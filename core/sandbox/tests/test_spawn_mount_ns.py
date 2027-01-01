@@ -37,10 +37,11 @@ def _isolate_subprocess_launch_patches(monkeypatch):
     )
 
 
-pytestmark = _pytest.mark.skipif(
+pytestmark = [_pytest.mark.skipif(
     _sys.platform != "linux",
     reason="Linux-only sandbox internals (mount-ns / Landlock / seccomp / ptrace tracer / pid1 shim) — see core/sandbox/_macos_spawn.py for the macOS path",
-)
+),
+              _pytest.mark.fresh_process(whole_file=True)]
 
 
 import os  # noqa: E402

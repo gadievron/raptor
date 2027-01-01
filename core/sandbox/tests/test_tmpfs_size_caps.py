@@ -30,9 +30,10 @@ from core.sandbox._spawn import mount_ns_available
 from core.sandbox.mount_ns import _TMPFS_INODES, _TMPFS_SIZES_MB, _tmpfs_data
 from core.sandbox.tests.capability import requires_landlock
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns tmpfs caps are Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 # Engineered floor and jitter spread per mount (must mirror the
 # _install_jitter calls in mount_ns._TMPFS_SIZES_MB / _TMPFS_INODES —

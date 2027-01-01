@@ -20,8 +20,9 @@ import sys
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "linux", reason="linux lane routing")
+pytestmark = [pytest.mark.skipif(
+    sys.platform != "linux", reason="linux lane routing"),
+              pytest.mark.fresh_process(whole_file=True)]
 
 _NOWHERE = "raptor-test-tool-missing-everywhere"
 

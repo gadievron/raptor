@@ -51,10 +51,11 @@ if __name__ == "__main__":
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux" or not hasattr(os, "O_PATH"),
     reason="Linux-only sandbox internals (O_PATH pinning / mount-ns)",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _mount_ns_usable() -> bool:

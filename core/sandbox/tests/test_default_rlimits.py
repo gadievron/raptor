@@ -23,9 +23,10 @@ import pytest
 from core.sandbox import python_runtime_tool_paths
 from core.sandbox.tests.capability import requires_landlock
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="sandbox rlimit defaults are Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 _PRINT_LIMITS = (
     "import resource, json; "

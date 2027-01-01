@@ -11,7 +11,8 @@ from core.sandbox.errors import SandboxSetupError
 from core.sandbox.tests.test_setup_status_codec_precedence import _execute
 from core.testing.module_views import module_function_view
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux status dispatcher")
+pytestmark = [pytest.mark.skipif(sys.platform != "linux", reason="Linux status dispatcher"),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @pytest.mark.parametrize("prefix", [b"G:", b""])

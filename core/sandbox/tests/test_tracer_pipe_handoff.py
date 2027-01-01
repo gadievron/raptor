@@ -13,7 +13,8 @@ from core.sandbox import _spawn as spawn
 from core.testing.module_views import module_function_view
 
 
-pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux native setup')
+pytestmark = [pytest.mark.skipif(sys.platform != 'linux', reason='Linux native setup'),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @pytest.mark.parametrize('failure_type', [OSError, KeyboardInterrupt, SystemExit, None],

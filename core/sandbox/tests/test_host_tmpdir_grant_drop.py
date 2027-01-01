@@ -32,9 +32,10 @@ from core.testing.state_isolation import pin_user_state_dirs
 
 _REPO = Path(__file__).resolve().parents[3]
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns / Landlock are Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @pytest.fixture(autouse=True)

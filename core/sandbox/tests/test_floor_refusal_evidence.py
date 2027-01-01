@@ -17,8 +17,9 @@ import pytest
 
 from core.sandbox.errors import SandboxFloorError
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "linux", reason="Linux namespace lanes")
+pytestmark = [pytest.mark.skipif(
+    sys.platform != "linux", reason="Linux namespace lanes"),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _simulate_ns_capable(monkeypatch):

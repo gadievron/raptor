@@ -71,6 +71,7 @@ pytestmark = [
         not check_seccomp_available(),
         reason="libseccomp / seccomp filter unavailable on this host",
     ),
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 # execveat syscall numbers for the arches the sandbox supports (the

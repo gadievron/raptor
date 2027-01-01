@@ -23,6 +23,8 @@ import pytest
 from core.sandbox import context as _ctx
 from core.sandbox._env_quarantine import ENV_RESTORE_KEY
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 

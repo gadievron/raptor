@@ -23,6 +23,8 @@ from core.sandbox.tests.capability import requires_landlock
 from core.testing.sandbox_state_scope import isolated_summary_state
 from core.testing.spawn_kwargs import spawn_kwargs
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.fixture(autouse=True)
 def _isolated_state(tmp_path, monkeypatch):

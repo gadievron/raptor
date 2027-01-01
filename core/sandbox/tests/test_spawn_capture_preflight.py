@@ -7,6 +7,8 @@ import pytest
 from core.sandbox import _spawn
 from core.testing.module_views import module_function_view
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 class BeforeSetup(BaseException):
     pass

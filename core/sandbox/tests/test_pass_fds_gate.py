@@ -23,9 +23,10 @@ import unittest
 import pytest
 from core.sandbox.tests.capability import requires_landlock, requires_userns
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="sandbox pass_fds gate is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @requires_landlock

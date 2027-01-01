@@ -38,6 +38,7 @@ pytestmark = [
     pytest.mark.skipif(sys.platform != "linux",
                        reason="WSL is a Linux-host concern"),
     pytest.mark.wsl,
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 _TRUE = "/usr/bin/true"

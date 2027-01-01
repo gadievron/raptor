@@ -39,9 +39,10 @@ import pytest
 from core.sandbox.landlock import check_landlock_available
 from core.sandbox.tests.capability import SYSTEM_READ_PATHS
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns spawn path is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _mount_ns_usable() -> bool:

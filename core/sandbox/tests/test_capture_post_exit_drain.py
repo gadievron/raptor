@@ -21,10 +21,11 @@ import sys as _sys
 
 import pytest as _pytest
 
-pytestmark = _pytest.mark.skipif(
+pytestmark = [_pytest.mark.skipif(
     _sys.platform != "linux",
     reason="Linux-only sandbox internals",
-)
+),
+              _pytest.mark.fresh_process(whole_file=True)]
 
 import os  # noqa: E402
 import time  # noqa: E402

@@ -9,7 +9,8 @@ from core.sandbox.tests.test_context_decision_pins import _Driver, _SpawnRecorde
 from core.testing.module_bindings import patch_module_attribute
 from core.testing.state_isolation import pin_user_state_dirs
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux dispatcher preparation")
+pytestmark = [pytest.mark.skipif(sys.platform != "linux", reason="Linux dispatcher preparation"),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @pytest.fixture

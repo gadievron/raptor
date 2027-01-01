@@ -12,7 +12,8 @@ from core.testing.module_bindings import patch_module_attribute
 from core.testing.state_isolation import pin_user_state_dirs
 
 
-pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux dispatch decision')
+pytestmark = [pytest.mark.skipif(sys.platform != 'linux', reason='Linux dispatch decision'),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _execute(monkeypatch, tmp_path, *, status, stdout, stderr, encoding):

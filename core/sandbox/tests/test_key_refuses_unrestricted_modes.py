@@ -35,6 +35,7 @@ pytestmark = [
     pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox backends"),
     pytest.mark.linux_native,
     requires_landlock, requires_userns, requires_mount,
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 _READS = "live key custody requires an enforced read-restricted backend"

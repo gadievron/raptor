@@ -38,6 +38,7 @@ from core.sandbox.tests.capability import requires_mount
 pytestmark = [
     pytest.mark.skipif(sys.platform != "linux", reason="Linux mount-ns"),
     requires_mount,
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 

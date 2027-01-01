@@ -26,6 +26,8 @@ import pytest
 
 from core.sandbox.errors import SandboxSetupError
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 

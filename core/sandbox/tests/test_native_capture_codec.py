@@ -13,6 +13,8 @@ from core.sandbox.tests.test_context_decision_pins import _Driver
 from core.testing.module_bindings import patch_module_attribute
 from core.testing.state_isolation import pin_user_state_dirs
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 def _marker(label, cap):
     return f"\n[sandbox: {label} capture truncated at {cap} bytes]\n"

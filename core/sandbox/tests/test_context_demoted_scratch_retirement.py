@@ -17,6 +17,8 @@ from core.sandbox import job_budget, summary, activity
 from core.testing.module_views import module_function_view
 from core.testing.state_isolation import pin_user_state_dirs
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.fixture(autouse=True)
 def owned_state(tmp_path, monkeypatch):

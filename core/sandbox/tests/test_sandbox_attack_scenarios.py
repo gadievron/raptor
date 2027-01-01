@@ -32,7 +32,7 @@ from core.sandbox.tests.capability import requires_landlock
 # Threat-model regression checks run real attacker-shaped children
 # under the REAL kernel's enforcement — real-kernel binding on both
 # platforms (see pytest.ini's native markers).
-pytestmark = [pytest.mark.linux_native, pytest.mark.darwin_native]
+pytestmark = [pytest.mark.linux_native, pytest.mark.darwin_native, pytest.mark.fresh_process(whole_file=True)]
 
 
 def _compile(source: str, path: Path, extra_flags=()) -> bool:

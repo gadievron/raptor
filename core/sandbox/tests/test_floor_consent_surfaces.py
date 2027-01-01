@@ -40,6 +40,8 @@ from core.sandbox import tiers as _tiers
 from core.sandbox.errors import SandboxFloorError
 from core.sandbox.tiers import ContainmentTier
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 _CONSENT_TIERS = (

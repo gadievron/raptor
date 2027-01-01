@@ -38,8 +38,9 @@ from core.sandbox.tiers import ContainmentTier
 
 from .capability import requires_userns
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "linux", reason="Linux namespace lanes")
+pytestmark = [pytest.mark.skipif(
+    sys.platform != "linux", reason="Linux namespace lanes"),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _seccomp_ok() -> bool:

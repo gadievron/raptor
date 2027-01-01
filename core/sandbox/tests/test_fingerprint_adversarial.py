@@ -43,10 +43,11 @@ from core.sandbox.tests.capability import (
 )
 
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux",
     reason="adversarial fingerprint tests are Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 # Whole-module capability gate: everything here exercises persona fingerprinting (etc-overlay mounts),
 # which the sandbox only delivers when mount-namespace isolation is
@@ -54,7 +55,7 @@ pytestmark = pytest.mark.skipif(
 # is denied (AppArmor-restricted runners, outer seccomp filters) the
 # sandbox degrades by design — the honest outcome for these tests
 # there is a named SKIP, not a mid-flight mount failure.
-pytestmark = [pytestmark, requires_mount]
+pytestmark = [*pytestmark, requires_mount]
 
 
 def _mount_ns_usable() -> bool:

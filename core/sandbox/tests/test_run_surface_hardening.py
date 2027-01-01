@@ -37,9 +37,10 @@ from core.sandbox.tests.capability import (
 from core.testing.module_bindings import mock_module_attribute
 
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="Linux spawn backend",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _mount_ns_usable() -> bool:

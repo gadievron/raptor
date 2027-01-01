@@ -18,10 +18,11 @@ import pytest
 from pathlib import Path
 from core.sandbox.tests.capability import requires_landlock, requires_mount, requires_userns
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux",
     reason="fingerprint context tests target the Linux substrate",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 @requires_landlock

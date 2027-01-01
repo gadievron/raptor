@@ -26,9 +26,10 @@ from core.sandbox import python_runtime_tool_paths
 from core.sandbox.tests.capability import requires_userns
 from core.testing.wallclock import cpu_budget
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="spawn capture loop is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 _MIB = 48  # below the 64 MiB cap — no truncation, pure accumulation
 

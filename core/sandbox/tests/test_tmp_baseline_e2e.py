@@ -53,6 +53,7 @@ pytestmark = [
         not _sandbox_usable(),
         reason="sandbox enforcement unavailable on this host",
     ),
+    pytest.mark.fresh_process(whole_file=True),
 ]
 
 

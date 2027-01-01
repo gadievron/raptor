@@ -29,10 +29,11 @@ import pytest
 
 from core.sandbox.tests.capability import requires_landlock
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux",
     reason="emulated on the Linux gate implementation",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 _FAKE_F_GETPATH = 50  # darwin's value; absent from Linux fcntl
 

@@ -30,6 +30,8 @@ import pytest
 from core.sandbox import check_unshare_engages, sandbox
 from core.sandbox.tests.capability import requires_landlock
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 # mount-ns sandbox is Linux-only
 # Real-Linux-kernel binding: these tests carry the linux_native
 # marker (pytest.ini) instead of an ad hoc skipif — honest skip on

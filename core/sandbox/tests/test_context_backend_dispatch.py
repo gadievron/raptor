@@ -19,6 +19,8 @@ from core.sandbox import context, state
 from core.testing.module_bindings import mock_module_attribute
 from core.sandbox.tests.capability import requires_userns
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.fixture
 def reset_caches(monkeypatch):

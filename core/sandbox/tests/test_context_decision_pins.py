@@ -36,11 +36,12 @@ from core.sandbox import state  # noqa: E402
 from core.sandbox.errors import SandboxSetupError  # noqa: E402
 from core.testing.module_bindings import patch_module_attribute  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux",
     reason="exercises the Linux decision spine (probes patched, no "
            "real kernel features used)",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 # ---------------------------------------------------------------------------

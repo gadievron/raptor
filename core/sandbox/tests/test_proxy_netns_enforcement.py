@@ -21,6 +21,8 @@ from core.sandbox.tests.socket_server import SocketServer
 from core.testing.module_bindings import mock_module_attribute
 from core.testing.processes import reap_on_exit
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 RAPTOR_DIR = Path(__file__).resolve().parents[3]
 # Hard-SET (never setdefault): the code under test derives paths from

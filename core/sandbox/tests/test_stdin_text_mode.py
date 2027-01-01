@@ -7,6 +7,8 @@ import pytest
 from core.sandbox import sandbox
 from core.sandbox.tests.capability import requires_landlock, requires_mount, requires_userns
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 @pytest.mark.slow
 @pytest.mark.linux_native

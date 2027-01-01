@@ -32,6 +32,8 @@ from core.sandbox.tests.capability import (
     requires_userns,
 )
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 
 def _spawn_kwargs(tmp_path, **over):
     base = {

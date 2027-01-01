@@ -38,6 +38,8 @@ from core.sandbox.context import run_trusted, run_untrusted, sandbox
 from core.sandbox.errors import SandboxSetupError
 from core.sandbox.tests.capability import requires_landlock, requires_userns
 
+pytestmark = pytest.mark.fresh_process(whole_file=True)
+
 # degradation-ladder paths are Linux-backend specific
 # Real-Linux-kernel binding: these tests carry the linux_native
 # marker (pytest.ini) instead of an ad hoc skipif — honest skip on

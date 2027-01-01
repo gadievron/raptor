@@ -32,10 +32,11 @@ from core.sandbox.tests.capability import (
 )
 
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux",
     reason="consumer e2e tests are Linux-only (mount-ns required)",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _mount_ns_usable() -> bool:

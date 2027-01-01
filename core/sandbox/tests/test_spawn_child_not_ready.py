@@ -19,9 +19,10 @@ import pytest
 
 from core.sandbox.tests.capability import SYSTEM_READ_PATHS
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns backend is Linux-only",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _run_with_unshare_refused(workspace):

@@ -34,11 +34,12 @@ from core.sandbox import context, landlock as landlock_mod, probes as probes_mod
 from core.sandbox.errors import SandboxSetupError
 from core.sandbox.profiles import DEFAULT_PROFILE, PROFILES  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     sys.platform == "darwin",
     reason="exercises the Linux backend dispatch (probes are patched, "
            "no real kernel features used)",
-)
+),
+              pytest.mark.fresh_process(whole_file=True)]
 
 
 def _resolved_enforcement(
