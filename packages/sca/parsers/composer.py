@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from ._base import PARSE_ESCAPE_ERRORS, build_purl
@@ -81,7 +82,7 @@ def parse_manifest(path: Path) -> list[Dependency]:
             if _is_platform_req(name):
                 continue
             pin_style, version = _classify_version_spec(spec)
-            purl = build_purl(_PURL_TYPE, name, version)
+            purl = _composer_purl(name, version)
             dep = Dependency(
                 ecosystem=ECOSYSTEM,
                 name=name,
@@ -157,7 +158,7 @@ def parse_lockfile(path: Path) -> list[Dependency]:
                           and source.get("type") == "git"
                           and not _looks_like_release_tag(version)
                           else PinStyle.EXACT)
-            purl = build_purl(_PURL_TYPE, name, version)
+            purl = _composer_purl(name, version)
             dep = Dependency(
                 ecosystem=ECOSYSTEM,
                 name=name,
@@ -184,6 +185,13 @@ def parse_lockfile(path: Path) -> list[Dependency]:
 # ---------------------------------------------------------------------------
 # Internals
 # ---------------------------------------------------------------------------
+
+def _composer_purl(name: str, version: str | None) -> str:
+    # Branch names are raw text, so a literal %2F must survive URL decoding.
+    if version and version.startswith("dev-"):
+        version = quote(version, safe="/")
+    return build_purl(_PURL_TYPE, name, version)
+
 
 def _is_platform_req(name: str) -> bool:
     """``php``, ``ext-*``, ``lib-*``, ``hhvm`` — environment requirements."""

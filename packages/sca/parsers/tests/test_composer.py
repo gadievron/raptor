@@ -208,3 +208,37 @@ def test_dispatch_via_discovery(tmp_path: Path) -> None:
     assert cj.ecosystem == "Packagist"
     deps = dispatch(cj)
     assert deps and deps[0].name == "symfony/console"
+
+
+def test_branch_purl_preserves_version_identity(tmp_path: Path) -> None:
+    for version, encoded, pin in (
+        ("dev-feature/topic", "dev-feature/topic", PinStyle.GIT),
+        ("dev-feature%2Ftopic", "dev-feature%252Ftopic", PinStyle.GIT),
+        ("dev-feature#topic", "dev-feature%23topic", PinStyle.GIT),
+        ("v1.2.3+build", "v1.2.3+build", PinStyle.EXACT),
+    ):
+        manifest = _write_json(tmp_path, {
+            "require-dev": {"foo/bar": version},
+        }, "composer.json")
+        lockfile = _write_json(tmp_path, {
+            "packages-dev": [{"name": "foo/bar", "version": version,
+                              "source": {"type": "git"}}],
+        }, "composer.lock")
+        declared, = parse_manifest(manifest)
+        resolved, = parse_lockfile(lockfile)
+        for dep in (declared, resolved):
+            assert dep.version == version
+            assert dep.scope == "dev"
+            assert dep.pin_style is pin
+            assert dep.purl == f"pkg:composer/foo/bar@{encoded}"
+
+
+def test_branch_purl_without_lockfile_source(tmp_path: Path) -> None:
+    lockfile = _write_json(tmp_path, {
+        "packages": [{"name": "foo/bar", "version": "dev-feature%2Ftopic"}],
+    }, "composer.lock")
+    dep, = parse_lockfile(lockfile)
+    assert dep.version == "dev-feature%2Ftopic"
+    assert dep.pin_style is PinStyle.EXACT
+    assert dep.scope == "main"
+    assert dep.purl == "pkg:composer/foo/bar@dev-feature%252Ftopic"
