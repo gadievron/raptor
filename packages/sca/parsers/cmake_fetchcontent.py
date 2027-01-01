@@ -48,6 +48,7 @@ import logging
 import re
 from pathlib import Path
 from collections.abc import Iterator
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from . import _safe_read, register
@@ -200,7 +201,7 @@ def _build_dep(
                 PinStyle.GIT if version else PinStyle.WILDCARD
             )
         if version:
-            purl = f"{purl}@{version}"
+            purl = f"{purl}@{quote(version, safe='')}"
     elif url:
         ref = None
         m = _URL_REF_RE.search(url)

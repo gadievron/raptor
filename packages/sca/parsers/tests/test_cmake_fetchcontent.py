@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.cmake_fetchcontent import parse_cmake_lists
 
@@ -41,6 +43,34 @@ def test_github_git_repository_with_tag(tmp_path: Path) -> None:
     assert d.pin_style == PinStyle.GIT
 
 
+@pytest.mark.parametrize(
+    ("repository", "base"),
+    [
+        ("https://github.com/team/lib.git", "pkg:github/team/lib"),
+        ("https://git.example.com/team/lib.git", "pkg:generic/lib"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("tag", "encoded"),
+    [
+        ("release/1", "release%2F1"),
+        ("release%2F1", "release%252F1"),
+        ("release#1", "release%231"),
+    ],
+)
+def test_git_tag_encoded_only_in_purl(
+    tmp_path: Path, repository: str, base: str, tag: str, encoded: str,
+) -> None:
+    p = _write(tmp_path, f"""
+        FetchContent_Declare(lib GIT_REPOSITORY {repository} GIT_TAG "{tag}")
+    """)
+    dep, = parse_cmake_lists(p)
+    assert dep.version == tag
+    assert dep.scope == "main"
+    assert dep.pin_style == PinStyle.GIT
+    assert dep.purl == f"{base}@{encoded}"
+
+
 def test_github_git_repository_without_tag_marks_wildcard(tmp_path: Path) -> None:
     p = _write(tmp_path, """
         FetchContent_Declare(
@@ -51,6 +81,7 @@ def test_github_git_repository_without_tag_marks_wildcard(tmp_path: Path) -> Non
     deps = parse_cmake_lists(p)
     assert len(deps) == 1
     assert deps[0].pin_style == PinStyle.WILDCARD
+    assert deps[0].purl == "pkg:github/fmtlib/fmt"
     assert deps[0].version is None
 
 
@@ -90,6 +121,16 @@ def test_url_archive_extracts_tag_from_path(tmp_path: Path) -> None:
     assert d.name == "nlohmann/json"
     assert d.version == "v3.11.3"
     assert d.purl == "pkg:github/nlohmann/json@v3.11.3"
+
+
+def test_archive_ref_preserves_url_escapes(tmp_path: Path) -> None:
+    p = _write(tmp_path, """
+        FetchContent_Declare(lib URL https://github.com/team/lib/archive/release%2F1.zip)
+    """)
+    dep, = parse_cmake_lists(p)
+    assert dep.version == "release%2F1"
+    assert dep.pin_style == PinStyle.EXACT
+    assert dep.purl == "pkg:github/team/lib@release%2F1"
 
 
 def test_url_zip_archive(tmp_path: Path) -> None:
