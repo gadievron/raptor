@@ -421,6 +421,45 @@ def _session(directory, wall, costs):
     (directory / "results.xml").write_text(f'<testsuite time="{wall}">{cases}</testsuite>')
 
 
+@pytest.mark.parametrize("main", [True, False])
+def test_read_run_parses_each_report_once(tmp_path, selected, main):
+    one, two = map(str, selected)
+    _session(tmp_path / "pytest-fast-1", 6, {"test_one": 8, "test_two": 4})
+    _session(tmp_path / "pytest-pristine-entry-1", 7, {"test_two": 2})
+    with patch.object(timings.ET, "iterparse", wraps=timings.ET.iterparse) as parse:
+        costs = timings._read_run(tmp_path, {one, two}, main)
+    assert parse.call_count == 2
+    assert costs == {one: 8, two: 4 if main else 3}
+    assert costs.parallel == ({one: 4, two: 2} if main else {})
+    assert costs.groups == ({(two,): 7} if main else {})
+
+
+@pytest.mark.parametrize("wall", [None, "bad", "nan", "inf", "0", "-1", "3"])
+def test_read_run_uses_only_first_suite_wall_time(tmp_path, selected, wall):
+    one = str(selected[0])
+    attribute = "" if wall is None else f' time="{wall}"'
+    (tmp_path / "results.xml").write_text(
+        f'<testsuites><testsuite{attribute}/><testsuite time="9">'
+        '<testcase classname="core.tests.test_one" time="4"/></testsuite></testsuites>'
+    )
+    costs = timings._read_run(tmp_path, {one}, main=True)
+    assert costs == {one: 4}
+    assert costs.parallel == ({one: 3} if wall == "3" else {})
+
+
+def test_read_run_rejects_malformed_tail_and_keeps_raw_fallback(tmp_path, selected):
+    one, two = map(str, selected)
+    _session(tmp_path / "pytest-fast-1", 3, {"test_one": 8})
+    _session(tmp_path / "pytest-pristine-entry-1", 7, {"test_two": 2})
+    (tmp_path / "broken.xml").write_text(
+        '<testsuite time="2"><testcase classname="core.tests.test_two" time="1"/>'
+    )
+    costs = timings._read_run(tmp_path, {one, two}, main=True)
+    assert costs == {one: 8}
+    assert costs.parallel == {}
+    assert costs.groups == {}
+
+
 def test_backfill_keeps_newest_observation_and_stops_when_covered(tmp_path, monkeypatch, selected):
     downloads = []
     monkeypatch.setenv("FULL_TIMING_EVENT", "schedule")

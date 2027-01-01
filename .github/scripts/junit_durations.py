@@ -66,7 +66,8 @@ def resolve_classname(dotted: str, repo: Path) -> tuple[str, list[str]] | None:
 
 
 def _compact_testcase_rows(xml_path):
-    """Validate XML before returning testcase attributes in document order."""
+    """Validate XML and collect testcase attributes and the first suite time."""
+    suite_time = None
     rows = []
     manager = (
         nullcontext(xml_path) if hasattr(xml_path, "read")
@@ -77,7 +78,10 @@ def _compact_testcase_rows(xml_path):
         for event, element in ET.iterparse(source, events=("start", "end")):
             if event == "start":
                 parents.append(element)
-                if element.tag == "testcase":
+                if element.tag == "testsuite" and suite_time is None:
+                    # A missing time on the first suite still rules out later ones.
+                    suite_time = element.get("time", "")
+                elif element.tag == "testcase":
                     rows.append((
                         element.get("classname"), element.get("name"),
                         element.get("time"),
@@ -87,7 +91,7 @@ def _compact_testcase_rows(xml_path):
                 if parents:
                     parents[-1].remove(element)
                 element.clear()
-    return rows
+    return rows, suite_time
 
 
 def collect_run(
@@ -98,11 +102,20 @@ def collect_run(
     Existing helper callers retain both maps. File-only CLI conversion avoids
     allocating a per-test map for every report it aggregates.
     """
+    per_file, per_nodeid, dropped, _ = _collect_run_with_suite_time(
+        xml_path, repo, include_nodeids=include_nodeids,
+    )
+    return per_file, per_nodeid, dropped
+
+
+def _collect_run_with_suite_time(
+    xml_path: Path, repo: Path, *, include_nodeids: bool,
+) -> tuple[dict[str, float], dict[str, float], int, str | None]:
     per_file: dict[str, float] = defaultdict(float)
     per_nodeid: dict[str, float] = defaultdict(float)
     dropped = 0
     resolutions = {}  # One immutable report/tree snapshot; include misses.
-    rows = _compact_testcase_rows(xml_path)
+    rows, suite_time = _compact_testcase_rows(xml_path)
     for raw_classname, raw_name, raw_time in rows:
         classname = raw_classname or ""
         name = raw_name or ""
@@ -129,7 +142,7 @@ def collect_run(
         if name and include_nodeids:
             nodeid = "::".join([file_path, *classes, name])
             per_nodeid[nodeid] += seconds
-    return dict(per_file), dict(per_nodeid), dropped
+    return dict(per_file), dict(per_nodeid), dropped, suite_time
 
 
 def mean_across_runs(runs: list[dict[str, float]]) -> dict[str, float]:

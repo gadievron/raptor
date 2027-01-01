@@ -18,7 +18,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-from junit_durations import collect_run, mean_across_runs
+from junit_durations import _collect_run_with_suite_time, mean_across_runs
 from test_scope import batch_matrix, pytest_file_argument
 
 
@@ -53,16 +53,15 @@ class Timings(dict[str, float]):
         self.groups: dict[tuple[str, ...], float] = {}
 
 
-def _wall(report: Path) -> float | None:
+def _wall(suite_time: str | None) -> float | None:
     # pytest records session elapsed time, including when xdist runs the tests.
-    for _, element in ET.iterparse(report, events=("start",)):
-        if element.tag == "testsuite":
-            try:
-                seconds = float(element.get("time", ""))
-            except ValueError:
-                return None
-            return seconds if math.isfinite(seconds) and seconds > 0 else None
-    return None
+    if not suite_time:
+        return None
+    try:
+        seconds = float(suite_time)
+    except ValueError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
 
 
 def _read_run(target: Path, wanted: set[str], main: bool) -> Timings:
@@ -75,8 +74,10 @@ def _read_run(target: Path, wanted: set[str], main: bool) -> Timings:
     for report in sorted(target.rglob("*.xml")):
         control = main and any(report.parent.match(pattern) for pattern in ISOLATED)
         try:
-            costs, _, dropped = collect_run(report, Path.cwd(), include_nodeids=False)
-            wall = _wall(report) if main else None
+            costs, _, dropped, suite_time = _collect_run_with_suite_time(
+                report, Path.cwd(), include_nodeids=False,
+            )
+            wall = _wall(suite_time) if main else None
         except (OSError, ValueError, ET.ParseError):
             incomplete = True
             continue
