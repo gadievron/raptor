@@ -10,7 +10,7 @@ from core.atomic_fs import fs_lock
 from core.testing.module_bindings import patch_module_attribute
 
 
-def still_owned(fd, identity):
+def _still_owned(fd, identity):
     try:
         info = os.fstat(fd)
     except OSError as error:
@@ -54,7 +54,7 @@ def lock_case(tmp_path, monkeypatch):
         if stream is not None:
             stream.close()
     for fd, identity in descriptors:
-        if still_owned(fd, identity):
+        if _still_owned(fd, identity):
             os.close(fd)
 
 
@@ -68,7 +68,7 @@ def test_failed_entry_releases_owned_lock(lock_case, stage, error_type):
             pytest.fail("failed acquisition must not enter the body")
     assert caught.value is error
     assert descriptors
-    assert not any(still_owned(fd, identity) for fd, identity in descriptors)
+    assert not any(_still_owned(fd, identity) for fd, identity in descriptors)
 
 
 @pytest.mark.parametrize("body_type", [None, RuntimeError, KeyboardInterrupt, SystemExit])
@@ -103,7 +103,7 @@ def test_unlock_failure_still_closes_and_preserves_active_body(
             invoke()
         assert caught.value is expected
     assert reached and descriptors
-    assert not any(still_owned(fd, identity) for fd, identity in descriptors)
+    assert not any(_still_owned(fd, identity) for fd, identity in descriptors)
     lock.__exit__(None, None, None)  # Released contexts do not retry uncertain closes.
 
 
@@ -120,8 +120,8 @@ def test_lock_context_can_be_reused_after_release(lock_case):
     lock, descriptors = lock_case()
     for _ in range(2):
         with lock:
-            assert still_owned(*descriptors[-1])
-        assert not any(still_owned(fd, identity) for fd, identity in descriptors)
+            assert _still_owned(*descriptors[-1])
+        assert not any(_still_owned(fd, identity) for fd, identity in descriptors)
     assert len(descriptors) == 2
 
 
@@ -136,6 +136,6 @@ def test_reentry_keeps_original_lease(lock_case, monkeypatch):
         monkeypatch.setattr(fs_lock, "acquire_flock_bounded", forbidden)
         with pytest.raises(RuntimeError, match="already entered"):
             lock.__enter__()
-        assert still_owned(*original)
+        assert _still_owned(*original)
         assert len(descriptors) == 1
-    assert not still_owned(*original)
+    assert not _still_owned(*original)

@@ -7,7 +7,7 @@ import pytest
 from core.inventory import compiler_inputs as capture
 
 
-def bundle(root, inputs=(), **kwargs):
+def _bundle(root, inputs=(), **kwargs):
     return capture.capture_compiler_inputs(root, source="main.c", inputs=inputs,
                                            configuration_id=kwargs.pop("configuration_id", "debug"), **kwargs)
 
@@ -16,7 +16,7 @@ def test_actual_capture_retains_exact_bytes_after_host_mutation(tmp_path):
     source = tmp_path / "main.c"
     source.write_bytes(b'#include "header.h"\nint main(void) {return VALUE;}\n')
     (tmp_path / "header.h").write_bytes(b"#define VALUE 0\n")
-    first = bundle(tmp_path, ("header.h",))
+    first = _bundle(tmp_path, ("header.h",))
     assert first.captured_inputs_complete
     assert first.source_sha256 == hashlib.sha256(source.read_bytes()).hexdigest()
     expected = tuple((item.logical_path, item.sha256, item.data) for item in first.inputs)
@@ -35,15 +35,15 @@ def test_manifest_and_identity_bind_source_bytes_config_and_admitted_set(tmp_pat
     (tmp_path / "main.c").write_bytes(b"main")
     (tmp_path / "header.h").write_bytes(b"header")
     (tmp_path / "other.h").write_bytes(b"other")
-    first = bundle(tmp_path, ("header.h", "main.c"))
-    reordered = bundle(tmp_path, ("main.c", "header.h", "header.h"))
+    first = _bundle(tmp_path, ("header.h", "main.c"))
+    reordered = _bundle(tmp_path, ("main.c", "header.h", "header.h"))
     assert first == reordered
     assert first.manifest() == (("header.h", hashlib.sha256(b"header").hexdigest(), 6),
                                 ("main.c", hashlib.sha256(b"main").hexdigest(), 4))
-    assert bundle(tmp_path, ("header.h",), configuration_id="release").bundle_id != first.bundle_id
-    assert bundle(tmp_path, ("other.h",)).bundle_id != first.bundle_id
+    assert _bundle(tmp_path, ("header.h",), configuration_id="release").bundle_id != first.bundle_id
+    assert _bundle(tmp_path, ("other.h",)).bundle_id != first.bundle_id
     (tmp_path / "main.c").write_bytes(b"MAIN")
-    assert bundle(tmp_path, ("header.h",)).bundle_id != first.bundle_id
+    assert _bundle(tmp_path, ("header.h",)).bundle_id != first.bundle_id
 
 
 @pytest.mark.parametrize("path", ["../escape.h", "/etc/passwd", "a/../header.h", "./header.h",
@@ -56,7 +56,7 @@ def test_invalid_logical_input_never_reaches_open(tmp_path, monkeypatch, path):
         opened.append(str(relative))
         return real_open(root, relative, mode)
     monkeypatch.setattr(capture, "open_regular_beneath", recorded)
-    result = bundle(tmp_path, (path,))
+    result = _bundle(tmp_path, (path,))
     assert opened == ["main.c"]
     assert result.source_sha256 is not None
     assert not result.captured_inputs_complete
@@ -87,7 +87,7 @@ def test_actual_anchored_reader_refuses_redirects_and_nonregular_inputs(tmp_path
         logical = "input"
     else:
         logical = "missing"
-    result = bundle(root, (logical,))
+    result = _bundle(root, (logical,))
     assert not result.captured_inputs_complete
     assert any(loss.reason == "input-unavailable" for loss in result.losses)
     assert all(item.data != b"secret" for item in result.inputs)
@@ -98,10 +98,10 @@ def test_file_and_total_byte_budgets_keep_valid_siblings(tmp_path):
     (tmp_path / "a.h").write_bytes(b"aaa")
     (tmp_path / "large.h").write_bytes(b"L" * 10)
     limits = capture.CompilerInputLimits(max_file_bytes=5, max_total_bytes=7)
-    result = bundle(tmp_path, ("large.h", "a.h"), limits=limits)
+    result = _bundle(tmp_path, ("large.h", "a.h"), limits=limits)
     assert [item.logical_path for item in result.inputs] == ["a.h", "main.c"]
     assert result.losses == (capture.CompilerInputLoss("large.h", "input-byte-limit"),)
-    limited = bundle(tmp_path, ("a.h",), limits=capture.CompilerInputLimits(max_total_bytes=3))
+    limited = _bundle(tmp_path, ("a.h",), limits=capture.CompilerInputLimits(max_total_bytes=3))
     assert limited.source_sha256 is None
     assert limited.losses == (capture.CompilerInputLoss("main.c", "total-byte-limit"),)
 
@@ -109,7 +109,7 @@ def test_file_and_total_byte_budgets_keep_valid_siblings(tmp_path):
 def test_count_budget_prioritises_source_and_records_omission(tmp_path):
     (tmp_path / "main.c").write_bytes(b"main")
     (tmp_path / "a.h").write_bytes(b"a")
-    result = bundle(tmp_path, ("a.h", "never-opened.h"), limits=capture.CompilerInputLimits(max_files=1))
+    result = _bundle(tmp_path, ("a.h", "never-opened.h"), limits=capture.CompilerInputLimits(max_files=1))
     assert [item.logical_path for item in result.inputs] == ["main.c"]
     assert not result.captured_inputs_complete
     assert {loss.reason for loss in result.losses} == {"input-count-limit"}
@@ -137,7 +137,7 @@ def test_read_mutation_is_refused_without_losing_source_sibling(tmp_path, monkey
         stream = real_open(root, relative, mode)
         return MutatingRead(stream) if str(relative) == "a.h" else stream
     monkeypatch.setattr(capture, "open_regular_beneath", opening)
-    result = bundle(tmp_path, ("a.h",))
+    result = _bundle(tmp_path, ("a.h",))
     assert result.source_sha256 is not None
     assert [item.logical_path for item in result.inputs] == ["main.c"]
     assert result.losses == (capture.CompilerInputLoss("a.h", "input-changed-during-capture"),)
@@ -148,11 +148,11 @@ def test_invalid_source_and_configuration_cannot_mint_complete_bundle(tmp_path):
     assert result.source is None and not result.captured_inputs_complete
     assert result.losses == (capture.CompilerInputLoss(None, "source-path-invalid"),)
     with pytest.raises(ValueError):
-        bundle(tmp_path, configuration_id="")
+        _bundle(tmp_path, configuration_id="")
     with pytest.raises(ValueError):
-        bundle(tmp_path, limits=capture.CompilerInputLimits(max_files=True))
+        _bundle(tmp_path, limits=capture.CompilerInputLimits(max_files=True))
 
 
 def test_unpaired_surrogate_config_is_rejected_before_hashing(tmp_path):
     with pytest.raises(ValueError, match="configuration_id"):
-        bundle(tmp_path, configuration_id="\ud800")
+        _bundle(tmp_path, configuration_id="\ud800")
