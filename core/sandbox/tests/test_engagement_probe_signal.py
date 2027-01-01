@@ -33,13 +33,13 @@ def transport(monkeypatch):
     return SimpleNamespace(results=results, calls=calls, cache=probes.state._unshare_engage_cache)
 
 
-def result(returncode, stderr=b''):
+def _result(returncode, stderr=b''):
     return subprocess.CompletedProcess(['owned-probe'], returncode, b'', stderr)
 
 
 @pytest.mark.parametrize('signal_number', [2, 9, 15])
 def test_signal_termination_is_inconclusive_and_allows_a_healthy_retry(transport, signal_number):
-    transport.results.extend([result(-signal_number), result(0)])
+    transport.results.extend([_result(-signal_number), _result(0)])
     verdict, reason = probes.check_unshare_engages(FLAGS)
     assert verdict is None
     assert str(signal_number) in reason
@@ -55,14 +55,14 @@ def test_signal_termination_is_inconclusive_and_allows_a_healthy_retry(transport
 
 @pytest.mark.parametrize('returncode', [1, 2])
 def test_ordinary_refusal_remains_cached(transport, returncode):
-    transport.results.append(result(returncode, b'owned refusal'))
+    transport.results.append(_result(returncode, b'owned refusal'))
     assert probes.check_unshare_engages(FLAGS) == (False, 'owned refusal')
     assert probes.check_unshare_engages(FLAGS) == (False, 'owned refusal')
     assert len(transport.calls) == 1
 
 
 def test_success_remains_cached(transport):
-    transport.results.append(result(0))
+    transport.results.append(_result(0))
     assert probes.check_unshare_engages(FLAGS) == (True, '')
     assert probes.check_unshare_engages(FLAGS) == (True, '')
     assert len(transport.calls) == 1
@@ -71,7 +71,7 @@ def test_success_remains_cached(transport):
 @pytest.mark.parametrize('failure', [subprocess.TimeoutExpired('owned-probe', 5),
                                     OSError('owned transport failure')])
 def test_transport_failure_remains_uncached(transport, failure):
-    transport.results.extend([failure, result(0)])
+    transport.results.extend([failure, _result(0)])
     assert probes.check_unshare_engages(FLAGS)[0] is None
     assert FLAGS not in transport.cache
     assert probes.check_unshare_engages(FLAGS) == (True, '')
@@ -90,6 +90,6 @@ def test_missing_binary_remains_a_cached_refusal(transport, monkeypatch):
 def test_signal_result_does_not_replace_another_flagsets_verdict(transport):
     other = ('--user', '--net')
     transport.cache[other] = (False, 'owned different flagset refusal')
-    transport.results.append(result(-9))
+    transport.results.append(_result(-9))
     assert probes.check_unshare_engages(FLAGS)[0] is None
     assert transport.cache == {other: (False, 'owned different flagset refusal')}
