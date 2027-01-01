@@ -468,8 +468,8 @@ def _classify_version(version: str | None) -> PinStyle:
         # ``$version`` / ``${libs.versions.foo}`` — interpolation;
         # we can't resolve it.
         return PinStyle.UNKNOWN
-    if version.startswith(("[", "(")):
-        # Maven-style range: ``[1.0,2.0)``
+    if version.startswith(("[", "(", "]")):
+        # Gradle also accepts ``]`` in place of ``(`` for an exclusive lower bound.
         return PinStyle.RANGE
     if "+" in version and version.endswith("+"):
         # Gradle "dynamic version" e.g. ``1.+``

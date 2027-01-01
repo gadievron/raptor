@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.gradle_dsl import parse
 
@@ -86,6 +88,28 @@ dependencies {
     p = _write(tmp_path, body)
     deps = parse(p)
     assert deps[0].pin_style is PinStyle.RANGE
+
+
+@pytest.mark.parametrize("version", ["]1.2, 1.5]", "]1.2,1.5["])
+@pytest.mark.parametrize(
+    ("filename", "declaration", "scope"),
+    [
+        ("build.gradle", "implementation 'org.foo:bar:{}'", "main"),
+        ("build.gradle.kts", 'testImplementation("org.foo:bar:{}")', "test"),
+    ],
+)
+def test_gradle_exclusive_lower_bound(
+    tmp_path: Path, version: str, filename: str, declaration: str, scope: str,
+) -> None:
+    body = f"dependencies {{ {declaration.format(version)} }}\n"
+    path = _write(tmp_path, body, name=filename)
+    (dep,) = parse(path)
+    assert dep.name == "org.foo:bar"
+    assert dep.version == version
+    assert dep.scope == scope
+    assert dep.declared_in == path
+    assert dep.source_extra["origin"] == "gradle_inline"
+    assert dep.pin_style is PinStyle.RANGE
 
 
 def test_unrecognised_configuration_skipped(tmp_path: Path) -> None:
