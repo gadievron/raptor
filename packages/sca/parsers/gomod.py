@@ -38,6 +38,7 @@ module-graph entries). We dedupe on ``(name, version)``.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 
@@ -224,13 +225,33 @@ def _parse_replace_block(
     """
     out: dict[tuple[str, str | None], tuple[str, str | None]] = {}
 
-    def _record(m: re.Match[str]) -> None:
-        orig, orig_version = m.group(1), m.group(2)
-        out[(orig, orig_version)] = (m.group(3), m.group(4))
-
     directive_re = re.compile(
         r"^(\S+)(?:\s+(\S+))?\s*=>\s*(\S+)(?:\s+(\S+))?\s*(?://.*)?$"
     )
+
+    def _record(directive: str) -> None:
+        source, _, target = directive.partition("=>")
+        target = target.lstrip()
+        if not target.startswith('"'):
+            match = directive_re.match(directive)
+            if match:
+                out[(match[1], match[2])] = (match[3], match[4])
+            return
+
+        # Read the complete string before looking for a trailing comment.
+        # JSON handles the common Go path escapes, including escaped quotes.
+        try:
+            local_path, end = json.JSONDecoder().raw_decode(target)
+        except json.JSONDecodeError:
+            return
+        tail = target[end:].lstrip()
+        if tail and not tail.startswith("//"):
+            return
+        original = source.split()
+        if len(original) in (1, 2) and _is_local_path_target(local_path):
+            orig_version = original[1] if len(original) == 2 else None
+            out[(original[0], orig_version)] = (local_path, None)
+
     lines = text.splitlines()
     i = 0
     while i < len(lines):
@@ -247,24 +268,23 @@ def _parse_replace_block(
                 if not inner_stripped or inner_stripped.startswith("//"):
                     i += 1
                     continue
-                im = directive_re.match(inner_stripped)
-                if im:
-                    _record(im)
+                _record(inner_stripped)
                 i += 1
             continue
         m = re.match(r"^replace\s+(.*)$", stripped)
         if m:
-            dm = directive_re.match(m.group(1))
-            if dm:
-                _record(dm)
+            _record(m.group(1))
         i += 1
     return out
 
 
 def _is_local_path_target(target: str) -> bool:
-    """True for filesystem-path replace targets per the go.mod spec:
-    absolute paths and paths whose first element is ``.`` or ``..``."""
-    return target.startswith(("./", "../", "/")) or target in (".", "..")
+    """Match Go's modfile.IsDirectoryPath on any host platform."""
+    return (
+        target in (".", "..")
+        or target.startswith(("./", "../", "/", ".\\", "..\\", "\\"))
+        or (len(target) >= 2 and target[1] == ":" and target[0].isascii() and target[0].isalpha())
+    )
 
 
 def _lookup_replacement(

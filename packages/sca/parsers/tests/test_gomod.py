@@ -139,6 +139,47 @@ replace github.com/foo/bar => ../local
     assert "local path ../local" in (deps[0].parser_confidence.reason or "")
 
 
+@pytest.mark.parametrize(
+    ("directive", "local_path"),
+    [
+        ('replace example.com/lib => "../local copy" // development', "../local copy"),
+        ('replace example.com/lib => "C:/local copy"', "C:/local copy"),
+        (r'replace example.com/lib => "d:\\local copy"', r"d:\local copy"),
+        (r'replace example.com/lib => "..\\my fork"', r"..\my fork"),
+        ('replace example.com/lib => c:/local', "c:/local"),
+        ('replace example.com/lib => "/local copies/lib"', "/local copies/lib"),
+        (
+            'replace (\n    example.com/lib v1.2.3 => "./my local fork" // pinned\n)',
+            "./my local fork",
+        ),
+    ],
+)
+def test_local_replacement_path_forms(
+    tmp_path: Path, directive: str, local_path: str
+) -> None:
+    body = f"require example.com/lib v1.2.3 // indirect\n{directive}\n"
+    (dep,) = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert dep.name == "example.com/lib"
+    assert dep.version is None
+    assert dep.pin_style is PinStyle.PATH
+    assert dep.purl == "pkg:golang/example.com/lib"
+    assert dep.direct is False
+    assert dep.parser_confidence.reason == (
+        f"replace directive: example.com/lib → local path {local_path}"
+    )
+
+
+def test_quoted_local_replacement_version_mismatch(tmp_path: Path) -> None:
+    body = """\
+require example.com/lib v1.2.4
+replace example.com/lib v1.2.3 => "../local copy"
+"""
+    (dep,) = parse_manifest(_write(tmp_path, body, "go.mod"))
+    assert dep.name == "example.com/lib"
+    assert dep.version == "v1.2.4"
+    assert dep.pin_style is PinStyle.EXACT
+
+
 def test_versioned_replace_only_applies_to_that_version(
     tmp_path: Path,
 ) -> None:
