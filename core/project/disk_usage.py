@@ -243,8 +243,10 @@ def scan_usage(root: Path) -> Usage:
 def estimate_removals(paths):
     """Credit each unique reclaimable inode once, to its last selected root."""
     paths = list(dict.fromkeys(Path(path) for path in paths))
-    inventory = Usage()
-    for path in paths:
+    remaining = iter(paths)
+    first = next(remaining, None)
+    inventory = scan_usage(first) if first is not None else Usage()
+    for path in remaining:
         if inventory.truncated:
             break
         inventory.merge(scan_usage(path))

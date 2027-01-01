@@ -425,3 +425,23 @@ def test_invalid_stored_output_path_does_not_break_disk_status(tmp_path, capsys)
     project = Project(name='demo', target='', output_dir=str(tmp_path / 'invalid\x00root'))
     cli._print_disk_usage(project)
     assert 'Disk usage: unavailable' in capsys.readouterr().out
+
+
+def test_estimate_reuses_first_inventory(tmp_path, monkeypatch):
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.write_bytes(b"one")
+    second.write_bytes(b"two")
+    merges = []
+    original = disk.Usage.merge
+
+    def counted_merge(self, other):
+        merges.append(len(other.entries))
+        return original(self, other)
+
+    monkeypatch.setattr(disk.Usage, "merge", counted_merge)
+    assert disk.estimate_removals([]) == ({}, False)
+    sizes, incomplete = disk.estimate_removals([first, first, second])
+    assert not incomplete
+    assert sizes == {first: allocated(first), second: allocated(second)}
+    assert merges == [1]
