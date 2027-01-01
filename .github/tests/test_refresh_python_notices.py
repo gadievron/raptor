@@ -153,11 +153,18 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsafe"):
             REFRESH.tar_files(stream.getvalue(), {"LICENSE"})
 
-    def test_installed_versions_are_read_without_importing_packages(self):
+    def _installed_site(self, *names, version="2.0"):
         site = self.root / "site"
-        info = site / "example-2.0.dist-info"
-        info.mkdir(parents=True)
-        (info / "METADATA").write_bytes(self.metadata)
+        for name in names:
+            info = site / f"{name}-{version}.dist-info"
+            info.mkdir(parents=True)
+            metadata = self.metadata.replace(b"Version: 2.0", f"Version: {version}".encode())
+            metadata = metadata.replace(b"Name: example", f"Name: {name}".encode())
+            (info / "METADATA").write_bytes(metadata)
+        return site
+
+    def test_installed_versions_are_read_without_importing_packages(self):
+        site = self._installed_site("example")
         self.assertEqual(REFRESH.installed_versions(self.root, site), {"example": "2.0"})
 
     def test_batch_validation_precedes_writes(self):
@@ -168,20 +175,14 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(self.notice.read_bytes(), b"old notice")
 
     def test_unchanged_installed_version_needs_no_network(self):
-        site = self.root / "site"
-        info = site / "example-1.0.dist-info"
-        info.mkdir(parents=True)
-        (info / "METADATA").write_bytes(self.metadata.replace(b"2.0", b"1.0"))
+        site = self._installed_site("example", version="1.0")
         argv = ["refresh", "--evidence-root", str(self.root), "--site-packages", str(site), "--if-version-changed"]
         with patch("sys.argv", argv), patch.object(REFRESH, "fetch", side_effect=AssertionError("unexpected network")):
             REFRESH.main()
         self.assertEqual(self.notice.read_bytes(), b"old notice")
 
     def test_installed_version_bump_automatically_refreshes(self):
-        site = self.root / "site"
-        info = site / "example-2.0.dist-info"
-        info.mkdir(parents=True)
-        (info / "METADATA").write_bytes(self.metadata)
+        site = self._installed_site("example")
         argv = ["refresh", "--evidence-root", str(self.root), "--site-packages", str(site), "--if-version-changed"]
         with patch("sys.argv", argv):
             REFRESH.main()
@@ -189,16 +190,12 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(self.notice.read_bytes(), b"new upstream notice")
 
     def test_batch_rechecks_only_changed_manifest_and_reloads_next_invocation(self):
-        site = self.root / "site"
         other = self.root / "other-notices" / "provenance.json"
         other.parent.mkdir()
         other.write_text(json.dumps({"schema_version": 1, "packages": [
             dict(self.entry, name="Other_pkg", version="2.0"),
         ]}))
-        for name in ("example", "other.pkg"):
-            info = site / f"{name}-2.0.dist-info"
-            info.mkdir(parents=True)
-            (info / "METADATA").write_bytes(self.metadata.replace(b"example", name.encode()))
+        site = self._installed_site("example", "other.pkg")
         argv = ["refresh", "--evidence-root", str(self.root), "--site-packages", str(site), "--if-version-changed"]
         read = Path.read_text
         with patch("sys.argv", argv), patch.object(Path, "read_text", autospec=True, side_effect=read) as reads:
@@ -231,11 +228,7 @@ class RefreshTests(unittest.TestCase):
     def test_shared_manifest_plans_start_from_original_evidence(self):
         other = dict(self.entry, name="other", notice_file="other-LICENSE")
         self.manifest.write_text(json.dumps({"schema_version": 1, "packages": [self.entry, other]}))
-        site = self.root / "site"
-        for name in ("example", "other"):
-            info = site / f"{name}-2.0.dist-info"
-            info.mkdir(parents=True)
-            (info / "METADATA").write_bytes(self.metadata.replace(b"example", name.encode()))
+        site = self._installed_site("example", "other")
         argv = ["refresh", "--evidence-root", str(self.root), "--site-packages", str(site)]
         with (
             patch("sys.argv", argv),
