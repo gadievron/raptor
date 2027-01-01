@@ -55,7 +55,7 @@ def test_field_validation_avoids_per_name_scans(monkeypatch):
     assert not calls
 
 
-def archive(files, mode='w:gz'):
+def _archive(files, mode='w:gz'):
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode=mode) as tar:
         for name, body in files.items():
@@ -65,13 +65,13 @@ def archive(files, mode='w:gz'):
     return out.getvalue()
 
 
-def fixture(change='none', *, declared='MIT', distributor_license='expat'):
+def _fixture(change='none', *, declared='MIT', distributor_license='expat'):
     prefix = 'example-1.0.0/'
     files = {prefix+'Cargo.toml': b'[package]\nname="example"\nversion="1.0.0"\nlicense="MIT"\n',
              prefix+'Cargo.toml.orig': b'Original publisher manifest', prefix+'src/lib.rs': b'Library source',
              prefix+'examples/example.rs': b'Development example'}
     files[prefix+'Cargo.toml'] = files[prefix+'Cargo.toml'].replace(b'license="MIT"', ('license="'+declared+'"').encode())
-    raw = archive(files)
+    raw = _archive(files)
     original = raw
     if change.startswith('repack'):
         repack = {p:b for p,b in files.items() if '/examples/' not in p}
@@ -81,11 +81,11 @@ def fixture(change='none', *, declared='MIT', distributor_license='expat'):
             repack[prefix+'Cargo.toml.orig'] = b'Different metadata'
         elif change == 'repack-missing':
             del repack[prefix+'src/lib.rs']
-        original = archive(repack)
+        original = _archive(repack)
     name = 'unrelated' if change == 'copyright-project' else 'example'
     license_name = 'Apache-2.0' if change == 'license-change' else distributor_license
     copyright = (f'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nUpstream-Name: {name}\nSource: https://github.com/publisher/project\n\nFiles: *\nCopyright: 2020 The Publisher\nLicense: {license_name}\n\nLicense: expat\n Original distributor-published grant text\n').encode()
-    packed = archive({'debian/copyright': copyright}, mode='w:xz')
+    packed = _archive({'debian/copyright': copyright}, mode='w:xz')
     packaging_sha = '0'*64 if change == 'packaging-checksum' else hashlib.sha256(packed).hexdigest()
     source = 'rust-unrelated' if change == 'source-identity' else 'rust-example'
     dsc = (f'Format: 3.0 (quilt)\nSource: {source}\nVersion: 1.0.0-2\nChecksums-Sha256:\n {hashlib.sha256(original).hexdigest()} {len(original)} rust-example_1.0.0.orig.tar.gz\n {packaging_sha} {len(packed)} rust-example_1.0.0-2.debian.tar.xz\n').encode()
@@ -105,7 +105,7 @@ def fixture(change='none', *, declared='MIT', distributor_license='expat'):
 
 
 def test_exact_locked_archive_retains_unchanged_distributor_notice_and_provenance():
-    raw, body, fetch, calls = fixture()
+    raw, body, fetch, calls = _fixture()
     proof, retained = tool.recover_debian_notice('example','1.0.0',raw,'MIT','https://github.com/publisher/project',fetch)
     assert retained == body
     assert proof['source_match']['kind'] == 'archive_sha256'
@@ -117,7 +117,7 @@ def test_exact_locked_archive_retains_unchanged_distributor_notice_and_provenanc
 
 
 def test_repack_requires_identical_library_and_manifests_and_records_omitted_examples():
-    raw, body, fetch, _ = fixture('repack')
+    raw, body, fetch, _ = _fixture('repack')
     proof, retained = tool.recover_debian_notice('example','1.0.0',raw,'MIT','https://github.com/publisher/project',fetch)
     assert retained == body
     assert proof['source_match']['kind'] == 'repacked_source_files'
@@ -127,12 +127,12 @@ def test_repack_requires_identical_library_and_manifests_and_records_omitted_exa
 
 @pytest.mark.parametrize('change', ['repack-changed','repack-manifest','repack-missing','copyright-project','license-change','packaging-checksum','source-identity'])
 def test_unrelated_changed_or_mismatched_notice_is_not_reused(change):
-    raw, _, fetch, _ = fixture(change)
+    raw, _, fetch, _ = _fixture(change)
     assert tool.recover_debian_notice('example','1.0.0',raw,'MIT','https://github.com/publisher/project',fetch) == (None,None)
 
 
 def test_other_versions_do_not_silently_cover_a_version_bump():
-    raw, _, _, _ = fixture()
+    raw, _, _, _ = _fixture()
     calls = []
     def fetch(url, **kwargs):
         calls.append(url)
@@ -145,10 +145,10 @@ def test_other_versions_do_not_silently_cover_a_version_bump():
 @pytest.mark.parametrize('path', ['../escape','/absolute','debian/../copyright'])
 def test_archive_paths_are_never_extracted_or_followed(path):
     with pytest.raises(ValueError, match='unsafe'):
-        tool._archive(archive({path:b'notice'}),mode='r|gz',copyright=True)
+        tool._archive(_archive({path:b'notice'}),mode='r|gz',copyright=True)
 
 
 def test_reordering_dual_license_alternatives_does_not_reopen_a_gap():
-    raw, body, fetch, _ = fixture(declared='MIT OR Apache-2.0', distributor_license='Apache-2.0 or MIT')
+    raw, body, fetch, _ = _fixture(declared='MIT OR Apache-2.0', distributor_license='Apache-2.0 or MIT')
     proof, retained = tool.recover_debian_notice('example','1.0.0',raw,'MIT OR Apache-2.0','https://github.com/publisher/project',fetch)
     assert proof is not None and retained == body
