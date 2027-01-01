@@ -329,3 +329,22 @@ def test_unrelated_files_skip_helper_classification(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="unreviewed Windows helper name"):
         PRUNE.prune(tmp_path, check=True)
     assert seen == ["/usr/local/lib/site-packages/distlib/unknown.exe\n"]
+
+
+def test_installed_record_resolves_base_once(tmp_path):
+    lookups = []
+
+    class RecordPath(type(tmp_path)):
+        @property
+        def parent(self):
+            lookups.append(self)
+            return Path(self).parent
+
+    metadata = tmp_path / "example.dist-info"
+    metadata.mkdir()
+    record = RecordPath(metadata / "RECORD")
+    original = b"first.py,,\nsecond.py,,\nlast.py,,\n"
+    record.write_bytes(original)
+    PRUNE.refresh_installed_records([record], {tmp_path / "unrelated.py"})
+    assert record.read_bytes() == original
+    assert lookups == [record]
