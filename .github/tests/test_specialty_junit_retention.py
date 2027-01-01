@@ -28,13 +28,13 @@ PHASES = [
 ]
 
 
-def job_body(name):
+def _job_body(name):
     body = WORKFLOW.read_text().split(f"  {name}:\n", 1)[1]
     return re.split(r"^  [a-z][a-z0-9_-]*:\n", body, maxsplit=1, flags=re.M)[0]
 
 
-def step_body(job, name):
-    body = job_body(job).split(f"      - name: {name}\n", 1)[1]
+def _step_body(job, name):
+    body = _job_body(job).split(f"      - name: {name}\n", 1)[1]
     return re.split(r"^      - ", body, maxsplit=1, flags=re.M)[0]
 
 
@@ -46,7 +46,7 @@ def field(step, name):
 
 @pytest.mark.parametrize("job,name,phase,original", PHASES, ids=[p[2] for p in PHASES])
 def test_report_option_preserves_original_pytest_selection(job, name, phase, original):
-    step = step_body(job, name)
+    step = _step_body(job, name)
     command = re.search(r"^          python -m pytest[^\n]*(?:\n            [^\n]*)*", step, re.M)
     assert command
     argv = shlex.split(command[0].replace("\\\n", " "))
@@ -58,7 +58,7 @@ def test_report_option_preserves_original_pytest_selection(job, name, phase, ori
 
 @pytest.mark.parametrize("job,name,phase,original", PHASES, ids=[p[2] for p in PHASES])
 def test_phase_guard_receipt_is_owned_and_attempt_bound(job, name, phase, original):
-    step = step_body(job, name)
+    step = _step_body(job, name)
     assert field(step, "RAPTOR_PYTEST_GUARD_REPORT") == f"${{{{ runner.temp }}}}/guards-{phase}.json"
     attempt = field(step, "RAPTOR_PYTEST_GUARD_ATTEMPT")
     for token in ("${{ github.run_id }}", "${{ github.run_attempt }}", "${{ github.job }}", phase):
@@ -71,7 +71,7 @@ def test_phase_guard_receipt_is_owned_and_attempt_bound(job, name, phase, origin
 
 @pytest.mark.parametrize("job", sorted({p[0] for p in PHASES}))
 def test_upload_runs_after_failure_and_selects_only_declared_reports(job):
-    step = step_body(job, "Upload specialty test results")
+    step = _step_body(job, "Upload specialty test results")
     assert field(step, "if") == "always()"
     assert re.fullmatch(re.escape(UPLOAD) + r'(?:[ \t]+#.*)?[ \t]*', field(step, 'uses'))
     assert field(step, "if-no-files-found") == "error"
@@ -103,7 +103,7 @@ def test_upload_runs_after_failure_and_selects_only_declared_reports(job):
 def test_artifact_names_separate_jobs_sca_groups_and_attempts():
     names = []
     for job in sorted({p[0] for p in PHASES}):
-        template = field(step_body(job, "Upload specialty test results"), "name")
+        template = field(_step_body(job, "Upload specialty test results"), "name")
         for group in range(1, 5) if job == "python-unit-tests-sca" else (None,):
             for attempt in (1, 2):
                 name = template.replace("${{ github.job }}", job).replace("${{ matrix.group }}", str(group))
@@ -116,7 +116,7 @@ def test_artifact_names_separate_jobs_sca_groups_and_attempts():
 def test_existing_markers_emulation_and_duplicate_avoidance_remain():
     assert 'RAPTOR_MAX_TEST_SECONDS: "10"' in WORKFLOW.read_text().split("jobs:\n", 1)[0]
     for job, name, phase, _ in PHASES:
-        step = step_body(job, name)
+        step = _step_body(job, name)
         if phase.endswith("native"):
             assert 'RAPTOR_MAX_TEST_SECONDS: ""' in step
         if phase == "sandbox-emulated":
@@ -127,7 +127,7 @@ def test_existing_markers_emulation_and_duplicate_avoidance_remain():
 
 @pytest.mark.parametrize("variant,accepted", [('no-comment', True), ('reworded', True), ('spacing', True), ('wrong-sha', False), ('wrong-action', False), ('trailing-junk', False), ('comment-only', False), ('glued-comment', False)])
 def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant, accepted):
-    reference = field(step_body(PHASES[0][0], 'Upload specialty test results'), 'uses').split()[0]
+    reference = field(_step_body(PHASES[0][0], 'Upload specialty test results'), 'uses').split()[0]
     values = {
         'no-comment': reference,
         'reworded': reference + ' # reviewed immutable upload pin',

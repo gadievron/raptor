@@ -7,7 +7,7 @@ import pytest
 from packages.semgrep import nosemgrep
 
 
-def document():
+def _document():
     return {"runs": [{"tool": {"driver": {"name": "semgrep"}}, "results": [
         {"ruleId": "owned", "locations": [{"physicalLocation": {
             "artifactLocation": {"uri": name}, "region": {"startLine": 1}}}]}
@@ -34,7 +34,7 @@ def test_reader_cwd_change_does_not_rebind_repository_root(tmp_path, monkeypatch
 
     monkeypatch.setattr(nosemgrep, "read_contained_text_capped", read)
     monkeypatch.chdir(first)
-    doc = document()
+    doc = _document()
     assert nosemgrep.annotate_sarif(doc, "." if relative else first) == 1
     assert reads == [first / "a.c", first / "b.c"]
     results = doc["runs"][0]["results"]
@@ -52,7 +52,7 @@ def test_unknown_root_identity_does_not_read_or_annotate(monkeypatch):
 
     monkeypatch.setattr(nosemgrep, "Path", RefusedRoot)
     monkeypatch.setattr(nosemgrep, "read_contained_text_capped", forbidden)
-    doc = document()
+    doc = _document()
     before = deepcopy(doc)
     assert nosemgrep.annotate_sarif(doc, ".") == 0
     assert doc == before
@@ -65,4 +65,4 @@ def test_unexpected_root_identity_error_propagates(monkeypatch):
 
     monkeypatch.setattr(nosemgrep, "Path", FailedRoot)
     with pytest.raises(RuntimeError, match="owned unexpected root-location failure"):
-        nosemgrep.annotate_sarif(document(), ".")
+        nosemgrep.annotate_sarif(_document(), ".")

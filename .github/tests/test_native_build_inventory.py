@@ -21,7 +21,7 @@ finally:
     sys.path = _original_sys_path
 
 
-def python_tree(tmp_path):
+def _python_tree(tmp_path):
     prefix = tmp_path / "python"
     makefile = prefix / "lib/python3.14/config/Makefile"
     include = prefix / "include/python3.14"
@@ -41,7 +41,7 @@ def python_tree(tmp_path):
 
 
 def test_python_inventory_uses_declared_modules_and_abi_shim(tmp_path):
-    prefix, runtime = python_tree(tmp_path)
+    prefix, runtime = _python_tree(tmp_path)
     inventory = tool.Inventory()
     tool.python_inventory(inventory, prefix / "bin/python3", "3.14.10", runtime)
     assert {Path(row["path"]).name for row in inventory.claims} == {"_example.cpython-314-test.so", "libpython3.so"}
@@ -51,7 +51,7 @@ def test_python_inventory_uses_declared_modules_and_abi_shim(tmp_path):
 
 @pytest.mark.parametrize("change", ["version", "header", "runtime", "path_escape", "module_name"])
 def test_python_conflicting_metadata_never_becomes_ownership(tmp_path, change):
-    prefix, runtime = python_tree(tmp_path)
+    prefix, runtime = _python_tree(tmp_path)
     if change == "version":
         runtime["version"] = "3.14.9"
     elif change == "header":

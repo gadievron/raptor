@@ -23,7 +23,7 @@ if (workflow_source.__file__ is None
     raise ImportError('workflow source reader belongs to a different checkout')
 
 
-def fast_job():
+def _fast_job():
     job = workflow_source.load_mapping(WORKFLOW.read_text())['jobs']['python-unit-tests-fast']
     assert isinstance(job, dict), 'literal job required'
     for item in job['steps']:
@@ -32,8 +32,8 @@ def fast_job():
     return job
 
 
-def steps():
-    value = fast_job().get('steps')
+def _steps():
+    value = _fast_job().get('steps')
     assert isinstance(value, list) and all(isinstance(step, dict) for step in value)
     return value
 
@@ -44,33 +44,33 @@ def field(step, name):
     return value
 
 
-def input_field(step, name):
+def _input_field(step, name):
     inputs = step.get('with')
     assert isinstance(inputs, dict), 'literal action inputs required'
     return field(inputs, name)
 
 
 def _required_step(identity):
-    matches = [step for step in steps() if step.get('id') == identity]
+    matches = [step for step in _steps() if step.get('id') == identity]
     assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
     return matches[0]
 
 
-def publication():
+def _publication():
     return _required_step('fast_reports')
 
 
 def test_retention_is_strict_and_eligible_after_test_failure():
-    step = publication()
+    step = _publication()
     assert re.fullmatch(re.escape(UPLOAD) + r'(?:[ \t]+#.*)?[ \t]*', field(step, 'uses'))
     assert field(step, 'if') == 'always()'
-    assert input_field(step, 'if-no-files-found') == 'error'
-    assert input_field(step, 'retention-days') == '7'
+    assert _input_field(step, 'if-no-files-found') == 'error'
+    assert _input_field(step, 'retention-days') == '7'
     assert 'continue-on-error' not in step
     assert 'overwrite' not in step.get('with', {})
     # Missing XML and upload failures can fail a previously successful job.
     # always() does not promise publication after runner loss or hard cancel.
-    assert steps().index(step) > steps().index(_required_step('tripwire_reports'))
+    assert _steps().index(step) > _steps().index(_required_step('tripwire_reports'))
 
 
 def test_generated_and_uploaded_report_paths_match_without_changing_pytest_status():
@@ -174,14 +174,14 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
     findings_report = _required_step('findings_entry_reports')
     assert field(findings_report, 'uses') == UPLOAD
     assert field(findings_report, 'if') == "${{ always() && steps.findings_entry_tests.outputs.selected == 'true' }}"
-    assert input_field(findings_report, 'path') == (
+    assert _input_field(findings_report, 'path') == (
         '${{ runner.temp }}/pytest-findings-entry.xml\n'
         '${{ runner.temp }}/pytest-findings-entry-pid.txt\n'
     )
-    assert input_field(findings_report, 'if-no-files-found') == 'error'
-    assert input_field(findings_report, 'retention-days') == '7'
+    assert _input_field(findings_report, 'if-no-files-found') == 'error'
+    assert _input_field(findings_report, 'retention-days') == '7'
     assert 'continue-on-error' not in findings_report
-    assert input_field(publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
+    assert _input_field(_publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
     assert step.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
     assert re.search(r'(?m)^set -f(?:[ \t]+#.*)?$', script)
     assert 'rc=0' in script
@@ -192,7 +192,7 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
 
 @pytest.mark.parametrize('report_present', [False, True], ids=['missing', 'present'])
 def test_only_the_expected_owned_report_is_selected(tmp_path, report_present):
-    template = input_field(publication(), 'path')
+    template = _input_field(_publication(), 'path')
     report = Path(template.replace('${{ runner.temp }}', str(tmp_path)))
     (tmp_path / 'unrelated.xml').write_text('<testsuite/>')
     (tmp_path / 'tripwire.jsonl').write_text('{}\n')
@@ -200,13 +200,13 @@ def test_only_the_expected_owned_report_is_selected(tmp_path, report_present):
         report.write_text('<testsuite tests="0"/>')
     selected = [report] if report.is_file() else []
     assert selected == ([tmp_path / 'pytest-fast.xml'] if report_present else [])
-    assert input_field(publication(), 'if-no-files-found') == 'error'
+    assert _input_field(_publication(), 'if-no-files-found') == 'error'
     # An empty pytest report remains a report (including accepted pytest rc5).
     # Presence is not evidence that every intended test partition executed.
 
 
 def test_artifact_names_separate_shards_jobs_and_attempts():
-    template = input_field(publication(), 'name')
+    template = _input_field(_publication(), 'name')
     names = []
     for batch in range(1, 9):
         for job in ('python-unit-tests-fast', 'other-fast-job'):
@@ -222,10 +222,10 @@ def test_artifact_names_separate_shards_jobs_and_attempts():
 def test_retention_keeps_tripwire_publication_separate():
     step = _required_step('tripwire_reports')
     assert field(step, 'if') == 'always()'
-    assert input_field(step, 'name') == 'llm-tripwire-${{ matrix.batch }}'
-    assert input_field(step, 'if-no-files-found') == 'ignore'
-    assert input_field(step, 'retention-days') == '7'
-    path = input_field(step, 'path')
+    assert _input_field(step, 'name') == 'llm-tripwire-${{ matrix.batch }}'
+    assert _input_field(step, 'if-no-files-found') == 'ignore'
+    assert _input_field(step, 'retention-days') == '7'
+    path = _input_field(step, 'path')
     assert '${{ runner.temp }}/llm-tripwire/**/*.jsonl' in path
     assert '${{ runner.temp }}/llm-hosts/server.log' in path
     assert 'pytest-fast.xml' not in path

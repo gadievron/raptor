@@ -200,7 +200,7 @@ def test_empty_file_inventory_does_not_report_zero_unidentified_executables(tmp_
     assert report.inventory_errors and tool.annotations(report)
 
 
-def ownership_fixture():
+def _ownership_fixture():
     raw_digest = hashlib.sha256(b"installed executable").digest()
     digest = raw_digest.hex()
     location = {"path": "/usr/local/lib/python3.14/site-packages/example-1.dist-info/METADATA", "layerID": "layer"}
@@ -214,7 +214,7 @@ def ownership_fixture():
 
 
 def test_checksum_record_resolves_normalised_script_path_without_directory_guess():
-    native, candidates = ownership_fixture()
+    native, candidates = _ownership_fixture()
     resolved, pending = tool.match_inventory_ownership(native, candidates)
     assert not pending and len(resolved) == 1
     assert resolved[0]["package_id"] == "example"
@@ -234,7 +234,7 @@ def test_checksum_record_resolves_normalised_script_path_without_directory_guess
 ])
 def test_insufficient_or_conflicting_evidence_never_hides_candidates(change, reason):
     import copy
-    native, candidates = ownership_fixture()
+    native, candidates = _ownership_fixture()
     artifact = native["artifacts"][0]
     if change == "mismatch":
         native["files"][0]["digests"][0]["value"] = "0" * 64
@@ -263,7 +263,7 @@ def test_insufficient_or_conflicting_evidence_never_hides_candidates(change, rea
 
 def test_report_keeps_raw_count_and_checksum_proof_after_resolving_warning(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
-    claim, candidates = ownership_fixture()
+    claim, candidates = _ownership_fixture()
     artifact = claim["artifacts"][0]
     artifact["id"] = "package"
     artifact["licenses"] = [{"value": "MIT"}]

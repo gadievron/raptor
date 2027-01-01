@@ -62,7 +62,7 @@ def test_invalid_plans_fail_instead_of_running_an_empty_selection(targets, maxim
         workers.worker_count(targets, maximum=maximum)
 
 
-def representation(message, path="core/tests/test_owned.py", line=73, *, chain=False):
+def _representation(message, path="core/tests/test_owned.py", line=73, *, chain=False):
     crash = ReprFileLocation(path, line, message)
     trace = ReprTraceback([], None, "short")
     return ExceptionChainRepr([(trace, crash, None)]) if chain else ReprExceptionInfo(trace, crash)
@@ -79,7 +79,7 @@ def representation(message, path="core/tests/test_owned.py", line=73, *, chain=F
 ])
 @pytest.mark.parametrize("chain", [False, True])
 def test_only_fixed_kind_and_source_location_are_retained(message, kind, chain):
-    details = progress._failure_details(representation(message, chain=chain), Path("/owned"))
+    details = progress._failure_details(_representation(message, chain=chain), Path("/owned"))
     assert details == {"failure_kind": kind, "failure_file": "core/tests/test_owned.py", "failure_line": 73}
     assert "private_value" not in json.dumps(details)
 
@@ -92,7 +92,7 @@ def test_only_fixed_kind_and_source_location_are_retained(message, kind, chain):
     ("core/tests/test_owned.py", 10_000_001), ("private/config.json", 73),
 ])
 def test_foreign_malformed_and_non_source_locations_are_not_emitted(path, line):
-    assert progress._failure_details(representation("ValueError: canary", path, line), Path("/owned")) == {
+    assert progress._failure_details(_representation("ValueError: canary", path, line), Path("/owned")) == {
         "failure_kind": "ValueError",
     }
 
@@ -100,13 +100,13 @@ def test_foreign_malformed_and_non_source_locations_are_not_emitted(path, line):
 
 def test_absolute_in_repo_location_is_made_relative():
     assert progress._failure_details(
-        representation("ValueError: canary", "/owned/core/tests/test_owned.py"), Path("/owned"),
+        _representation("ValueError: canary", "/owned/core/tests/test_owned.py"), Path("/owned"),
     )["failure_file"] == "core/tests/test_owned.py"
 
 
 
 def test_missing_structured_crash_stays_unknown():
-    value = representation("ValueError: canary")
+    value = _representation("ValueError: canary")
     del value.reprcrash
     assert progress._failure_details(value, Path("/owned")) == {"failure_kind": "UNKNOWN"}
 
@@ -145,7 +145,7 @@ def test_string_subclasses_cannot_supply_rendering_callbacks():
             calls.append("partition")
             raise RuntimeError
 
-    value = representation("canary")
+    value = _representation("canary")
     value.reprcrash.message = HostileString("ValueError: canary")
     value.reprcrash.path = HostileString("core/tests/test_owned.py")
     assert progress._failure_details(value, Path("/owned")) == {"failure_kind": "UNKNOWN"}
@@ -158,7 +158,7 @@ def test_record_keeps_phase_outcome_duration_and_privacy(tmp_path, capsys):
     path.write_text("")
     recorder = progress._Progress(path, object(), root=tmp_path)
     report = Report("core/tests/test_owned.py::test_owned", ("core/tests/test_owned.py", 0, "test_owned"),
-                    {}, "failed", representation("AssertionError: CANARY_NOT_FOR_PROGRESS"), "call", duration=0.25)
+                    {}, "failed", _representation("AssertionError: CANARY_NOT_FOR_PROGRESS"), "call", duration=0.25)
     recorder.pytest_runtest_logreport(report)
     row, = [json.loads(line) for line in path.read_text().splitlines()]
     assert {k: row[k] for k in ("event", "when", "outcome", "duration")} == {

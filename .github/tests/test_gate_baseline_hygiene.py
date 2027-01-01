@@ -15,12 +15,12 @@ import pytest
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 
-def script_json_names(directory: Path) -> tuple[str, ...]:
+def _script_json_names(directory: Path) -> tuple[str, ...]:
     """Top-level script data only; scratch test fixtures are not gate inputs."""
     return tuple(sorted(path.name for path in directory.glob('*.json')))
 
 
-CHECKED_JSON = script_json_names(SCRIPTS_DIR)
+CHECKED_JSON = _script_json_names(SCRIPTS_DIR)
 
 
 class DuplicateKeyError(ValueError):
@@ -37,7 +37,7 @@ def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict:
     return seen
 
 
-def load_rejecting_duplicates(text: str) -> object:
+def _load_rejecting_duplicates(text: str) -> object:
     """Parse JSON, raising DuplicateKeyError on any duplicated object key.
 
     ``object_pairs_hook`` runs for every object at every nesting level,
@@ -59,23 +59,23 @@ def test_discovery_tracks_actual_data_without_count_or_mention_refresh(tmp_path)
     nested = tmp_path / 'tests'
     nested.mkdir()
     (nested / 'scratch.json').write_text('{"scratch": 1}')
-    assert script_json_names(tmp_path) == ('policy.json',)
+    assert _script_json_names(tmp_path) == ('policy.json',)
     (tmp_path / 'new-baseline.json').write_text('{"new": 2}')
-    assert script_json_names(tmp_path) == ('new-baseline.json', 'policy.json')
+    assert _script_json_names(tmp_path) == ('new-baseline.json', 'policy.json')
     (tmp_path / 'policy.json').unlink()
-    assert script_json_names(tmp_path) == ('new-baseline.json',)
+    assert _script_json_names(tmp_path) == ('new-baseline.json',)
     # The newly discovered file goes through the same rejecting loader.
     (tmp_path / 'new-baseline.json').write_text('{"new": {"key": 1, "key": 2}}')
-    for name in script_json_names(tmp_path):
+    for name in _script_json_names(tmp_path):
         with pytest.raises(DuplicateKeyError):
-            load_rejecting_duplicates((tmp_path / name).read_text())
+            _load_rejecting_duplicates((tmp_path / name).read_text())
 
 
 @pytest.mark.parametrize("name", CHECKED_JSON)
 def test_gate_baseline_has_no_duplicate_keys(name: str) -> None:
     path = SCRIPTS_DIR / name
     assert path.exists(), f"gate baseline missing: {path}"
-    load_rejecting_duplicates(path.read_text(encoding="utf-8"))
+    _load_rejecting_duplicates(path.read_text(encoding="utf-8"))
 
 
 def _first_populated_object(node: object) -> dict | None:
@@ -116,17 +116,17 @@ def test_oracle_fires_on_a_shadowed_row(name: str) -> None:
         + "}"
     )
     with pytest.raises(DuplicateKeyError):
-        load_rejecting_duplicates(shadowed)
+        _load_rejecting_duplicates(shadowed)
 
 
 def test_oracle_fires_on_duplicate_key() -> None:
     """The oracle itself can fail: a shadowing duplicate is detected."""
     shadowing = '{"a::LIST": {"count": 1, "reviewed": "x"}, "a::LIST": {"count": 1}}'
     with pytest.raises(DuplicateKeyError):
-        load_rejecting_duplicates(shadowing)
+        _load_rejecting_duplicates(shadowing)
 
 
 def test_oracle_fires_on_nested_duplicate_key() -> None:
     nested = '{"row": {"note": "n", "note": "shadow"}}'
     with pytest.raises(DuplicateKeyError):
-        load_rejecting_duplicates(nested)
+        _load_rejecting_duplicates(nested)

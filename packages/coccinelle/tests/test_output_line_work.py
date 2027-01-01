@@ -9,7 +9,7 @@ from packages.coccinelle import runner
 from packages.coccinelle.tests.test_batch_id_collisions import rule_file
 
 
-def record(prefix='COCCIRESULT-fresh:', **fields):
+def _record(prefix='COCCIRESULT-fresh:', **fields):
     return prefix + json.dumps({'file': 'source.c', 'line': 12, 'col': 3, 'rule': 'sample', **fields})
 
 
@@ -26,7 +26,7 @@ def test_absent_native_markers_skip_line_processing(monkeypatch):
 
 
 def test_wrong_nonce_still_reaches_forgery_diagnostics():
-    output = record('COCCIRESULT-other:')
+    output = _record('COCCIRESULT-other:')
     diagnostics = []
     assert runner._parse_results(output, 'sample', nonce='fresh', diagnostics=diagnostics) == []
     assert list(runner._forged_marker_lines(output, 'fresh')) == [output[:200]]
@@ -60,9 +60,9 @@ def test_small_and_sparse_streams_keep_direct_splitting(monkeypatch, output):
                          ids=['lf', 'crlf', 'cr', 'vt', 'ff', 'nel', 'ls', 'ps'])
 def test_parsers_keep_display_line_boundaries_and_error_counts(separator):
     output = separator.join([
-        'ordinary output', record(), record('COCCIRESULT-other:'),
+        'ordinary output', _record(), _record('COCCIRESULT-other:'),
         'COCCIRESULT-fresh:not-json', 'COCCIRESULT-fresh:[]',
-        record(file=''), '  syntax error: broken input  ', 'HANDLING: parse error',
+        _record(file=''), '  syntax error: broken input  ', 'HANDLING: parse error',
     ])
     # Force dense LF-prefix admission, including when payload separators differ.
     output = 'padding\n' * 2200 + output
@@ -71,7 +71,7 @@ def test_parsers_keep_display_line_boundaries_and_error_counts(separator):
     assert len(matches) == 1
     assert matches[0].file == 'source.c' and matches[0].line == 12
     assert diagnostics == ['Coccinelle emitted 3 malformed structured result row(s)']
-    assert list(runner._forged_marker_lines(output, 'fresh')) == [record('COCCIRESULT-other:')[:200]]
+    assert list(runner._forged_marker_lines(output, 'fresh')) == [_record('COCCIRESULT-other:')[:200]]
     assert runner._parse_errors(output) == ['syntax error: broken input']
 
 
@@ -81,12 +81,12 @@ def test_output_adapter_retains_its_splitlines_override():
     class Output(str):
         def splitlines(self):
             calls.append(self)
-            return [record(), record('COCCIRESULT-other:'), 'fatal error: owned']
+            return [_record(), _record('COCCIRESULT-other:'), 'fatal error: owned']
 
     output = Output('raw content contains no markers')
     matches = runner._parse_results(output, 'sample', nonce='fresh')
     assert len(matches) == 1 and matches[0].file == 'source.c'
-    assert list(runner._forged_marker_lines(output, 'fresh')) == [record('COCCIRESULT-other:')[:200]]
+    assert list(runner._forged_marker_lines(output, 'fresh')) == [_record('COCCIRESULT-other:')[:200]]
     assert runner._parse_errors(output) == ['fatal error: owned']
     assert len(calls) == 3 and all(value is output for value in calls)
 

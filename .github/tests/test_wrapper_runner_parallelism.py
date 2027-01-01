@@ -32,14 +32,14 @@ def runner(monkeypatch, tmp_path):
     return module
 
 
-def invoke(runner, monkeypatch, tmp_path, fake_run, *options):
+def _invoke(runner, monkeypatch, tmp_path, fake_run, *options):
     monkeypatch.setattr(runner, 'subprocess', SimpleNamespace(
         run=fake_run, STDOUT=subprocess.STDOUT, TimeoutExpired=subprocess.TimeoutExpired))
     monkeypatch.setattr(sys, 'argv', ['runner', '--lane', 'native', '--report-dir', str(tmp_path / 'reports'), *options])
     return runner.main()
 
 
-def report(command, body='<testcase name="owned"/>'):
+def _report(command, body='<testcase name="owned"/>'):
     xml = next(value.split('=', 1)[1] for value in command if value.startswith('--junitxml='))
     Path(xml).write_text('<testsuite>' + body + '</testsuite>')
 
@@ -59,12 +59,12 @@ def test_two_workers_keep_all_groups_isolated(runner, monkeypatch, tmp_path):
         for key in ('HOME', 'TMPDIR', 'RAPTOR_OUT_DIR', 'RAPTOR_REGISTRY_HOME'):
             assert Path(kwargs['env'][key]).is_dir()
         barrier.wait()
-        report(command)
+        _report(command)
         with lock:
             active -= 1
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, execute, '--jobs', '2') == 0
+    assert _invoke(runner, monkeypatch, tmp_path, execute, '--jobs', '2') == 0
     assert peak == 2
     assert len(homes) == len(set(homes)) == 4
     assert all(not Path(home).exists() for home in homes)
@@ -78,10 +78,10 @@ def test_default_remains_serial(runner, monkeypatch, tmp_path):
 
     def execute(command, **kwargs):
         calls.append(command[5])
-        report(command)
+        _report(command)
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, execute) == 0
+    assert _invoke(runner, monkeypatch, tmp_path, execute) == 0
     assert calls == [f'owned::case_{index}' for index in range(4)]
 
 
@@ -105,10 +105,10 @@ def test_failure_stops_queued_groups_and_reaps_active_groups(runner, monkeypatch
         started.wait()
         if command[5] != 'owned::case_0':
             assert failed.wait(4)
-        report(command)
+        _report(command)
         return SimpleNamespace(returncode=13 if command[5] == 'owned::case_0' else 0)
 
-    assert invoke(runner, monkeypatch, tmp_path, execute, '--jobs', '2') == 13
+    assert _invoke(runner, monkeypatch, tmp_path, execute, '--jobs', '2') == 13
     assert sorted(calls) == ['owned::case_0', 'owned::case_1']
     assert all(not Path(home).exists() for home in homes)
     assert len(json.loads((tmp_path / 'reports/summary.json').read_text())['results']) == 2
@@ -117,10 +117,10 @@ def test_failure_stops_queued_groups_and_reaps_active_groups(runner, monkeypatch
 @pytest.mark.parametrize('body', ['', '<testcase><skipped/></testcase>', '<testcase/><testcase/>'])
 def test_successful_process_still_requires_exact_coverage(runner, monkeypatch, tmp_path, body):
     def execute(command, **kwargs):
-        report(command, body)
+        _report(command, body)
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, execute) == 1
+    assert _invoke(runner, monkeypatch, tmp_path, execute) == 1
     summary = json.loads((tmp_path / 'reports/summary.json').read_text())
     assert len(summary['results']) == 1
     assert summary['results'][0]['coverage_errors']
@@ -134,7 +134,7 @@ def test_timeout_keeps_failure_and_cleans_private_home(runner, monkeypatch, tmp_
         assert 0 < kwargs['timeout'] <= 600
         raise subprocess.TimeoutExpired(command, kwargs['timeout'])
 
-    assert invoke(runner, monkeypatch, tmp_path, execute) == 124
+    assert _invoke(runner, monkeypatch, tmp_path, execute) == 124
     assert len(homes) == 1
     assert not Path(homes[0]).exists()
 
@@ -142,7 +142,7 @@ def test_timeout_keeps_failure_and_cleans_private_home(runner, monkeypatch, tmp_
 @pytest.mark.parametrize('jobs', ['0', '3'])
 def test_worker_limit_rejects_unbounded_values(runner, monkeypatch, tmp_path, jobs):
     with pytest.raises(SystemExit) as error:
-        invoke(runner, monkeypatch, tmp_path, None, '--jobs', jobs)
+        _invoke(runner, monkeypatch, tmp_path, None, '--jobs', jobs)
     assert error.value.code == 2
 
 
@@ -151,10 +151,10 @@ def test_contracts_remain_one_group(runner, monkeypatch, tmp_path):
 
     def execute(command, **kwargs):
         calls.append(command[5])
-        report(command)
+        _report(command)
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, execute, '--lane', 'contracts', '--jobs', '2') == 0
+    assert _invoke(runner, monkeypatch, tmp_path, execute, '--lane', 'contracts', '--jobs', '2') == 0
     assert calls == ['owned::contract']
 
 
@@ -166,7 +166,7 @@ def test_unexpected_launch_error_cleans_up_and_cannot_pass(runner, monkeypatch, 
         raise OSError('owned launch failure')
 
     with pytest.raises(OSError, match='owned launch failure'):
-        invoke(runner, monkeypatch, tmp_path, execute)
+        _invoke(runner, monkeypatch, tmp_path, execute)
     assert len(homes) == 1
     assert not Path(homes[0]).exists()
 
@@ -181,7 +181,7 @@ def browser_runner(runner, monkeypatch):
     return runner
 
 
-def browser_invoke(runner, monkeypatch, tmp_path, execute, *options):
+def _browser_invoke(runner, monkeypatch, tmp_path, execute, *options):
     monkeypatch.setattr(runner, 'subprocess', SimpleNamespace(
         run=execute, STDOUT=subprocess.STDOUT, TimeoutExpired=subprocess.TimeoutExpired))
     argv = ['runner', '--lane', 'native', '--jobs', '2',
@@ -233,10 +233,10 @@ def test_browser_submission_preserves_work_and_report_order(
         assert len(set(paths)) == 4
         roots.append(paths)
         environments.append((command[5], env.get('OWNED_FAMILY')))
-        report(command)
+        _report(command)
         return SimpleNamespace(returncode=0)
 
-    assert browser_invoke(runner, monkeypatch, tmp_path, execute, '--lane', lane, '--jobs', jobs) == 0
+    assert _browser_invoke(runner, monkeypatch, tmp_path, execute, '--lane', lane, '--jobs', jobs) == 0
     assert [group[1][0] for group in submitted] == [f'owned::case_{i}' if i != 'contract'
                                                  else 'owned::contract' for i in expected]
     if lane == 'native':
@@ -281,28 +281,28 @@ def test_browser_failure_prefix_stops_pending_work_and_cleans_active_roots(
             assert stopped.wait(4)
             assert Path(kwargs['env']['HOME']).is_dir()
             completed.append(selector)
-            report(command)
+            _report(command)
             return SimpleNamespace(returncode=0)
         if fault == 'exception':
             raise OSError('owned browser launch failure')
         if fault == 'timeout':
             raise subprocess.TimeoutExpired(command, kwargs['timeout'])
         if fault == 'malformed':
-            report(command, '<broken')
+            _report(command, '<broken')
         elif fault == 'count':
-            report(command, '<testcase/><testcase/>')
+            _report(command, '<testcase/><testcase/>')
         elif fault in ('skipped', 'failure', 'error'):
-            report(command, f'<testcase><{fault}/></testcase>')
+            _report(command, f'<testcase><{fault}/></testcase>')
         elif fault != 'missing':
-            report(command)
+            _report(command)
         return SimpleNamespace(returncode=13 if fault == 'returncode' else 0)
 
     if fault == 'exception':
         with pytest.raises(OSError, match='owned browser launch failure'):
-            browser_invoke(runner, monkeypatch, tmp_path, execute)
+            _browser_invoke(runner, monkeypatch, tmp_path, execute)
     else:
         expected_code = 13 if fault == 'returncode' else 124 if fault == 'timeout' else 1
-        assert browser_invoke(runner, monkeypatch, tmp_path, execute) == expected_code
+        assert _browser_invoke(runner, monkeypatch, tmp_path, execute) == expected_code
         summary = json.loads((tmp_path / 'reports/summary.json').read_text())
         assert {row['family'] for row in summary['results']} == {'family-0', 'playwright-browser'}
     assert stopped.is_set()
@@ -341,10 +341,10 @@ def test_browser_order_retains_global_deadline_and_timeout_clamping(browser_runn
 
     def execute(command, **kwargs):
         allocations.append((command[5], kwargs['timeout']))
-        report(command)
+        _report(command)
         return SimpleNamespace(returncode=0)
 
-    assert browser_invoke(runner, monkeypatch, tmp_path, execute) == 0
+    assert _browser_invoke(runner, monkeypatch, tmp_path, execute) == 0
     assert allocations == [('owned::case_3', 600), ('owned::case_0', 300),
                            ('owned::case_1', 1), ('owned::case_2', 1)]
 
@@ -368,7 +368,7 @@ def test_current_attempt_requires_its_own_report(runner, monkeypatch, tmp_path, 
         # No report is written by this fake current child.
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, no_current_report,
+    assert _invoke(runner, monkeypatch, tmp_path, no_current_report,
                   '--family', 'family-0') == 1
     summary = json.loads((report_root / 'summary.json').read_text())
     assert summary['results'] == [dict(
@@ -397,10 +397,10 @@ def test_fresh_report_replaces_only_owned_prior_report(runner, monkeypatch, tmp_
     def current_report(command, **kwargs):
         assert not xml.exists() and not xml.is_symlink()
         homes.append(Path(kwargs['env']['HOME']))
-        report(command, '<testcase name="current-attempt"/>')
+        _report(command, '<testcase name="current-attempt"/>')
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, current_report,
+    assert _invoke(runner, monkeypatch, tmp_path, current_report,
                   '--family', 'family-0') == 0
     assert xml.read_text() == '<testsuite><testcase name="current-attempt"/></testsuite>'
     assert outside.read_text() == sentinel
@@ -432,7 +432,7 @@ def test_report_retirement_refusal_stops_before_child_and_cleans_root(runner, mo
         raise AssertionError('child reached after report retirement refusal')
 
     with pytest.raises(OSError, match='owned report retirement refusal'):
-        invoke(runner, monkeypatch, tmp_path, not_called, '--family', 'family-0')
+        _invoke(runner, monkeypatch, tmp_path, not_called, '--family', 'family-0')
     assert calls == [] and stopped.is_set()
     assert xml.read_text() == prior
     assert not list(tmp_path.rglob('raptor-wrapper-ci-*'))
@@ -451,7 +451,7 @@ def test_current_report_does_not_hide_child_failure(runner, monkeypatch, tmp_pat
     def failing_child(command, **kwargs):
         assert not xml.exists()
         homes.append(Path(kwargs['env']['HOME']))
-        report(command, '<testcase name="current-attempt"/>')
+        _report(command, '<testcase name="current-attempt"/>')
         if fault == 'exception':
             raise OSError('owned current child exception')
         if fault == 'timeout':
@@ -460,9 +460,9 @@ def test_current_report_does_not_hide_child_failure(runner, monkeypatch, tmp_pat
 
     if fault == 'exception':
         with pytest.raises(OSError, match='owned current child exception'):
-            invoke(runner, monkeypatch, tmp_path, failing_child, '--family', 'family-0')
+            _invoke(runner, monkeypatch, tmp_path, failing_child, '--family', 'family-0')
     else:
-        assert invoke(runner, monkeypatch, tmp_path, failing_child,
+        assert _invoke(runner, monkeypatch, tmp_path, failing_child,
                       '--family', 'family-0') == (124 if fault == 'timeout' else 13)
         summary = json.loads((report_root / 'summary.json').read_text())
         assert summary['results'][0]['coverage_errors'] == []
@@ -493,11 +493,11 @@ def test_parallel_families_retire_only_their_own_reports(runner, monkeypatch, tm
         homes.append(Path(kwargs['env']['HOME']))
         assert all((report_root / name).read_text() == text for name, text in sentinels.items())
         barrier.wait()
-        report(command, f'<testcase name="{selector}"/>')
+        _report(command, f'<testcase name="{selector}"/>')
         kwargs['stdout'].write('owned current ' + selector)
         return SimpleNamespace(returncode=0)
 
-    assert invoke(runner, monkeypatch, tmp_path, current_child, '--jobs', '2') == 0
+    assert _invoke(runner, monkeypatch, tmp_path, current_child, '--jobs', '2') == 0
     assert sorted(calls) == ['owned::case_0', 'owned::case_1']
     assert len(set(homes)) == 2 and all(not home.exists() for home in homes)
     assert all((report_root / name).read_text() == text for name, text in sentinels.items())

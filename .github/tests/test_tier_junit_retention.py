@@ -26,20 +26,20 @@ def _source(path):
     return workflow_source.load_mapping(path.read_text())
 
 
-def job_steps(branch):
+def _job_steps(branch):
     steps = _source(WORKFLOW)['jobs'][branch]['steps']
     assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
     return steps
 
 
 def _required_step(branch, identity):
-    matches = [step for step in job_steps(branch) if step.get('id') == identity]
+    matches = [step for step in _job_steps(branch) if step.get('id') == identity]
     assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
     return matches[0]
 
 
-def publication(branch):
-    uploads = [step for step in job_steps(branch)
+def _publication(branch):
+    uploads = [step for step in _job_steps(branch)
                if isinstance(step.get('uses'), str) and step['uses'].startswith('actions/upload-artifact@')
                and isinstance(step.get('with'), dict)
                and isinstance(step['with'].get('path'), str)
@@ -54,15 +54,15 @@ def field(step, name):
     return value
 
 
-def input_field(step, name):
+def _input_field(step, name):
     inputs = step.get('with')
     assert isinstance(inputs, dict), 'literal action/workflow inputs required'
     return field(inputs, name)
 
 
-def report_paths(step, runner_temp):
+def _report_paths(step, runner_temp):
     """Resolve only declared report and PID evidence inputs, not the upload action."""
-    paths = [line.strip() for line in input_field(step, 'path').splitlines()]
+    paths = [line.strip() for line in _input_field(step, 'path').splitlines()]
     assert paths == ['${{ runner.temp }}/pytest-junit.xml',
                      '${{ runner.temp }}/pytest-native-junit.xml',
                      '${{ runner.temp }}/pytest-witness-fresh.xml',
@@ -92,7 +92,7 @@ def report_paths(step, runner_temp):
 
 @pytest.mark.parametrize('branch', ['image', 'runner'])
 def test_each_path_retains_reports_after_failure(branch):
-    step = publication(branch)
+    step = _publication(branch)
     if branch == 'image':
         assert field(step, 'if') == (
             "${{ always() && (steps.test_profiles.outcome == 'success' || "
@@ -101,12 +101,12 @@ def test_each_path_retains_reports_after_failure(branch):
     else:
         assert field(step, 'if') == 'always()'
     assert re.fullmatch(re.escape(UPLOAD) + r'(?:[ \t]+#.*)?[ \t]*', field(step, 'uses'))
-    assert input_field(step, 'if-no-files-found') == 'error'
+    assert _input_field(step, 'if-no-files-found') == 'error'
     # Publication is deliberately fallible: missing reports, transport or
     # action timeout can fail an otherwise successful job.
     assert 'continue-on-error' not in step
     assert 'overwrite' not in step.get('with', {})
-    steps = job_steps(branch)
+    steps = _job_steps(branch)
     assert steps.index(step) > steps.index(_required_step(branch, 'skip_budget'))
 
 
@@ -150,17 +150,17 @@ def test_each_path_retains_reports_after_failure(branch):
                  id='all-partition-inputs'),
 ])
 def test_owned_report_inputs_keep_partitions_optional_without_broad_upload(tmp_path, branch, present):
-    step = publication(branch)
+    step = _publication(branch)
     for name in present:
         (tmp_path / name).write_text('<testsuite/>')
     # Unrelated logs and XML must not get swept into the artifact.
     (tmp_path / 'unrelated.xml').write_text('owned non-report sentinel')
     (tmp_path / 'diagnostic.log').write_text('owned log sentinel')
-    selected = [path.name for path in report_paths(step, tmp_path) if path.is_file()]
+    selected = [path.name for path in _report_paths(step, tmp_path) if path.is_file()]
     assert selected == list(present)
     # This pins input availability and the configured missing-file policy.
     # It does not emulate upload transport or prove all partition coverage.
-    assert input_field(step, 'if-no-files-found') == 'error'
+    assert _input_field(step, 'if-no-files-found') == 'error'
     assert bool(selected) == bool(present)
 
 
@@ -169,13 +169,13 @@ def test_artifact_names_distinguish_existing_callers_paths_and_attempts():
     for workflow in (ROOT / '.github/workflows').glob('*.y*ml'):
         jobs = _source(workflow).get('jobs', {})
         assert isinstance(jobs, dict) and all(isinstance(job, dict) for job in jobs.values())
-        callers.extend(input_field(job, 'tier') for job in jobs.values()
+        callers.extend(_input_field(job, 'tier') for job in jobs.values()
                        if job.get('uses') == './.github/workflows/_tier.yml')
     assert callers, 'no reusable-tier callers discovered'
     assert len(callers) == len(set(callers)), 'duplicate tier names can collide in report artifacts'
     names = []
     for branch in ('image', 'runner'):
-        template = input_field(publication(branch), 'name')
+        template = _input_field(_publication(branch), 'name')
         for tier in callers:
             for attempt in ('1', '2'):
                 name = template.replace('${{ inputs.tier }}', tier)
@@ -375,7 +375,7 @@ def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch,
     def verify():
         for branch in ('image', 'runner'):
             test_each_path_retains_reports_after_failure(branch)
-            report_paths(publication(branch), tmp_path)
+            _report_paths(_publication(branch), tmp_path)
         test_artifact_names_distinguish_existing_callers_paths_and_attempts()
         test_publication_keeps_reusable_only_entry_and_read_permissions()
     if accepted:

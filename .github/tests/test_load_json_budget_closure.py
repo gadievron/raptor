@@ -87,7 +87,7 @@ def _none_default_params(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]
     return out
 
 
-def census_offenders(rel: str, source: str) -> list[str]:
+def _census_offenders(rel: str, source: str) -> list[str]:
     """Unbounded loader spellings in *source* lacking the marker."""
     # Every AST spelling we flag requires one of these identifiers. Normalize
     # like Python's parser so Unicode identifier spellings cannot evade the
@@ -158,7 +158,7 @@ def test_no_unjustified_unbounded_reads_in_runtime_source() -> None:
         except (OSError, UnicodeDecodeError):
             continue
         rel = path.relative_to(repo).as_posix()
-        offenders.extend(census_offenders(rel, source))
+        offenders.extend(_census_offenders(rel, source))
     assert not offenders, (
         "unbounded JSON read without an inline justification — add "
         f"'# {_MARKER} <why>' on the call's first line, or better, "
@@ -174,7 +174,7 @@ class TestCensusMechanics:
             "items = [name, 'literal', wrap(load_json_unbounded(p)),\n"
             "         load_json(p, max_bytes=None)]\n"
         )
-        assert len(census_offenders("x.py", src)) == 2
+        assert len(_census_offenders("x.py", src)) == 2
 
     def test_nested_function_defaults_keep_separate_budgets(self):
         src = (
@@ -184,7 +184,7 @@ class TestCensusMechanics:
             "        return load_json(p, max_bytes=max_bytes)\n"
             "    return load_json_with_comments(p, max_bytes=max_bytes)\n"
         )
-        offenders = census_offenders("x.py", src)
+        offenders = _census_offenders("x.py", src)
         assert len(offenders) == 2
         assert offenders[0].startswith("x.py:2:")
         assert offenders[1].startswith("x.py:5:")
@@ -192,7 +192,7 @@ class TestCensusMechanics:
     def test_unbounded_call_without_marker_flagged(self):
         src = "from core.json import load_json_unbounded\n" \
               "data = load_json_unbounded(p)\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_unbounded_call_with_marker_passes(self):
         src = (
@@ -200,34 +200,34 @@ class TestCensusMechanics:
             "data = load_json_unbounded(p)  # json-unbounded: trusted"
             " multi-GiB corpus artifact, bounded by the corpus builder\n"
         )
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_empty_justification_flagged(self):
         src = "data = load_json_unbounded(p)  # json-unbounded:\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_literal_none_flagged_both_loaders(self):
         for fn in ("load_json", "load_json_with_comments"):
             src = f"data = {fn}(p, max_bytes=None)\n"
-            assert census_offenders("x.py", src), fn
+            assert _census_offenders("x.py", src), fn
 
     def test_attribute_spelling_counted(self):
         src = "data = core_json.load_json_unbounded(p)\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_wrapper_none_default_flagged(self):
         src = (
             "def read(p, max_bytes=None):\n"
             "    return load_json(p, max_bytes=max_bytes)\n"
         )
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_wrapper_with_real_default_passes(self):
         src = (
             "def read(p, max_bytes=1024):\n"
             "    return load_json(p, max_bytes=max_bytes)\n"
         )
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_capped_and_default_calls_pass(self):
         src = (
@@ -235,10 +235,10 @@ class TestCensusMechanics:
             "b = load_json(p, max_bytes=64 * 1024)\n"
             "c = load_json_with_comments(p, max_bytes=CAP)\n"
         )
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_unparseable_source_skipped(self):
-        assert census_offenders("x.py", "def broken(:\n") == []
+        assert _census_offenders("x.py", "def broken(:\n") == []
 
     def test_normalized_identifiers_cannot_evade_the_prescreen(self):
         def wide(name):
@@ -253,7 +253,7 @@ class TestCensusMechanics:
             f"    return load_json(p, {wide('max_bytes')}={wide('max_bytes')})\n",
         )
         for source in sources:
-            assert len(census_offenders("x.py", source)) == 1, source
+            assert len(_census_offenders("x.py", source)) == 1, source
 
     def test_whole_file_scan_includes_normalized_loader_names(self, tmp_path, monkeypatch):
         source = tmp_path / "wide.py"

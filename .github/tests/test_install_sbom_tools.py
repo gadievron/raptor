@@ -15,7 +15,7 @@ if TOOLS.__file__ is None or Path(TOOLS.__file__).resolve() != (ROOT / ".github/
     raise ImportError("install_sbom_tools belongs to a different checkout")
 
 
-def archive(*, duplicate=False, symlink=False):
+def _archive(*, duplicate=False, symlink=False):
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w:gz") as output:
         for _ in range(2 if duplicate else 1):
@@ -36,7 +36,7 @@ def pins(raw):
 
 
 def test_valid_archive_installs_only_verified_executable(tmp_path, monkeypatch):
-    raw = archive()
+    raw = _archive()
     monkeypatch.setattr(TOOLS, "urlopen", lambda *args, **kwargs: io.BytesIO(raw))
     out = tmp_path / "tools"
     TOOLS.install(pins(raw), out)
@@ -47,7 +47,7 @@ def test_valid_archive_installs_only_verified_executable(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("problem", ["transport", "hash", "member", "schema"])
 def test_invalid_pins_never_download_or_create_outputs(tmp_path, monkeypatch, problem):
-    source = pins(archive())
+    source = pins(_archive())
     if problem == "transport": source["syft"]["url"] = "http://example.invalid/syft.tgz"
     elif problem == "hash": source["syft"]["sha256"] = "bad"
     elif problem == "member": source["syft"]["member"] = "../syft"
@@ -60,7 +60,7 @@ def test_invalid_pins_never_download_or_create_outputs(tmp_path, monkeypatch, pr
 
 @pytest.mark.parametrize("problem", ["tampered", "oversize", "duplicate", "symlink", "existing"])
 def test_invalid_archives_leave_no_partial_tool(tmp_path, monkeypatch, problem):
-    raw = archive(duplicate=problem == "duplicate", symlink=problem == "symlink")
+    raw = _archive(duplicate=problem == "duplicate", symlink=problem == "symlink")
     source = pins(raw)
     if problem == "tampered": raw += b"changed"
     elif problem == "oversize": monkeypatch.setattr(TOOLS, "MAX_BYTES", 8)
@@ -74,7 +74,7 @@ def test_invalid_archives_leave_no_partial_tool(tmp_path, monkeypatch, problem):
 def test_regular_archive_member_without_stream_is_refused(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    raw = archive()
+    raw = _archive()
     member = tarfile.TarInfo("syft")
     member.size = 1
 

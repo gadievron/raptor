@@ -6,7 +6,7 @@ from core.source import contained
 from packages.semgrep import nosemgrep
 
 
-def document(uri):
+def _document(uri):
     row = {"ruleId": "owned", "locations": [{"physicalLocation": {
         "artifactLocation": {"uri": uri}, "region": {"startLine": 1}}}]}
     return {"runs": [{"tool": {"driver": {"name": "semgrep"}}, "results": [row]}]}, row
@@ -37,7 +37,7 @@ def test_annotation_read_is_anchored(tmp_path, monkeypatch, mode):
         return original(base, relative, *args, **kwargs)
 
     monkeypatch.setattr(contained, "open_regular_beneath", open_after_check)
-    doc, row = document(uri)
+    doc, row = _document(uri)
     try:
         expected = int(mode in ("ordinary", "in-root-link"))
         assert nosemgrep.annotate_sarif(doc, root) == expected

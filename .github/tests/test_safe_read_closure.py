@@ -145,7 +145,7 @@ _READ_CALLEE_RE = re.compile(
 )
 
 
-def census_offenders(rel: str, source: str) -> list[str]:
+def _census_offenders(rel: str, source: str) -> list[str]:
     """Raw read spellings in *source* lacking the inline marker."""
     # Necessary callee spellings only: the AST still decides whether a call
     # is an unsafe read. Match Python's identifier normalization as well.
@@ -216,7 +216,7 @@ def test_no_unjustified_raw_reads_in_covered_runtime_source() -> None:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        offenders.extend(census_offenders(rel, source))
+        offenders.extend(_census_offenders(rel, source))
     # Anti-vacuity floor, per ratchet entry: a renamed/moved covered
     # directory (or a universe-derivation change that drops it) would
     # make this census iterate zero files for that prefix and read
@@ -247,7 +247,7 @@ class TestCensusMechanics:
             "data = path.ｒｅａｄ_ｂｙｔｅｓ()\n",
             "fd = os.ｏｐｅｎ(path, os.O_RDONLY)\n",
         ):
-            assert len(census_offenders("x.py", source)) == 1, source
+            assert len(_census_offenders("x.py", source)) == 1, source
 
     def test_prescreen_keeps_ast_mode_and_flag_adjudication(self):
         source = (
@@ -255,13 +255,13 @@ class TestCensusMechanics:
             "safe = os.ｏｐｅｎ(path, os.O_RDONLY | os.O_NOFOLLOW)\n"
             "reader = wrapper(path.ｒｅａｄ_ｂｙｔｅｓ())\n"
         )
-        offenders = census_offenders("x.py", source)
+        offenders = _census_offenders("x.py", source)
         assert len(offenders) == 1
         assert offenders[0].startswith("x.py:3:")
 
     def test_identifier_prescreen_accepts_comments_before_the_call(self):
         source = "data = (path.read_text # note\n())\n"
-        assert len(census_offenders("x.py", source)) == 1
+        assert len(_census_offenders("x.py", source)) == 1
 
     def test_adopted_read_helpers_are_not_raw_readers(self):
         source = (
@@ -269,80 +269,80 @@ class TestCensusMechanics:
             "raw = read_bytes_capped(path)\n"
             "handle = open_regular_beneath(root, path)\n"
         )
-        assert census_offenders("x.py", source) == []
+        assert _census_offenders("x.py", source) == []
 
     def test_unicode_text_separators_do_not_shift_justification_lines(self):
         for separator in ("\x85", "\u2028", "\u2029"):
             prefix = f"label = 'left{separator}raw-open: not a read justification'\n"
             unmarked = prefix + "data = path.read_text()\n"
-            offenders = census_offenders("x.py", unmarked)
+            offenders = _census_offenders("x.py", unmarked)
             assert len(offenders) == 1
             assert offenders[0].startswith("x.py:2:")
             marked = prefix + "data = path.read_text()  # raw-open: trusted pack\n"
-            assert census_offenders("x.py", marked) == []
+            assert _census_offenders("x.py", marked) == []
 
     def test_diagnostics_follow_physical_newlines(self):
         for newline in ("\n", "\r\n", "\r"):
             source = newline.join(("label = 'source'", "data = path.read_bytes()", ""))
-            offenders = census_offenders("x.py", source)
+            offenders = _census_offenders("x.py", source)
             assert len(offenders) == 1
             assert offenders[0].startswith("x.py:2:")
 
     def test_unmarked_builtin_open_fires(self):
-        assert census_offenders("x.py", "fh = open(p)\n")
+        assert _census_offenders("x.py", "fh = open(p)\n")
 
     def test_unmarked_read_text_fires(self):
-        assert census_offenders("x.py", "t = p.read_text()\n")
+        assert _census_offenders("x.py", "t = p.read_text()\n")
 
     def test_unmarked_read_bytes_fires(self):
-        assert census_offenders("x.py", "b = p.read_bytes()\n")
+        assert _census_offenders("x.py", "b = p.read_bytes()\n")
 
     def test_unmarked_path_open_fires(self):
-        assert census_offenders("x.py", "with p.open() as fh:\n    pass\n")
+        assert _census_offenders("x.py", "with p.open() as fh:\n    pass\n")
 
     def test_marker_excuses(self):
         src = "t = p.read_text()  # raw-open: RAPTOR-owned pack file\n"
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_bare_marker_is_a_rubber_stamp(self):
-        assert census_offenders("x.py", "t = p.read_text()  # raw-open:\n")
+        assert _census_offenders("x.py", "t = p.read_text()  # raw-open:\n")
 
     def test_write_mode_open_passes(self):
         src = 'with open(p, "w") as fh:\n    pass\n'
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_append_path_open_passes(self):
         src = 'with p.open("a") as fh:\n    pass\n'
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_read_plus_mode_fires(self):
-        assert census_offenders("x.py", 'fh = open(p, "r+")\n')
+        assert _census_offenders("x.py", 'fh = open(p, "r+")\n')
 
     def test_dynamic_mode_fails_toward_visibility(self):
-        assert census_offenders("x.py", "fh = open(p, mode)\n")
+        assert _census_offenders("x.py", "fh = open(p, mode)\n")
 
     def test_unhardened_os_open_fires(self):
-        assert census_offenders("x.py", "fd = os.open(p, os.O_RDONLY)\n")
+        assert _census_offenders("x.py", "fd = os.open(p, os.O_RDONLY)\n")
 
     def test_nofollow_os_open_passes(self):
         src = "fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)\n"
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_getattr_spelled_nonblock_passes(self):
         src = (
             "fd = os.open(p, os.O_RDONLY | "
             'getattr(os, "O_NONBLOCK", 0))\n'
         )
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_excl_creator_passes(self):
         src = "fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL)\n"
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_offender_message_names_file_line_and_source(self):
-        got = census_offenders("pkg/mod.py", "t = p.read_text()\n")
+        got = _census_offenders("pkg/mod.py", "t = p.read_text()\n")
         assert got and got[0].startswith("pkg/mod.py:1: ")
         assert "p.read_text()" in got[0]
 
     def test_unparseable_source_skipped(self):
-        assert census_offenders("x.py", "def broken(:\n") == []
+        assert _census_offenders("x.py", "def broken(:\n") == []

@@ -23,7 +23,7 @@ if (REFRESH.__spec__ is None or REFRESH.__spec__.origin is None
     raise ImportError("npm notice refresher has a foreign import origin")
 
 
-def archive_bytes(files):
+def _archive_bytes(files):
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w:gz") as archive:
         for name, data in files:
@@ -56,7 +56,7 @@ class RefreshTests(unittest.TestCase):
         self.installed = {"name": "example", "version": "2.0", "license": "MIT"}
         (self.package / "package.json").write_text(json.dumps(self.installed))
         (self.package / "index.js").write_bytes(b"module.exports = 2;\n")
-        self.raw = archive_bytes([("package/package.json", json.dumps(self.installed).encode()),
+        self.raw = _archive_bytes([("package/package.json", json.dumps(self.installed).encode()),
                                   ("package/index.js", b"module.exports = 2;\n"),
                                   ("package/LICENSE", b"new notice")])
         self.metadata = {**self.installed, "gitHead": "b" * 40, "dist": {
@@ -117,7 +117,7 @@ class RefreshTests(unittest.TestCase):
         self.installed["license"] = "Apache-2.0"
         self.metadata["license"] = "Apache-2.0"
         (self.package / "package.json").write_text(json.dumps(self.installed))
-        self.raw = archive_bytes([("package/package.json", json.dumps(self.installed).encode()),
+        self.raw = _archive_bytes([("package/package.json", json.dumps(self.installed).encode()),
                                   ("package/index.js", b"module.exports = 2;\n"),
                                   ("package/LICENSE", b"new upstream terms")])
         self.metadata["dist"]["integrity"] = "sha512-" + base64.b64encode(hashlib.sha512(self.raw).digest()).decode()
@@ -234,16 +234,16 @@ class RefreshTests(unittest.TestCase):
     def test_unsafe_archive_members_are_rejected(self):
         for name in ["../LICENSE", "/package/LICENSE", "package/./LICENSE", "package//LICENSE"]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unsafe"):
-                REFRESH.release_files(archive_bytes([(name, b"x")]))
+                REFRESH.release_files(_archive_bytes([(name, b"x")]))
         with self.assertRaisesRegex(ValueError, "ambiguous"):
-            REFRESH.release_files(archive_bytes([("package/LICENSE", b"x"), ("package/LICENSE", b"y")]))
+            REFRESH.release_files(_archive_bytes([("package/LICENSE", b"x"), ("package/LICENSE", b"y")]))
 
     def configure_readme(self, new_readme):
         previous = b"Old usage.\n\n## License\nMIT attribution.\n"
         self.notice.write_bytes(previous)
         self.entry.update(source_path="package/README.md", sha256=hashlib.sha256(previous).hexdigest())
         self.save()
-        self.raw = archive_bytes([("package/package.json", json.dumps(self.installed).encode()),
+        self.raw = _archive_bytes([("package/package.json", json.dumps(self.installed).encode()),
                                   ("package/index.js", b"module.exports = 2;\n"),
                                   ("package/README.md", new_readme)])
         self.metadata["dist"]["integrity"] = "sha512-" + base64.b64encode(hashlib.sha512(self.raw).digest()).decode()

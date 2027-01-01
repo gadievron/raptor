@@ -6,7 +6,7 @@ import core.sarif.parser as parser
 from packages.codeql.agent import CodeQLAgent
 
 
-def document():
+def _document():
     def location(name):
         return {"location": {"physicalLocation": {
             "artifactLocation": {"uri": name}, "region": {"startLine": 1}}}}
@@ -19,7 +19,7 @@ def test_failed_preload_is_not_reopened(monkeypatch):
 
     def read(path):
         calls.append(path)
-        return document()
+        return _document()
 
     monkeypatch.setattr(parser, "load_sarif", read)
     assert CodeQLAgent._extract_dataflow_examples(None, Path("owned.sarif"), sarif_data=None) == []
@@ -31,7 +31,7 @@ def test_omitted_preload_keeps_standalone_reader(monkeypatch):
 
     def read(path):
         calls.append(path)
-        return document()
+        return _document()
 
     monkeypatch.setattr(parser, "load_sarif", read)
     path = Path("owned.sarif")
@@ -48,7 +48,7 @@ def test_explicit_document_keeps_snapshot_and_limit(monkeypatch):
         return None
 
     monkeypatch.setattr(parser, "load_sarif", read)
-    data = document()
+    data = _document()
     assert len(CodeQLAgent._extract_dataflow_examples(None, Path("owned.sarif"), sarif_data=data)) == 1
     assert CodeQLAgent._extract_dataflow_examples(None, Path("owned.sarif"), limit=0, sarif_data=data) == []
     assert calls == []

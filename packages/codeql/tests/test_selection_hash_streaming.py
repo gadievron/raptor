@@ -10,7 +10,7 @@ from core.sarif import parser
 from packages.codeql import finding_selection as selection
 
 
-def legacy_key(value):
+def _legacy_key(value):
     encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(encoded.encode("utf-8", errors="surrogateescape")).hexdigest()
 
@@ -24,7 +24,7 @@ def legacy_key(value):
 @pytest.mark.parametrize("stream", [False, True])
 def test_content_keys_match_legacy_bytes(value, stream):
     before = copy.deepcopy(value)
-    assert selection._content_key(value, stream=stream) == legacy_key(value)
+    assert selection._content_key(value, stream=stream) == _legacy_key(value)
     # Compare encodings because NaN is deliberately not equal to itself.
     assert json.dumps(value, sort_keys=True) == json.dumps(before, sort_keys=True)
 
@@ -66,7 +66,7 @@ def test_partial_stream_failure_uses_a_complete_legacy_identity(monkeypatch):
         raise RecursionError("iterator depth limit")
 
     monkeypatch.setattr(parser, "iterencode_canonical", incomplete)
-    assert selection._content_key(value, stream=True) == legacy_key(value)
+    assert selection._content_key(value, stream=True) == _legacy_key(value)
 
 
 def test_small_result_hashes_do_not_enter_streaming_encoder(monkeypatch):
@@ -75,4 +75,4 @@ def test_small_result_hashes_do_not_enter_streaming_encoder(monkeypatch):
 
     monkeypatch.setattr(parser, "iterencode_canonical", unexpected)
     value = {"ruleId": "small", "message": {"text": "candidate"}}
-    assert selection._content_key(value) == legacy_key(value)
+    assert selection._content_key(value) == _legacy_key(value)

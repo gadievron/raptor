@@ -24,7 +24,7 @@ finally:
     sys.path = _original_sys_path
 
 
-def fixture(change='none', version='1.88.0'):
+def _fixture(change='none', version='1.88.0'):
     output = io.BytesIO()
     prefix = 'rustc-' + version + '-' + tool.TARGET + '/'
     files = {'LICENSE-APACHE': b'Original Apache notice', 'LICENSE-MIT': b'Original MIT notice',
@@ -60,7 +60,7 @@ def fixture(change='none', version='1.88.0'):
 
 
 def test_retains_original_library_document_and_exact_release_manifest():
-    fetch, calls = fixture()
+    fetch, calls = _fixture()
     records, contents, receipt = tool.collect_rust_notices(b'[toolchain]\nchannel="1.88"\n', fetch)
     assert receipt['status'] == 'release_library_notices_captured'
     assert receipt['version'] == '1.88.0' and receipt['notice_files'] == 4
@@ -77,7 +77,7 @@ def test_retains_original_library_document_and_exact_release_manifest():
 
 @pytest.mark.parametrize('change', ['missing','unsafe','invalid-text','symlink','checksum','foreign-url','wrong-release'])
 def test_incomplete_or_mismatched_release_never_leaves_partial_notice_evidence(change):
-    fetch, _ = fixture(change)
+    fetch, _ = _fixture(change)
     records, contents, receipt = tool.collect_rust_notices(b'[toolchain]\nchannel="1.88.0"\n', fetch)
     assert records == [] and contents == {} and receipt['status'] == 'unavailable'
     assert receipt['error']
@@ -91,14 +91,14 @@ def test_unpinned_or_unsafe_toolchain_does_not_trigger_guessed_download(channel)
 
 @pytest.mark.parametrize('budget', ['MAX_ARCHIVE','MAX_EXPANDED','MAX_TEXT','MAX_MANIFEST'])
 def test_collection_budgets_are_enforced(monkeypatch, budget):
-    fetch, _ = fixture()
+    fetch, _ = _fixture()
     monkeypatch.setattr(tool, budget, 1)
     records, contents, receipt = tool.collect_rust_notices(b'[toolchain]\nchannel="1.88.0"\n', fetch)
     assert not records and not contents and receipt['status'] == 'unavailable'
 
 
 def test_minor_toolchain_alias_uses_published_patch_release_without_guessing():
-    fetch, calls = fixture(version='1.88.1')
+    fetch, calls = _fixture(version='1.88.1')
     _, _, receipt = tool.collect_rust_notices(b'[toolchain]\nchannel="1.88"\n', fetch)
     assert receipt['status'] == 'release_library_notices_captured'
     assert receipt['version'] == '1.88.1'

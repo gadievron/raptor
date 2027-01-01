@@ -88,7 +88,7 @@ def _contains_literal(node: ast.AST) -> bool:
     )
 
 
-def census_offenders(rel: str, source: str) -> list[str]:
+def _census_offenders(rel: str, source: str) -> list[str]:
     """Direct checklist.json loader spellings lacking the marker."""
     if rel.startswith(_EXEMPT_PREFIX):
         return []
@@ -150,7 +150,7 @@ def test_no_direct_checklist_json_loads_outside_core_inventory() -> None:
         if _LITERAL not in source:
             continue
         rel = path.relative_to(repo).as_posix()
-        offenders.extend(census_offenders(rel, source))
+        offenders.extend(_census_offenders(rel, source))
     assert not offenders, (
         "direct checklist.json JSON-load outside core.inventory — "
         "route it through core.inventory.read_checklist / "
@@ -166,11 +166,11 @@ class TestCensusMechanics:
 
     def test_direct_literal_flagged(self):
         src = 'data = load_json(run / "checklist.json")\n'
-        assert census_offenders("core/audit/x.py", src)
+        assert _census_offenders("core/audit/x.py", src)
 
     def test_attribute_loader_flagged(self):
         src = 'data = json.load(open(d / "checklist.json"))\n'
-        assert census_offenders("packages/x.py", src)
+        assert _census_offenders("packages/x.py", src)
 
     def test_assigned_name_flagged(self):
         src = (
@@ -178,7 +178,7 @@ class TestCensusMechanics:
             '    cl = d / "checklist.json"\n'
             "    return load_json(cl)\n"
         )
-        assert census_offenders("core/audit/x.py", src)
+        assert _census_offenders("core/audit/x.py", src)
 
     def test_marker_with_justification_passes(self):
         src = (
@@ -186,18 +186,18 @@ class TestCensusMechanics:
             "# checklist-direct-read: run-local promote read, "
             "symlink-excluded\n"
         )
-        assert census_offenders("core/run/x.py", src) == []
+        assert _census_offenders("core/run/x.py", src) == []
 
     def test_bare_marker_flagged(self):
         src = (
             'data = load_json(d / "checklist.json")  '
             "# checklist-direct-read:\n"
         )
-        assert census_offenders("core/run/x.py", src)
+        assert _census_offenders("core/run/x.py", src)
 
     def test_core_inventory_exempt(self):
         src = 'data = load_json(d / "checklist.json")\n'
-        assert census_offenders("core/inventory/builder.py", src) == []
+        assert _census_offenders("core/inventory/builder.py", src) == []
 
     def test_other_literals_not_flagged(self):
         src = (
@@ -205,17 +205,17 @@ class TestCensusMechanics:
             'b = load_json(d / "findings.json")\n'
             'c = save_json(d / "checklist.json", data)\n'
         )
-        assert census_offenders("core/audit/x.py", src) == []
+        assert _census_offenders("core/audit/x.py", src) == []
 
     def test_accessor_reads_not_flagged(self):
         src = (
             "from core.inventory import read_checklist\n"
             "data = read_checklist(out_dir)\n"
         )
-        assert census_offenders("core/audit/x.py", src) == []
+        assert _census_offenders("core/audit/x.py", src) == []
 
     def test_unparseable_source_skipped(self):
-        assert census_offenders("core/x.py", "def broken(:\n") == []
+        assert _census_offenders("core/x.py", "def broken(:\n") == []
 
 
 class TestCensusAnchorsLive:

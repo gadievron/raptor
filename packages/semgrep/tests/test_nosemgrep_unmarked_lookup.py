@@ -21,7 +21,7 @@ class ObservedRules(list):
         return super().__getitem__(index)
 
 
-def document(files, reference):
+def _document(files, reference):
     rules = ObservedRules()
     rows = [{"rule": dict(reference), "locations": [{"physicalLocation": {
         "artifactLocation": {"uri": name}, "region": {"startLine": line},
@@ -52,7 +52,7 @@ def test_uncached_reference_preserves_directive_scope(tmp_path, lookups, case):
                "previous": "// nosemgrep: selected\nowned(); // nosemgrep: other\n"}
     (tmp_path / "owned.c").write_text(sources[case])
     line = 2 if case == "previous" else 1
-    doc, rules, rows = document([("owned.c", line)] * 16,
+    doc, rules, rows = _document([("owned.c", line)] * 16,
                                 {"guid": "wanted", "toolComponent": {"name": "owned-extension"}})
     count = nosemgrep.annotate_sarif(doc, str(tmp_path))
     assert len(lookups) == (0 if case == "unmarked" else 1)
@@ -71,7 +71,7 @@ def test_uncached_reference_preserves_directive_scope(tmp_path, lookups, case):
 @pytest.mark.parametrize("index", [0, True], ids=["indexed", "malformed-bool"])
 def test_direct_selector_validation_is_not_prefiltered(tmp_path, lookups, index):
     (tmp_path / "owned.c").write_text("void owned(void) {}\n")
-    doc, rules, _ = document([("owned.c", 1)] * 4,
+    doc, rules, _ = _document([("owned.c", 1)] * 4,
                              {"index": index, "toolComponent": {"index": 0}})
     assert nosemgrep.annotate_sarif(doc, str(tmp_path)) == 0
     assert len(lookups) == 4
@@ -84,7 +84,7 @@ def test_unmarked_file_does_not_poison_reference_reuse(tmp_path, lookups, marked
     (tmp_path / "marked.c").write_text("owned(); // nosemgrep: selected\n")
     (tmp_path / "quiet.c").write_text("void owned(void) {}\n")
     files = ["marked.c", "quiet.c"] if marked_first else ["quiet.c", "marked.c"]
-    doc, rules, rows = document([(name, 1) for name in files],
+    doc, rules, rows = _document([(name, 1) for name in files],
                                 {"guid": "wanted", "toolComponent": {"name": "owned-extension"}})
     assert nosemgrep.annotate_sarif(doc, str(tmp_path)) == 1
     assert len(lookups) == 1 and rules.visits == 128

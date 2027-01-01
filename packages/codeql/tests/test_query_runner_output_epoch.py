@@ -41,24 +41,24 @@ def owned(tmp_path, monkeypatch):
     return SimpleNamespace(root=tmp_path, runner=runner, invoke=invoke, calls=calls)
 
 
-def output_for(owned, route):
+def _output_for(owned, route):
     suffix = {"suite": "", "custom": "_custom", "local": "_local"}[route]
     return owned.root / f"codeql_python{suffix}.sarif"
 
 
-def output_argument(command):
+def _output_argument(command):
     return Path(next(str(arg).split("=", 1)[1] for arg in command if str(arg).startswith("--output=")))
 
 
 @pytest.mark.parametrize("route", ["suite", "custom", "local"])
 @pytest.mark.parametrize("mode", ["missing", "malformed", "current"])
 def test_current_attempt_cannot_inherit_previous_sarif(owned, route, mode):
-    final = output_for(owned, route)
+    final = _output_for(owned, route)
     final.write_text(PRIOR)
 
     def execute(command, **kwargs):
         owned.calls.append(command)
-        output = output_argument(command)
+        output = _output_argument(command)
         assert output == final and not output.exists()
         if mode != "missing":
             output.write_text(CURRENT if mode == "current" else "{owned malformed")
@@ -78,7 +78,7 @@ def test_current_attempt_cannot_inherit_previous_sarif(owned, route, mode):
 
 
 def test_archive_refusal_fails_before_execution(owned, monkeypatch):
-    final = output_for(owned, "local")
+    final = _output_for(owned, "local")
     final.write_text(PRIOR)
     original = Path.replace
 
@@ -100,7 +100,7 @@ def test_archive_refusal_fails_before_execution(owned, monkeypatch):
 
 
 def test_directory_output_is_not_relocated(owned):
-    final = output_for(owned, "local")
+    final = _output_for(owned, "local")
     final.mkdir()
     (final / "owned.txt").write_text("preserve")
 
@@ -113,11 +113,11 @@ def test_directory_output_is_not_relocated(owned):
 
 
 def test_failed_attempt_keeps_current_partial_diagnostics(owned):
-    final = output_for(owned, "local")
+    final = _output_for(owned, "local")
     final.write_text(PRIOR)
 
     def execute(command, **kwargs):
-        output_argument(command).write_text("owned partial diagnostic")
+        _output_argument(command).write_text("owned partial diagnostic")
         return subprocess.CompletedProcess(command, 2, "", "owned failed analysis")
 
     result = owned.invoke("local", execute)
@@ -133,7 +133,7 @@ def test_analysis_retry_cannot_inherit_failed_attempt_output(owned, monkeypatch)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: owned.root / "owned-home"))
     monkeypatch.setattr(hosts, "proxy_hosts_for_codeql", lambda *args: [])
     monkeypatch.setattr(owned.runner, "_filesystem_scope", lambda *args, **kwargs: {})
-    final = output_for(owned, "suite")
+    final = _output_for(owned, "suite")
     final.write_text(PRIOR)
     analyses, downloads = [], []
 
@@ -142,9 +142,9 @@ def test_analysis_retry_cannot_inherit_failed_attempt_output(owned, monkeypatch)
             downloads.append(command)
             return subprocess.CompletedProcess(command, 0, "", "")
         analyses.append(command)
-        assert not output_argument(command).exists()
+        assert not _output_argument(command).exists()
         if len(analyses) == 1:
-            output_argument(command).write_text(CURRENT)
+            _output_argument(command).write_text(CURRENT)
             return subprocess.CompletedProcess(command, 2, "", "Query pack codeql/python-queries cannot be found")
         return subprocess.CompletedProcess(command, 0, "", "")
 

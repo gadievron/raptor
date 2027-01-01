@@ -20,7 +20,7 @@ if (tool.__spec__ is None or tool.__spec__.origin is None
     raise ImportError("npm reference helper has a foreign import origin")
 
 
-def setup(tmp_path, monkeypatch, version="1.0.0", license="ISC"):
+def _setup(tmp_path, monkeypatch, version="1.0.0", license="ISC"):
     installed = {"name": "@npmcli/agent", "version": version, "license": license, "author": "GitHub Inc."}
     raw = json.dumps(installed).encode()
     (tmp_path / "package.json").write_bytes(raw)
@@ -38,7 +38,7 @@ def setup(tmp_path, monkeypatch, version="1.0.0", license="ISC"):
 
 @pytest.mark.parametrize("version", ["1.0.0", "1.0.1"])
 def test_reference_refreshes_versions_with_original_attribution(tmp_path, monkeypatch, version):
-    entry, installed, _, _ = setup(tmp_path, monkeypatch, version)
+    entry, installed, _, _ = _setup(tmp_path, monkeypatch, version)
     updated, notice = tool.refresh_entry(entry, tmp_path, installed)
     assert updated["status"] == "declaration_and_standard_text_retained"
     assert updated["version"] == version
@@ -51,7 +51,7 @@ def test_reference_refreshes_versions_with_original_attribution(tmp_path, monkey
 
 
 def test_changed_license_becomes_an_explicit_gap_without_reusing_isc(tmp_path, monkeypatch):
-    entry, installed, _, _ = setup(tmp_path, monkeypatch, "2.0.0", "MIT")
+    entry, installed, _, _ = _setup(tmp_path, monkeypatch, "2.0.0", "MIT")
     updated, notice = tool.refresh_entry(entry, tmp_path, installed)
     assert notice is None
     assert updated["license"] == "MIT" and updated["status"] == "unresolved"
@@ -59,7 +59,7 @@ def test_changed_license_becomes_an_explicit_gap_without_reusing_isc(tmp_path, m
 
 
 def test_modified_payload_is_refused_before_reference_is_added(tmp_path, monkeypatch):
-    entry, installed, source, _ = setup(tmp_path, monkeypatch)
+    entry, installed, source, _ = _setup(tmp_path, monkeypatch)
     (tmp_path / "index.js").write_text("modified")
     source["package/index.js"] = b"original"
     with pytest.raises(ValueError, match="payload differs"):
@@ -67,14 +67,14 @@ def test_modified_payload_is_refused_before_reference_is_added(tmp_path, monkeyp
 
 
 def test_wrong_reference_hash_is_refused(tmp_path, monkeypatch):
-    entry, installed, _, _ = setup(tmp_path, monkeypatch)
+    entry, installed, _, _ = _setup(tmp_path, monkeypatch)
     entry["license_reference_sha256"] = "0" * 64
     with pytest.raises(ValueError, match="reference checksum"):
         tool.refresh_entry(entry, tmp_path, installed)
 
 
 def test_wrong_reference_identifier_is_refused(tmp_path, monkeypatch):
-    entry, _, _, metadata = setup(tmp_path, monkeypatch)
+    entry, _, _, metadata = _setup(tmp_path, monkeypatch)
     reference = json.dumps({"licenseId": "MIT", "licenseText": "Wrong terms"}).encode()
     entry["license_reference_sha256"] = hashlib.sha256(reference).hexdigest()
     monkeypatch.setattr(tool, "fetch", lambda url: reference)

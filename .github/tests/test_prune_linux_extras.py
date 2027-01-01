@@ -23,7 +23,7 @@ GUARD = ('if (process.platform === "darwin" || process.platform === "win32") {\n
          'const { reflinkFileSync } = __require("@reflink/reflink");\n}')
 
 
-def package(tmp_path):
+def _package(tmp_path):
     root = tmp_path / "pnpm"
     scope = root / "dist/node_modules/@reflink"
     scope.mkdir(parents=True)
@@ -35,7 +35,7 @@ def package(tmp_path):
 
 
 def test_only_unused_scope_is_removed_and_cleanup_is_repeatable(tmp_path):
-    root, scope = package(tmp_path)
+    root, scope = _package(tmp_path)
     (root / "LICENSE").write_text("retain this notice")
     tool.prune_pnpm(root)
     tool.prune_pnpm(root)
@@ -46,7 +46,7 @@ def test_only_unused_scope_is_removed_and_cleanup_is_repeatable(tmp_path):
 
 @pytest.mark.parametrize("change", ["missing", "guard", "additional_use", "additional_file"])
 def test_changed_consumers_are_retained_with_a_warning(tmp_path, capsys, change):
-    root, scope = package(tmp_path)
+    root, scope = _package(tmp_path)
     source = root / "dist/worker.js"
     if change == "missing":
         source.unlink()
@@ -62,7 +62,7 @@ def test_changed_consumers_are_retained_with_a_warning(tmp_path, capsys, change)
 
 
 def test_scope_symlink_cannot_delete_an_external_directory(tmp_path):
-    root, scope = package(tmp_path)
+    root, scope = _package(tmp_path)
     outside = tmp_path / "outside"
     outside.mkdir()
     marker = outside / "keep"
@@ -95,7 +95,7 @@ def test_unrecognized_nvm_layout_is_retained(tmp_path, capsys):
 
 
 def test_non_linux_invocation_keeps_packages(tmp_path, monkeypatch):
-    root, scope = package(tmp_path)
+    root, scope = _package(tmp_path)
     patch_module_attribute(monkeypatch, tool, 'sys', "platform", "win32")
     monkeypatch.setattr(sys, "argv", ["prune-linux-extras.py", "--pnpm-root", str(root)])
     tool.main()

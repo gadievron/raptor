@@ -21,7 +21,7 @@ def owned(tmp_path, monkeypatch):
     return tmp_path, root, source
 
 
-def rule_file(owned, name, shape):
+def _rule_file(owned, name, shape):
     directory, _, _ = owned
     text = f"@{name}@\nposition p;\n@@\nowned@p(...)\n"
     if shape == "no_position":
@@ -35,7 +35,7 @@ def rule_file(owned, name, shape):
     return path
 
 
-def execution(owned, names=(), *, emit=True, returncode=0):
+def _execution(owned, names=(), *, emit=True, returncode=0):
     calls = []
 
     def execute(command, **kwargs):
@@ -59,8 +59,8 @@ def execution(owned, names=(), *, emit=True, returncode=0):
 
 @pytest.mark.parametrize("shape", ["no_position", "multiple"])
 def test_unsupported_reporting_executes_without_quiet_credit(owned, shape):
-    rule = rule_file(owned, "unsupported", shape)
-    execute, calls = execution(owned)
+    rule = _rule_file(owned, "unsupported", shape)
+    execute, calls = _execution(owned)
     result = runner.run_rule(owned[1], rule, subprocess_runner=execute,
                              _installed_version=lambda: "1.3.0")
     assert len(calls) == 1 and calls[0][1] is None
@@ -72,8 +72,8 @@ def test_unsupported_reporting_executes_without_quiet_credit(owned, shape):
 
 @pytest.mark.parametrize("emit", [False, True], ids=["quiet", "hit"])
 def test_report_capable_position_rule_keeps_valid_output(owned, emit):
-    rule = rule_file(owned, "plain", "position")
-    execute, calls = execution(owned, ("plain",), emit=emit)
+    rule = _rule_file(owned, "plain", "position")
+    execute, calls = _execution(owned, ("plain",), emit=emit)
     result = runner.run_rule(owned[1], rule, subprocess_runner=execute,
                              _installed_version=lambda: "1.3.0")
     assert len(calls) == 1 and calls[0][1]
@@ -83,8 +83,8 @@ def test_report_capable_position_rule_keeps_valid_output(owned, emit):
 
 
 def test_engine_error_remains_visible_without_reporter(owned):
-    rule = rule_file(owned, "unsupported", "no_position")
-    execute, calls = execution(owned, returncode=2)
+    rule = _rule_file(owned, "unsupported", "no_position")
+    execute, calls = _execution(owned, returncode=2)
     result = runner.run_rule(owned[1], rule, subprocess_runner=execute,
                              _installed_version=lambda: "1.3.0")
     assert len(calls) == 1 and not result.ok
@@ -93,10 +93,10 @@ def test_engine_error_remains_visible_without_reporter(owned):
 
 
 def test_mixed_batch_keeps_supported_siblings(owned):
-    rules = [rule_file(owned, name, shape) for name, shape in
+    rules = [_rule_file(owned, name, shape) for name, shape in
              [("unsupported", "no_position"), ("good", "scripted"),
               ("good2", "scripted"), ("plain", "position")]]
-    execute, calls = execution(owned, ("good", "good2", "plain"))
+    execute, calls = _execution(owned, ("good", "good2", "plain"))
     results = runner.run_rules_batched(owned[1], rules, allow_scripting=True,
                                        subprocess_runner=execute, _installed_version=lambda: "1.3.0")
     assert list(results) == ["unsupported", "good", "good2", "plain"]
@@ -112,8 +112,8 @@ def test_mixed_batch_keeps_supported_siblings(owned):
 
 
 def test_plain_batch_rules_get_individual_reporters(owned):
-    rules = [rule_file(owned, name, "position") for name in ("alpha", "beta")]
-    execute, calls = execution(owned, ("alpha", "beta"))
+    rules = [_rule_file(owned, name, "position") for name in ("alpha", "beta")]
+    execute, calls = _execution(owned, ("alpha", "beta"))
     results = runner.run_rules_batched(owned[1], rules, subprocess_runner=execute,
                                        _installed_version=lambda: "1.3.0")
     assert len(calls) == 2
@@ -124,8 +124,8 @@ def test_plain_batch_rules_get_individual_reporters(owned):
 
 
 def test_untrusted_script_refusal_stays_before_execution(owned):
-    rule = rule_file(owned, "scripted", "scripted")
-    execute, calls = execution(owned)
+    rule = _rule_file(owned, "scripted", "scripted")
+    execute, calls = _execution(owned)
     result = runner.run_rule(owned[1], rule, subprocess_runner=execute,
                              _installed_version=lambda: "1.3.0")
     assert calls == [] and not result.ok

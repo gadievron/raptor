@@ -24,7 +24,7 @@ PACKAGE = {"name": "@anthropic-ai/claude-code-linux-x64", "version": "1.0.0", "l
 PAYLOAD = b"\x7fELF" + b"native payload" * 100
 
 
-def archive(extra=()):
+def _archive(extra=()):
     result = io.BytesIO()
     rows = [("package/package.json", json.dumps(PACKAGE).encode()),
             ("package/LICENSE.md", b"publisher license grant"), ("package/claude", PAYLOAD), *extra]
@@ -41,7 +41,7 @@ def sri(data):
 
 
 def test_release_returns_payload_hash_and_notices_without_retaining_binary():
-    data = archive()
+    data = _archive()
     files, notices, metadata, digest = tool.release(io.BytesIO(data), sri(data))
     assert metadata == PACKAGE
     assert files["claude"]["sha256"] == hashlib.sha256(PAYLOAD).hexdigest()
@@ -53,17 +53,17 @@ def test_release_returns_payload_hash_and_notices_without_retaining_binary():
 
 @pytest.mark.parametrize("change", ["integrity", "trailing", "duplicate", "traversal", "archive_budget", "expansion_budget"])
 def test_bad_archives_never_produce_identity_evidence(change, monkeypatch):
-    data = archive()
+    data = _archive()
     integrity = sri(data)
     if change == "integrity":
         integrity = sri(b"different release")
     elif change == "trailing":
         data += b"changed trailing bytes" * 1000
     elif change == "duplicate":
-        data = archive([("package/claude", b"different")])
+        data = _archive([("package/claude", b"different")])
         integrity = sri(data)
     elif change == "traversal":
-        data = archive([("package/../outside", b"data")])
+        data = _archive([("package/../outside", b"data")])
         integrity = sri(data)
     elif change == "archive_budget":
         monkeypatch.setattr(tool, "MAX_ARCHIVE", 10)
@@ -79,7 +79,7 @@ def test_installed_payload_must_match_release_and_stale_evidence_is_cleared(tmp_
     root.mkdir()
     (root / "package.json").write_text(json.dumps(PACKAGE))
     (root / "claude").write_bytes(b"modified payload" if changed else PAYLOAD)
-    data = archive()
+    data = _archive()
     registry = dict(PACKAGE, dist={"tarball": "https://registry.npmjs.org/package.tgz", "integrity": sri(data)})
     monkeypatch.setattr(tool, "metadata", lambda url: registry)
     monkeypatch.setattr(tool.urllib.request, "urlopen", lambda *args, **kwargs: io.BytesIO(data))

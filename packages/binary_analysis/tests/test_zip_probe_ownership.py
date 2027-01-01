@@ -58,14 +58,14 @@ def archive(request, tmp_path, monkeypatch):
             zipfile.ZipFile.close(zf)
 
 
-def assert_retired(state):
+def _assert_retired(state):
     assert state.reads == state.closes == len(state.opened) == 1
     assert all(stream.closed for stream in state.files)
     assert all(zf.fp is None for zf in state.opened)
     assert state.path.read_bytes() == state.before
 
 
-def assert_refused(state, result):
+def _assert_refused(state, result):
     if state.reader == 'manifest':
         assert result == set()
     else:
@@ -80,7 +80,7 @@ def test_unhandled_metadata_interrupt_survives_native_close(archive, primary, cl
     with pytest.raises(primary) as caught:
         archive.run()
     assert caught.value is archive.primary
-    assert_retired(archive)
+    _assert_retired(archive)
 
 
 @pytest.mark.parametrize('primary', [OSError, zipfile.BadZipFile, RuntimeError])
@@ -93,20 +93,20 @@ def test_handled_metadata_error_retains_fresh_cleanup_policy(archive, primary, c
             archive.run()
         assert caught.value is archive.cleanup
     else:
-        assert_refused(archive, archive.run())
-    assert_retired(archive)
+        _assert_refused(archive, archive.run())
+    _assert_retired(archive)
 
 
 @pytest.mark.parametrize('cleanup', [OSError, MemoryError, KeyboardInterrupt])
 def test_fresh_close_failure_keeps_existing_policy(archive, cleanup):
     archive.cleanup = cleanup('fresh close failure')
     if cleanup is OSError:
-        assert_refused(archive, archive.run())
+        _assert_refused(archive, archive.run())
     else:
         with pytest.raises(cleanup) as caught:
             archive.run()
         assert caught.value is archive.cleanup
-    assert_retired(archive)
+    _assert_retired(archive)
 
 
 def test_healthy_native_metadata_stays_admitted(archive):
@@ -116,4 +116,4 @@ def test_healthy_native_metadata_stays_admitted(archive):
     else:
         assert result.kind == 'java-archive'
         assert result.can_fuzz_here is False
-    assert_retired(archive)
+    _assert_retired(archive)

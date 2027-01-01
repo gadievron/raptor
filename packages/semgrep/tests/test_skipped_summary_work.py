@@ -8,7 +8,7 @@ import pytest
 from packages.semgrep import models
 
 
-def reference_summary(entries):
+def _reference_summary(entries):
     """Simple materialized reference, used only on small generated inputs."""
     grouped = defaultdict(list)
     counts = defaultdict(int)
@@ -43,11 +43,11 @@ def test_generated_metadata_matches_exact_reference_without_mutation(seed):
                             "path": rng.choice([None, "", f"file-{i}\x1b.py", "é" * 350])})
     import copy
     original = copy.deepcopy(entries)
-    assert models._summarise_skipped(entries) == reference_summary(entries)
+    assert models._summarise_skipped(entries) == _reference_summary(entries)
     assert entries == original
 
 
-def track_path_formatting(monkeypatch):
+def _track_path_formatting(monkeypatch):
     original = models.escape_nonprintable
     formatted = []
 
@@ -62,7 +62,7 @@ def track_path_formatting(monkeypatch):
 
 def test_full_sample_bucket_does_not_format_remaining_paths(monkeypatch):
     entries = [{"reason": "excluded", "path": f"/target/file-{i}.py"} for i in range(2000)]
-    formatted = track_path_formatting(monkeypatch)
+    formatted = _track_path_formatting(monkeypatch)
     result = models._summarise_skipped(entries)
     assert result == {"total": 2000, "reasons_truncated": 0,
                       "reasons": {"excluded": {"count": 2000,
@@ -73,8 +73,8 @@ def test_full_sample_bucket_does_not_format_remaining_paths(monkeypatch):
 def test_discarded_reasons_never_format_their_paths(monkeypatch):
     entries = [{"reason": f"reason-{i:03d}", "path": f"/target/{i}/" + "x" * 400}
                for i in reversed(range(64))]
-    expected = reference_summary(entries)
-    formatted = track_path_formatting(monkeypatch)
+    expected = _reference_summary(entries)
+    formatted = _track_path_formatting(monkeypatch)
     result = models._summarise_skipped(entries)
     assert list(result["reasons"]) == [f"reason-{i:03d}" for i in range(12)]
     assert result["total"] == 64 and result["reasons_truncated"] == 52

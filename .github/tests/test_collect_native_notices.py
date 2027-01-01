@@ -23,7 +23,7 @@ with fresh_module_tree("collect-native-notices"):
         raise ImportError("Native-notice collector has a foreign import origin")
 
 
-def archive(entries):
+def _archive(entries):
     result = io.BytesIO()
     with tarfile.open(fileobj=result, mode="w:gz") as out:
         for name, data in entries:
@@ -34,7 +34,7 @@ def archive(entries):
 
 
 def test_collects_nested_notices_without_extracting_paths():
-    data = archive([("project/LICENSE", b"upstream license"),
+    data = _archive([("project/LICENSE", b"upstream license"),
                     ("project/vendor/a/NOTICE", b"dependency attribution"),
                     ("project/src/code.c", b"code")])
     records, texts = tool.release_notices(data)
@@ -51,11 +51,11 @@ def test_collects_nested_notices_without_extracting_paths():
 ])
 def test_refuses_ambiguous_or_invalid_release_evidence(entries):
     with pytest.raises(ValueError):
-        tool.release_notices(archive(entries))
+        tool.release_notices(_archive(entries))
 
 
 def test_limits_archive_expansion_and_notice_bytes(monkeypatch):
-    data = archive([("p/LICENSE", b"a" * 12)])
+    data = _archive([("p/LICENSE", b"a" * 12)])
     monkeypatch.setattr(tool, "MAX_TEXT", 10)
     with pytest.raises(ValueError, match="bounded"):
         tool.release_notices(data)
@@ -65,14 +65,14 @@ def test_version_bump_refreshes_text_and_failure_removes_stale_evidence(tmp_path
     binary = tmp_path / "uv"
     binary.write_bytes(b"installed binary")
     monkeypatch.setattr(tool, "identify", lambda *args: "0.7.22")
-    monkeypatch.setattr(tool, "download", lambda url: archive([("uv/LICENSE", b"first license")]))
+    monkeypatch.setattr(tool, "download", lambda url: _archive([("uv/LICENSE", b"first license")]))
     args = ("uv", binary, [], "unused", "astral-sh/uv", "", tmp_path / "notices")
     first = tool.collect(*args)
     assert first["version"] == "0.7.22"
     assert first["binary_sha256"]
     assert first["source_url"].endswith("/0.7.22")
     monkeypatch.setattr(tool, "identify", lambda *args: "0.7.23")
-    monkeypatch.setattr(tool, "download", lambda url: archive([("uv/LICENSE", b"changed license")]))
+    monkeypatch.setattr(tool, "download", lambda url: _archive([("uv/LICENSE", b"changed license")]))
     second = tool.collect(*args)
     folder = tmp_path / "notices/uv"
     assert second["files"] != first["files"]
@@ -108,7 +108,7 @@ def test_python_collects_full_license_document_and_retains_bound_source_sbom(tmp
     import hashlib
     binary = tmp_path / "python3"
     binary.write_bytes(b"installed interpreter")
-    data = archive([("Python-3.14.10/LICENSE", b"PSF terms"),
+    data = _archive([("Python-3.14.10/LICENSE", b"PSF terms"),
                     ("Python-3.14.10/Doc/license.rst", b"bundled third party license terms"),
                     ("Python-3.14.10/Modules/expat/COPYING", b"Expat copyright and grant")])
     url = "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tgz"
@@ -181,7 +181,7 @@ def test_build_definitions_are_retained_and_bound_to_file_claims(tmp_path, monke
     binary = tmp_path / "git"
     binary.write_bytes(b"installed Git")
     source = b"PROGRAM_OBJS += shell.o\n"
-    data = archive([("git/LICENSE", b"project license"), ("git/Makefile", source)])
+    data = _archive([("git/LICENSE", b"project license"), ("git/Makefile", source)])
     monkeypatch.setattr(tool, "identify", lambda *args: "2.56.0")
     monkeypatch.setattr(tool, "download", lambda *args, **kwargs: data)
 
@@ -203,7 +203,7 @@ def bundled_source(version="3.14.10", header=b"/* Copyright contributors. MIT Li
     import hashlib
     source = header + b"\nint library_code;\n"
     member = f"Python-{version}/Modules/vendor/code.c"
-    raw = archive([(f"Python-{version}/LICENSE", b"PSF terms"), (member, source)])
+    raw = _archive([(f"Python-{version}/LICENSE", b"PSF terms"), (member, source)])
     url = f"https://www.python.org/ftp/python/{version}/Python-{version}.tgz"
     document = json.loads(python_sbom(version, url, hashlib.sha256(raw).hexdigest()))
     document["packages"].append({"name": "crypto", "SPDXID": "crypto", "downloadLocation": "https://github.com/example/crypto/archive/" + commit + ".zip"})
@@ -228,9 +228,9 @@ def test_collects_exact_headers_only_from_checksum_bound_third_party_sources():
 def test_source_headers_require_complete_unambiguous_sbom_evidence(fault):
     raw, document, member, header = bundled_source()
     if fault == "changed_tail":
-        raw = archive([("Python-3.14.10/LICENSE", b"PSF terms"), (member, header + b"\nint changed_code;\n")])
+        raw = _archive([("Python-3.14.10/LICENSE", b"PSF terms"), (member, header + b"\nint changed_code;\n")])
     elif fault == "missing":
-        raw = archive([("Python-3.14.10/LICENSE", b"PSF terms")])
+        raw = _archive([("Python-3.14.10/LICENSE", b"PSF terms")])
     elif fault == "bad_hash":
         document["files"][0]["checksums"] = []
     elif fault == "unsafe_path":
@@ -310,7 +310,7 @@ def test_python_version_bump_refreshes_source_headers_and_pinned_upstream_text(t
 def test_source_header_scan_keeps_an_expanded_archive_budget(monkeypatch):
     monkeypatch.setattr(tool, "MAX_EXPANDED", 8)
     with pytest.raises(ValueError, match="expansion budget"):
-        tool.release_notices(archive([("p/LICENSE", b"twelve bytes")]))
+        tool.release_notices(_archive([("p/LICENSE", b"twelve bytes")]))
 
 
 def test_uv_entrypoint_enables_cargo_collection(tmp_path, monkeypatch):
@@ -333,7 +333,7 @@ def test_rust_notice_failure_keeps_existing_uv_notices_and_refresh_removes_stale
     binary.write_bytes(b'installed executable')
     monkeypatch.setattr(tool, 'identify', lambda *args: '0.7.22')
     declaration = b'[toolchain]\nchannel="1.88"\n'
-    raw = archive([('uv/LICENSE', b'UV publisher notice'), ('uv/Cargo.lock', b'version=4\n'), ('uv/rust-toolchain.toml', declaration)])
+    raw = _archive([('uv/LICENSE', b'UV publisher notice'), ('uv/Cargo.lock', b'version=4\n'), ('uv/rust-toolchain.toml', declaration)])
     monkeypatch.setattr(tool, 'download', lambda *args, **kwargs: raw)
     monkeypatch.setitem(sys.modules, 'cargo_notice_inventory', SimpleNamespace(collect_cargo_notices=lambda *args: SimpleNamespace(
         summary=dict(candidates=0, captured=0, metadata_only=0, unavailable=0), records=[], contents={}, inventory=b'{"packages":[]}')))

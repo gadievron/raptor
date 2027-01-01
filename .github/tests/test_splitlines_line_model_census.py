@@ -329,7 +329,7 @@ def _scan_scope(
 _SPLITLINES_CALLEE_RE = re.compile(r"\bsplitlines\b")
 
 
-def census_offenders(rel: str, source: str) -> list[str]:
+def _census_offenders(rel: str, source: str) -> list[str]:
     """Coupled splitlines() sites in *source* lacking the marker."""
     # Python normalizes identifiers, so raw ASCII-only screening can miss
     # a real splitlines attribute written with Unicode identifier characters.
@@ -363,7 +363,7 @@ def test_no_unadjudicated_splitlines_line_pairings() -> None:
         if _splitlines_text(source) is None:
             continue
         rel = path.relative_to(repo).as_posix()
-        offenders.extend(census_offenders(rel, source))
+        offenders.extend(_census_offenders(rel, source))
     assert not offenders, _GUIDANCE + "\n".join(offenders)
 
 
@@ -389,13 +389,13 @@ class TestCensusMechanics:
             "    index = clamp(line - 1)\n"
             "    return lines[checked(index, 0)]\n"
         )
-        offenders = census_offenders("x.py", source)
+        offenders = _census_offenders("x.py", source)
         assert len(offenders) == 1
         assert offenders[0].startswith("x.py:2:")
 
     def test_identifier_prescreen_accepts_comments_before_the_call(self):
         source = "for i, line in enumerate((text.splitlines # note\n()), 1):\n    pass\n"
-        assert len(census_offenders("x.py", source)) == 1
+        assert len(_census_offenders("x.py", source)) == 1
 
     def test_diagnostics_follow_physical_newlines(self):
         for newline in ("\n", "\r\n", "\r"):
@@ -403,7 +403,7 @@ class TestCensusMechanics:
                 "label = 'source'", "lines = text.splitlines()",
                 "value = lines[row - 1]", "",
             ))
-            offenders = census_offenders("x.py", source)
+            offenders = _census_offenders("x.py", source)
             assert len(offenders) == 1
             assert offenders[0].startswith("x.py:2:")
 
@@ -414,7 +414,7 @@ class TestCensusMechanics:
             "        lines = text.ｓｐｌｉｔｌｉｎｅｓ()\n"
             "        return lines[row - 1]\n"
         )
-        offenders = census_offenders("x.py", source)
+        offenders = _census_offenders("x.py", source)
         assert len(offenders) == 1
         assert offenders[0].startswith("x.py:3:")
 
@@ -426,59 +426,59 @@ class TestCensusMechanics:
             "    async def find(self, row):\n"
             "        return self.ｌｉｎｅｓ[row - 1]\n"
         )
-        offenders = census_offenders("x.py", source)
+        offenders = _census_offenders("x.py", source)
         assert len(offenders) == 1
         assert offenders[0].startswith("x.py:3:")
 
     def test_direct_enumerate_flagged(self):
         src = "for i, ln in enumerate(text.splitlines(), 1):\n    pass\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_enumerate_start_kw_flagged(self):
         src = ("for i, ln in enumerate(text.splitlines(), start=1):\n"
                "    pass\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_bound_name_enumerated_flagged(self):
         src = ("lines = text.splitlines()\n"
                "for i, ln in enumerate(lines, 1):\n    pass\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_minus_one_subscript_flagged(self):
         src = "lines = text.splitlines()\ncode = lines[line - 1]\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_minus_one_derived_slice_flagged(self):
         src = ("def f(text, start_line, end_line):\n"
                "    lines = text.splitlines(keepends=True)\n"
                "    start_idx = max(0, start_line - 1)\n"
                "    return lines[start_idx:end_line]\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_self_attribute_binding_flagged(self):
         src = ("class C:\n"
                "    def load(self, content):\n"
                "        self._source_lines = content.splitlines(True)\n"
                "        return self._source_lines[row - 1]\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_marker_with_justification_passes(self):
         src = ("lines = text.splitlines()  # line-model: numbers "
                "re-derived from this same list, single model\n"
                "code = lines[line - 1]\n")
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_bare_marker_is_a_rubber_stamp(self):
         src = ("lines = text.splitlines()  # line-model:\n"
                "code = lines[line - 1]\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_split_lines_adoption_passes(self):
         src = ("from core.source.lines import split_lines\n"
                "lines = split_lines(text)\n"
                "code = lines[line - 1]\n"
                "for i, ln in enumerate(split_lines(text), 1):\n    pass\n")
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_uncoupled_splitlines_not_flagged(self):
         # The named boundary: tool output iteration with no
@@ -487,39 +487,39 @@ class TestCensusMechanics:
                "    handle(ln)\n"
                "lines = text.splitlines()\n"
                "first = lines[0]\n")
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_enumerate_from_zero_not_flagged(self):
         src = ("for i, ln in enumerate(text.splitlines()):\n"
                "    pass\n")
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_rebound_name_not_flagged(self):
         src = ("lines = text.splitlines()\n"
                "lines = other_list\n"
                "code = lines[line - 1]\n")
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []
 
     def test_unparseable_source_skipped(self):
-        assert census_offenders("x.py", "def broken(:\n") == []
+        assert _census_offenders("x.py", "def broken(:\n") == []
 
     def test_chained_subscript_flagged(self):
         src = "code = text.splitlines()[line - 1]\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_walrus_expression_subscript_flagged(self):
         src = "code = (lines := text.splitlines())[line - 1]\n"
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_walrus_binding_flagged(self):
         src = ("if (lines := text.splitlines()):\n"
                "    code = lines[line - 1]\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_annotated_binding_flagged(self):
         src = ("lines: list[str] = text.splitlines()\n"
                "code = lines[line - 1]\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_cross_method_self_attr_flagged(self):
         # the F5 _source_lines shape: bind in one method, subscript
@@ -529,20 +529,20 @@ class TestCensusMechanics:
                "        self._source_lines = content.splitlines(True)\n"
                "    def find(self, row):\n"
                "        return self._source_lines[row - 1]\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_zero_based_enumerate_plus_one_flagged(self):
         src = ("for i, ln in enumerate(text.splitlines()):\n"
                "    emit(i + 1, ln)\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_zero_based_bound_name_plus_one_flagged(self):
         src = ("lines = text.splitlines()\n"
                "for idx, ln in enumerate(lines):\n"
                "    out.append(idx + 1)\n")
-        assert census_offenders("x.py", src)
+        assert _census_offenders("x.py", src)
 
     def test_zero_based_enumerate_without_correction_passes(self):
         src = ("for i, ln in enumerate(text.splitlines()):\n"
                "    handle(ln)\n")
-        assert census_offenders("x.py", src) == []
+        assert _census_offenders("x.py", src) == []

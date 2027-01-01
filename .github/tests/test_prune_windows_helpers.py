@@ -45,7 +45,7 @@ def pe(machine=0x8664):
     return bytes(data)
 
 
-def put(root, path, data=None):
+def _put(root, path, data=None):
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(pe() if data is None else data)
@@ -63,7 +63,7 @@ def put(root, path, data=None):
     "usr/local/lib/node_modules/pnpm/dist/vendor/fastlist-1.0.0-beta.1-arm64.exe",
 ])
 def test_known_helpers_are_removed_across_environment_and_version_changes(tmp_path, relative):
-    path = put(tmp_path, relative)
+    path = _put(tmp_path, relative)
     result = PRUNE.prune(tmp_path)
     assert not path.exists()
     assert result[0]["path"] == "/" + relative
@@ -73,7 +73,7 @@ def test_known_helpers_are_removed_across_environment_and_version_changes(tmp_pa
 
 
 def test_other_executables_notices_and_sources_are_preserved(tmp_path):
-    files = [put(tmp_path, path, b"preserved") for path in (
+    files = [_put(tmp_path, path, b"preserved") for path in (
         "usr/local/bin/python3.14", "usr/local/share/target.exe",
         "usr/local/lib/python3.14/site-packages/other/t32.exe",
         "usr/local/lib/python3.14/site-packages/distlib/LICENSE.txt",
@@ -88,29 +88,29 @@ def test_other_executables_notices_and_sources_are_preserved(tmp_path):
     "missing-pe-signature",
 ])
 def test_unexpected_resource_content_aborts_without_removing_any_file(tmp_path, data):
-    good = put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/t32.exe")
-    bad = put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/w32.exe", data)
+    good = _put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/t32.exe")
+    bad = _put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/w32.exe", data)
     with pytest.raises(ValueError):
         PRUNE.prune(tmp_path)
     assert good.exists() and bad.exists()
 
 
 def test_new_helper_names_require_review(tmp_path):
-    path = put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/new-helper.exe")
+    path = _put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/new-helper.exe")
     with pytest.raises(ValueError, match="unreviewed"):
         PRUNE.prune(tmp_path)
     assert path.exists()
 
 
 def test_check_does_not_remove_helpers(tmp_path):
-    path = put(tmp_path, "usr/local/lib/python3.14/site-packages/setuptools/cli.exe")
+    path = _put(tmp_path, "usr/local/lib/python3.14/site-packages/setuptools/cli.exe")
     with pytest.raises(ValueError, match="remain"):
         PRUNE.prune(tmp_path, check=True)
     assert path.exists()
 
 
 def test_helper_file_and_search_root_symlinks_are_refused(tmp_path):
-    target = put(tmp_path, "outside.exe")
+    target = _put(tmp_path, "outside.exe")
     helper = tmp_path / "usr/local/lib/python3.14/site-packages/distlib/t32.exe"
     helper.parent.mkdir(parents=True)
     helper.symlink_to(target)
@@ -125,12 +125,12 @@ def test_helper_file_and_search_root_symlinks_are_refused(tmp_path):
 
 
 def test_hard_linked_helpers_can_both_be_removed(tmp_path):
-    path = put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/t32.exe")
+    path = _put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/t32.exe")
     path.with_name("w32.exe").hardlink_to(path)
     assert len(PRUNE.prune(tmp_path)) == 2
 
 
-def wheel(root, *, signed=False, duplicate=False):
+def _wheel(root, *, signed=False, duplicate=False):
     path = root / "usr/share/python-wheels/example-2.0-py3-none-any.whl"
     path.parent.mkdir(parents=True, exist_ok=True)
     files = {"pip/_vendor/distlib/t32.exe": pe(), "pip/entry.py": b"print('linux')\n",
@@ -157,7 +157,7 @@ def wheel(root, *, signed=False, duplicate=False):
 
 
 def test_bundled_wheel_preserves_linux_files_notices_and_record_hashes(tmp_path):
-    path, files = wheel(tmp_path)
+    path, files = _wheel(tmp_path)
     rows = PRUNE.prune(tmp_path)
     assert rows[0]["archive"].endswith(".whl")
     with zipfile.ZipFile(path) as archive:
@@ -175,7 +175,7 @@ def test_bundled_wheel_preserves_linux_files_notices_and_record_hashes(tmp_path)
 
 @pytest.mark.parametrize("change", ["signed", "duplicate", "missing-record"])
 def test_unsafe_wheels_remain_unchanged(tmp_path, change):
-    path, _ = wheel(tmp_path, signed=change == "signed", duplicate=change == "duplicate")
+    path, _ = _wheel(tmp_path, signed=change == "signed", duplicate=change == "duplicate")
     if change == "missing-record":
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("pip/_vendor/distlib/t32.exe", pe())
@@ -186,7 +186,7 @@ def test_unsafe_wheels_remain_unchanged(tmp_path, change):
 
 
 def test_wheel_check_is_read_only(tmp_path):
-    path, _ = wheel(tmp_path)
+    path, _ = _wheel(tmp_path)
     before = path.read_bytes()
     with pytest.raises(ValueError, match="remain"):
         PRUNE.prune(tmp_path, check=True)
@@ -209,7 +209,7 @@ def test_publication_verifies_flattened_candidate_before_tagging_and_push():
 
 
 def virtualenv_bundle(root, *, bad=False):
-    old_path, _ = wheel(root)
+    old_path, _ = _wheel(root)
     path = root / "usr/local/lib/python3.14/site-packages/virtualenv/seed/wheels/embed" / old_path.name
     path.parent.mkdir(parents=True)
     old_path.rename(path)
@@ -262,7 +262,7 @@ def test_corrupt_original_virtualenv_seed_is_not_relabelled(tmp_path):
 
 
 def test_native_windows_cleanup_is_refused_before_any_mutation(tmp_path, monkeypatch):
-    path = put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/t32.exe")
+    path = _put(tmp_path, "usr/local/lib/python3.14/site-packages/distlib/t32.exe")
     with monkeypatch.context() as context:
         context.setattr(PRUNE.sys, 'platform', 'win32')
         with pytest.raises(ValueError, match="Linux images only"):
@@ -271,7 +271,7 @@ def test_native_windows_cleanup_is_refused_before_any_mutation(tmp_path, monkeyp
 
 
 def test_wheel_inspection_scratch_is_contained_and_cleaned(tmp_path, monkeypatch):
-    path, _ = wheel(tmp_path)
+    path, _ = _wheel(tmp_path)
     original = PRUNE.tempfile.TemporaryDirectory
     parents = []
 

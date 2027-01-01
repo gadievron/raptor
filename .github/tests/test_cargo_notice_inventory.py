@@ -45,7 +45,7 @@ def _registered_helpers():
 
 
 
-def source(files):
+def _source(files):
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode="w:gz") as archive:
         for path, body in files.items():
@@ -55,8 +55,8 @@ def source(files):
     return output.getvalue()
 
 
-def case(files=None, metadata=""):
-    raw = source({"Cargo.toml": ('[package]\nname="example"\nversion="1.0.0"\nlicense="MIT"\n' + metadata).encode(),
+def _case(files=None, metadata=""):
+    raw = _source({"Cargo.toml": ('[package]\nname="example"\nversion="1.0.0"\nlicense="MIT"\n' + metadata).encode(),
                   **({"LICENSE-MIT": b"Publisher copyright and original grant"} if files is None else files)})
     checksum = hashlib.sha256(raw).hexdigest()
     lock = ('version = 4\n[[package]]\nname="example"\nversion="1.0.0"\nsource="' + tool.REGISTRY + '"\nchecksum="' + checksum + '"\n').encode()
@@ -64,7 +64,7 @@ def case(files=None, metadata=""):
 
 
 def test_preserves_original_text_and_conservative_scope():
-    raw, lock = case()
+    raw, lock = _case()
     result = tool.collect_cargo_notices(lock, lambda url, **kwargs: raw)
     assert result.summary == {"candidates": 1, "captured": 1, "metadata_only": 0, "unavailable": 0, "scope": "external Cargo.lock candidates"}
     assert list(result.contents.values()) == [b"Publisher copyright and original grant"]
@@ -78,14 +78,14 @@ def test_preserves_original_text_and_conservative_scope():
 
 @pytest.mark.parametrize("path,metadata", [("LICENSES/MIT.txt", ""), ("MIT.txt", ""), ("terms.txt", 'license-file="terms.txt"\n')])
 def test_license_directories_spdx_filenames_and_declared_paths(path, metadata):
-    raw, lock = case({path: b"Exact upstream text"}, metadata)
+    raw, lock = _case({path: b"Exact upstream text"}, metadata)
     result = tool.collect_cargo_notices(lock, lambda url, **kwargs: raw)
     assert result.summary["captured"] == 1
     assert list(result.contents.values()) == [b"Exact upstream text"]
 
 
 def test_metadata_only_is_not_filled_with_invented_notices():
-    raw, lock = case({})
+    raw, lock = _case({})
     result = tool.collect_cargo_notices(lock, lambda url, **kwargs: raw)
     assert result.summary["metadata_only"] == 1 and result.contents == {}
     assert json.loads(result.inventory)["packages"][0]["license_declared"] == "MIT"
@@ -93,7 +93,7 @@ def test_metadata_only_is_not_filled_with_invented_notices():
 
 @pytest.mark.parametrize("fault", ["checksum", "identity", "path", "version", "license_escape", "vcs"])
 def test_untrusted_or_inconsistent_source_is_recorded_as_unavailable(fault):
-    raw, lock = case()
+    raw, lock = _case()
     if fault == "checksum":
         served = b"changed"
     else:
@@ -108,7 +108,7 @@ def test_untrusted_or_inconsistent_source_is_recorded_as_unavailable(fault):
             files["Cargo.toml"] += b'license-file="../outside"\n'
         else:
             files[".cargo_vcs_info.json"] = b'[]'
-        served = source(files)
+        served = _source(files)
         lock = lock.replace(hashlib.sha256(raw).hexdigest().encode(), hashlib.sha256(served).hexdigest().encode())
     result = tool.collect_cargo_notices(lock, lambda url, **kwargs: served)
     assert result.summary["unavailable"] == 1 and not result.contents
@@ -118,7 +118,7 @@ def test_untrusted_or_inconsistent_source_is_recorded_as_unavailable(fault):
 def test_pinned_vcs_recovers_publisher_notice_without_guessing_tags():
     text = b"Original publisher license"
     blob = hashlib.sha1(b"blob " + str(len(text)).encode() + b"\x00" + text, usedforsecurity=False).hexdigest()
-    raw, lock = case({".cargo_vcs_info.json": json.dumps({"git": {"sha1": "a" * 40}}).encode()}, 'repository="https://github.com/publisher/project/tree/main/crate"\n')
+    raw, lock = _case({".cargo_vcs_info.json": json.dumps({"git": {"sha1": "a" * 40}}).encode()}, 'repository="https://github.com/publisher/project/tree/main/crate"\n')
     calls = []
     def fetch(url, **kwargs):
         calls.append(url)
@@ -141,14 +141,14 @@ def test_local_workspace_entries_do_not_trigger_dependency_downloads():
 
 
 def test_duplicate_lock_identities_are_refused():
-    raw, lock = case()
+    raw, lock = _case()
     duplicate = lock + lock[lock.index(b"[[package]]"):]
     with pytest.raises(ValueError, match="duplicate"):
         tool.collect_cargo_notices(duplicate, lambda *args, **kwargs: raw)
 
 
 def test_notice_aggregate_remains_bounded(monkeypatch):
-    raw, lock = case()
+    raw, lock = _case()
     monkeypatch.setattr(tool, "MAX_NOTICE_TOTAL", 1)
     with pytest.raises(ValueError, match="aggregate"):
         tool.collect_cargo_notices(lock, lambda url, **kwargs: raw)
@@ -173,7 +173,7 @@ def test_notice_symlink_resolves_only_to_retained_in_archive_text():
 def test_missing_vcs_recovery_requires_all_published_payload_and_original_manifest(change):
     manifest = b'[package]\nname="example"\nversion="1.0.0"\nlicense="MIT"\nrepository="https://github.com/publisher/project"\n'
     files = {'Cargo.toml': manifest, 'Cargo.toml.orig': manifest, 'src/lib.rs': b'pub fn original() {}'}
-    raw = source(files)
+    raw = _source(files)
     lock = ('[[package]]\nname="example"\nversion="1.0.0"\nsource="' + tool.REGISTRY + '"\nchecksum="' + hashlib.sha256(raw).hexdigest() + '"\n').encode()
     upstream = {'Cargo.toml': manifest, 'src/lib.rs': files['src/lib.rs'], 'LICENSE': b'Original publisher MIT notice'}
     if change == 'payload':
@@ -194,7 +194,7 @@ def test_missing_vcs_recovery_requires_all_published_payload_and_original_manife
         if '/commits?' in url:
             return json.dumps([{'sha': 'not-a-commit' if change == 'bad-commit' else 'a'*40}]).encode()
         assert 'a'*40 in url
-        return source(upstream)
+        return _source(upstream)
     result = tool.collect_cargo_notices(lock, fetch)
     row = json.loads(result.inventory)['packages'][0]
     assert (row['status'] == 'notice_candidates_captured') == (change == 'none')
@@ -209,7 +209,7 @@ def test_missing_vcs_recovery_requires_all_published_payload_and_original_manife
 
 
 def test_distributor_notice_coverage_remains_distinct_from_upstream_text(monkeypatch):
-    raw, lock = case({}, 'repository="https://github.com/publisher/project"\n')
+    raw, lock = _case({}, 'repository="https://github.com/publisher/project"\n')
     body = b'Unchanged distributor-published copyright and licence text'
     monkeypatch.setattr(tool, '_matched_upstream', lambda *args: ({}, None))
     proof = dict(publisher='Debian', packaging_archive_url='https://deb.debian.org/debian/pool/main/r/rust-example/metadata.tar.xz')
@@ -225,8 +225,8 @@ def test_distributor_notice_coverage_remains_distinct_from_upstream_text(monkeyp
 
 def test_distributor_transport_failure_preserves_other_package_notices(monkeypatch):
     import http.client
-    good, lock = case()
-    bad = source({'Cargo.toml': b'[package]\nname="missing"\nversion="1.0.0"\nlicense="MIT"\nrepository="https://github.com/publisher/project"\n'})
+    good, lock = _case()
+    bad = _source({'Cargo.toml': b'[package]\nname="missing"\nversion="1.0.0"\nlicense="MIT"\nrepository="https://github.com/publisher/project"\n'})
     lock += ('\n[[package]]\nname="missing"\nversion="1.0.0"\nsource="' + tool.REGISTRY + '"\nchecksum="' + hashlib.sha256(bad).hexdigest() + '"\n').encode()
     monkeypatch.setattr(tool, '_matched_upstream', lambda *args: ({}, None))
     def fail(*args):

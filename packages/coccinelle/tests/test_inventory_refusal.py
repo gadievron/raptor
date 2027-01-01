@@ -72,7 +72,7 @@ def sweep(tmp_path, monkeypatch):
                            env={"TMPDIR": str(tmp_path)})
 
 
-def assert_incomplete(result, sweep):
+def _assert_incomplete(result, sweep):
     assert not result.ok
     assert result.matches
     assert result.files_examined == [str(sweep.hit)]
@@ -86,7 +86,7 @@ def assert_incomplete(result, sweep):
 def test_single_rule_preserves_matches_and_reports_inventory_refusal(sweep):
     result = runner.run_rule(sweep.target, sweep.rules[0], env=sweep.env,
                              allow_scripting=True, subprocess_runner=sweep.execute)
-    assert_incomplete(result, sweep)
+    _assert_incomplete(result, sweep)
     sweep.walk.assert_called_once_with(sweep.target)
     assert len(sweep.state.calls) == 1
 
@@ -112,7 +112,7 @@ def test_batch_recovery_discloses_one_failed_inventory(sweep, mode):
                                        subprocess_runner=sweep.execute)
     assert set(results) == {rule.stem for rule in sweep.rules}
     for result in results.values():
-        assert_incomplete(result, sweep)
+        _assert_incomplete(result, sweep)
     sweep.walk.assert_called_once_with(sweep.target)
     first = results["first"]
     first.errors.append("consumer-local")

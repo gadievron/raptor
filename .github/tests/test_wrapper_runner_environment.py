@@ -30,7 +30,7 @@ class InlinePool:
         return future
 
 
-def exercise(monkeypatch, tmp_path, inherited, *, lane='contracts', returncode=0):
+def _exercise(monkeypatch, tmp_path, inherited, *, lane='contracts', returncode=0):
     scripts = Path(__file__).resolve().parents[1] / 'scripts'
     with patch.object(sys, 'path', [str(scripts), *sys.path]):
         import run_sandbox_wrapper_tests as runner
@@ -91,7 +91,7 @@ def exercise(monkeypatch, tmp_path, inherited, *, lane='contracts', returncode=0
 def test_inherited_options_cannot_remove_a_registered_contract(monkeypatch, tmp_path):
     inherited = {'PYTEST_ADDOPTS': '--deselect owned::second', 'PATH': '/owned/tools'}
     before = inherited.copy()
-    result, child = exercise(monkeypatch, tmp_path, inherited)
+    result, child = _exercise(monkeypatch, tmp_path, inherited)
     assert result == 0
     assert child['selectors'] == ['owned::expanded', 'owned::second', 'owned::third']
     assert child['cases'] == [
@@ -105,7 +105,7 @@ def test_inherited_options_cannot_remove_a_registered_contract(monkeypatch, tmp_
 def test_inherited_plugin_cannot_change_registered_collection(monkeypatch, tmp_path):
     inherited = {'PYTEST_PLUGINS': 'owned_drop_plugin', 'PATH': '/owned/tools'}
     before = inherited.copy()
-    result, child = exercise(monkeypatch, tmp_path, inherited)
+    result, child = _exercise(monkeypatch, tmp_path, inherited)
     assert result == 0
     assert child['cases'][-1] == 'owned::third[0]'
     assert len(child['cases']) == 7
@@ -117,7 +117,7 @@ def test_control_scrubbing_keeps_family_environment_and_failure_cleanup(monkeypa
     inherited = {'PYTEST_ADDOPTS': '-k unrelated', 'PYTEST_PLUGINS': 'unrelated',
                  'PATH': '/owned/tools', 'RETAINED_CALLER_VALUE': 'owned'}
     before = inherited.copy()
-    result, child = exercise(monkeypatch, tmp_path, inherited, lane='native', returncode=13)
+    result, child = _exercise(monkeypatch, tmp_path, inherited, lane='native', returncode=13)
     assert result == 13
     assert child['selectors'] == ['owned::native']
     assert child['env']['OWNED_FAMILY'] == 'retained'

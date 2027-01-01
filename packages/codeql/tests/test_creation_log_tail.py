@@ -7,7 +7,7 @@ import pytest
 from packages.codeql.database_manager import DatabaseManager, _end_of_build_output
 
 
-def write_log(tmp_path, name, data):
+def _write_log(tmp_path, name, data):
     path = tmp_path / "log" / name
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(data)
@@ -17,7 +17,7 @@ def write_log(tmp_path, name, data):
 @pytest.mark.parametrize("limit", [1, 16, 8192])
 def test_only_requested_tail_is_read(tmp_path, monkeypatch, limit):
     import packages.codeql.database_manager as manager
-    path = write_log(tmp_path, "database-create-001.log", b"x" * 100_000 + b"failure\n")
+    path = _write_log(tmp_path, "database-create-001.log", b"x" * 100_000 + b"failure\n")
     original = manager.open_regular_gated
     reads = []
 
@@ -69,7 +69,7 @@ def test_a_huge_line_does_not_push_the_error_out(tmp_path):
     huge = "[2026-01-01 10:00:00] [build-stdout] " + "x" * 30_000
     text = _end_of_build_output(f"{BUILD}\n{huge}\n{FAILED}{TRACE}")
     assert text.startswith(BUILD) and " [...] " in text and len(text) < 1000
-    write_log(tmp_path, "database-create-001.log", f"{BUILD}\n{huge}{"x" * 300_000}\n{FAILED}{TRACE}".encode())
+    _write_log(tmp_path, "database-create-001.log", f"{BUILD}\n{huge}{"x" * 300_000}\n{FAILED}{TRACE}".encode())
     assert _end_of_build_output(DatabaseManager._salvage_creation_log(tmp_path)) == FAILED
 
 
@@ -81,9 +81,9 @@ def test_secrets_in_the_output_of_the_build_are_taken_out():
 
 
 def test_latest_log_and_replacement_decoding(tmp_path):
-    write_log(tmp_path, "database-create-001.log", b"old")
-    write_log(tmp_path, "database-create-002.log", b"failed: \xff")
-    write_log(tmp_path, "other.log", b"unrelated")
+    _write_log(tmp_path, "database-create-001.log", b"old")
+    _write_log(tmp_path, "database-create-002.log", b"failed: \xff")
+    _write_log(tmp_path, "other.log", b"unrelated")
     assert DatabaseManager._salvage_creation_log(tmp_path) == "failed: \ufffd"
 
 
@@ -125,7 +125,7 @@ def test_symlinked_log_dir_is_not_traversed(tmp_path):
 @pytest.mark.parametrize("limit", [0, -1])
 def test_nonpositive_tail_does_not_read(tmp_path, monkeypatch, limit):
     import packages.codeql.database_manager as manager
-    write_log(tmp_path, "database-create-001.log", b"failure")
+    _write_log(tmp_path, "database-create-001.log", b"failure")
 
     def unexpected_open(*args, **kwargs):
         pytest.fail("empty tail must not open the log")
