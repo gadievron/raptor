@@ -10,7 +10,7 @@ def _project(value):
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
-def project_notices(artifact, record, artifacts, blobs):
+def _project_notices(artifact, record, artifacts, blobs):
     """Require one verified owner and an explicit project source in its notice.
 
     This associates retained texts; it neither inherits the Debian package's
@@ -52,7 +52,7 @@ def associate_project_notices(native, records, blobs, *, limit=100_000):
     artifacts = {artifact["id"]: artifact for artifact in native["artifacts"]}
     count = sum(len(record["files"]) for record in records)
     for record in records:
-        notices = project_notices(artifacts[record["id"]], record, artifacts, blobs)
+        notices = _project_notices(artifacts[record["id"]], record, artifacts, blobs)
         if not notices:
             continue
         keys = {(row["path"], row["catalogue_layer_diff_id"]) for row in record["files"]}
