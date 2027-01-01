@@ -80,6 +80,32 @@ def test_win_amd64() -> None:
     assert tags[0].os == "windows"
 
 
+def test_win_arm64() -> None:
+    tag, = parse_wheel_filename("demo-1.0-cp312-cp312-win_arm64.whl")
+    assert tag.arch == "aarch64"
+    assert tag.os == "windows"
+    assert tag.raw == "win_arm64"
+    assert tag.libc is None
+    assert tag.macos_version is None
+
+
+def test_win_arm64_compatibility() -> None:
+    from packages.sca.platform_matrix import PlatformPair, ProjectPlatformMatrix
+    from packages.sca.wheel_compat.compat import WheelMatrix, check_compat
+
+    tags = parse_wheel_filename("demo-1.0-cp312-cp312-win_arm64.whl")
+    wheels = WheelMatrix("demo", "1.0", tags, has_sdist=False)
+    win_arm = PlatformPair("aarch64", libc=None, os="windows")
+    win_x86 = PlatformPair("x86_64", libc=None, os="windows")
+    linux_arm = PlatformPair("aarch64", libc=None, os="linux")
+    matrix = ProjectPlatformMatrix({win_arm, win_x86, linux_arm})
+    results = {v.pair: v for v in check_compat(matrix, wheels)}
+    assert results[win_arm].verdict == "ok"
+    assert results[win_arm].matching_wheel == "win_arm64"
+    assert results[win_x86].verdict == "arch_gap"
+    assert results[linux_arm].verdict == "variant_mismatch"
+
+
 def test_win32() -> None:
     tags = parse_wheel_filename(
         "numpy-1.26.4-cp312-cp312-win32.whl"

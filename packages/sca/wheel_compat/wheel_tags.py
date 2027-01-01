@@ -14,6 +14,7 @@ We need the platform-tag in particular to decide compat:
   * ``musllinux_X_Y_<arch>`` — needs musl ≥ X.Y on ``<arch>``
   * ``macosx_X_Y_<arch>``    — macOS X.Y on ``<arch>``
   * ``win_amd64``           — Windows x86_64
+  * ``win_arm64``           — Windows aarch64
   * ``win32``               — Windows i686
   * ``linux_<arch>``         — raw linux, no libc constraint specified
 
@@ -79,7 +80,7 @@ _MANYLINUX_LEGACY = {
 _MANYLINUX_NEW_RE = re.compile(r"^manylinux_(\d+)_(\d+)_(.+)$")
 _MUSLLINUX_RE = re.compile(r"^musllinux_(\d+)_(\d+)_(.+)$")
 _MACOSX_RE = re.compile(r"^macosx_(\d+)_(\d+)_(.+)$")
-_WIN_RE = re.compile(r"^(win_amd64|win32)$")
+_WINDOWS_ARCHES = {"win_amd64": "x86_64", "win_arm64": "aarch64", "win32": "i686"}
 _LINUX_BARE_RE = re.compile(r"^linux_(.+)$")
 _MANYLINUX_LEGACY_RE = re.compile(
     r"^(manylinux1|manylinux2010|manylinux2014)_(.+)$"
@@ -137,11 +138,8 @@ def _parse_single_platform_tag(tag: str) -> WheelTag:
         )
 
     # Windows
-    m = _WIN_RE.match(tag)
-    if m:
-        if tag == "win_amd64":
-            return WheelTag(arch="x86_64", libc=None, os="windows", raw=tag)
-        return WheelTag(arch="i686", libc=None, os="windows", raw=tag)
+    if tag in _WINDOWS_ARCHES:
+        return WheelTag(arch=_WINDOWS_ARCHES[tag], libc=None, os="windows", raw=tag)
 
     # linux_<arch> — raw linux tag, no libc constraint declared
     m = _LINUX_BARE_RE.match(tag)
