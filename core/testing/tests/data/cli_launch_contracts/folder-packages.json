@@ -39,7 +39,7 @@
     "packages/codeql/tests/test_database_manager.py": "e8fc742d2c6a85c6911c411b3a1053f13696f78c2c8fda7f95f54642849b8b7b",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
     "packages/codeql/tests/test_finding_selection.py": "874e773f7c5b581cfaae2e55581af8b9993bdc5d7e59e3f379de2697e1054f6a",
-    "packages/codeql/tests/test_findings_without_a_verdict.py": "5e2ffaab9c207fb22e53733f5d8284f35cf77c62a632e1745e6c02f38251cea7",
+    "packages/codeql/tests/test_findings_without_a_verdict.py": "8d424cc69206605d915d900c868ee74d31326003e2e5c668a3758e002d82696e",
     "packages/codeql/tests/test_first_use_install.py": "5ab4499f48afeba8b297fdf23298eefdce60e4cdef960ddc556faa5ba5d2e114",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",
     "packages/codeql/tests/test_iris_pack_killswitch.py": "726c3bd7e21cbf15a7400ed68b3343fbd48b1c4c286374024a91961aaa31f23f",

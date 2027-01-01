@@ -12,6 +12,7 @@ import pytest
 
 import raptor_codeql
 from core.audit.tests.test_interrupted_audit_continues import _Answer, _Model
+from core.llm import detection
 from core.sandbox import SandboxSetupError
 from packages.autonomous.exploit_validator import ValidationResult
 from packages.codeql.autonomous_analyzer import (
@@ -36,6 +37,12 @@ def _judged(exploitable, error=None):
 def _paths(tmp_path):
     return [_write(tmp_path, "all.sarif", _run(
         _result("first", "error"), _result("second", "warning"), _result("third", "note")))]
+
+
+@pytest.fixture
+def no_stored_answer(monkeypatch):
+    """Forget whether another test found a model. The answer is kept per process."""
+    monkeypatch.setattr(detection, "_cached_llm_availability", None)
 
 
 @pytest.fixture
@@ -82,6 +89,7 @@ def test_without_a_model_no_finding_has_a_verdict(tmp_path, workflow, said, caps
     assert "models.json" in summary["missing_analysis"] and "models.json" in capsys.readouterr().out
 
 
+@pytest.mark.usefixtures("no_stored_answer")
 @pytest.mark.parametrize("text, reason", [
     ('{"models": [', "It is not valid JSON: line 1"), ('{"models": {}}', '"models" is not a list.')])
 def test_a_models_file_that_cannot_be_used_is_the_reason(
@@ -101,6 +109,7 @@ def test_a_models_file_that_cannot_be_used_is_the_reason(
     assert screen.count(reason) == 1 and "API key" not in screen + summary["missing_analysis"]
 
 
+@pytest.mark.usefixtures("no_stored_answer")
 def test_an_unexpected_error_comes_with_advice(tmp_path, workflow, said, monkeypatch):  # noqa: F811
     start, _analyze, client = workflow
     settings = tmp_path / "models.json"
