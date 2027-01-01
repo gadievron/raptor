@@ -52,11 +52,11 @@ def profile(tmp_path):
                               probe_args=['--version'])
 
 
-def fingerprint(profile):
+def _fingerprint(profile):
     return cal._fingerprint(profile.binary_sha256, profile.env_signature, profile.probe_args)
 
 
-def ambiguous(profile, scenario):
+def _ambiguous(profile, scenario):
     value = asdict(profile)
     if scenario in ('nested-port', 'nested-family'):
         value['connect_targets'] = [{'ip': '192.0.2.1', 'port': 443, 'family': 'AF_INET'}]
@@ -80,14 +80,14 @@ SCENARIOS = ['identity', 'equal', 'escaped', 'argv', 'nested-port', 'nested-fami
 @pytest.mark.parametrize('scenario', SCENARIOS)
 def test_direct_decoder_refuses_duplicate_members(profile, scenario):
     with pytest.raises(ValueError):
-        cal.SandboxProfile.from_json(ambiguous(profile, scenario))
+        cal.SandboxProfile.from_json(_ambiguous(profile, scenario))
 
 
 @pytest.mark.parametrize('scenario', SCENARIOS)
 def test_cache_treats_ambiguous_profile_as_miss(profile, scenario):
     cal._CACHE_DIR.mkdir(mode=0o700)
-    path = cal._cache_path_for(fingerprint(profile))
-    raw = ambiguous(profile, scenario)
+    path = cal._cache_path_for(_fingerprint(profile))
+    raw = _ambiguous(profile, scenario)
     path.write_text(raw)
     path.chmod(0o600)
     assert cal._load_matching_cache(profile.binary_sha256, profile.env_signature, profile.probe_args) is None
@@ -96,8 +96,8 @@ def test_cache_treats_ambiguous_profile_as_miss(profile, scenario):
 
 def test_show_rejects_ambiguous_cache_without_probing(profile, capsys):
     cal._CACHE_DIR.mkdir(mode=0o700)
-    path = cal._cache_path_for(fingerprint(profile))
-    path.write_text(ambiguous(profile, 'identity'))
+    path = cal._cache_path_for(_fingerprint(profile))
+    path.write_text(_ambiguous(profile, 'identity'))
     path.chmod(0o600)
     assert cli._cli_main(['--bin', profile.binary_path, '--show']) == 70
     assert 'no cached profile' in capsys.readouterr().err
@@ -109,7 +109,7 @@ def test_surrogate_metadata_round_trips_through_utf8_cache(profile, field):
     setattr(profile, field, value if field == 'binary_path' else [value])
     encoded = profile.to_json().encode('utf-8')
     assert cal.SandboxProfile.from_json(encoded.decode('utf-8')) == profile
-    key = fingerprint(profile)
+    key = _fingerprint(profile)
     cal._save_to_cache(key, profile)
     assert cal._load_from_cache(key) == profile
     assert cal._cache_path_for(key).stat().st_mode & 0o777 == 0o600
@@ -128,7 +128,7 @@ def test_show_json_round_trips_real_non_utf8_binary_filename(tmp_path, capsys):
     profile = cal.SandboxProfile(binary_path=str(binary), binary_sha256=cal._sha256_file(binary),
                                  env_signature=cal._env_signature([]), captured_at='timestamp',
                                  probe_args=['--version'])
-    cal._save_to_cache(fingerprint(profile), profile)
+    cal._save_to_cache(_fingerprint(profile), profile)
     assert cli._cli_main(['--bin', str(binary), '--show', '--json']) == 0
     value = json.loads(capsys.readouterr().out)
     assert os.fsencode(value['binary_path']) == os.fsencode(binary)
@@ -141,10 +141,10 @@ def test_existing_utf8_cache_and_unique_nested_objects_remain_supported(profile)
     raw = json.dumps(asdict(profile), ensure_ascii=False)
     assert cal.SandboxProfile.from_json(raw) == profile
     cal._CACHE_DIR.mkdir(mode=0o700)
-    path = cal._cache_path_for(fingerprint(profile))
+    path = cal._cache_path_for(_fingerprint(profile))
     path.write_bytes(raw.encode('utf-8'))
     path.chmod(0o600)
-    assert cal._load_from_cache(fingerprint(profile)) == profile
+    assert cal._load_from_cache(_fingerprint(profile)) == profile
 
 
 def test_plain_profile_json_retains_field_values(profile):
