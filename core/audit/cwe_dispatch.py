@@ -58,7 +58,8 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # Memory / bounds
     "CWE-120": {
         "smt": "check-oob",
-        "cocci": "strcpy_fixed_buffer.cocci",
+        "cocci": ["strcpy_fixed_buffer.cocci", "copy_size_swap.cocci",
+                  "snprintf_advance.cocci", "copy_user_size_mismatch.cocci"],
         "joern": True,
         "codeql": "cpp/overflow-buffer",
         "sinks": ["memcpy", "strcpy", "strncpy", "sprintf", "gets"],
@@ -72,7 +73,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     },
     "CWE-125": {
         "smt": "check-oob",
-        "cocci": None,
+        "cocci": "packet_length_inverted_guard.cocci",
         "joern": True,
         # cpp-queries carries no out-of-bounds-read @id; the pack's
         # OOB adjudicator is the invalid-pointer-dereference query
@@ -123,14 +124,14 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # peer-majority evidence.
     "CWE-131": {
         "smt": None,
-        "cocci": None,
+        "cocci": ["malloc_strlen_strcpy.cocci", "sizeof_container_of.cocci"],
         "joern": False,
         "codeql": None,
         "sinks": [],
     },
     "CWE-467": {
         "smt": None,
-        "cocci": None,
+        "cocci": "sizeof_array_param.cocci",
         "joern": False,
         "codeql": None,
         "sinks": [],
@@ -142,7 +143,8 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
         # allocation, and a 32-bit division-derived count whose
         # round-up wraps before the allocator sees the size.
         "cocci": ["integer_overflow_alloc.cocci",
-                  "alloc_narrow_count.cocci"],
+                  "alloc_narrow_count.cocci",
+                  "unchecked_strtol.cocci"],
         "joern": False,
         # cpp-queries carries no bare integer-overflow @id; the CWE-190
         # security query for overflow from untrusted input is
@@ -327,7 +329,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # the consistency channel's leg of the CWE-252 premise split).
     "CWE-252": {
         "smt": None,
-        "cocci": "unchecked_return.cocci",
+        "cocci": ["unchecked_return.cocci", "signal_sigkill_sigstop.cocci"],
         "joern": False,
         "codeql": None,
         "sinks": [],
@@ -379,6 +381,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     "CWE-134": {
         "smt": None,
         "cocci": "format_string.cocci",
+        "semgrep": "c/format-string-taint.yaml",
         "joern": True,
         "codeql": "cpp/non-constant-format",
         "sinks": ["printf", "fprintf", "sprintf", "syslog"],
@@ -396,7 +399,10 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
         # Two standing witness shapes: sequential free-then-use, and
         # the teardown race (async callback cancel then free of the
         # callback container).
-        "cocci": ["use_after_free.cocci", "teardown_lifetime.cocci"],
+        "cocci": ["use_after_free.cocci", "teardown_lifetime.cocci",
+                  "kfree_not_rcu.cocci", "rcu_dereference_outside_rcu.cocci",
+                  "rcu_no_lock.cocci", "use_after_fclose.cocci",
+                  "use_after_unlock.cocci", "unsafe_list_del.cocci"],
         "joern": True,
         "codeql": "cpp/use-after-free",
         "sinks": ["kfree", "kfree_rcu", "free", "vfree", "kvfree",
@@ -411,7 +417,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # tool adjudicates the cached-alias hop.
     "CWE-825": {"smt": None, "cocci": None, "joern": False,
                 "codeql": None, "sinks": []},
-    "CWE-672": {"smt": None, "cocci": None, "joern": False,
+    "CWE-672": {"smt": None, "cocci": "use_after_close.cocci", "joern": False,
                 "codeql": None, "sinks": []},
     "CWE-415": {
         "smt": "check-early-release",
@@ -425,14 +431,17 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
         "smt": "check-lock-domain",
         # lock imbalance, plus the split access-check shape (creds
         # read under RCU, dumpability read after the section closes).
-        "cocci": ["lock_imbalance.cocci", "rcu_split_decision.cocci"],
+        "cocci": ["lock_imbalance.cocci", "rcu_split_decision.cocci",
+                  "atomic_check_then_act.cocci", "lock_scope_gap.cocci",
+                  "missing_memory_barrier.cocci"],
         "joern": False,
         "codeql": None,
         "sinks": [],
     },
     "CWE-367": {
         "smt": "check-toctou",
-        "cocci": "toctou_stat_open.cocci",
+        "cocci": ["toctou_stat_open.cocci", "double_fetch.cocci",
+                  "toctou_check_use.cocci"],
         "joern": False,
         "codeql": None,
         "sinks": [],
@@ -456,7 +465,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # leg).
     "CWE-667": {
         "smt": "check-lock-discipline",
-        "cocci": "lock_imbalance.cocci",
+        "cocci": ["lock_imbalance.cocci", "callback_under_lock.cocci"],
         "joern": False,
         "codeql": None,
         "sinks": [],
@@ -465,7 +474,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # chain, see lock_region.LOCK_REGION_CWES) adjudicates the
     # callback-invoked-while-lock-held shape; blocking-call-under-lock
     # stays typestate territory.
-    "CWE-833": {"smt": None, "cocci": None, "joern": False,
+    "CWE-833": {"smt": None, "cocci": "lock_order_violation.cocci", "joern": False,
                 "codeql": None, "sinks": []},
     # Authentication / authorisation
     "CWE-287": {
@@ -535,7 +544,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # Integer narrowing
     "CWE-681": {
         "smt": "check-integer-narrowing",
-        "cocci": "sign_extension_widen.cocci",
+        "cocci": ["sign_extension_widen.cocci", "uid_truncation.cocci"],
         "joern": False,
         "codeql": "cpp/integer-overflow-tainted",
         "sinks": [],
@@ -544,7 +553,8 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # (narrowing SMT verb + sign-extension Coccinelle rule).
     "CWE-195": {
         "smt": "check-integer-narrowing",
-        "cocci": "sign_extension_widen.cocci",
+        "cocci": ["sign_extension_widen.cocci",
+                  "negative_errno_unsigned_return.cocci"],
         "joern": False,
         "codeql": "cpp/integer-overflow-tainted",
         "sinks": [],
@@ -572,7 +582,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # review's preconditions and is CWE-independent by design.
     "CWE-908": {
         "smt": None,
-        "cocci": None,
+        "cocci": ["copy_to_user_uninit.cocci", "init_after_register.cocci"],
         "joern": True,
         "codeql": "cpp/uninitialized-local",
         "sinks": ["memcpy", "memmove", "bcopy", "copy_to_user",
@@ -1138,6 +1148,168 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     "CWE-789": {
         "smt": None,
         "cocci": None,
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Stack address escape — return or assignment of a local array's
+    # address to a pointer that outlives the function scope; the
+    # dual-layer model rule (the stack_return detector's syntactic
+    # corroboration leg).
+    "CWE-562": {
+        "smt": None,
+        "cocci": "stack_addr_escape.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Compiler removal of security-critical code — the dead-store
+    # erasure shape: memset immediately before free, which the compiler
+    # may remove as a dead write.
+    "CWE-14": {
+        "smt": None,
+        "cocci": "dead_memset_free.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Improper null termination — strncpy without subsequent NUL
+    # assignment, followed by a string read that assumes termination.
+    "CWE-170": {
+        "smt": None,
+        "cocci": "strncpy_no_nul.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Creation of chroot jail without changing working directory —
+    # chroot() without chdir("/") leaves CWD outside the new root.
+    "CWE-243": {
+        "smt": None,
+        "cocci": "chroot_no_chdir.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Improper clearing of heap memory before release — secret-named
+    # buffers freed without recognised clearing (sensitive_data_leak).
+    "CWE-244": {
+        "smt": None,
+        "cocci": "sensitive_data_leak.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Incorrect check of function return value — IS_ERR used where
+    # PTR_ERR is needed (boolean vs errno).
+    "CWE-253": {
+        "smt": None,
+        "cocci": "is_err_not_ptr_err.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Signal handler race condition — async-signal-unsafe calls
+    # (stdio, allocator) inside registered signal handlers.
+    "CWE-364": {
+        "smt": None,
+        "cocci": "signal_handler_unsafe.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Exposure of file descriptor to unintended control sphere —
+    # socket/accept without close-on-exec, risking fd inheritance
+    # across fork/exec.
+    "CWE-403": {
+        "smt": None,
+        "cocci": "socket_no_cloexec.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Improper resource shutdown or release — popen stream closed with
+    # fclose instead of pclose (child process status lost, possible
+    # zombie).
+    "CWE-404": {
+        "smt": None,
+        "cocci": "popen_fclose.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Incorrect pointer scaling — double sizeof in allocation or
+    # stride expressions (repeated width factor).
+    "CWE-468": {
+        "smt": None,
+        "cocci": "double_sizeof.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Use of potentially dangerous function — inet_ntoa double call
+    # with shared static buffer (both pointers alias the same storage).
+    "CWE-676": {
+        "smt": None,
+        "cocci": "inet_ntoa_double_call.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Function call with incorrect order of arguments — double
+    # byte-order conversion that cancels out (identity pair).
+    "CWE-683": {
+        "smt": None,
+        "cocci": "double_byteswap.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Function call with incorrect argument type — va_arg extraction
+    # with an unpromoted type (char, short, float before default
+    # promotion).
+    "CWE-686": {
+        "smt": None,
+        "cocci": "va_arg_mismatch.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Function call with incorrect variable or reference as argument —
+    # fcntl descriptor/status flag domain confusion (F_SETFD with
+    # status flags or F_SETFL with descriptor flags).
+    "CWE-688": {
+        "smt": None,
+        "cocci": "fcntl_flag_domain.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Incorrect permission assignment for critical resource — open
+    # with O_CREAT/O_TMPFILE but no mode argument.
+    "CWE-732": {
+        "smt": None,
+        "cocci": "open_creat_no_mode.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Free of pointer not at start of buffer — deallocation of an
+    # interior pointer (pointer arithmetic at free site).
+    "CWE-761": {
+        "smt": None,
+        "cocci": "free_nonbase_ptr.cocci",
+        "joern": False,
+        "codeql": None,
+        "sinks": [],
+    },
+    # Multiple locks of a critical resource (deadlock class) —
+    # sleeping allocation under spinlock and sleep/wait calls in
+    # spinlock scope.
+    "CWE-764": {
+        "smt": None,
+        "cocci": ["gfp_kernel_under_spinlock.cocci",
+                  "sleep_under_spinlock.cocci"],
         "joern": False,
         "codeql": None,
         "sinks": [],

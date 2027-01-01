@@ -250,8 +250,10 @@
     "core/dataflow/tests/test_sanitizer_cut_parity.py": "620995a93b300c89e48f0bc11859e8e551a797dc6817fdffa25edf2336a1aeb4",
     "core/dataflow/tests/test_sourceless_module_origin.py": "a7cea00b8910ca29aab985473744c7546d7f031cb49635940861f0562446a0b7",
     "core/detectors/tests/test_compiler.py": "e0d87fffcbd4ad7675401b58eb401a61eb24c72060d0e8b2bbf517d3581cf56e",
+    "core/detectors/tests/test_lifetime_analyzer_integration.py": "7877d79bd7d30719b815317537e2cfda116bb91b1ca85186d930a0896a4709a3",
     "core/detectors/tests/test_python_sql.py": "cde1c0de282f646f13e543286a0477013d255aa9d752ee48e4cf6b210984df70",
     "core/detectors/tests/test_scalar_aliasing.py": "356ca1d489b6f90256bf866ccd505384dfbd3c609e6c1ab2af9d702eac1a04a9",
+    "core/detectors/tests/test_uninit_analyzer_integration.py": "5e9b1a8ea3716902b52c5ce9ac2c23d3545b8682c99d4f39421a9cce0f335e53",
     "core/domains/tests/test_public_suffix.py": "45474cd026bbb20da7130c56b9178384039aeb02d7225b70b45358456998cb83",
     "core/engagement/tests/conftest.py": "00f05b606aa4c3b2a652cad6f98cfef14022c5056395a38750c296012985ed9d",
     "core/engagement/tests/test_report.py": "302b6f4dfffd39ebfe2a3b432f4311c340cd990ce0a9081bf685b6eb1e58b1be",
@@ -13342,6 +13344,114 @@
       "purpose": "Give a Python child 60 seconds to check that the compiler can create temporary files when the parent's scratch directory is private."
     },
     {
+      "index": 7604,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "",
+      "signature": "51a0b42919e131e40556260f13a74c8dab0555e016a1b05f2933d807d3a533ba",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7605,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_double_free_selected_as_cwe_415",
+      "signature": "0d7ed65fc27b2ddf6501834828cdbc06d3f5619eb511a63c32fc5c9894ad500b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7606,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_leak_selected_as_cwe_401",
+      "signature": "55b6c6f74e5d85a4b611b32f60cbc67ef9ec22f769d82ef5661fd4abf7ec2c7f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7607,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_null_deref_selected_as_cwe_476",
+      "signature": "0b8ce8515e66186cc8336bab928be7a3009391c635e64ade285cd63722a16c8c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7608,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_safe_code_skipped",
+      "signature": "8d35086ab4e4965dda92823c054dfd3f75004b61f9df1f110919e497e7d00df9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7609,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_uaf_selected_as_cwe_416",
+      "signature": "7042aecd9acf81957f08538098ecc4899221440a26584a8f77f502692de483a4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7610,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_double_free",
+      "signature": "0d7ed65fc27b2ddf6501834828cdbc06d3f5619eb511a63c32fc5c9894ad500b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7611,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_memory_leak",
+      "signature": "55b6c6f74e5d85a4b611b32f60cbc67ef9ec22f769d82ef5661fd4abf7ec2c7f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7612,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_null_dereference",
+      "signature": "0b8ce8515e66186cc8336bab928be7a3009391c635e64ade285cd63722a16c8c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7613,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_safe_code_no_lifetime_warnings",
+      "signature": "8d35086ab4e4965dda92823c054dfd3f75004b61f9df1f110919e497e7d00df9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7614,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_use_after_free",
+      "signature": "7042aecd9acf81957f08538098ecc4899221440a26584a8f77f502692de483a4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7615,
+      "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
+      "scope": "_run_analyzer",
+      "signature": "5006bf4f32741fe8220d7043a87eebd3483b7ac6ea13e4289450acd499936db3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the lifetime analyser selects correct CWE candidates from real compiler diagnostics."
+    },
+    {
       "index": 1906,
       "path": "core/detectors/tests/test_python_sql.py",
       "scope": "test_two_source_batch_uses_one_marker_and_one_native_scan.transport",
@@ -13358,6 +13468,87 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give Clang 60 seconds to read the sample source and return its syntax tree as JSON without building a program."
+    },
+    {
+      "index": 7616,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "",
+      "signature": "51a0b42919e131e40556260f13a74c8dab0555e016a1b05f2933d807d3a533ba",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7617,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_initialised_code_skipped",
+      "signature": "961493e7abc0e6dcda98471a8a1e625b9236334801270de13910e606c423361d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7618,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_uninit_selected_as_cwe_457",
+      "signature": "fd61f3986da0c775658264186df0b185f478565d8a056176a77741e0988478cf",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7619,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_memset_initialised_no_warning",
+      "signature": "92849b0f30ca5a4fa6602dfb3527f8fec91876bf752955629b4e672f444a5141",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7620,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_properly_initialised_no_warning",
+      "signature": "961493e7abc0e6dcda98471a8a1e625b9236334801270de13910e606c423361d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7621,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_uninit_local_in_conditional",
+      "signature": "d6c8cfdfab13a1bd4ef5bd76d8abf1c1d752bddc45b7f33a9c423a83da34caa7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7622,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_uninit_local_return",
+      "signature": "fd61f3986da0c775658264186df0b185f478565d8a056176a77741e0988478cf",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7623,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_uninit_struct_member",
+      "signature": "08fd27e7a8216b3caf069f7c1a248d6dd86932e2e48003cfb0373dfb99f83cde",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
+    },
+    {
+      "index": 7624,
+      "path": "core/detectors/tests/test_uninit_analyzer_integration.py",
+      "scope": "_run_analyzer",
+      "signature": "5006bf4f32741fe8220d7043a87eebd3483b7ac6ea13e4289450acd499936db3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Integration tests run GCC -fanalyzer against C snippets to verify the uninit analyser selects correct CWE-457 candidates from real compiler diagnostics."
     },
     {
       "index": 1908,

@@ -300,6 +300,7 @@
     "packages/static-analysis/tests/test_compiler_overlap.py": "405cbedb3cab01ec4881bcca25962bb201fa5e89d7325c9600294cd53f094d62",
     "packages/static-analysis/tests/test_compiler_scan.py": "de26b31e9c99fef33c5a340771d30ce3bbfe91427b1b4248e3141e47d4e0941c",
     "packages/static-analysis/tests/test_compiler_stack_return.py": "6c5293f704d1194510790757eba679a9cdeb671924f495ec9bb0229707d25202",
+    "packages/static-analysis/tests/test_lifetime_e2e.py": "4fe903fe312aaedd509d06ac03dd0c71163f06e57467c083bfbd75246e53c4c9",
     "packages/static-analysis/tests/test_pack_applicability.py": "f3ab9f5ac6fff7132d925ea4436e2dc584e603b59c2aab5d01cf94e41a977a28",
     "packages/static-analysis/tests/test_pack_order.py": "3af9b01a4d903ae494d0798613ddc4649052043fe3f52be53ec7f306e62a5f53",
     "packages/static-analysis/tests/test_python_sql_stage.py": "12dc14041dff69dd6a36e225fcc2cb37bc8b12e17df845706c0fa18d145e6a7a",
@@ -12525,6 +12526,24 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the compiler fixture with the selected directory, timeout and output settings and return its status."
+    },
+    {
+      "index": 7645,
+      "path": "packages/static-analysis/tests/test_lifetime_e2e.py",
+      "scope": "",
+      "signature": "445f59d02ac135359a6407b88c3ebfa9b01832f037f7eafac4d4b382f1557cf4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "End-to-end tests exercise the full scan_target pipeline with lifetime analysis enabled, verifying that corroborated findings surface through the complete detector chain."
+    },
+    {
+      "index": 7646,
+      "path": "packages/static-analysis/tests/test_lifetime_e2e.py",
+      "scope": "_real_sandbox_run",
+      "signature": "36f22038f40e291aa1146ed93454ae9b84c23aa7bed464837ec16eae16acfee2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "End-to-end tests exercise the full scan_target pipeline with lifetime analysis enabled, verifying that corroborated findings surface through the complete detector chain."
     },
     {
       "index": 6272,

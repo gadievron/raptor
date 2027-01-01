@@ -59,7 +59,7 @@
     "engine/coccinelle/tests/test_snprintf_truncation_boundary_rule.py": "2106ef1e12e5dfe24154ed38db2bc5f21790883a0cee8fe91be41597a6e6eb39",
     "engine/coccinelle/tests/test_socket_no_cloexec_rule.py": "a773e91835ac7f16031972c4d5af7ab2ed8e9b8f3e3d8524021a51e200dd06dc",
     "engine/coccinelle/tests/test_stack_addr_escape_rule.py": "43873d9ae59f1991d741c993f1214c3a39b78d1807b891c6f4ccc722842bc67d",
-    "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py": "09b056789534dfef18232e7be6f606cf4b7218d2ef7af3ae69b61c86f9b05106",
+    "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py": "f2b5fe6cafa3f6a2fc7596a896cdc0f05fb4c38293280295c6f6d590de25badc",
     "engine/coccinelle/tests/test_strncpy_no_nul_rule.py": "49b5d201dcc7c64292577c73d294f6c71c81f23b0d93a25f79904da25505d839",
     "engine/coccinelle/tests/test_teardown_lifetime_rule.py": "e5b819dd4f13cf20d7016955773b1cc86c5f5b7fe3900b3ad699b61bbb079aac",
     "engine/coccinelle/tests/test_toctou_check_use_rule.py": "c0c8ff5569ed77b44d4cef36ae11a216a7d2b3dc930e43db0def70ae7e24c6f1",
@@ -85,6 +85,7 @@
     "engine/semgrep/tests/test_cache_member_budget.py": "25d7184dd127dc1981986cc360b0333bddda9a249036abd52743f052eea6c461",
     "engine/semgrep/tests/test_cache_packs.py": "d7fc41749bcc6b2efed89b1e9d5898b61ab2c7d4dbfb522c44522e1a142c48a9",
     "engine/semgrep/tests/test_command_sanitizer_precision.py": "6f0fe21fe983981b05437c46e0b600bcc12e699de06b18963eb70be656b2517e",
+    "engine/semgrep/tests/test_format_string_taint.py": "d5c96b9ca8a15ded174256ffa609d17b031101b1030de8eb80bf009885bf5f58",
     "engine/semgrep/tests/test_go_command_argument_precision.py": "8b950daa6f474e1c512fb99293db5627dada0ff0ccba5e65190b7abe7f40206e",
     "engine/semgrep/tests/test_go_narrowing_precision.py": "f79e22cff7f75e59b6a39af6398b98864e0e00ade9f67e0a85d570c12aa752d1",
     "engine/semgrep/tests/test_hazmat_iv_precision.py": "a2bb97ab484f6c692992383e1ebb19bb890c91d2bd2c843a2ca04f0021109e0c",
@@ -4522,6 +4523,96 @@
       "purpose": "Give the checker two minutes to read the strncpy() call sample. Compare the matches with the expected result."
     },
     {
+      "index": 7625,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_alloca_not_flagged",
+      "signature": "5ce0398e2c538be9db71b256b6f1a4eabb20ddc9a3678f1942918bff7993147a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7626,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_global_array_not_flagged",
+      "signature": "c6018e0577ffe76a38fcf352c15af51a1a1f7b72dd41cd96ffdf3ea69a1d84fb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7627,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_sprintf_dynamic_format_flagged",
+      "signature": "407274cac7971750c9b1dc0ab40a868ada9d35d84f75192e0baeb1deff5f1a5c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7628,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_sprintf_mixed_bounded_and_nonstring",
+      "signature": "07cbd897b66c590ec427727f070e8a3ebbeab10b4308ab9cfc4f92820470d587",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7629,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_sprintf_precision_bounded_not_flagged",
+      "signature": "5b27b823a020862df556a1a272b436d1f0a21d9b8e4f74e561e15d8e370ad182",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7630,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_sprintf_precision_with_flags_not_flagged",
+      "signature": "1572e4b049d801bd832d3c6c44b5d0a6363a7500d71055dc179ac6b44250e442",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7631,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_sprintf_width_only_is_flagged",
+      "signature": "a1c3b5ebdb0b5d779415627a912bb48716115b79dae65bf5623e9de5311356ce",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7632,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_strcat_in_loop",
+      "signature": "dbb61072df8507d21421c1d2549e4d6c1bd45de62f4f0438a692f097aca054e0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7633,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_strcpy_from_argv",
+      "signature": "58f97019fe898bfa5f4acac3f1b440e7f372059521b33279835ca317ca9080d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
+      "index": 7634,
+      "path": "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py",
+      "scope": "TestStrcpyFixedBuffer.test_struct_member_not_flagged",
+      "signature": "21934428668fae38c8f0f3a25de72dbc8f692e70744ae130b17cb631b0eb5d72",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Coccinelle against C snippets to verify the strcpy_fixed_buffer rule correctly identifies unsafe buffer copies and distinguishes width from precision in sprintf."
+    },
+    {
       "index": 4778,
       "path": "engine/coccinelle/tests/test_strncpy_no_nul_rule.py",
       "scope": "TestNegatives.test_manual_nul_then_use_does_not_fire",
@@ -6086,6 +6177,96 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Run the nested expression samples with a 180-second timeout and check the reported results for each rule family."
+    },
+    {
+      "index": 7635,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_argv_to_printf_flagged",
+      "signature": "d5a552d55f4c01f9f69ec319c5a9c9ae9dce8ee733028dd21d841aa7a25e993a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7636,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_argv_to_snprintf_format_flagged",
+      "signature": "c23acc258e0aba299bb0a69e6da100435d7b9bb2ad90a15fef232a677f04a0e1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7637,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_fgets_buffer_to_syslog_known_fn",
+      "signature": "4e2e8775d88dd87c1bd7dccc03a4b0c4e83e517eb55a857f7884aac14a2c737d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7638,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_fgets_return_to_printf_flagged",
+      "signature": "cbd02e3e53d5ba6ff988b836b7c1db88279a2468a5dc91e46e4bda3c8ff23403",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7639,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_getenv_to_printf_flagged",
+      "signature": "9fa14719989f9963e9566bb8a3a9473c775a7f3c2ed28698ca79c4bd60e88809",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7640,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_literal_format_not_flagged",
+      "signature": "ce3f6c2e649c98a84b3ee9f0deae8010dd7a6b2b065d65e49ae8ff1fd56cb947",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7641,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_local_string_no_taint",
+      "signature": "ce8f41015e890720dbf160b58ee2ec908af2a97130b00ff42ad2fca9a10de659",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7642,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_recv_buffer_to_sprintf_known_fn",
+      "signature": "bf86ccfc21c5ffb7d2cbd8aa55abf5110f43fcafd1b6fefe98577875fe447335",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7643,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "TestFormatStringTaint.test_snprintf_literal_format_not_flagged",
+      "signature": "87db3e7cc6de8c4341164f7aacee91d66ef735718101749c78c05e3a800f13ca",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
+    },
+    {
+      "index": 7644,
+      "path": "engine/semgrep/tests/test_format_string_taint.py",
+      "scope": "_run",
+      "signature": "ab41e4d2c996facd23a2580dd83e33c525338be7bf32013831a93e5ee36598ae",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Tests run Semgrep against C snippets to verify the format-string-taint rule correctly identifies tainted user input reaching printf-family format arguments."
     },
     {
       "index": 4952,

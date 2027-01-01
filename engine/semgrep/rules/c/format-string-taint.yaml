@@ -1,0 +1,115 @@
+# raptor: confirm-only
+# Taint-only: a matching source->sink flow is a candidate; the format
+# provenance and attacker-reachable path need independent review.
+# Complements format_string.cocci (which catches non-literal formats
+# structurally) with data-flow tracking from input sources.
+rules:
+  # CWE-134: attacker-controlled format string -- taint from common
+  # C input sources to printf-family format arguments.
+  #
+  # The Coccinelle rule format_string.cocci already catches non-literal
+  # format arguments structurally. This rule adds taint tracking: it
+  # fires only when data flows from an external input source to the
+  # format position, even through intermediate variables, struct fields
+  # and function returns.
+  #
+  # Known FP modes:
+  #   - Validation that bounds or allowlists the input before use as
+  #     format is invisible to taint mode; the match survives.
+  #   - Format wrappers (custom_printf(fmt, ...)) are not sinks here;
+  #     only standard library calls are covered.
+  # Known FN modes:
+  #   - Buffer-parameter sources (fgets, recv, read, fread, recvfrom,
+  #     recvmsg) taint the buffer via an out-parameter, not via
+  #     the return value. Semgrep C taint tracks return values, so
+  #     these sources only fire when the return value itself flows to
+  #     a format argument (fgets returns the buffer pointer; recv
+  #     returns a byte count). The buffer contents are not tainted.
+  #     This is the primary FN gap; the Coccinelle format_string
+  #     rule catches the structural pattern regardless.
+  #   - Taint through indirect calls, callbacks, or thread-local
+  #     storage is invisible to intraprocedural taint.
+  #   - Custom input sources (application-specific read wrappers)
+  #     are not modelled as sources.
+  - id: raptor.c.format-string-taint.printf-family
+    mode: taint
+    languages: [c]
+    severity: HIGH
+    message: >
+      Candidate: data from an external input source reaches a
+      printf-family format argument. If the attacker controls
+      the format string, they can read stack contents (%x) or
+      write to arbitrary memory (%n). Review the data flow and
+      confirm attacker reachability (CWE-134).
+    pattern-sources:
+      - pattern-either:
+          - pattern: argv[$IDX]
+          - pattern: getenv(...)
+          - pattern: fgets($BUF, $SZ, $STREAM)
+          - pattern: fread($BUF, $ELEM, $COUNT, $STREAM)
+          - pattern: read($FD, $BUF, $SZ)
+          - pattern: recv($SOCK, $BUF, $SZ, $FLAGS)
+          - pattern: recvfrom($SOCK, $BUF, $SZ, ...)
+          - pattern: recvmsg($SOCK, $MSG, $FLAGS)
+          - pattern: gets($BUF)
+          - pattern: scanf($FMT, ...)
+          - pattern: fscanf($STREAM, $FMT, ...)
+          - pattern: sscanf($SRC, $FMT, ...)
+    pattern-sinks:
+      # Group 1: format is first argument
+      - patterns:
+          - pattern: printf($FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: vprintf($FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: wprintf($FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: warn($FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: warnx($FMT, ...)
+          - focus-metavariable: $FMT
+      # Group 2: format is second argument
+      - patterns:
+          - pattern: fprintf($FILE, $FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: sprintf($DST, $FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: syslog($PRI, $FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: dprintf($FD, $FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: err($CODE, $FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: errx($CODE, $FMT, ...)
+          - focus-metavariable: $FMT
+      # Group 3: format is third argument
+      - patterns:
+          - pattern: snprintf($DST, $SZ, $FMT, ...)
+          - focus-metavariable: $FMT
+      - patterns:
+          - pattern: vsnprintf($DST, $SZ, $FMT, ...)
+          - focus-metavariable: $FMT
+    pattern-sanitizers:
+      - pattern-either:
+          # Formatting into a fresh buffer with a LITERAL format is not
+          # a format-string vuln -- the tainted data is an argument, not
+          # the format. These clear taint on the destination buffer.
+          - pattern: snprintf($DST, $SZ, "...", ...)
+          - pattern: sprintf($DST, "...", ...)
+    metadata:
+      cwe:
+        - "CWE-134: Use of Externally-Controlled Format String"
+      confidence: MEDIUM
+      category: security
+      technology: [c]
+      subcategory: [audit]
+      tags: ["security", "c", "format-string", "taint"]
