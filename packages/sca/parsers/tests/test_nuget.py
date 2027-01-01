@@ -470,6 +470,61 @@ def test_classify_version_spec_shape_unchanged() -> None:
     assert pin is PinStyle.RANGE and bare == "1.0"
 
 
+@pytest.mark.parametrize(("spec", "version", "encoded", "floor", "ceiling"), [
+    ("[1.0,2.0]", "1.0", "1.0", "1.0", "2.0"),
+    ("(1.0, 2.0]", "2.0", "2.0", "1.0", "2.0"),
+    ("(1.0, 2.0)", "(1.0, 2.0)", "%281.0%2C%202.0%29", "1.0", "2.0"),
+    ("(1.0,)", "(1.0,)", "%281.0%2C%29", "1.0", None),
+    ("(,2.0)", "(,2.0)", "%28%2C2.0%29", None, "2.0"),
+])
+def test_manifest_interval_endpoints(
+    tmp_path: Path, spec: str, version: str, encoded: str,
+    floor: str | None, ceiling: str | None,
+) -> None:
+    (tmp_path / ".git").mkdir()
+    central = _write(
+        tmp_path,
+        '<Project><PropertyGroup><ManagePackageVersionsCentrally>true'
+        '</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup>'
+        f'<GlobalPackageReference Include="Global" Version="{spec}"/>'
+        '</ItemGroup></Project>',
+        "Directory.Packages.props",
+    )
+    project = _write(
+        tmp_path,
+        '<Project><ItemGroup><PackageReference Include="Inline" '
+        f'PrivateAssets="all" Version="{spec}"/></ItemGroup></Project>',
+        "App.csproj",
+    )
+    config = _write(
+        tmp_path, f'<packages><package id="Legacy" version="{spec}"/></packages>',
+        "packages.config",
+    )
+    deps = {d.name: d for d in parse_msbuild_project(project)}
+    assert deps["Inline"].scope == "build"
+    assert deps["Inline"].source_extra["origin"] == "inline_version"
+    assert deps["Global"].source_extra["origin"] == "cpm_global"
+    assert deps["Global"].source_extra["resolved_in"] == str(central)
+    (legacy,) = parse_packages_config(config)
+    for dep in (deps["Inline"], deps["Global"], legacy):
+        assert dep.pin_style is PinStyle.RANGE
+        assert (dep.version_floor, dep.version_ceiling) == (floor, ceiling)
+        assert dep.version == version
+        assert dep.purl == f"pkg:nuget/{dep.name}@{encoded}"
+
+
+@pytest.mark.parametrize("spec", ["(1.0]", "$(PackageVersion)", "(1,2,3)"])
+def test_unknown_spec_keeps_verbatim_purl(tmp_path: Path, spec: str) -> None:
+    config = _write(
+        tmp_path, f'<packages><package id="Foo" version="{spec}"/></packages>',
+        "packages.config",
+    )
+    (dep,) = parse_packages_config(config)
+    assert dep.pin_style is PinStyle.UNKNOWN
+    assert dep.version == spec
+    assert dep.purl == f"pkg:nuget/Foo@{spec}"
+
+
 # ---------------------------------------------------------------------------
 # packages.config — legacy
 # ---------------------------------------------------------------------------

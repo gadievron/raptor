@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from urllib.parse import quote
 
 # ``_ET`` kept for its ``ParseError`` exception type — defusedxml
 # raises the stdlib's ParseError subclass on malformed XML, so
@@ -277,6 +278,14 @@ def parse_msbuild_project(path: Path) -> list[Dependency]:
     return out
 
 
+def _manifest_purl(name: str, version: str, pin_style: PinStyle) -> str:
+    # Only a literal interval retained as a fallback can still contain
+    # a comma after RANGE normalization. Leave unknown specs untouched.
+    if pin_style is PinStyle.RANGE and "," in version:
+        version = quote(version, safe="")
+    return build_purl(_PURL_TYPE, name, version)
+
+
 def _build_msbuild_dep(
     *, name: str, version: str, scope: str, declared_in: Path,
     source_extra: dict | None = None,
@@ -309,7 +318,7 @@ def _build_msbuild_dep(
     ``cpm_global`` deps round-trip through the csproj rewriter, which
     finds no ``Version=`` attribute and emits no patch.
     """
-    purl = build_purl(_PURL_TYPE, name, version)
+    purl = _manifest_purl(name, version, pin_style)
     extra = dict(source_extra) if source_extra else {}
     extra["origin"] = source_origin
     if resolved_in is not None:
@@ -551,7 +560,7 @@ def parse_packages_config(path: Path) -> list[Dependency]:
         floor, ceiling = _spec_corridor(version)
         if normalised is not None:
             version = normalised
-        purl = build_purl(_PURL_TYPE, name, version)
+        purl = _manifest_purl(name, version, pin_style)
         dep = Dependency(
             ecosystem=ECOSYSTEM,
             name=name,
@@ -718,10 +727,9 @@ def _classify_version_spec(spec: str | None) -> tuple[PinStyle, str | None]:
             if lv and lb == "[" and ub == "]":
                 return PinStyle.EXACT, lv
             return PinStyle.UNKNOWN, None
-        # Range form. Pick the lower bound's bare version when present;
-        # else the upper (only when inclusive — an exclusive upper
-        # bound is outside the range).
-        if lv:
+        # Prefer an included lower endpoint, then an included upper
+        # endpoint. With neither, callers retain the original interval.
+        if lv and lb == "[":
             bare = lv
         elif uv and ub == "]":
             bare = uv
