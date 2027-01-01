@@ -204,7 +204,7 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
             _knowledge_checkpoint_requirement="required", _knowledge_checkpoint_policy="bc63-core-v1",
             inventory=selected_inventory, models=["gpt-4o"], max_workers=1,
             resume=False, cross_run_import=True, verdict_reuse=reuse,
-            prefilter=False, triage=False, pre_scan=False, validate=False,
+            prefilter=False, triage=False,  validate=False,
             immediate_verify=False, sweep_validate_findings=False, max_refinements=0,
             deepen_suspicious=False, open_discovery=False, sage_recall=False, iris=False,
             library_replay=False, enable_session_context=False, propagate_constraints=False,

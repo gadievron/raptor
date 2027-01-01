@@ -79,7 +79,7 @@ def test_actual_maintained_binary_pipeline_report_and_retirement(
         config=original_build(*args,**kwargs)
         config._knowledge_checkpoint_requirement='required'
         config._knowledge_checkpoint_policy='bc63-core-v1'
-        for name in ('prefilter','triage','pre_scan','iris','library_replay','enable_session_context',
+        for name in ('prefilter','triage','iris','library_replay','enable_session_context',
                      'propagate_constraints','open_discovery','rank_gaps','sweep_validate_findings',
                      'immediate_verify','automatic_witnesses','dynamic_validation','sage_recall','clean_check'):
             setattr(config,name,False)

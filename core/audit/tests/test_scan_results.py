@@ -90,7 +90,7 @@ def test_a_new_database_is_scanned_again(scanned, tmp_path):
 
 def test_other_results_do_not_prevent_the_repeated_scan(scanned, tmp_path):
     target, out, _database_before = scanned
-    save_source_state(_sarif(out / "scan" / "semgrep_prescan_root.sarif", "other.c", tool="semgrep"),
+    save_source_state(_sarif(out / "scan" / "semgrep_rules.sarif", "other.c", tool="semgrep"),
                       target, started_ns=2 ** 63)
     new = _database(tmp_path, target, "two")
     cache, _earlier, again = _resume(target, out, [new])
@@ -120,16 +120,14 @@ def test_results_of_the_starting_command_are_read_and_recorded(audit):
     _sarif(out / "scan" / "combined.sarif", "alert.c", "other.c", tool="semgrep")
     cache, earlier, _again = _resume(target, out, resumed=False)
     assert cache.lookup("alert.c") and not earlier.message()
-    assert not earlier.baseline_needed(cache)
     (target / "alert.c").write_text("int f(void) { return 1; }\n")
     cache, earlier, _again = _resume(target, out)
     assert not cache.lookup("alert.c") and cache.lookup("other.c")
-    assert earlier.baseline_needed(cache)
 
 
 def test_a_file_edited_while_semgrep_ran_is_not_recorded(audit):
     target, out = audit
-    path = _sarif(out / "scan" / "semgrep_prescan_root.sarif", "alert.c", tool="semgrep")
+    path = _sarif(out / "scan" / "semgrep_rules.sarif", "alert.c", tool="semgrep")
     save_source_state(path, target, started_ns=1)
     assert json.loads((out / "scan" / STATE_FILE).read_text())[path.name]["files"] == {}
 

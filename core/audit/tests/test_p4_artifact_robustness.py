@@ -7,8 +7,6 @@
   format_evaluation; fp_rate divided by ALL graded rows including
   clean/dormant (understated); a list-shaped graded findings file
   crashed _load_findings.
-- pre_scan: scope labels collapsed ``/`` to ``_`` so scopes ``a/b``
-  and ``a_b`` collided on one SARIF filename (last write wins).
 """
 
 from __future__ import annotations
@@ -88,21 +86,6 @@ class TestMeasurementRobustness:
         )
         result = evaluate_run(tmp_path, [])
         assert result.total_findings == 1
-
-
-class TestPreScanScopeLabels:
-    def test_slash_and_underscore_scopes_do_not_collide(self, tmp_path):
-        from core.audit.pre_scan import _scan_targets
-        (tmp_path / "a" / "b").mkdir(parents=True)
-        (tmp_path / "a_b").mkdir()
-        labels = [lab for lab, _ in _scan_targets(tmp_path, ["a/b", "a_b"])]
-        assert len(set(labels)) == 2
-
-    def test_plain_scope_label_stays_readable(self, tmp_path):
-        from core.audit.pre_scan import _scan_targets
-        (tmp_path / "src").mkdir()
-        labels = [lab for lab, _ in _scan_targets(tmp_path, ["src"])]
-        assert labels == ["src"]
 
 
 class TestSharedPrepSourceTexts:

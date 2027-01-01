@@ -2,7 +2,7 @@
 (core.audit.decomp_sweep).
 
 Hermetic: semgrep is stubbed through the ``run_rule_fn`` injection
-point (the pre_scan convention), the RE database is a synthetic
+point, the RE database is a synthetic
 fixture, and decomp-tree conformance measurement — when the module
 exists on this tree — is stubbed so no sandboxed children spawn from
 a unit test.

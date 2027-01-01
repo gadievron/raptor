@@ -1,11 +1,11 @@
-"""Sibling-run SARIF discovery for /audit + bounded pre-scan fallback.
+"""Sibling-run SARIF discovery for /audit.
 
 In project mode every command gets its own run dir, so /audit never saw
 the SARIF a prior /scan or /agentic run produced —
 ``SarifCache.from_directory`` read only ``out_dir/scan``. These tests
 pin the sibling import (both run layouts, age/count bounds, per-file
-freshness gating), the prior-scan-hit priority boost, provenance in the
-evidence formatters, and the opt-in semgrep baseline pre-scan.
+freshness gating), the prior-scan-hit priority boost and provenance in
+the evidence formatters.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import os
 
 import pytest
 
-from core.audit.pre_scan import run_baseline_pre_scan
 from core.audit.sweep import (
     SarifCache,
     _annotate_sarif_result,
@@ -417,111 +416,15 @@ class TestEvidenceProvenance:
         assert "INJECTED" not in prose
 
 
-class TestPreScan:
-    class _Result:
-        def __init__(self, sarif="", findings=(), errors=()):
-            self.sarif = sarif
-            self.findings = list(findings)
-            self.errors = list(errors)
-
-    def test_writes_sarif_into_scan_dir(self, tmp_path):
-        target = tmp_path / "target"
-        target.mkdir()
-        rules = tmp_path / "rules"
-        rules.mkdir()
-        out = tmp_path / "out"
-
-        calls = []
-
-        def fake_run_rule(t, config, *, name="", timeout=0):
-            calls.append((t, config, name))
-            return self._Result(sarif=_sarif([_result()]), findings=[1])
-
-        written = run_baseline_pre_scan(
-            target, out, rules_dir=rules, run_rule_fn=fake_run_rule,
-        )
-        assert len(written) == 1
-        assert written[0].parent == out / "scan"
-        assert calls[0][0] == target.resolve()
-        assert calls[0][1] == str(rules)
-        # The cache picks it up through the normal path.
-        cache = SarifCache.from_directory(out)
-        assert cache.lookup("src/a.c")
-
-    def test_scope_containment(self, tmp_path):
-        target = tmp_path / "target"
-        (target / "sub").mkdir(parents=True)
-        rules = tmp_path / "rules"
-        rules.mkdir()
-
-        calls = []
-
-        def fake_run_rule(t, config, *, name="", timeout=0):
-            calls.append(t)
-            return self._Result(sarif=_sarif([_result()]))
-
-        run_baseline_pre_scan(
-            target,
-            tmp_path / "out",
-            scope=["sub", "../escape"],
-            rules_dir=rules,
-            run_rule_fn=fake_run_rule,
-        )
-        assert calls == [(target / "sub").resolve()]
-
-    def test_empty_sarif_writes_nothing(self, tmp_path):
-        target = tmp_path / "target"
-        target.mkdir()
-        rules = tmp_path / "rules"
-        rules.mkdir()
-
-        def fake_run_rule(t, config, *, name="", timeout=0):
-            return self._Result(sarif="", errors=["semgrep exploded"])
-
-        written = run_baseline_pre_scan(
-            target, tmp_path / "out",
-            rules_dir=rules, run_rule_fn=fake_run_rule,
-        )
-        assert written == []
-        assert not (tmp_path / "out" / "scan").exists()
-
-    def test_missing_rules_dir_skips(self, tmp_path):
-        target = tmp_path / "target"
-        target.mkdir()
-
-        def fake_run_rule(*a, **kw):  # pragma: no cover - must not run
-            raise AssertionError("should not be called")
-
-        assert (
-            run_baseline_pre_scan(
-                target,
-                tmp_path / "out",
-                rules_dir=tmp_path / "nope",
-                run_rule_fn=fake_run_rule,
-            )
-            == []
-        )
-
-
 class TestOrchestratorWiring:
-    def test_prep_imports_siblings_and_gates_pre_scan(self):
+    def test_prep_imports_siblings(self):
         import inspect
 
         from core.audit import orchestrator as orch_mod
 
         src = inspect.getsource(orch_mod._compute_audit_prep)
         assert "import_sibling_sarif" in src
-        assert "run_baseline_pre_scan" in src
-        assert "config.pre_scan and earlier_results.baseline_needed(sarif_cache)" in src
         assert "prior_scan_hit_keys=prior_scan_keys" in src
-
-    def test_config_default_off(self):
-        import inspect
-
-        from core.audit.orchestrator import OrchestratorConfig
-
-        sig = inspect.signature(OrchestratorConfig)
-        assert sig.parameters["pre_scan"].default is False
 
 
 if __name__ == "__main__":

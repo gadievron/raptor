@@ -212,9 +212,6 @@ class AuditPipelineOpts:
     domain_model_import: bool = True
     # Operator annotation reads.
     annotations_read: bool = True
-    # Opt-in (--pre-scan): bounded semgrep baseline pass when no scan
-    # SARIF exists in this run or any fresh sibling run.
-    pre_scan: bool = False
     # Caller-contract call-site digest in the review context
     # (--no-caller-contract-context to disable).
     caller_contract_context: bool = True
@@ -573,7 +570,6 @@ def _build_orchestrator_config(
         cross_run_import=opts.cross_run_import,
         domain_model_import=opts.domain_model_import,
         annotations_read=opts.annotations_read,
-        pre_scan=opts.pre_scan,
         caller_contract_context=opts.caller_contract_context,
         caller_contract_demotion=opts.caller_contract_demotion,
         schedule=opts.schedule,
@@ -692,7 +688,7 @@ def _run_audit_pipeline_selected(opts, selected_binary_backend, native_operation
         # postloop/report only. No clean/refine/deepen/auxiliary generation is
         # silently treated as native-supported by the binary input variant.
         for feature in ('clean_check','deepen_suspicious','prefilter','triage',
-                'pre_scan','iris','library_replay','enable_session_context',
+                'iris','library_replay','enable_session_context',
                 'propagate_constraints','open_discovery','rank_gaps',
                 'sweep_validate_findings','immediate_verify','automatic_witnesses',
                 'dynamic_validation','sage_recall','verdict_reuse','cross_run_import',

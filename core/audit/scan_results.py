@@ -156,8 +156,6 @@ class EarlierResults:
     unknown: set[str] = field(default_factory=set)
     #: Languages that CodeQL scans again.
     repeated: set[str] = field(default_factory=set)
-    #: The Semgrep baseline scan was made again for the same reason.
-    baseline_repeated: bool = False
 
     def _files(self) -> list[Path]:
         return sorted((self.out_dir / "scan").glob("*.sarif"))
@@ -172,10 +170,6 @@ class EarlierResults:
         for path in self._files():
             if path not in codeql:
                 self._read(cache, path)
-
-    def baseline_needed(self, cache: SarifCache) -> bool:
-        """Whether there is nothing to compare with, or an earlier scan is out of date."""
-        return bool(self.changed or self.unknown or not (cache or self.codeql_files()))
 
     def read_codeql(self, cache: SarifCache, databases: Iterable[str]) -> list[str]:
         """Read the results of the CodeQL pass; return the databases to scan now.
@@ -232,8 +226,6 @@ class EarlierResults:
         if self.repeated:
             parts.append(f"CodeQL scans again ({', '.join(sorted(self.repeated))}), because its "
                          "earlier results come from another database")
-        if self.baseline_repeated:
-            parts.append("the baseline scan was made again, because the source changed")
         if self.changed:
             parts.append(f"the earlier results of {len(self.changed)} changed file(s) are not used")
         if self.unknown:

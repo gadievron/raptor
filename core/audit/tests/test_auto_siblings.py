@@ -718,7 +718,7 @@ class TestCliWiring:
             "no_validate": False, "no_binary_oracle": False,
             "annotations_dir": None, "codeql_db": None,
             "dynamic": False, "no_dynamic": False,
-            "no_verdict_reuse": False, "pre_scan": False,
+            "no_verdict_reuse": False,
             "no_caller_contract_context": False,
             "no_caller_contract_demotion": False,
             "schedule": "cost", "no_on_demand_synthesis": False,

@@ -1106,12 +1106,6 @@ class OrchestratorConfig:
     # resolve fallback is suppressed and annotations_dir is cleared
     # at run start.
     annotations_read: bool = True
-    # Opt-in (--pre-scan): when NO scan SARIF exists — neither this
-    # run's scan/ dir nor any fresh sibling run — run one bounded
-    # semgrep baseline pass over the scoped target with RAPTOR's
-    # local rule library, so the SARIF corroboration channels have
-    # something to corroborate against.
-    pre_scan: bool = False
     # Caller-contract call-site digest in the review context for
     # teardown-named / pointer-param-dealloc functions
     # (--no-caller-contract-context to disable).  Context-only channel:
@@ -6512,35 +6506,6 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
             )
     except Exception:
         logger.debug("sibling SARIF import failed", exc_info=True)
-
-    # Opt-in bounded baseline pass when nothing exists to corroborate
-    # against.
-    if config.pre_scan and earlier_results.baseline_needed(sarif_cache):
-        try:
-            from .pre_scan import run_baseline_pre_scan
-
-            if run_baseline_pre_scan(
-                config.target_path,
-                config.out_dir,
-                scope=(
-                    config.scope
-                    if isinstance(config.scope, list)
-                    else ([config.scope] if config.scope else None)
-                ),
-            ):
-                earlier_results.baseline_repeated = bool(
-                    earlier_results.changed or earlier_results.unknown)
-                earlier_results.changed.clear()
-                earlier_results.unknown.clear()
-                sarif_cache = SarifCache()
-                earlier_results.read_other(sarif_cache)
-                if earlier_results.baseline_repeated:
-                    from .sweep import import_sibling_sarif
-                    import_sibling_sarif(
-                        sarif_cache, config.out_dir, config.target_path,
-                    )
-        except Exception:
-            logger.debug("baseline pre-scan failed", exc_info=True)
 
     if getattr(config, "codeql_db_future", None) is not None:
         # Run-start provisioning kicked off a background database

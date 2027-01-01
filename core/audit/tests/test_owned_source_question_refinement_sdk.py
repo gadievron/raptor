@@ -210,7 +210,7 @@ def test_native_owned_source_question_precedes_optional_refinement(sdk_clients,t
             study_concept_seeding=False,cross_entry='off',edges=False,open_discovery=False,rank_gaps=False,
             verdict_reuse=False,iris=False,sage_recall=False,library_replay=False,cross_run_import=False,
             domain_model_import=False,annotations_read=False,triage=False,vendored_triage=False,
-            prefilter_skip=False,pre_scan=False,on_demand_synthesis=False,immediate_verify=False)
+            prefilter_skip=False,on_demand_synthesis=False,immediate_verify=False)
         try:
             sys.setprofile(profile);threading.setprofile(profile)
             with isolated_audit_shutdown(orch):result=pipeline.run_audit_pipeline(opts)

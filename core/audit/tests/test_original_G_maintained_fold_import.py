@@ -24,7 +24,6 @@ class _StopBeforeWorkqueue(BaseException):
 def _only_fold_and_import(config):
     config.prefilter=False
     config.triage=False
-    config.pre_scan=False
     config.iris=False
     config.no_binary_oracle=True
     config.library_replay=False

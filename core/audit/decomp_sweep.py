@@ -63,9 +63,8 @@ SWEEP_RECORD_NAME = "decomp-sweep.json"
 #: Per-rule-file semgrep timeout over the whole tree. Lower and a
 #: large tree (the emitter allows up to 256 MiB) times out its rules
 #: into recorded errors; higher and a pathological rule can hold the
-#: post-loop phase for most of an hour per rule. 600s matches the
-#: order of the pre-scan's whole-target pass (900s) while keeping the
-#: capped worst case (32 rules) bounded.
+#: post-loop phase for most of an hour per rule. 600s keeps the capped
+#: worst case (32 rules) bounded.
 TREE_SWEEP_TIMEOUT_S = 600
 
 #: Rule-file cap per sweep. Lower and legitimately marked decomp-safe
@@ -512,8 +511,7 @@ def run_decomp_tree_sweep(
     gate refusal on a foreign tree/database, semgrep or its sandbox
     unavailable, no rules) produces a loud skip record.
 
-    ``run_rule_fn`` is test injection (same convention as
-    :mod:`core.audit.pre_scan`); production always resolves to
+    ``run_rule_fn`` is test injection; production always resolves to
     :func:`packages.semgrep.runner.run_rule`, whose default execution
     path is sandboxed — see the module docstring for why that is a
     hard requirement here, not hygiene.

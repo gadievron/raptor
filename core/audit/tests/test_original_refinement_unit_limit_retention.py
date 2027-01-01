@@ -95,7 +95,7 @@ def test_original_paid_assessment_survives_optional_refinement_unit_limit(
             open_discovery=False, rank_gaps=False, verdict_reuse=False, iris=False,
             sage_recall=False, library_replay=False, cross_run_import=False,
             domain_model_import=False, annotations_read=False, triage=False,
-            vendored_triage=False, prefilter_skip=False, pre_scan=False,
+            vendored_triage=False, prefilter_skip=False,
             on_demand_synthesis=False, immediate_verify=False)
         with isolated_audit_shutdown(orch):
             result = pipeline.run_audit_pipeline(opts)
