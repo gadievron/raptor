@@ -7,8 +7,7 @@ Pins:
   * Both library shapes (string shorthand + inline table).
   * ``version.ref`` resolution + missing-ref warning behaviour.
   * Plugin coordinate emission (gradle plugin marker artifact).
-  * Accessor → alias mapping (Gradle replaces ``-``/``_`` with
-    ``.``).
+  * Accessor → alias mapping preserves the original catalog key.
   * DSL integration — ``libs.spring.boot.starter`` accessor in
     build.gradle.kts resolves to the catalog entry.
 """
@@ -306,6 +305,40 @@ plugins {
     )
     assert d.version == "1.9.0"
     assert d.source_extra["origin"] == "gradle_catalog_plugin_ref"
+
+
+def test_dsl_preserves_mixed_separator_catalog_aliases(tmp_path: Path):
+    from packages.sca.parsers.gradle_dsl import parse
+
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "gradle").mkdir()
+    (tmp_path / "gradle" / "libs.versions.toml").write_text("""\
+[libraries]
+"my-http_client.core" = "com.example:client:1.2.3"
+
+[plugins]
+"my.build_tools-lint" = { id = "com.example.lint", version = "2.0" }
+""", encoding="utf-8")
+    script = tmp_path / "build.gradle.kts"
+    script.write_text("""\
+plugins {
+    alias(libs.plugins.my.build.tools.lint)
+}
+dependencies {
+    implementation(libs.my.http.client.core)
+}
+""", encoding="utf-8")
+    deps = parse(script)
+    assert len(deps) == 2
+    by_name = {dep.name: dep for dep in deps}
+    library = by_name["com.example:client"]
+    assert library.version == "1.2.3"
+    assert library.source_extra["origin"] == "gradle_catalog_inline"
+    assert library.source_extra["catalog_alias"] == "my-http_client.core"
+    plugin = by_name["com.example.lint:com.example.lint.gradle.plugin"]
+    assert plugin.version == "2.0"
+    assert plugin.source_extra["origin"] == "gradle_catalog_plugin_inline"
+    assert plugin.source_extra["catalog_alias"] == "my.build_tools-lint"
 
 
 def test_dsl_inline_form_still_works(tmp_path: Path):

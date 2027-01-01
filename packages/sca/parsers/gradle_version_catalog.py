@@ -124,15 +124,11 @@ class VersionCatalog:
     bundles: dict[str, list[str]] = field(default_factory=dict)
 
     def accessor_to_alias(self) -> dict[str, str]:
-        """Map the Gradle accessor form (``libs.spring.boot.starter``)
-        to the catalog alias (``spring-boot-starter``).
+        """Map library accessors without the ``libs.`` prefix to original aliases.
 
-        Gradle normalises catalog aliases: ``-`` and ``_`` in the
-        TOML key become ``.`` in the accessor. Multiple consecutive
-        separators collapse to one — but real-world catalogs avoid
-        that ambiguity in practice. We do the straightforward
-        replacement; ambiguity (unlikely) gets a last-wins
-        precedence.
+        This parser replaces each ``-`` and ``_`` with a dot and keeps
+        existing dots. Consecutive separators produce consecutive dots.
+        If aliases share an accessor, the last alias in ``libraries`` wins.
         """
         out: dict[str, str] = {}
         for alias in self.libraries:
