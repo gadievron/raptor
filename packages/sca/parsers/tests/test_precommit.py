@@ -438,6 +438,38 @@ repos:
     assert addl[0].ecosystem == "PyPI"
 
 
+def test_additional_dependencies_pypi_equality_forms(tmp_path):
+    p = _write(tmp_path, """\
+repos:
+  - repo: local
+    hooks:
+      - id: check
+        additional_dependencies:
+          - "Demo_Pkg[extra] == 1.2.*"
+          - "legacy===Literal-Build"
+          - "fixed==1.2.3"
+          - "compound==1.2.3,!=1.2.4"
+""")
+    prefix, literal, fixed, compound = parse(p)
+    assert (prefix.pin_style, prefix.version, prefix.purl) == (
+        PinStyle.RANGE, None, "pkg:pypi/demo-pkg",
+    )
+    assert prefix.source_extra == {
+        "spec": "Demo_Pkg[extra] == 1.2.*",
+        "hook_id": "check",
+        "hook_repo": "local",
+    }
+    assert (literal.pin_style, literal.version, literal.purl) == (
+        PinStyle.EXACT, "Literal-Build", "pkg:pypi/legacy@Literal-Build",
+    )
+    assert (fixed.pin_style, fixed.version, fixed.purl) == (
+        PinStyle.EXACT, "1.2.3", "pkg:pypi/fixed@1.2.3",
+    )
+    assert (compound.pin_style, compound.version, compound.purl) == (
+        PinStyle.RANGE, None, "pkg:pypi/compound",
+    )
+
+
 def test_pep508_extras_stripped(tmp_path):
     """``pydantic[email]>=2.5`` — extras don't survive into the
     package name (purl uses bare name)."""

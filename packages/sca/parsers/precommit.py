@@ -254,7 +254,7 @@ def _classify_addl_spec(
             name = fold_name(tail_match.group(1), ecosystem)
             ver_part = tail_match.group(2) or ""
             ver_part = ver_part.lstrip("@").strip()
-            return _wrap_version(name, ver_part)
+            return _wrap_version(name, ver_part, ecosystem)
     # PEP 508 / non-scoped npm — name is everything before the
     # first comparator / @ / [.
     m = _re.match(r"^([A-Za-z0-9._\-]+)(\[[^\]]*\])?(.*)$", spec)
@@ -281,14 +281,22 @@ def _classify_addl_spec(
     # EXACT with the operator embedded in the version string.
     if rest.startswith("@"):
         rest = rest[1:].strip()
-    return _wrap_version(name, rest)
+    return _wrap_version(name, rest, ecosystem)
 
 
 def _wrap_version(
-    name: str, ver_part: str,
+    name: str, ver_part: str, ecosystem: str,
 ) -> tuple[str, str | None, PinStyle]:
     if not ver_part:
         return name, None, PinStyle.WILDCARD
+    if ecosystem == "PyPI" and ver_part.startswith("=="):
+        # Arbitrary equality treats the entire operand literally, even .*
+        if "," in ver_part:
+            return name, None, PinStyle.RANGE
+        if ver_part.startswith("==="):
+            return name, ver_part[3:].strip(), PinStyle.EXACT
+        if ver_part.endswith(".*"):
+            return name, None, PinStyle.RANGE
     if ver_part.startswith("=="):
         return name, ver_part[2:].strip(), PinStyle.EXACT
     if ver_part.startswith("^"):
