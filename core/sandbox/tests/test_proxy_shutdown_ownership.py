@@ -39,11 +39,11 @@ def socket_path():
         yield str(Path(directory) / "proxy.sock")
 
 
-def submit(instance, coroutine):
+def _submit(instance, coroutine):
     return asyncio.run_coroutine_threadsafe(coroutine, instance._loop).result(5)
 
 
-def shutdown(instance, mode):
+def _shutdown(instance, mode):
     if mode == "unexpected":
         instance._loop.call_soon_threadsafe(instance._loop.stop)
         instance._thread.join(5)
@@ -94,7 +94,7 @@ def test_accepted_socket_is_closed_when_cancelled_during_peer_lookup(
         client = socket.create_connection(("127.0.0.1", port), timeout=5)
         clients.append(client)
     assert entered.wait(5), transport
-    shutdown(instance, mode)
+    _shutdown(instance, mode)
     client.settimeout(1)
     assert client.recv(1) == b""
     assert instance._client_tasks == instance._unix_tasks == set()
@@ -131,8 +131,8 @@ def test_handler_and_child_finally_blocks_finish_before_loop_closes(proxy, mode,
         await asyncio.sleep(0)
         return task
 
-    task = submit(instance, install())
-    shutdown(instance, mode)
+    task = _submit(instance, install())
+    _shutdown(instance, mode)
     assert task.done() and finalized == ["child", "handler"]
     assert instance._client_tasks == instance._unix_tasks == set()
 
@@ -157,7 +157,7 @@ def test_grace_window_applies_to_handlers_on_every_listener(proxy, socket_path, 
         (instance._client_tasks if transport == "main" else instance._unix_tasks).add(task)
         task.add_done_callback((instance._client_tasks if transport == "main"
                                 else instance._unix_tasks).discard)
-    submit(instance, install())
+    _submit(instance, install())
     instance.stop(drain_timeout=1)
     assert completed.is_set()
     assert instance._shutdown_complete
@@ -219,7 +219,7 @@ def test_client_cancelled_before_coroutine_entry_still_closes_writer(proxy, monk
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         return task
-    task = submit(instance, cancel_before_entry())
+    task = _submit(instance, cancel_before_entry())
     assert task.cancelled() and entered == []
     writer.close.assert_called_once()
     assert not instance._client_tasks and not instance._client_writers
@@ -231,7 +231,7 @@ def test_accept_after_shutdown_closes_without_starting_handler(proxy):
     async def late_accept():
         instance._stopping = True
         instance._on_client_connected(None, writer)
-    submit(instance, late_accept())
+    _submit(instance, late_accept())
     writer.close.assert_called_once()
     assert not instance._client_tasks
 
@@ -253,7 +253,7 @@ def test_second_cancellation_retires_suspended_cleanup(proxy):
         instance._client_tasks.add(task)
         await asyncio.sleep(0)
         return task
-    task = submit(instance, install())
+    task = _submit(instance, install())
     instance.stop(drain_timeout=0)
     assert task.done() and cancelled == ["first", "retired"]
     assert instance._shutdown_complete
@@ -274,7 +274,7 @@ def test_all_listener_types_close_before_graceful_wait(proxy, socket_path):
         task = asyncio.create_task(handler())
         instance._client_tasks.add(task)
         task.add_done_callback(instance._client_tasks.discard)
-    submit(instance, install())
+    _submit(instance, install())
     instance.stop(drain_timeout=1)
     assert observed == [False, False, False]
     assert not Path(socket_path).exists()
@@ -299,7 +299,7 @@ def test_unexpected_exit_during_grace_does_not_interrupt_final_retirement(proxy)
         asyncio.create_task(stop_during_grace())
         await asyncio.sleep(0)
         return task
-    task = submit(instance, install())
+    task = _submit(instance, install())
     instance.stop(drain_timeout=1)
     assert task.done() and finalized == [True]
     assert instance._shutdown_complete
@@ -308,7 +308,7 @@ def test_unexpected_exit_during_grace_does_not_interrupt_final_retirement(proxy)
 def test_explicit_stop_after_unexpected_exit_releases_unix_path(proxy, socket_path):
     instance, _ = proxy
     instance.bind_unix(socket_path)
-    shutdown(instance, "unexpected")
+    _shutdown(instance, "unexpected")
     instance.stop(drain_timeout=0)
     assert not Path(socket_path).exists()
     assert instance._unix_servers == instance._unix_lanes == {}
