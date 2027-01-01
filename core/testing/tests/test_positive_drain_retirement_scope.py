@@ -12,7 +12,7 @@ from core.testing.state_isolation import pin_user_state_dirs
 
 
 @contextmanager
-def exercise(tmp_path, kind, status, phase):
+def _exercise(tmp_path, kind, status, phase):
     real = concurrent.futures.ThreadPoolExecutor
     pools = []
     error = KeyboardInterrupt if "interrupt" in phase else RuntimeError
@@ -87,7 +87,7 @@ def test_actual_positive_caller_retires_worker(tmp_path, kind, status, phase):
     real = concurrent.futures.ThreadPoolExecutor
     original_drain = native.orch._drain_dark_probes
     error = KeyboardInterrupt if 'interrupt' in phase else RuntimeError
-    with exercise(tmp_path, kind, status, phase) as (invoke, pools, drain_calls):
+    with _exercise(tmp_path, kind, status, phase) as (invoke, pools, drain_calls):
         if phase == 'normal':
             invoke()
         else:
