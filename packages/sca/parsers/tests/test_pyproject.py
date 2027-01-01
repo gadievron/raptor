@@ -83,6 +83,32 @@ sphinx = "*"
     assert by_name["sphinx"].pin_style is PinStyle.WILDCARD
 
 
+@pytest.mark.parametrize(
+    ("spec", "style", "version"),
+    [
+        ('"1.*"', PinStyle.WILDCARD, None),
+        ('{ version = "1.2.*" }', PinStyle.WILDCARD, None),
+        ('"*"', PinStyle.WILDCARD, None),
+        ('"1.2.3"', PinStyle.EXACT, "1.2.3"),
+        ('"^1.2"', PinStyle.CARET, "1.2"),
+    ],
+)
+def test_poetry_version_pins(
+    tmp_path: Path, spec: str, style: PinStyle, version: str | None,
+) -> None:
+    path = _write(tmp_path, f"[tool.poetry.dependencies]\nFoo_Bar = {spec}\n")
+    [dep] = parse(path)
+    assert dep.pin_style is style
+    assert dep.version == version
+    assert dep.purl == "pkg:pypi/foo-bar" + (f"@{version}" if version else "")
+    assert dep.declared_in == path
+    assert dep.scope == "main"
+    assert dep.direct and not dep.is_lockfile
+    if style is PinStyle.WILDCARD:
+        assert dep.parser_confidence.level == "medium"
+        assert (dep.version_floor, dep.version_ceiling) == (None, None)
+
+
 def test_pdm_dev_dependencies(tmp_path: Path) -> None:
     body = """\
 [tool.pdm.dev-dependencies]

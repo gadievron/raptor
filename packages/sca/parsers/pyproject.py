@@ -24,6 +24,7 @@ or ``path`` keys override pin style without a string spec.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from typing import Any, TYPE_CHECKING
 
@@ -365,7 +366,7 @@ def _classify_specifier(req: Requirement) -> tuple[PinStyle, str | None]:
 
 def _classify_poetry_string(spec: str) -> tuple[PinStyle, str | None]:
     s = spec.strip()
-    if not s or s == "*":
+    if not s or re.fullmatch(r"(?:[0-9]+\.)*\*", s):
         return PinStyle.WILDCARD, None
     if s.startswith("^"):
         return PinStyle.CARET, s[1:].strip() or None
