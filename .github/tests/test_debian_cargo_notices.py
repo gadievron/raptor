@@ -34,6 +34,27 @@ def _registered_helpers():
 
 
 
+def test_duplicate_fields_ignore_case():
+    with pytest.raises(ValueError, match='ambiguous Debian source metadata'):
+        tool._fields('License: MIT\nLICENSE: MIT\n')
+
+
+def test_field_validation_avoids_per_name_scans(monkeypatch):
+    from email.message import Message
+
+    calls = []
+    get_all = Message.get_all
+
+    def counted(message, name, *args, **kwargs):
+        calls.append(name)
+        return get_all(message, name, *args, **kwargs)
+
+    monkeypatch.setattr(Message, 'get_all', counted)
+    fields = tool._fields(''.join(f'X-Note-{i}: value\n' for i in range(64)))
+    assert len(fields) == 64
+    assert not calls
+
+
 def archive(files, mode='w:gz'):
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode=mode) as tar:

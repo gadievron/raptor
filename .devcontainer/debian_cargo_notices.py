@@ -41,8 +41,12 @@ class DistributorNoticeProof:
 
 def _fields(text):
     message = Parser().parsestr(text)
-    if any(len(message.get_all(key)) != 1 for key in message.keys()):
-        raise ValueError('ambiguous Debian source metadata')
+    seen = set()
+    for key in message.keys():
+        key = key.lower()
+        if key in seen:
+            raise ValueError('ambiguous Debian source metadata')
+        seen.add(key)
     return message
 
 
