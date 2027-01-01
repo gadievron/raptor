@@ -322,7 +322,7 @@ def _from_poetry(
             is_lockfile=False,
             pin_style=pin_style,
             direct=True,
-            purl=build_purl("pypi", pep503_name(name), version),
+            purl=_poetry_purl(name, pin_style, version),
             parser_confidence=Confidence(
                 "medium",
                 reason="Poetry multi-constraint entry; first match recorded",
@@ -343,11 +343,20 @@ def _from_poetry(
         is_lockfile=False,
         pin_style=pin_style,
         direct=True,
-        purl=build_purl("pypi", pep503_name(name), version),
+        purl=_poetry_purl(name, pin_style, version),
         parser_confidence=_confidence_for_poetry(pin_style, version),
         version_floor=version_floor,
         version_ceiling=version_ceiling,
     )
+
+
+def _poetry_purl(name: str, pin_style: PinStyle, version: str | None) -> str:
+    # Git selectors are raw refs, so even a literal "%2F" needs quoting.
+    if pin_style is PinStyle.GIT and version:
+        from urllib.parse import quote
+
+        version = quote(version, safe="")
+    return build_purl("pypi", pep503_name(name), version)
 
 
 def _classify_specifier(req: Requirement) -> tuple[PinStyle, str | None]:

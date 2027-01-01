@@ -394,3 +394,40 @@ dev = [
     assert deps[("ruff", "dev")].version == "0.15.12"
     # include-group tables are not concrete deps — no phantom entry
     assert not any(d.name == "test" for d in deps.values())
+
+
+@pytest.mark.parametrize(
+    ("selectors", "raw", "encoded"),
+    [
+        ('branch = "fix/42"', "fix/42", "fix%2F42"),
+        ('tag = "fix%2F42", branch = "main"', "fix%2F42", "fix%252F42"),
+        ('rev = "fix/42#1", tag = "v1"', "fix/42#1", "fix%2F42%231"),
+    ],
+)
+@pytest.mark.parametrize("multi", [False, True])
+def test_poetry_git_selector_encoded_only_in_purl(
+    tmp_path: Path, selectors: str, raw: str, encoded: str, multi: bool,
+) -> None:
+    spec = f'{{ git = "https://example.org/fork.git", {selectors} }}'
+    if multi:
+        spec = f'[{spec}, {{ version = "1.0" }}]'
+    path = _write(tmp_path, f"[tool.poetry.group.docs.dependencies]\nMy_Fork = {spec}\n")
+    [dep] = parse(path)
+    assert dep.pin_style is PinStyle.GIT
+    assert dep.version == raw
+    assert dep.scope == "dev"
+    assert dep.declared_in == path
+    assert dep.direct and not dep.is_lockfile
+    assert dep.purl == f"pkg:pypi/my-fork@{encoded}"
+
+
+def test_poetry_missing_git_selector_and_regular_version(tmp_path: Path) -> None:
+    body = """
+[tool.poetry.dependencies]
+fork = { git = "https://example.org/fork.git" }
+regular = { version = "1.2+local" }
+"""
+    deps = {d.name: d for d in parse(_write(tmp_path, body))}
+    assert deps["fork"].version is None
+    assert deps["fork"].purl == "pkg:pypi/fork"
+    assert deps["regular"].purl == "pkg:pypi/regular@1.2+local"
