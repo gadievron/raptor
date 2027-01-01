@@ -77,7 +77,7 @@ def inventory_capture(inventory, records):
             "captured_records": len(captured), "records": captured}
 
 
-def inventory_blocks(inventory, records, *, limit=50, offset=0):
+def _inventory_blocks(inventory, records, *, limit=50, offset=0):
     summary = {("package declarations unresolved" if key == "unresolved_declarations" else key):
                "not assessed" if value is None else value for key, value in inventory.summary().items()}
     blocks = [_table("Inventory totals (all supplied records)", summary),
@@ -96,7 +96,7 @@ def inventory_blocks(inventory, records, *, limit=50, offset=0):
     return blocks
 
 
-def plan_blocks(report, *, limit=50):
+def _plan_blocks(report, *, limit=50):
     rows = [row for row in report["packages"] if row["advisories"] or row["gaps"]]
     shown = rows if limit is None else rows[:limit]
     blocks = [Block("paragraph", text="Mode: " + report["mode"]),
@@ -121,7 +121,7 @@ def plan_blocks(report, *, limit=50):
     return blocks
 
 
-def verification_blocks(report, *, limit=50):
+def _verification_blocks(report, *, limit=50):
     rows = [row for row in report["packages"] if limit is None or row["proposed_version"] is not None
             or row["status"] in {"not_observed", "unavailable", "ambiguous"}]
     shown = rows if limit is None else rows[:limit]
@@ -159,9 +159,9 @@ def verification_blocks(report, *, limit=50):
 
 def _result_blocks(command, payload, limit):
     if command == "plan":
-        return plan_blocks(payload, limit=limit)
+        return _plan_blocks(payload, limit=limit)
     if command == "verify-plan":
-        return verification_blocks(payload, limit=limit)
+        return _verification_blocks(payload, limit=limit)
     if command == "stats":
         blocks = [_table("Inventory totals (all supplied records)", payload["summary"])]
         for scope, values in payload["selection_scopes"].items():
@@ -189,7 +189,7 @@ def build_sbom_report(command, *, inventory=None, records=None, payload=None, li
             notes.append(f"{len(inventory.diagnostics) - 50} additional diagnostics remain in the native inventory")
         if payload["captured_records"] != len(records):
             notes.append(f"Optional report capture contains {payload['captured_records']} of {len(records)} selected records; use the native inventory export for the full evidence. Selection fingerprint covers every selected occurrence.")
-        blocks = inventory_blocks(inventory, records, limit=limit, offset=offset)
+        blocks = _inventory_blocks(inventory, records, limit=limit, offset=offset)
         metrics = {**{key.replace("_", " "): "not assessed" if value is None else value for key, value in inventory.summary().items()}, "selected records": len(records), "notice verification": inventory.notice_verification}
         title = "SBOM inventory and evidence"
     else:
@@ -222,7 +222,7 @@ def render_sbom_markdown(command, **kwargs):
     # particular, publishing a streamed inventory must not require serialising
     # all its metadata into an optional reporting context first.
     if command == "inspect":
-        blocks = inventory_blocks(kwargs["inventory"], kwargs["records"], limit=kwargs.get("limit", 50), offset=kwargs.get("offset", 0))
+        blocks = _inventory_blocks(kwargs["inventory"], kwargs["records"], limit=kwargs.get("limit", 50), offset=kwargs.get("offset", 0))
         title = "SBOM inventory and evidence"
     else:
         blocks = _result_blocks(command, kwargs["payload"], kwargs.get("limit", 50))
@@ -295,7 +295,7 @@ def attach_sca_inventory(context, document, sbom_path):
         notes.append(f"SBOM report captures {capture['captured_records']} of {capture['selected_records']} inventory records; the native SBOM retains the full inventory")
     context.diagnostics.extend(notes)
     document.blocks.append(Block("section", title="SBOM inventory and evidence",
-                                 children=inventory_blocks(inventory, inventory.records)))
+                                 children=_inventory_blocks(inventory, inventory.records)))
     document.snapshot_id = context.snapshot_id
     document.summary.update({"SBOM packages": capture["summary"]["packages"]})
     document.diagnostics.extend(notes)
