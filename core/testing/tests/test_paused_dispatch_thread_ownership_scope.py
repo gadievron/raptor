@@ -6,7 +6,7 @@ import core.audit.tests.test_postloop_environment_gate as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -69,7 +69,7 @@ def test_actual_paused_dispatch_caller_retires_worker(phase):
     real = threading.Thread
     count = review_work_inflight()
     graph = reach_audit._joern_server.get()
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == 'normal':
             invoke()
         else:
