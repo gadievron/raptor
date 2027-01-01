@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, TYPE_CHECKING
+from typing import Any, NamedTuple, TYPE_CHECKING
 
 from ..models import Confidence, Dependency, PinStyle
 from ._base import build_purl
@@ -188,6 +188,7 @@ def _build_dep(
     """Translate a Cargo dep spec — string OR table — into a Dependency."""
     version: str | None = None
     pin_style = PinStyle.UNKNOWN
+    version_floor = version_ceiling = None
     git_url: str | None = None
     path_ref: str | None = None
     is_workspace_inherit = False
@@ -201,10 +202,7 @@ def _build_dep(
     git_url: str | None = None  # type: ignore[no-redef]
     path_ref: str | None = None  # type: ignore[no-redef]
     if isinstance(spec, str):
-        version = spec
-        pin_style, normalised = _classify_version_spec(spec)
-        if normalised is not None:
-            version = normalised
+        pin_style, version, version_floor, version_ceiling = _classify_version_spec(spec)
     elif isinstance(spec, dict):
         if spec.get("workspace") is True:
             is_workspace_inherit = True
@@ -228,10 +226,7 @@ def _build_dep(
         else:
             v = spec.get("version")
             if isinstance(v, str):
-                version = v
-                pin_style, normalised = _classify_version_spec(v)
-                if normalised is not None:
-                    version = normalised
+                pin_style, version, version_floor, version_ceiling = _classify_version_spec(v)
         if spec.get("optional") is True:
             is_optional = True
         feats = spec.get("features")
@@ -262,6 +257,8 @@ def _build_dep(
         version=version,
         declared_in=declared_in,
         scope=scope,
+        version_floor=version_floor,
+        version_ceiling=version_ceiling,
         is_lockfile=False,
         pin_style=pin_style,
         direct=True,
@@ -286,35 +283,41 @@ _VERSION_SPEC_OP_RE = re.compile(
 )
 
 
-def _classify_version_spec(spec: str) -> tuple[PinStyle, str | None]:
-    """Return (pin_style, bare_version) for a Cargo version spec.
+class _VersionSpec(NamedTuple):
+    pin_style: PinStyle
+    version: str | None
+    floor: str | None = None
+    ceiling: str | None = None
 
-    Returns the bare version stripped of operator characters when one is
-    present; for ranges and wildcards returns the version-or-None as
-    appropriate so the join layer / OSV matching has a value to use.
-    """
+
+def _classify_version_spec(spec: str) -> _VersionSpec:
+    """Preserve raw fallback specs, but never use an excluded bound as a version."""
     s = spec.strip()
     if not s:
-        return PinStyle.UNKNOWN, None
+        return _VersionSpec(PinStyle.UNKNOWN, spec)
     if s == "*":
-        return PinStyle.WILDCARD, None
+        return _VersionSpec(PinStyle.WILDCARD, spec)
     # Compound (comma-separated) → range.
     if "," in s:
-        return PinStyle.RANGE, None
+        return _VersionSpec(PinStyle.RANGE, spec)
     m = _VERSION_SPEC_OP_RE.match(s)
     if m:
         op, ver = m.group(1), m.group(2)
         if op == "=":
-            return PinStyle.EXACT, ver
+            return _VersionSpec(PinStyle.EXACT, ver)
         if op == "^":
-            return PinStyle.CARET, ver
+            return _VersionSpec(PinStyle.CARET, ver)
         if op == "~":
-            return PinStyle.TILDE, ver
-        return PinStyle.RANGE, ver
+            return _VersionSpec(PinStyle.TILDE, ver)
+        if op == ">":
+            return _VersionSpec(PinStyle.RANGE, None, floor=ver)
+        if op == "<":
+            return _VersionSpec(PinStyle.RANGE, None, ceiling=ver)
+        return _VersionSpec(PinStyle.RANGE, ver)
     # Bare ``1.2.3`` is implicit caret in Cargo.
     if re.match(r"^\d[\w.\-+]*$", s):
-        return PinStyle.CARET, s
-    return PinStyle.UNKNOWN, None
+        return _VersionSpec(PinStyle.CARET, s)
+    return _VersionSpec(PinStyle.UNKNOWN, spec)
 
 
 def _lockfile_pin_style(source: str | None) -> PinStyle:

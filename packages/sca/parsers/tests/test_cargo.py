@@ -59,6 +59,42 @@ star = "*"
     assert deps["greater"].pin_style is PinStyle.RANGE
     assert deps["range"].pin_style is PinStyle.RANGE
     assert deps["star"].pin_style is PinStyle.WILDCARD
+    assert deps["greater"].version == "1.0.0"
+    assert deps["range"].version == ">=1.0, <2.0"
+    assert deps["star"].version == "*"
+
+
+@pytest.mark.parametrize("spec, floor, ceiling", [
+    (">1.2.3", "1.2.3", None),
+    (" < 2.0.0-rc.1 ", None, "2.0.0-rc.1"),
+])
+def test_strict_comparator_bounds(tmp_path: Path, spec, floor, ceiling) -> None:
+    body = f"""\
+[dev-dependencies]
+plain = "{spec}"
+alias = {{ package = "real", version = "{spec}", features = ["full"] }}
+"""
+    p = _write(tmp_path, body, "Cargo.toml")
+    deps = {d.name: d for d in parse_manifest(p)}
+    assert set(deps) == {"plain", "real"}
+    assert deps["real"].source_extra == {"cargo_rename": "alias", "cargo_features": ["full"]}
+    for dep in deps.values():
+        assert dep.version is None
+        assert dep.purl == f"pkg:cargo/{dep.name}"
+        assert dep.pin_style is PinStyle.RANGE
+        assert (dep.version_floor, dep.version_ceiling) == (floor, ceiling)
+        assert dep.declared_in == p
+        assert dep.scope == "dev"
+        assert dep.direct and not dep.is_lockfile
+        assert dep.source_kind == "manifest"
+
+
+def test_inclusive_upper_bound(tmp_path: Path) -> None:
+    body = '[dependencies]\ndemo = { version = "<= 2.0.0" }\n'
+    dep, = parse_manifest(_write(tmp_path, body, "Cargo.toml"))
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.version == "2.0.0"
+    assert dep.purl == "pkg:cargo/demo@2.0.0"
 
 
 def test_table_form_dependency(tmp_path: Path) -> None:
