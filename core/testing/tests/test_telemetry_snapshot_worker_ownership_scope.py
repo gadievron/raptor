@@ -9,7 +9,7 @@ import packages.fuzzing.tests.test_telemetry as native
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     release = threading.Event()
     threads, exits = [], []
@@ -93,7 +93,7 @@ def test_snapshot_worker_and_stream_retire_before_directory(phase, tmp_path):
     original_thread = threading.Thread
     original_import = builtins.__import__
     original_directory = tempfile.TemporaryDirectory
-    with exercise(phase, tmp_path) as (invoke, threads, exits):
+    with _exercise(phase, tmp_path) as (invoke, threads, exits):
         if phase == "normal":
             invoke()
         else:
