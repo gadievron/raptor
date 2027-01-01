@@ -18,12 +18,12 @@ CAPS = dict(declared_build_association="declared", max_database_bytes=4096,
             max_entries=4, max_entry_bytes=2048, max_depth=16)
 
 
-def owner(root, **caps):
+def _owner(root, **caps):
     return CompilationDatabaseOwner({"target": root}, **{
         "max_retained_bytes": 16384, "max_captures": 4, "max_selections": 4, **caps})
 
 
-def acquire(owned, **caps):
+def _acquire(owned, **caps):
     return owned.acquire(REF, "unit.c", **{**CAPS, **caps})
 
 
@@ -38,7 +38,7 @@ def test_actual_raw_file_identity_and_entry_are_retained_without_build_authority
     owned = CompilationDatabaseOwner(roots, max_retained_bytes=4096,
                                     max_captures=1, max_selections=1)
     roots.clear()
-    acquired = acquire(owned)
+    acquired = _acquire(owned)
     assert owned.retains(acquired) and not acquired.authenticated_build
     assert acquired.reference == REF
     assert acquired.source_identity.sha256 == hashlib.sha256(RAW).hexdigest()
@@ -60,7 +60,7 @@ def test_actual_raw_file_identity_and_entry_are_retained_without_build_authority
 def test_actual_containment_refusals_do_not_parse_or_retain(root, monkeypatch, path):
     (root / "directory").mkdir()
     (root / "link").symlink_to(root / REF.path)
-    owned = owner(root)
+    owned = _owner(root)
     monkeypatch.setattr(owned._declarations, "capture", lambda *a, **k: pytest.fail("parser reached"))
     with pytest.raises(CandidateUnavailable):
         owned.acquire(DependencyReference("target", path), "unit.c", **CAPS)
@@ -68,7 +68,7 @@ def test_actual_containment_refusals_do_not_parse_or_retain(root, monkeypatch, p
 
 
 def test_unknown_root_refuses_before_parser(root):
-    owned = owner(root)
+    owned = _owner(root)
     with pytest.raises(CandidateUnavailable, match="unknown_dependency_root"):
         owned.acquire(DependencyReference("other", REF.path), "unit.c", **CAPS)
     assert owned.retained_payload_bytes == 0
@@ -79,56 +79,56 @@ def test_unknown_root_refuses_before_parser(root):
                                  b'[{"file":"different.c","directory":"/b","arguments":["cc"]}]',
                                  b"[" + RAW[1:-1] + b"," + RAW[1:-1] + b"]"])
 def test_parse_or_unique_selection_refusal_rolls_back_single_slot(root, raw):
-    owned = owner(root, max_captures=1, max_selections=1)
+    owned = _owner(root, max_captures=1, max_selections=1)
     (root / REF.path).write_bytes(raw)
     with pytest.raises(CandidateUnavailable):
-        acquire(owned)
+        _acquire(owned)
     assert owned.retained_payload_bytes == 0
     (root / REF.path).write_bytes(RAW)
-    assert owned.retains(acquire(owned))
+    assert owned.retains(_acquire(owned))
 
 
 @pytest.mark.parametrize("field", ["max_database_bytes", "max_entries", "max_entry_bytes", "max_depth"])
 @pytest.mark.parametrize("bad", [True, 0, -1, 1.5])
 def test_invalid_limits_refuse_before_any_read(root, monkeypatch, field, bad):
-    owned = owner(root)
+    owned = _owner(root)
     monkeypatch.setattr(database, "capture_dependency_materials", lambda *a, **k: pytest.fail("read reached"))
     with pytest.raises(CandidateUnavailable, match="invalid_acquisition_budget"):
-        acquire(owned, **{field: bad})
+        _acquire(owned, **{field: bad})
 
 
 def test_selection_byte_exhaustion_releases_unpublished_capture(root):
     # Enough for one raw database and its association but not its entry slice.
     padded = RAW + b" " * 200
     (root / REF.path).write_bytes(padded)
-    owned = owner(root, max_retained_bytes=len(padded) + len("declared"), max_captures=1)
+    owned = _owner(root, max_retained_bytes=len(padded) + len("declared"), max_captures=1)
     with pytest.raises(CandidateUnavailable, match="payload_retention_exhausted"):
-        acquire(owned)
+        _acquire(owned)
     assert owned.retained_payload_bytes == 0
     shorter = b'[{"file":"unit.c","directory":"/b","arguments":["c"]}]'
     (root / REF.path).write_bytes(shorter)
-    acquired = acquire(owned)
+    acquired = _acquire(owned)
     assert owned.retains(acquired)
 
 
 def test_exhaustion_does_not_invalidate_previous_handle(root):
-    owned = owner(root, max_captures=2, max_selections=1)
-    first = acquire(owned)
+    owned = _owner(root, max_captures=2, max_selections=1)
+    first = _acquire(owned)
     before = owned.retained_payload_bytes
     with pytest.raises(CandidateUnavailable, match="selection_retention_exhausted"):
-        acquire(owned)
+        _acquire(owned)
     assert owned.retains(first) and owned.retained_payload_bytes == before
     assert owned.release(first)
-    assert owned.retains(acquire(owned))
+    assert owned.retains(_acquire(owned))
 
 
 def test_forged_and_foreign_handles_do_not_adopt_or_release_original(root):
-    owned = owner(root)
-    first, second = acquire(owned), acquire(owned)
+    owned = _owner(root)
+    first, second = _acquire(owned), _acquire(owned)
     for forged in [replace(first), replace(first, reference=DependencyReference("other", "x")),
                    replace(first, selected=replace(first.selected))]:
         assert not owned.retains(forged) and not owned.release(forged)
-    assert not owner(root).retains(first)
+    assert not _owner(root).retains(first)
     assert owned.release(first) and not owned.release(first)
     assert not owned.retains(first) and owned.retains(second)
     owned.close()
@@ -138,11 +138,11 @@ def test_forged_and_foreign_handles_do_not_adopt_or_release_original(root):
 
 
 def test_close_is_terminal_before_file_reader(root, monkeypatch):
-    owned = owner(root)
+    owned = _owner(root)
     owned.close()
     monkeypatch.setattr(database, "capture_dependency_materials", lambda *a, **k: pytest.fail("read reached"))
     with pytest.raises(CandidateUnavailable, match="owner_closed"):
-        acquire(owned)
+        _acquire(owned)
 
 
 class _ReadHook:
@@ -177,18 +177,18 @@ def test_observed_file_drift_refusal_has_no_retention(root, monkeypatch):
         streams.append(stream)
         return _ReadHook(stream, lambda: (root / REF.path).write_bytes(RAW + b" "))
 
-    owned = owner(root)
+    owned = _owner(root)
     with monkeypatch.context() as patch:
         patch.setattr(material, "open_regular_beneath", open_changed)
         with pytest.raises(CandidateUnavailable, match="dependency_changed_during_read"):
-            acquire(owned)
+            _acquire(owned)
     assert owned.retained_payload_bytes == 0 and all(stream.closed for stream in streams)
     (root / REF.path).write_bytes(RAW)
-    assert owned.retains(acquire(owned))
+    assert owned.retains(_acquire(owned))
 
 
 def test_interrupted_selection_keeps_primary_and_rolls_back(root, monkeypatch):
-    owned = owner(root, max_captures=1, max_selections=1)
+    owned = _owner(root, max_captures=1, max_selections=1)
     primary = KeyboardInterrupt("owned interrupt")
     original_release = owned._declarations.release_capture
 
@@ -203,15 +203,15 @@ def test_interrupted_selection_keeps_primary_and_rolls_back(root, monkeypatch):
         patch.setattr(owned._declarations, "select", interrupt)
         patch.setattr(owned._declarations, "release_capture", retire_then_raise)
         with pytest.raises(KeyboardInterrupt) as caught:
-            acquire(owned)
+            _acquire(owned)
         assert caught.value is primary
     assert owned.retained_payload_bytes == 0
-    assert owned.retains(acquire(owned))
+    assert owned.retains(_acquire(owned))
 
 
 @pytest.mark.parametrize("unissued", [None, 0, object()])
 def test_non_records_are_not_retained_or_releasable(root, unissued):
-    owned = owner(root)
+    owned = _owner(root)
     assert not owned.retains(unissued) and not owned.release(unissued)
 
 
