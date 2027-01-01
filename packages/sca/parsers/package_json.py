@@ -112,11 +112,20 @@ def parse(path: Path) -> list[Dependency]:
         return []
 
     deps: list[Dependency] = []
+    optional = data.get("optionalDependencies")
     for key, scope in _DEP_BUCKETS:
         block = data.get(key)
         if not isinstance(block, dict):
             continue
         for name, raw_spec in block.items():
+            # npm applies optional precedence to the literal key before
+            # alias resolution. Ignore non-string specs as _build_dep does.
+            if (
+                key == "dependencies"
+                and isinstance(optional, dict)
+                and isinstance(optional.get(name), str)
+            ):
+                continue
             d = _build_dep(name, raw_spec, scope, path)
             if d is not None:
                 deps.append(d)

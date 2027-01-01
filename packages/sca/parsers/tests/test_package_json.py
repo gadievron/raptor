@@ -33,6 +33,51 @@ def test_basic_dependencies_dev_peer_optional(tmp_path: Path) -> None:
     assert deps[("fsevents", "optional")].version is None
 
 
+def test_optional_dependency_replaces_main_entry(tmp_path: Path) -> None:
+    p = _write(tmp_path, {
+        "dependencies": {"chalk": "1.0.0", "plain": "3.0.0"},
+        "optionalDependencies": {"chalk": "2.0.0"},
+        "devDependencies": {"tool": "4.0.0"},
+        "peerDependencies": {"host": "5.0.0"},
+    })
+    assert sorted((d.name, d.scope, d.version) for d in parse(p)) == [
+        ("chalk", "optional", "2.0.0"),
+        ("host", "peer", "5.0.0"),
+        ("plain", "main", "3.0.0"),
+        ("tool", "dev", "4.0.0"),
+    ]
+
+
+def test_optional_precedence_uses_alias_key_before_resolution(tmp_path: Path) -> None:
+    p = _write(tmp_path, {
+        "dependencies": {
+            "slot": "npm:old-target@1.2.3",
+            "second": "npm:new-target@1.0.0",
+        },
+        "optionalDependencies": {"slot": "npm:new-target@^2.3.4"},
+    })
+    deps = parse(p)
+    assert len(deps) == 2
+    main, = [d for d in deps if d.scope == "main"]
+    assert (main.alias_name, main.name, main.version) == ("second", "new-target", "1.0.0")
+    optional, = [d for d in deps if d.scope == "optional"]
+    assert (optional.alias_name, optional.name, optional.version) == ("slot", "new-target", "2.3.4")
+    assert optional.pin_style is PinStyle.CARET
+    assert (optional.version_floor, optional.version_ceiling) == ("2.3.4", "3.0.0")
+    assert optional.purl == "pkg:npm/new-target@2.3.4"
+    assert optional.declared_in == p
+    assert optional.direct and optional.source_kind == "manifest"
+
+
+def test_non_string_optional_spec_keeps_main_entry(tmp_path: Path) -> None:
+    p = _write(tmp_path, {
+        "dependencies": {"chalk": "1.0.0"},
+        "optionalDependencies": {"chalk": None},
+    })
+    dep, = parse(p)
+    assert (dep.name, dep.scope, dep.version) == ("chalk", "main", "1.0.0")
+
+
 def test_scoped_package_keeps_at_prefix_and_purl(tmp_path: Path) -> None:
     p = _write(tmp_path, {
         "dependencies": {"@types/node": "20.10.0"},
