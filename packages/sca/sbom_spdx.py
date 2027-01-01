@@ -54,6 +54,10 @@ logger = logging.getLogger(__name__)
 # consumers know which SPDX-license-list snapshot the IDs validate
 # against. Bump when SPDX publishes a major addition.
 _SPDX_LICENSE_LIST_VERSION = "3.24"
+_SPDX_LICENSE_ALLOWED_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    "0123456789-+. ()"
+)
 
 
 def write_sbom_spdx_json(
@@ -226,11 +230,7 @@ def _spdx_license_value(declared: str) -> str:
     if not text:
         return "NOASSERTION"
     # Accept obvious SPDX shapes; reject sentences / URLs / etc.
-    allowed_chars = set(
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        "0123456789-+. ()"
-    )
-    if not all(c in allowed_chars for c in text):
+    if not all(c in _SPDX_LICENSE_ALLOWED_CHARS for c in text):
         return "NOASSERTION"
     # English-prose detector — reject any token that's all-lowercase
     # AND all-alphabetic AND not an SPDX keyword (AND / OR / WITH).
