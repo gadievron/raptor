@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -83,6 +84,30 @@ dependencies:
     assert by_name["tilde"].pin_style == PinStyle.TILDE
     assert by_name["range"].pin_style == PinStyle.RANGE
     assert by_name["wildcard"].pin_style == PinStyle.WILDCARD
+
+
+@pytest.mark.parametrize("version,style,expected", [
+    (">=1.0 <2.0", PinStyle.RANGE, "pkg:helm/widget@%3E%3D1.0%20%3C2.0"),
+    (">=1.2.3 <2.0.0", PinStyle.RANGE, "pkg:helm/widget@%3E%3D1.2.3%20%3C2.0.0"),
+    ("^ 1.2.3", PinStyle.CARET, "pkg:helm/widget@%5E%201.2.3"),
+    ("~ 1.2.3", PinStyle.TILDE, "pkg:helm/widget@~%201.2.3"),
+    ("1.*", PinStyle.WILDCARD, "pkg:helm/widget@1.%2A"),
+    ("1.2.3+build", PinStyle.EXACT, "pkg:helm/widget@1.2.3+build"),
+])
+def test_chart_version_purl(tmp_path, version, style, expected):
+    path = _write(tmp_path, f"""dependencies:
+  - name: widget
+    version: '{version}'
+    repository: file://charts/widget
+""")
+    (dep,) = parse(path)
+    assert dep.version == version
+    assert dep.pin_style == style
+    assert dep.purl == expected
+    assert unquote(dep.purl.split("@", 1)[1]) == version
+    assert dep.declared_in == path
+    assert dep.direct and not dep.is_lockfile
+    assert dep.source_extra == {"repository": "file://charts/widget"}
 
 
 def test_classify_version_helper():

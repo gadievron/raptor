@@ -42,6 +42,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any, TYPE_CHECKING
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from . import _safe_read, register
@@ -126,7 +127,9 @@ def _build_dep(
     name = name.strip()
     version = version.strip()
     pin_style = _classify_version(version)
-    purl = f"pkg:{_PURL_TYPE}/{name}@{version}"
+    # Preserve exact pins verbatim, including the '+' in build metadata.
+    purl_version = version if pin_style == PinStyle.EXACT else quote(version, safe="")
+    purl = f"pkg:{_PURL_TYPE}/{name}@{purl_version}"
     return Dependency(
         ecosystem=ECOSYSTEM,
         name=name,
