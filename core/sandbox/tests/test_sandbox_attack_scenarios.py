@@ -138,7 +138,8 @@ class TestSyscallFilterBlocks(unittest.TestCase):
         (mount-ns path: fresh tmpfs masks the host filesystem).
         CONNECTED means a live escape — the probe exits 1 for it."""
         # Host-side listener in a directory NOT granted to the sandbox.
-        host_dir = TemporaryDirectory()
+        # Directly in /tmp: a socket path must be short.
+        host_dir = TemporaryDirectory(prefix="raptor-sk-", dir="/tmp")
         self.addCleanup(host_dir.cleanup)
         sock_path = os.path.join(host_dir.name, "host.sock")
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

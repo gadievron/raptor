@@ -230,6 +230,7 @@ class TestEvidenceBottleneck:
         assert payload["audit_engaged"] is False
         assert payload["reason"]
 
+    @pytest.mark.credential_free_process
     def test_audit_required_refuses_to_execute(
             self, tmp_path, no_audit_tiers):
         d = tmp_path / "audit"

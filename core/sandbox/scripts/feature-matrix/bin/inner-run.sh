@@ -73,7 +73,7 @@ run_pytest() {
     n="$1"; shift
     echo "[inner] pytest invocation $n: $*"
     rc=0
-    "$VENV/bin/python" -m pytest "$@" -n auto -p no:cacheprovider -r fE \
+    "$VENV/bin/python" -m pytest "$@" -n auto --dist loadfile -p no:cacheprovider -r fE \
         --junitxml="$RES/junit-$n.xml" > "$RES/pytest-$n.out" 2>&1 || rc=$?
     echo "$rc" > "$RES/pytest-$n.rc"
     echo "[inner] pytest invocation $n exit=$rc"

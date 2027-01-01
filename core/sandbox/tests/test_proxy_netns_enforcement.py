@@ -581,6 +581,7 @@ class TestProxyNetnsContextWiring:
             abi=4, net=True, mount=True, platform="linux",
         ) == "netns"
 
+    @pytest.mark.credential_free_process
     @pytest.mark.linux_native
     @requires_userns  # Only the mount probe is simulated; the child really launches.
     def test_landlock_tcp_when_mount_probe_fails_on_high_abi(self):
@@ -592,6 +593,7 @@ class TestProxyNetnsContextWiring:
             abi=4, net=True, mount=False, platform="linux",
         ) == "landlock_tcp")
 
+    @pytest.mark.credential_free_process
     @pytest.mark.linux_native
     @requires_userns  # Only the mount probe is simulated; the child really launches.
     def test_advisory_tier_when_mount_probe_fails_on_low_abi(self):
