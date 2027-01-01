@@ -7,7 +7,7 @@ import pytest
 from core.testing.module_views import module_function_view
 
 @contextmanager
-def exercise(phase):
+def _exercise(phase):
     real = threading.Thread
     release = threading.Event()
     threads = []
@@ -66,7 +66,7 @@ def exercise(phase):
 def test_authorizer_workers_retire_before_caller_exit(phase):
     original_thread = threading.Thread
     original_import = builtins.__import__
-    with exercise(phase) as (invoke, threads):
+    with _exercise(phase) as (invoke, threads):
         if phase == "normal":
             invoke()
         else:
