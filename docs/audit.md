@@ -708,6 +708,15 @@ freshness or turn a missing record into evidence of safety.
 missing, it runs the map automatically.  The context map provides
 entry points, sinks, and trust boundaries that drive priority ordering.
 
+### /scan → /audit
+
+`/audit` does not need a scan first, but a `/scan` or `/agentic` run in the
+same project gives it more to compare its reviews with. It uses the results
+for every file that has not changed since. CodeQL starts by itself when it is
+installed and has no results yet.
+
+`/audit` prints which scan results it used, and the report repeats that line.
+
 ### Hypothesis seeds
 
 Use `--hypothesis-seeds <file>` to provide candidate claims from another

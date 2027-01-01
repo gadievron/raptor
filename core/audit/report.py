@@ -398,6 +398,10 @@ def generate_report(
                           for rec in left_out],
         }
 
+    from .scan_evidence import load_scan_evidence
+    if scan_evidence := load_scan_evidence(out_dir):
+        report["scan_evidence"] = scan_evidence
+
     # Vendored/generated triage decisions (per-function records in
     # suppressions.jsonl) — the run summary states the counts so
     # skipped/glanced functions are never silently absent.
@@ -2424,6 +2428,8 @@ def _format_summary(report: dict[str, Any]) -> str:
         lines.append("")
         lines.extend(residue_lines)
 
+    if report.get("scan_evidence"):
+        lines.extend(["", _line(report["scan_evidence"], max_chars=500)])
     not_found = report.get("coccinelle_not_found")
     if not_found:
         lines.extend(["", _line(not_found, max_chars=500)])

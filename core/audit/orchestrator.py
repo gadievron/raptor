@@ -6482,6 +6482,8 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
     )
     sarif_cache = SarifCache()
     earlier_results.read_other(sarif_cache)
+    from .scan_evidence import ScanEvidence
+    scan_evidence = ScanEvidence(own=bool(sarif_cache or sarif_cache.scanned_files))
 
     # Cross-run SARIF reuse: prior /scan and /agentic runs in the same
     # project left SARIF one directory over — import it (bounded,
@@ -6491,6 +6493,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
 
         _sibling_results = import_sibling_sarif(
             sarif_cache, config.out_dir, config.target_path,
+            used=scan_evidence.earlier_runs,
         )
         if _sibling_results:
             logger.info(
@@ -6555,6 +6558,13 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         print(_message, flush=True)
     for _db in _databases_to_scan:
         _codeql_pre_sweep_raw(_db, config.out_dir, sarif_cache, config.target_path)
+    if not binary_mode:
+        scan_evidence.own = scan_evidence.own or (
+            not _databases_to_scan and bool(earlier_results.codeql_files()))
+        scan_evidence.codeql = earlier_results.count_scanned(_databases_to_scan)
+        _scan_line = scan_evidence.line()
+        print(_scan_line, flush=True)
+        scan_evidence.save(config.out_dir, _scan_line)
 
     sarif_silent_files = _sarif_silent_files_from_cache(sarif_cache, checklist)
     if sarif_silent_files:

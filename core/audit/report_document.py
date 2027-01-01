@@ -185,6 +185,8 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
     residue = format_residue_lines(report)
     if residue:
         blocks.append(Block("section", title="Unverified residue", children=[Block("paragraph", text=s) for s in residue]))
+    if report.get("scan_evidence"):
+        blocks.append(Block("paragraph", title="Scan results", text=str(report["scan_evidence"])))
     not_found = report.get("coccinelle_not_found")
     if not_found:
         blocks.append(Block("paragraph", title="Rules that did not run", text=str(not_found)))

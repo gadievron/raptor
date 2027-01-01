@@ -591,6 +591,7 @@ def import_sibling_sarif(
     max_runs: int = SIBLING_SARIF_MAX_RUNS,
     max_age_days: int = SIBLING_SARIF_MAX_AGE_DAYS,
     now: float | None = None,
+    used: list[float] | None = None,
 ) -> int:
     """Merge prior scan runs' SARIF into the cache, freshness-gated.
 
@@ -601,7 +602,8 @@ def import_sibling_sarif(
     reads SARIF from both layouts (``<run>/scan/*.sarif`` for
     /agentic, ``<run>/*.sarif`` top-level for /scan), bounded by age
     and run count, newest runs first. Every result is freshness-gated
-    per file. Returns the number of results imported.
+    per file. Returns the number of results imported. ``used`` receives
+    the time of the results of each run that had any to offer.
     """
     import time as _time
 
@@ -635,7 +637,8 @@ def import_sibling_sarif(
 
     imported = 0
     disk_hash_cache: dict[str, str | None] = {}
-    for _newest, run_dir, files in candidates[:max_runs]:
+    for newest, run_dir, files in candidates[:max_runs]:
+        before = imported, len(cache.scanned_files)
         checklist_hashes = _load_checklist_hashes(run_dir)
         for sarif_file in files:
             # The files as they were scanned. The checklist of a resumed run
@@ -662,6 +665,8 @@ def import_sibling_sarif(
                 coverage_freshness=coverage_gate,
                 target_path=target_path,
             )
+        if used is not None and (imported, len(cache.scanned_files)) != before:
+            used.append(newest)
     return imported
 
 

@@ -193,6 +193,11 @@ class EarlierResults:
         return [path for path in databases
                 if path in again or (not cache.has_codeql and path not in current)]
 
+    def count_scanned(self, databases: Iterable[str]) -> int:
+        """How many of *databases* CodeQL has results for."""
+        files = list(self.codeql_files().values())
+        return sum(any(made_from(path, Path(database)) for path in files) for database in databases)
+
     def _read(self, cache: SarifCache, path: Path) -> None:
         try:
             self._read_file(cache, path)

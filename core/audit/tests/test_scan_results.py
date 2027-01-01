@@ -141,3 +141,11 @@ def test_a_later_audit_uses_the_saved_state_of_a_sibling(tmp_path):
     (target / "src" / "a.c").write_text("int g;\n")
     (sibling / "scan" / "combined.sarif").touch()
     assert import_sibling_sarif(SarifCache(), audit_run, target) == 0
+
+
+def test_only_databases_with_results_count_as_scanned(scanned, tmp_path):
+    target, out, database = scanned
+    other = _database(tmp_path, target, "two")
+    earlier = EarlierResults(out, target, resumed=True)
+    assert earlier.count_scanned([str(database), str(other)]) == 1
+    assert earlier.count_scanned([str(other)]) == 0
