@@ -217,6 +217,19 @@ class PythonRuntimeAlias(os.PathLike):
             raise
         return fd
 
+    def leads_through_link_to(self, other):
+        """True if binding this folder already shows *other* behind a link.
+
+        Both the link and the approved file it names must lie in this folder.
+        Anything else, including a changed link, stays a separate binding.
+        """
+        if not other.alias.startswith(self.alias + '/'):
+            return False
+        inside = self.source + other.alias[len(self.alias):]
+        return (inside != other.source
+                and other.source.startswith(self.source + '/')
+                and os.path.realpath(inside) == other.source)
+
     def __fspath__(self):
         return self.source
 

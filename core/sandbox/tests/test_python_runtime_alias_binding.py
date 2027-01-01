@@ -420,3 +420,73 @@ def test_original_rule_loop_refuses_binding_failure_but_keeps_optional_baselines
     else:
         install(-1, boundary)
         assert boundary.restricted is True
+
+
+def _library_folder(tmp_path):
+    """A runtime folder as uv installs it, with the library behind a link."""
+    approved = tmp_path / 'cpython-3.14.7'
+    (approved / 'lib').mkdir(parents=True)
+    library = approved / 'lib/libpython3.14.so.1.0'
+    library.write_text('owned library fixture', encoding='utf-8')
+    (approved / 'lib/libpython3.14.so').symlink_to(library.name)
+    alias = tmp_path / 'cpython-3.14'
+    alias.symlink_to(approved, target_is_directory=True)
+    return approved, alias, library
+
+
+def test_folder_alias_covers_only_its_own_links(tmp_path):
+    if not _HAVE_O_PATH:
+        pytest.skip("Linux source-pin controls require O_PATH")
+    approved, alias, library = _library_folder(tmp_path)
+    folder = PythonRuntimeAlias.capture(alias, approved)
+    linked = alias / 'lib/libpython3.14.so'
+    assert folder.leads_through_link_to(PythonRuntimeAlias.capture(linked, library))
+    # The file itself is an ordinary mount point.
+    direct = PythonRuntimeAlias.capture(alias / 'lib' / library.name, library)
+    assert not folder.leads_through_link_to(direct)
+    # A link that leaves the folder is not covered by the folder's binding.
+    outside = tmp_path / 'outside.so'
+    outside.write_text('owned outside fixture', encoding='utf-8')
+    (approved / 'lib/outside.so').symlink_to(outside)
+    leaving = PythonRuntimeAlias.capture(alias / 'lib/outside.so', outside)
+    assert not folder.leads_through_link_to(leaving)
+    # Nor is a link that names another file than the approved one.
+    captured = PythonRuntimeAlias.capture(linked, library)
+    (approved / 'lib/libpython3.14.so').unlink()
+    (approved / 'lib/libpython3.14.so').symlink_to(outside)
+    assert not folder.leads_through_link_to(captured)
+
+
+@pytest.mark.linux_native
+@requires_landlock
+@requires_mount
+@requires_userns
+def test_linked_library_inside_an_aliased_runtime_is_readable(tmp_path):
+    import sys
+    from core.sandbox import sandbox
+    from core.sandbox.python_paths import python_runtime_tool_paths
+    approved, alias, library = _library_folder(tmp_path)
+    linked = alias / 'lib/libpython3.14.so'
+    work = tmp_path / 'work'
+    work.mkdir()
+    script = (
+        'import sys\n'
+        'print(open(sys.argv[1]).read())\n'
+        'try:\n'
+        '    open(sys.argv[1], "a")\n'
+        'except OSError:\n'
+        '    print("read-only")\n'
+    )
+    with sandbox(target=str(work), output=str(work),
+                 block_network=True, restrict_reads=True, writable_paths=[str(work)],
+                 tool_paths=[str(approved), PythonRuntimeAlias.capture(alias, approved),
+                             PythonRuntimeAlias.capture(linked, library),
+                             *python_runtime_tool_paths()],
+                 fake_home=True, exclude_tmp_baseline=True) as runner:
+        result = runner([sys.executable, '-I', '-B', '-c', script, str(linked)],
+                        cwd=str(work), capture_output=True, text=True, timeout=5,
+                        strict_env=True, strip_trust_markers=True,
+                        require_fresh_procfs=True, _untrusted_workload=True)
+    assert result.returncode == 0, result.stderr
+    assert result.sandbox_info['mount_ns_active'] is True
+    assert result.stdout.split('\n')[:2] == ['owned library fixture', 'read-only']

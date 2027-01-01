@@ -2051,6 +2051,15 @@ def setup_mount_ns(target: str | None, output: str | None,
         _extra_entries.append(
             (path, _extra_fd, _extra_is_dir, _extra_is_file,
              _extra_rw))
+    # A uv installation reaches its versioned folder through a link, and that
+    # folder holds libpythonX.Y.so as another link. Once the folder is bound,
+    # the name already leads to the approved file, and a link is no mount point.
+    _bound_aliases = [runtime_aliases[entry[0]] for entry in _extra_entries
+                      if entry[2] and entry[0] in runtime_aliases]
+    _extra_entries = [entry for entry in _extra_entries
+                      if entry[0] not in runtime_aliases or not any(
+                          folder.leads_through_link_to(runtime_aliases[entry[0]])
+                          for folder in _bound_aliases)]
     # Ancestors before descendants: component count orders any
     # ancestor strictly before its descendants; the sort is stable,
     # so unrelated entries keep caller order.
