@@ -9,6 +9,7 @@
 // - Destination was validated (strlen/sizeof check on src before copy).
 // - Source is a string literal shorter than the buffer (compile-time safe).
 // - strncpy/snprintf is used instead (bounded copy).
+// - sprintf format is a literal with every %s precision-bounded.
 //
 // Covers CWE-121 (Stack-based Buffer Overflow) and
 //        CWE-120 (Buffer Copy without Checking Size of Input).
@@ -37,8 +38,6 @@ type T;
   strcpy@p(BUF, SRC)
 |
   strcat@p(BUF, SRC)
-|
-  sprintf@p(BUF, SRC, ...)
 )
 )
 
@@ -69,12 +68,72 @@ expression fixed_buf_copy.SRC;
 * strcpy@p(BUF, SRC)
 |
 * strcat@p(BUF, SRC)
-|
-* sprintf@p(BUF, SRC, ...)
 )
 
 @script:python@
 p << bug.p;
+@@
+
+import json, sys
+for _p in p:
+    _m = {"file": _p.file, "line": int(_p.line), "col": int(_p.column),
+          "line_end": int(_p.line_end), "col_end": int(_p.column_end),
+          "rule": "strcpy_fixed_buffer",
+          "message": "Unbounded copy into fixed-size buffer — source length may exceed buffer capacity (CWE-121)"}
+    sys.stderr.write("COCCIRESULT:" + json.dumps(_m) + "\n")
+
+// ---------------------------------------------------------------
+// Match sprintf into a fixed-size char array
+// ---------------------------------------------------------------
+
+// sprintf with a literal format: check precision via Python.
+@sprintf_literal exists@
+identifier BUF;
+constant char [] FMT;
+position p;
+type T;
+@@
+
+  T BUF[...];
+  ... when != snprintf(BUF, ...)
+  sprintf@p(BUF, FMT, ...)
+
+@script:python@
+p << sprintf_literal.p;
+fmt << sprintf_literal.FMT;
+@@
+
+import json, re, sys
+_raw = fmt.strip('"')
+if re.search(r'%[-+ #0]*(?:\*|\d+)?(?!\.)(?:\*)?s', _raw):
+    for _p in p:
+        _m = {"file": _p.file, "line": int(_p.line), "col": int(_p.column),
+              "line_end": int(_p.line_end), "col_end": int(_p.column_end),
+              "rule": "strcpy_fixed_buffer",
+              "message": "Unbounded copy into fixed-size buffer — source length may exceed buffer capacity (CWE-121)"}
+        sys.stderr.write("COCCIRESULT:" + json.dumps(_m) + "\n")
+
+// sprintf with a non-literal format: always flag (can't check statically).
+@sprintf_dynamic exists@
+identifier BUF;
+expression FMT;
+position p;
+type T;
+@@
+
+  T BUF[...];
+  ... when != snprintf(BUF, ...)
+  sprintf@p(BUF, FMT, ...)
+
+@sprintf_is_literal@
+constant char [] FMT;
+position sprintf_dynamic.p;
+@@
+
+  sprintf@p(..., FMT, ...)
+
+@script:python depends on sprintf_dynamic && !sprintf_is_literal@
+p << sprintf_dynamic.p;
 @@
 
 import json, sys
