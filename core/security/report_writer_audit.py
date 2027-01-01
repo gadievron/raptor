@@ -821,6 +821,7 @@ _REPORT_WRITER_FILES = (
     # the suppress CLI prints fields from the SCANNED target's
     # suppress YAML. Terminal writers — sanitise_for_terminal grade.
     "packages/sca/cli.py",
+    "packages/sca/clean_cache.py",
     "packages/sca/thresholds.py",
     "packages/sca/suppress_cli.py",
 )

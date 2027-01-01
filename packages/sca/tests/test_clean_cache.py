@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 
 from packages.sca import clean_cache
+from packages.sca.cache_eviction import EvictionResult
 
 
 def test_negative_max_age_returns_2(capsys):
@@ -69,3 +70,31 @@ def test_reports_cleaned_count(capsys, tmp_path):
     out = capsys.readouterr().out
     assert "42/100" in out
     assert "5.0 MB" in out
+    assert "removed 3 directories" in out
+
+
+def test_dry_run_omits_partial_directory_count(capsys, tmp_path):
+    preview = EvictionResult(
+        files_removed=2, files_scanned=3, dirs_removed=1,
+        bytes_freed=5 * 1024**2, bytes_remaining=1024**2,
+    )
+    with patch.object(clean_cache, "evict_stale", return_value=preview) as evict:
+        rc = clean_cache.main(["--cache-root", str(tmp_path), "--dry-run"])
+    assert rc == 0
+    assert evict.call_args.kwargs["dry_run"] is True
+    out = capsys.readouterr().out
+    assert "would clean 2/3 entries (5.0 MB) from " in out
+    assert "Disposable cache remaining (projected): 1.0 MiB" in out
+
+
+def test_eviction_failure_bounds_terminal_output(capsys, tmp_path):
+    error = OSError("disk\nerror\x1b" + "x" * 500)
+    with patch.object(clean_cache, "evict_stale", side_effect=error):
+        rc = clean_cache.main(["--cache-root", str(tmp_path)])
+    assert rc == 3
+    err = capsys.readouterr().err
+    prefix = "raptor-sca clean-cache: cache eviction failed: "
+    assert err.startswith(prefix + r"disk\x0aerror\x1b")
+    assert err.count("\n") == 1
+    assert len(err.removeprefix(prefix).partition("...[+")[0]) == 256
+    assert err.endswith(" chars]\n")

@@ -16,6 +16,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from core.security.log_sanitisation import sanitise_for_terminal
+
 from . import sca_cache_root
 from .cache_eviction import DEFAULT_MAX_AGE_DAYS, evict_stale
 from typing import TYPE_CHECKING
@@ -58,7 +60,7 @@ def main(argv: Sequence[str]) -> int:
             stress_max_age_days=args.stress_max_age, dry_run=args.dry_run,
         )
     except Exception as e:                  # noqa: BLE001
-        print(f"raptor-sca clean-cache: cache eviction failed: {e}",
+        print(f"raptor-sca clean-cache: cache eviction failed: {sanitise_for_terminal(str(e))}",
               file=sys.stderr)
         return 3
 
@@ -66,13 +68,12 @@ def main(argv: Sequence[str]) -> int:
         print("raptor-sca clean-cache: cache is in use; no entries removed")
         return 1
     mb = res.bytes_freed / (1024 * 1024)
+    # Empty parent directories are counted only during actual cleanup.
+    directories = "" if args.dry_run else f", removed {res.dirs_removed} directories"
     extras = f", {res.errors} errors" if res.errors else ""
     print(
         f"raptor-sca clean-cache: {'would clean' if args.dry_run else 'cleaned'} {res.files_removed}/"
-        f"{res.files_scanned} entries ({mb:.1f} MB), "
-        f"removed {res.dirs_removed} empty dirs"
-        + extras
-        + f" from {cache_root}"
+        f"{res.files_scanned} entries ({mb:.1f} MB){directories}{extras} from {cache_root}"
     )
     print(f"Disposable cache remaining{' (projected)' if args.dry_run else ''}: "
           f"{res.bytes_remaining / 1024**2:.1f} MiB")
