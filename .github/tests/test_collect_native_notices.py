@@ -3,6 +3,7 @@ import importlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 import sys
 from unittest.mock import patch
@@ -31,6 +32,25 @@ def _archive(entries):
             item.size = len(data)
             out.addfile(item, io.BytesIO(data))
     return result.getvalue()
+
+
+def test_help_skips_collection_imports():
+    probe = """
+import runpy
+import sys
+sys.argv.pop(0)
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    modules = {"http.client", "subprocess", "tarfile", "urllib.error", "urllib.request"}
+    print(*sorted(modules.intersection(sys.modules)), file=sys.stderr)
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", probe, str(_SCRIPT), "--help"],
+        capture_output=True, text=True, check=True,
+    )
+    assert "--output" in result.stdout
+    assert result.stderr.strip() == ""
 
 
 def test_collects_nested_notices_without_extracting_paths():

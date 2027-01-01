@@ -4,15 +4,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import http.client
 import io
 import json
 from pathlib import Path, PurePosixPath
 import re
-import subprocess
-import tarfile
-import urllib.error
-import urllib.request
 
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_EXPANDED = 512 * 1024 * 1024
@@ -23,6 +18,7 @@ NOTICE = re.compile(r"(?:licen[cs]e|copying|copyright|notice|authors)(?:[._-].*)
 
 
 def download(url, *, max_bytes=MAX_ARCHIVE):
+    import urllib.request
     with urllib.request.urlopen(url, timeout=45) as response:
         if not response.geturl().startswith("https://"):
             raise ValueError("release evidence redirect must remain HTTPS")
@@ -138,6 +134,7 @@ def upstream_commit_notices(packages):
 
 def release_notices(data, definitions=(), source_members=None):
     """Inspect bounded regular files without extracting upstream paths."""
+    import tarfile
     records = []
     contents = {}
     seen = set()
@@ -209,6 +206,7 @@ def release_notices(data, definitions=(), source_members=None):
 
 
 def identify(binary, args, pattern):
+    import subprocess
     result = subprocess.run([str(binary), *args], capture_output=True, text=True,
                             timeout=15, check=True)
     match = re.fullmatch(pattern, result.stdout.strip())
@@ -265,6 +263,10 @@ def verify_python_source(sbom, version, archive_url, archive_sha):
 
 
 def collect(name, binary, args, pattern, repository, tag_prefix, output, *, python_source=False, build_inventory=False, cargo_dependencies=False):
+    import http.client
+    import subprocess
+    import tarfile
+    import urllib.error
     record = {"name": name, "binary": str(binary), "status": "unavailable", "files": [],
               "limitations": ["Release notice candidates do not prove exact build-source correspondence.",
                               "Statically linked and bundled dependency completeness is not established."]}

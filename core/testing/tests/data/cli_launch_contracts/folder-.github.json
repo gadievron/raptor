@@ -58,6 +58,7 @@
     ".github/tests/test_check_tracked_file_census.py": "5053dd4ae647e22babcfdeceb5e6d848e4d7f79523ec448ccf5b0477ae3801bb",
     ".github/tests/test_ci_test_timings.py": "851880a5fcc79a60ac10e25f7a9f92175debb1659802485cc7ec19e1ad14e0d3",
     ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
+    ".github/tests/test_collect_native_notices.py": "cd69c6cb5eda6dc0cff1e314f2e20104c35b9d8ffbcb568bbf1e3d62238695d0",
     ".github/tests/test_contact_gate_tiers.py": "89eba1b50a8b53615adfe30a425e8e9a3388a281e5434c446bd2c34228830e49",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
@@ -4896,6 +4897,15 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the required CodeQL status check with simulated job results and a five-second timeout. Accept intentional skips and reject failures or cancellations."
+    },
+    {
+      "index": 7595,
+      "path": ".github/tests/test_collect_native_notices.py",
+      "scope": "test_help_skips_collection_imports",
+      "signature": "f11e5de7fdd47ff38de8748d9705925e07eee72acb6234de7a03bacc7a49dc25",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check native notice collection help in an isolated interpreter without site imports. Require the output option and no collection dependencies."
     },
     {
       "index": 370,
