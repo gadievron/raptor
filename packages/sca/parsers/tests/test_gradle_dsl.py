@@ -280,3 +280,49 @@ def test_name_joins_osv_registry_and_lockfile_keys(tmp_path: Path) -> None:
         "manifest name did not key the lockfile join — direct-flag "
         "promotion failed"
     )
+
+
+def test_literal_interval_purls(tmp_path: Path) -> None:
+    script = _write(tmp_path, """\
+implementation 'org.foo:bar:[1.0, 2.0)'
+api group: 'org.foo', name: 'baz', version: '(,2.0]'
+testImplementation 'org.foo:qux:]1.0,2.0['
+""")
+    deps = {d.name: d for d in parse(script)}
+    for artifact, raw, encoded in (
+        ("bar", "[1.0, 2.0)", "%5B1.0%2C%202.0%29"),
+        ("baz", "(,2.0]", "%28%2C2.0%5D"),
+        ("qux", "]1.0,2.0[", "%5D1.0%2C2.0%5B"),
+    ):
+        dep = deps[f"org.foo:{artifact}"]
+        assert dep.version == raw
+        assert dep.purl == f"pkg:maven/org.foo/{artifact}@{encoded}"
+        assert dep.declared_in == script
+        assert dep.source_extra["origin"] == "gradle_inline"
+
+
+def test_catalog_interval_purl(tmp_path: Path) -> None:
+    catalog = tmp_path / "gradle" / "libs.versions.toml"
+    catalog.parent.mkdir()
+    catalog.write_text("""\
+[versions]
+bounds = "[1.0+build/2,2.0)"
+[libraries]
+bar = { module = "org.foo:bar", version.ref = "bounds" }
+""", encoding="utf-8")
+    script = _write(tmp_path, "api(libs.bar)", name="build.gradle.kts")
+    (dep,) = parse(script)
+    assert dep.version == "[1.0+build/2,2.0)"
+    assert dep.purl == "pkg:maven/org.foo/bar@%5B1.0%2Bbuild%2F2%2C2.0%29"
+    assert dep.pin_style is PinStyle.RANGE
+    assert dep.source_extra["origin"] == "gradle_catalog_ref"
+    assert dep.source_extra["version_ref_name"] == "bounds"
+
+
+def test_non_interval_and_interpolated_purls(tmp_path: Path) -> None:
+    for version in ("1.0+build", "1.+", "latest.release", "$ver", "[${lo},2.0)"):
+        script = _write(tmp_path, f'implementation("org.foo:bar:{version}")',
+                        name="build.gradle.kts")
+        (dep,) = parse(script)
+        assert dep.version == version
+        assert dep.purl == f"pkg:maven/org.foo/bar@{version}"

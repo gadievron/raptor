@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import logging
 import re
+from urllib.parse import quote
 
 from ..models import Confidence, Dependency, PinStyle
 from ._base import build_purl, iter_walk_up
@@ -426,7 +427,12 @@ def _build_dep(
     # matches none of them and silently loses all advisory coverage.
     coord = f"{group}:{name}"
     pin_style = _classify_version(version)
-    purl = build_purl(_PURL_TYPE, name, version, namespace=group)
+    # Keep the declared constraint verbatim outside the PURL. Gradle also
+    # accepts ] as an exclusive lower bound.
+    purl_version = version
+    if version and version.startswith(("[", "(", "]")) and "$" not in version:
+        purl_version = quote(version, safe="")
+    purl = build_purl(_PURL_TYPE, name, purl_version, namespace=group)
     is_catalog = source_origin.startswith("gradle_catalog")
     confidence_level = "high" if is_catalog else "medium"
     confidence_reason = (
