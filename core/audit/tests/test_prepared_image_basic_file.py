@@ -74,7 +74,7 @@ def case(monkeypatch):
         owner.close()
 
 
-def read(owner, ref, name=b'a', **changes):
+def _read(owner, ref, name=b'a', **changes):
     limits = dict(max_artifact_bytes=512, max_inodes=16, max_ids=16,
                   max_group_bytes=8192, max_entries=256, max_name_bytes=256,
                   max_file_bytes=65536)
@@ -85,7 +85,7 @@ def read(owner, ref, name=b'a', **changes):
 def test_retained_file_uses_actual_name_inode_and_exact_read_budget(case):
     owner, ref, kernel, _, identity = case(budget=460)
     kernel.data[9][96:101] = b'other'
-    value = read(owner, ref, max_file_bytes=5)
+    value = _read(owner, ref, max_file_bytes=5)
     assert type(value) is module.RetainedBasicFileBytes
     assert value.content == b'hello' and value.content_sha256 == hashlib.sha256(b'hello').hexdigest()
     assert (value.artifact_sha256, value.artifact_bytes, value.name, value.logical_inode) == (
@@ -100,7 +100,7 @@ def test_retained_file_uses_actual_name_inode_and_exact_read_budget(case):
 
 def test_empty_basic_file_needs_no_data_read(case):
     owner, ref, kernel, _, _ = case(content=b'')
-    value = read(owner, ref)
+    value = _read(owner, ref)
     assert type(value) is module.RetainedBasicFileBytes and value.content == b''
     assert value.content_sha256 == hashlib.sha256(b'').hexdigest()
     assert not any(e[0] == 'read' and e[-1] == 96 for e in kernel.events)
@@ -111,38 +111,38 @@ def test_empty_basic_file_needs_no_data_read(case):
     dict(start=95), dict(start=158)])
 def test_unsupported_or_mismatched_inode_never_reads_data(case, changes):
     owner, ref, kernel, _, _ = case(changes=changes)
-    assert type(read(owner, ref)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref)) is module.BasicFileUnavailable
     assert ('read', 100, 5, 96) not in kernel.events
 
 
 @pytest.mark.parametrize('encoded', [0, 5, (1 << 24) | 4, (1 << 25) | 5])
 def test_compressed_sparse_or_bad_size_is_not_read(case, encoded):
     owner, ref, kernel, _, _ = case(encoded=encoded)
-    assert type(read(owner, ref)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref)) is module.BasicFileUnavailable
     assert ('read', 100, 5, 96) not in kernel.events
 
 
 def test_missing_block_descriptor_refuses(case):
     owner, ref, _, _, _ = case(inode_tail=b'')
-    assert type(read(owner, ref)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref)) is module.BasicFileUnavailable
 
 
 @pytest.mark.parametrize('name', [b'b', b'.', b'a/b'])
 def test_missing_or_unsupported_selection_is_not_absence_proof(case, name):
     owner, ref, kernel, _, _ = case()
-    assert type(read(owner, ref, name)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref, name)) is module.BasicFileUnavailable
     assert ('read', 100, 5, 96) not in kernel.events
 
 
 def test_group_type_must_match_actual_basic_regular_kind(case):
     owner, ref, _, _, _ = case(entry_kind=1)
-    assert type(read(owner, ref)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref)) is module.BasicFileUnavailable
 
 
 @pytest.mark.parametrize('budget', [0, 95, 192, 288, 384, 454, 459])
 def test_read_budget_never_publishes_partial_file(case, budget):
     owner, ref, _, _, _ = case(budget=budget)
-    assert type(read(owner, ref)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref)) is module.BasicFileUnavailable
 
 
 def test_expiry_after_content_hash_withholds_result(case, monkeypatch):
@@ -153,7 +153,7 @@ def test_expiry_after_content_hash_withholds_result(case, monkeypatch):
         clock[0] = 31
         return result
     monkeypatch.setattr(module, 'RetainedBasicFileBytes', expire)
-    assert type(read(owner, ref)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref)) is module.BasicFileUnavailable
     assert type(owner.describe(ref)) is backing.ImageBackingUnavailable
 
 
@@ -168,9 +168,9 @@ def test_actual_data_read_fault_revokes_once(case, error):
     kernel.fault = fail
     if error is KeyboardInterrupt:
         with pytest.raises(KeyboardInterrupt):
-            read(owner, ref)
+            _read(owner, ref)
     else:
-        assert type(read(owner, ref)) is module.BasicFileUnavailable
+        assert type(_read(owner, ref)) is module.BasicFileUnavailable
     assert reached and type(owner.describe(ref)) is backing.ImageBackingUnavailable
     owner.close()
     assert [e for e in kernel.events if e == ('close', 100)] == [('close', 100)]
@@ -180,13 +180,13 @@ def test_actual_data_read_fault_revokes_once(case, error):
 def test_invalid_name_refuses_before_backend(case, name):
     owner, ref, kernel, _, _ = case()
     with pytest.raises(ValueError):
-        read(owner, ref, name)
+        _read(owner, ref, name)
     assert not kernel.events
 
 
 def test_actual_file_budget_is_checked_before_content_read(case):
     owner, ref, kernel, _, _ = case()
-    assert type(read(owner, ref, max_file_bytes=4)) is module.BasicFileUnavailable
+    assert type(_read(owner, ref, max_file_bytes=4)) is module.BasicFileUnavailable
     assert ('read', 100, 5, 96) not in kernel.events
 
 
@@ -194,7 +194,7 @@ def test_displaced_child_inode_and_actual_owned_counts(case):
     owner, ref, kernel, _, _ = case(child_block=96, child_offset=4,
         changes=dict(number=5, uid=1, gid=2), entry_number=5,
         header_changes=dict(inodes=5, ids=3))
-    value = read(owner, ref)
+    value = _read(owner, ref)
     assert type(value) is module.RetainedBasicFileBytes
     assert value.logical_inode == 5 and value.content == b'hello'
     assert [e[1:] for e in kernel.events if e[0] == 'read'] == [
@@ -213,9 +213,9 @@ def test_result_construction_fault_preserves_borrowed_owner(case, monkeypatch, e
     monkeypatch.setattr(module, 'RetainedBasicFileBytes', fail)
     if error is KeyboardInterrupt:
         with pytest.raises(KeyboardInterrupt):
-            read(owner, ref)
+            _read(owner, ref)
     else:
-        assert type(read(owner, ref)) is module.BasicFileUnavailable
+        assert type(_read(owner, ref)) is module.BasicFileUnavailable
     assert reached and ('read', 100, 5, 96) in kernel.events
     assert type(owner.describe(ref)) is backing.ImageBackingDescription
     owner.close()

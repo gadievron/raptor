@@ -17,7 +17,7 @@ from core.audit.tests import test_prepared_image_backing as backing_helpers
 from core.audit.tests import test_prepared_image_envelope as envelope_helpers
 
 
-def group(name=b'a', delta=-1):
+def _group(name=b'a', delta=-1):
     return struct.pack('<IIIHhHH', 0, 48, 3, 7, delta, 2, len(name) - 1) + name
 
 
@@ -38,7 +38,7 @@ def case(monkeypatch):
 
     def make(*, payload=None, offset=4, start=20, size=None, budget=4096,
              compressed=False, inodes=4):
-        payload = group() if payload is None else payload
+        payload = _group() if payload is None else payload
         declared_size = len(payload) + 3 if size is None else size
         image = bytearray(envelope_helpers.header(inodes=inodes) + b'\0' * 416)
         inode = struct.pack('<4H4I2HI', 1, 0o755, 0, 0, 0, 1, start, 2,
@@ -63,7 +63,7 @@ def case(monkeypatch):
         owner.close()
 
 
-def probe(owner, ref, **changes):
+def _probe(owner, ref, **changes):
     limits = dict(max_artifact_bytes=512, max_inodes=16, max_ids=16,
                   max_group_bytes=8192, max_entries=256, max_name_bytes=256)
     limits.update(changes)
@@ -73,7 +73,7 @@ def probe(owner, ref, **changes):
 def test_reads_displaced_retained_group_with_exact_budget(case):
     owner, ref, kernel, _, identity = case(budget=253)
     kernel.data[9][220:247] = b'X' * 27
-    result = probe(owner, ref)
+    result = _probe(owner, ref)
     assert type(result) is module.OwnedRootGroupDeclaration
     assert (result.artifact_sha256, result.artifact_bytes) == (identity.sha256, 512)
     entry, = result.group.entries
@@ -89,25 +89,25 @@ def test_reads_displaced_retained_group_with_exact_budget(case):
 @pytest.mark.parametrize('budget', [0, 95, 96, 191, 192, 225, 226, 227, 252])
 def test_read_budget_refuses_without_partial_group(case, budget):
     owner, ref, _, _, _ = case(budget=budget)
-    assert type(probe(owner, ref)) is module.OwnedGroupUnavailable
+    assert type(_probe(owner, ref)) is module.OwnedGroupUnavailable
 
 
-@pytest.mark.parametrize('payload', [b'', b'x', group()[:-1], group() + group(),
-                                    group(b'.'), group(b'a/b'), group(delta=2)])
+@pytest.mark.parametrize('payload', [b'', b'x', _group()[:-1], _group() + _group(),
+                                    _group(b'.'), _group(b'a/b'), _group(delta=2)])
 def test_malformed_or_multiple_groups_do_not_publish(case, payload):
     owner, ref, _, _, _ = case(payload=payload)
-    assert type(probe(owner, ref)) is module.OwnedGroupUnavailable
+    assert type(_probe(owner, ref)) is module.OwnedGroupUnavailable
 
 
 @pytest.mark.parametrize('size', [0, 1, 2, 3, 100])
 def test_declared_slice_must_fit_one_frame(case, size):
     owner, ref, _, _, _ = case(size=size)
-    assert type(probe(owner, ref)) is module.OwnedGroupUnavailable
+    assert type(_probe(owner, ref)) is module.OwnedGroupUnavailable
 
 
 def test_compressed_group_is_not_decoded(case):
     owner, ref, kernel, _, _ = case(compressed=True)
-    assert type(probe(owner, ref)) is module.OwnedGroupUnavailable
+    assert type(_probe(owner, ref)) is module.OwnedGroupUnavailable
     assert ('read', 100, 25, 222) not in kernel.events
 
 
@@ -119,7 +119,7 @@ def test_final_lifetime_check_withholds_decoded_group(case, monkeypatch):
         clock[0] = 31
         return result
     monkeypatch.setattr(module, 'OwnedRootGroupDeclaration', expired)
-    assert type(probe(owner, ref)) is module.OwnedGroupUnavailable
+    assert type(_probe(owner, ref)) is module.OwnedGroupUnavailable
     assert type(owner.describe(ref)) is backing.ImageBackingUnavailable
 
 
@@ -129,7 +129,7 @@ def test_parse_cancellation_propagates_without_stealing_owner(case, monkeypatch)
         raise KeyboardInterrupt
     monkeypatch.setattr(module, 'decode_exact_group', interrupted)
     with pytest.raises(KeyboardInterrupt):
-        probe(owner, ref)
+        _probe(owner, ref)
     assert type(owner.describe(ref)) is backing.ImageBackingDescription
     owner.close()
     assert [e for e in kernel.events if e == ('close', 100)] == [('close', 100)]
@@ -142,9 +142,9 @@ def test_foreign_reference_cannot_alias_owned_group(case):
             return hash(ref)
         def __eq__(self, other):
             return True
-    assert type(probe(owner, Forged())) is module.OwnedGroupUnavailable
+    assert type(_probe(owner, Forged())) is module.OwnedGroupUnavailable
     assert not kernel.events
-    assert type(probe(owner, ref)) is module.OwnedRootGroupDeclaration
+    assert type(_probe(owner, ref)) is module.OwnedRootGroupDeclaration
 
 
 @pytest.mark.parametrize('key', ['max_artifact_bytes', 'max_inodes', 'max_ids',
@@ -152,13 +152,13 @@ def test_foreign_reference_cannot_alias_owned_group(case):
 def test_invalid_limit_refuses_before_backing_activity(case, key):
     owner, ref, kernel, _, _ = case()
     with pytest.raises(ValueError):
-        probe(owner, ref, **{key: False})
+        _probe(owner, ref, **{key: False})
     assert not kernel.events
 
 
 def test_changed_owned_inode_count_admits_actual_logical_inode(case):
-    owner, ref, _, _, _ = case(payload=group(delta=2), inodes=5)
-    result = probe(owner, ref)
+    owner, ref, _, _, _ = case(payload=_group(delta=2), inodes=5)
+    result = _probe(owner, ref)
     assert type(result) is module.OwnedRootGroupDeclaration
     assert result.group.entries[0].logical_inode == 5
 
@@ -173,7 +173,7 @@ def test_actual_backend_cancellation_revokes_and_closes_once(case, offset):
             raise KeyboardInterrupt
     kernel.fault = interrupt
     with pytest.raises(KeyboardInterrupt):
-        probe(owner, ref)
+        _probe(owner, ref)
     assert reached
     assert type(owner.describe(ref)) is backing.ImageBackingUnavailable
     owner.close()

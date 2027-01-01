@@ -63,7 +63,7 @@ def case(monkeypatch):
         owner.close()
 
 
-def probe(owner, ref, **changes):
+def _probe(owner, ref, **changes):
     budgets = dict(max_artifact_bytes=4096, max_inodes=16, max_ids=16,
                    max_directory_declared_bytes=65535)
     budgets.update(changes)
@@ -73,7 +73,7 @@ def probe(owner, ref, **changes):
 def test_owned_root_declaration_uses_retained_bytes_and_no_authority(case):
     owner, ref, kernel, _, identity = case()
     kernel.data[9][96:130] = b'\0' * 34
-    value = probe(owner, ref)
+    value = _probe(owner, ref)
     assert type(value) is module.BasicRootDirectoryDeclaration
     assert value.artifact_sha256 == identity.sha256 and value.artifact_bytes == identity.byte_count
     assert (value.declared_mode, value.declared_inode_number, value.declared_parent_inode) == (0o755, 1, 1)
@@ -85,43 +85,43 @@ def test_owned_root_declaration_uses_retained_bytes_and_no_authority(case):
 
 def test_nonzero_root_offset_is_taken_from_owned_header(case):
     owner, ref, _, _, _ = case(root_offset=8, read_budget=138)
-    assert type(probe(owner, ref)) is module.BasicRootDirectoryDeclaration
+    assert type(_probe(owner, ref)) is module.BasicRootDirectoryDeclaration
     assert owner._read_bytes_remaining == 0
 
 
 @pytest.mark.parametrize('kind', [0, 2, 3, 4, 5, 6, 7, 8, 9, 65535])
 def test_unsupported_inode_kinds_are_unavailable(case, kind):
     owner, ref, _, _, _ = case(inode_changes=dict(kind=kind))
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
 
 
 @pytest.mark.parametrize('changes', [dict(number=0), dict(number=2), dict(uid=1),
     dict(gid=1), dict(nlink=0), dict(offset=8192), dict(start=199)])
 def test_root_declarations_must_fit_header_and_region_bounds(case, changes):
     owner, ref, _, _, _ = case(inode_changes=changes)
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
 
 
 def test_raw_directory_declaration_budget_is_explicit(case):
     owner, ref, _, _, _ = case(inode_changes=dict(size=10))
-    assert isinstance(probe(owner, ref, max_directory_declared_bytes=9), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref, max_directory_declared_bytes=9), module.RootDirectoryUnavailable)
 
 
 @pytest.mark.parametrize('length', [0, 1, 16, 31])
 def test_short_root_payload_is_unavailable(case, length):
     owner, ref, _, _, _ = case(payload=b'\0' * length, read_budget=130)
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
 
 
 @pytest.mark.parametrize('budget', [0, 95, 96, 97, 129])
 def test_root_read_budget_never_returns_partial_declaration(case, budget):
     owner, ref, _, _, _ = case(read_budget=budget)
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
 
 
 def test_compressed_root_metadata_is_unavailable_without_decoder(case):
     owner, ref, _, _, _ = case(prefix=b'\x20\0')
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
     assert owner._read_bytes_remaining == 32
 
 
@@ -133,7 +133,7 @@ def test_foreign_root_reference_cannot_alias_owned_handle(case):
         def __eq__(self, other):
             return True
     before = len(kernel.events)
-    assert isinstance(probe(owner, Foreign()), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, Foreign()), module.RootDirectoryUnavailable)
     assert len(kernel.events) == before and owner._read_bytes_remaining == 130
 
 
@@ -145,7 +145,7 @@ def test_root_expiry_after_decode_withholds_result(case, monkeypatch):
         clock[0] = 30
         return result
     monkeypatch.setattr(module, 'BasicRootDirectoryDeclaration', expire)
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
     assert not owner._entries
 
 
@@ -154,7 +154,7 @@ def test_root_decode_allocation_failure_is_unavailable(case, monkeypatch):
     def fail(*args, **kwargs):
         raise MemoryError()
     monkeypatch.setattr(module, 'BasicRootDirectoryDeclaration', fail)
-    assert isinstance(probe(owner, ref), module.RootDirectoryUnavailable)
+    assert isinstance(_probe(owner, ref), module.RootDirectoryUnavailable)
     assert ref in owner._entries
 
 
@@ -164,7 +164,7 @@ def test_root_decode_cancellation_propagates_without_stealing_ownership(case, mo
         raise KeyboardInterrupt()
     monkeypatch.setattr(module, 'BasicRootDirectoryDeclaration', cancel)
     with pytest.raises(KeyboardInterrupt):
-        probe(owner, ref)
+        _probe(owner, ref)
     assert ref in owner._entries and not any(event[0] == 'close' for event in kernel.events)
     owner.close()
     assert [event for event in kernel.events if event[0] == 'close'] == [('close', 100)]
@@ -178,7 +178,7 @@ def test_root_backend_cancellation_revokes_once(case, offset):
             raise KeyboardInterrupt()
     kernel.fault = cancel
     with pytest.raises(KeyboardInterrupt):
-        probe(owner, ref)
+        _probe(owner, ref)
     kernel.fault = None
     assert not owner._entries and list(kernel.data) == [9]
     owner.close()
@@ -188,7 +188,7 @@ def test_root_backend_cancellation_revokes_once(case, offset):
 def test_root_block_and_offset_select_physically_displaced_owned_frame(case):
     owner, ref, kernel, _, _ = case(root_block=48, root_offset=4,
                                    decoy_mode=0o700, read_budget=134)
-    value = probe(owner, ref)
+    value = _probe(owner, ref)
     assert type(value) is module.BasicRootDirectoryDeclaration
     assert value.declared_mode == 0o755
     assert owner._read_bytes_remaining == 0
@@ -199,6 +199,6 @@ def test_root_block_and_offset_select_physically_displaced_owned_frame(case):
 def test_root_id_indices_use_actual_owned_header_count(case):
     owner, ref, _, _, _ = case(inode_changes=dict(uid=1, gid=2),
                                header_changes=dict(ids=3))
-    value = probe(owner, ref)
+    value = _probe(owner, ref)
     assert type(value) is module.BasicRootDirectoryDeclaration
     assert (value.declared_uid_index, value.declared_gid_index) == (1, 2)

@@ -11,7 +11,7 @@ from core.oci.tests.test_evidence import fixture_image
 from packages.sca.sbom_notices import load_notices
 
 
-def image(files, *, link=False):
+def _image(files, *, link=False):
     native, blob = fixture_image(files, link=link)
     native["artifacts"][0].update(
         type="binary",
@@ -22,7 +22,7 @@ def image(files, *, link=False):
     return native, blob
 
 
-def prepare(tmp_path, native, blob):
+def _prepare(tmp_path, native, blob):
     report, blobs = capture(native, lambda layer: [blob])
     raw_sha = hashlib.sha256(json.dumps(native).encode()).hexdigest()
     report["catalogue_sha256"] = raw_sha
@@ -38,7 +38,7 @@ def prepare(tmp_path, native, blob):
 def test_specific_component_notice_is_probed_and_associated_without_catalogue_file(
     tmp_path, name
 ):
-    native, blob = image(
+    native, blob = _image(
         {
             "runtime/" + name: b"component",
             "runtime/LICENSE." + name: b"own complete notice",
@@ -47,7 +47,7 @@ def test_specific_component_notice_is_probed_and_associated_without_catalogue_fi
     native["files"] = native["files"][:1]
     if name.endswith(".jar"):
         native["artifacts"][0]["type"] = "java-archive"
-    report, package = prepare(tmp_path, native, blob)
+    report, package = _prepare(tmp_path, native, blob)
     (row,) = report["files"]
     assert row["path"] == "/runtime/LICENSE." + name
     assert row["roles"] == ["component_specific_notice_probe"]
@@ -59,22 +59,22 @@ def test_specific_component_notice_is_probed_and_associated_without_catalogue_fi
 
 
 def test_general_or_other_component_notice_is_not_inherited(tmp_path):
-    native, blob = image(
+    native, blob = _image(
         {
             "runtime/node": b"component",
             "runtime/LICENSE": b"general notice",
             "runtime/LICENSE.other": b"other component notice",
         }
     )
-    _, package = prepare(tmp_path, native, blob)
+    _, package = _prepare(tmp_path, native, blob)
     assert package["status"] == "no_associated_evidence" and package["files"] == []
 
 
 def test_notice_in_another_directory_is_not_associated(tmp_path):
-    native, blob = image(
+    native, blob = _image(
         {"runtime/node": b"component", "another/LICENSE.node": b"unrelated"}
     )
-    _, package = prepare(tmp_path, native, blob)
+    _, package = _prepare(tmp_path, native, blob)
     assert package["status"] == "no_associated_evidence" and package["files"] == []
 
 
@@ -92,7 +92,7 @@ def test_component_probe_does_not_expand_python_or_npm_notice_scope():
 
 
 def test_component_notice_symlink_is_refused():
-    native, blob = image(
+    native, blob = _image(
         {"runtime/node": b"component", "runtime/LICENSE.node": b""}, link=True
     )
     with pytest.raises(ValueError):
@@ -102,7 +102,7 @@ def test_component_notice_symlink_is_refused():
 def test_named_notice_from_another_layer_stays_unassociated():
     from packages.sca.sbom_notices import associate
 
-    native, blob = image(
+    native, blob = _image(
         {"runtime/node": b"component", "runtime/LICENSE.node": b"notice"}
     )
     report, blobs = capture(native, lambda layer: [blob])

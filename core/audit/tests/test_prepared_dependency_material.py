@@ -21,14 +21,14 @@ def owned(tmp_path):
     return tmp_path, refs
 
 
-def capture(root, refs, **caps):
+def _capture(root, refs, **caps):
     return capture_dependency_materials(refs, roots={"target": root}, **{
         "max_files": 8, "max_file_bytes": 16, "max_total_bytes": 32, **caps})
 
 
 def test_complete_raw_files_keep_order_identity_and_exact_duplicate_deduplication(owned):
     root, refs = owned
-    result = capture(root, refs + refs[:1])
+    result = _capture(root, refs + refs[:1])
     assert isinstance(result, tuple)
     assert tuple(item.reference for item in result) == refs
     assert tuple(item.content for item in result) == (b"unit", b"header")
@@ -44,37 +44,37 @@ def test_complete_raw_files_keep_order_identity_and_exact_duplicate_deduplicatio
                                   "include//owned.h", "unit.c/", "C:unit.c", "a\\b", "a\0b"])
 def test_ambiguous_or_outside_spellings_refuse_without_a_partial_result(owned, path):
     root, refs = owned
-    result = capture(root, refs[:1] + (DependencyReference("target", path),))
+    result = _capture(root, refs[:1] + (DependencyReference("target", path),))
     assert isinstance(result, DependencyMaterialUnavailable)
     assert result.reason == "invalid_dependency_reference"
 
 
 def test_missing_and_unknown_root_refuse_the_whole_group(owned):
     root, refs = owned
-    assert capture(root, refs + (DependencyReference("other", "unit.c"),)).reason == "unknown_dependency_root"
-    assert capture(root, refs + (DependencyReference("target", "missing.h"),)).reason == "dependency_material_unavailable"
+    assert _capture(root, refs + (DependencyReference("other", "unit.c"),)).reason == "unknown_dependency_root"
+    assert _capture(root, refs + (DependencyReference("target", "missing.h"),)).reason == "dependency_material_unavailable"
 
 
 def test_exact_limits_and_limits_before_deduplication(owned):
     root, refs = owned
-    assert isinstance(capture(root, refs, max_files=2, max_file_bytes=6, max_total_bytes=10), tuple)
-    assert capture(root, refs, max_file_bytes=5).reason == "dependency_file_byte_budget"
-    assert capture(root, refs, max_total_bytes=9).reason == "dependency_total_byte_budget"
-    assert capture(root, refs[:1] * 3, max_files=2).reason == "dependency_material_count_budget"
+    assert isinstance(_capture(root, refs, max_files=2, max_file_bytes=6, max_total_bytes=10), tuple)
+    assert _capture(root, refs, max_file_bytes=5).reason == "dependency_file_byte_budget"
+    assert _capture(root, refs, max_total_bytes=9).reason == "dependency_total_byte_budget"
+    assert _capture(root, refs[:1] * 3, max_files=2).reason == "dependency_material_count_budget"
 
 
 @pytest.mark.parametrize("cap", [True, None, 0, -1, 1.5])
 def test_caps_are_explicit_positive_integers(owned, cap):
     root, refs = owned
     for name in ("max_files", "max_file_bytes", "max_total_bytes"):
-        assert capture(root, refs, **{name: cap}).reason == "invalid_dependency_material_budget"
+        assert _capture(root, refs, **{name: cap}).reason == "invalid_dependency_material_budget"
 
 
 def test_symlinks_and_directories_are_not_dependency_material(owned):
     root, refs = owned
     (root / "alias.h").symlink_to(root / "include/owned.h")
     for path in ("alias.h", "include"):
-        result = capture(root, refs[:1] + (DependencyReference("target", path),))
+        result = _capture(root, refs[:1] + (DependencyReference("target", path),))
         assert result.reason == "dependency_material_unavailable"
 
 
@@ -122,7 +122,7 @@ def test_partial_growth_or_across_capture_change_never_returns_a_prefix(owned, m
         return _ReadHook(stream, hook)
 
     monkeypatch.setattr(material, "open_regular_beneath", open_selected)
-    result = capture(root, refs)
+    result = _capture(root, refs)
     assert reached
     assert isinstance(result, DependencyMaterialUnavailable)
     assert result.reason == ("dependency_capture_changed" if change == "earlier-file"
@@ -132,7 +132,7 @@ def test_partial_growth_or_across_capture_change_never_returns_a_prefix(owned, m
 
 def test_currentness_compares_refs_and_bytes_but_not_new_header_discovery(owned):
     root, refs = owned
-    result = capture(root, refs)
+    result = _capture(root, refs)
     assert isinstance(result, tuple)
     kwargs = dict(roots={"target": root}, max_files=8, max_file_bytes=16, max_total_bytes=32)
     assert not dependency_materials_current(result, references=refs[:1], **kwargs)

@@ -28,7 +28,7 @@ def comparison(monkeypatch, tmp_path):
     return roots
 
 
-def candidate(kind):
+def _candidate(kind):
     return orch.BumpCandidate(
         kind=kind, locator="docker.io/library/test", file=Path("Dockerfile"),
         current_version="1", target_version="2",
@@ -69,7 +69,7 @@ def test_interruptions_release_entire_comparison(
     monkeypatch.setattr(extraction, "fetch_image_binary", fetch)
     monkeypatch.setattr(detector, "binary_capability_delta_finding", compare)
     with pytest.raises(error_type) as caught:
-        orch._binary_capability_delta_for_candidate(candidate(kind), oci_client=object(), http=object())
+        orch._binary_capability_delta_for_candidate(_candidate(kind), oci_client=object(), http=object())
     assert caught.value is error
     assert len(calls) == (1 if stage == "first" else 2)
     assert not comparison[0].exists()
@@ -99,14 +99,14 @@ def test_returns_clean_all_artifacts(kind, missing, comparison, monkeypatch):
 
     monkeypatch.setattr(extraction, "fetch_image_binary", fetch)
     monkeypatch.setattr(detector, "binary_capability_delta_finding", compare)
-    actual = orch._binary_capability_delta_for_candidate(candidate(kind), oci_client=object(), http=object())
+    actual = orch._binary_capability_delta_for_candidate(_candidate(kind), oci_client=object(), http=object())
     assert actual is (result if missing is None else None)
     assert not comparison[0].exists()
     assert str(comparison[0]) not in scratch._keepalive_paths
 
 
 def test_identical_binaries_use_one_real_extraction(comparison, monkeypatch):
-    cand = replace(candidate("from_image"), target_version="1")
+    cand = replace(_candidate("from_image"), target_version="1")
     client = _stub_client_with_binary(b"\x7fELF" + b"x" * 200)
     result = object()
 
@@ -145,7 +145,7 @@ def test_cleanup_failure_preserves_comparison_error(comparison, monkeypatch, cle
     monkeypatch.setattr(detector, "binary_capability_delta_finding", compare)
     monkeypatch.setattr(scratch, "rmtree_hardened", remove_then_fail)
     with pytest.raises(ValueError) as caught:
-        orch._binary_capability_delta_for_candidate(candidate("from_image"), oci_client=object())
+        orch._binary_capability_delta_for_candidate(_candidate("from_image"), oci_client=object())
     assert caught.value is primary
     assert not comparison[0].exists()
     assert str(comparison[0]) not in scratch._keepalive_paths

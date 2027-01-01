@@ -68,7 +68,7 @@ def case(monkeypatch):
         owner.close()
 
 
-def collect(owner, ref, **changes):
+def _collect(owner, ref, **changes):
     limits = dict(max_artifact_bytes=512, max_inodes=16, max_ids=16,
                   max_group_bytes=8192, max_files=16, max_name_bytes=256,
                   max_file_bytes=64, max_total_file_bytes=64)
@@ -79,7 +79,7 @@ def collect(owner, ref, **changes):
 def test_collects_every_declared_file_from_retained_bytes_under_exact_budget(case):
     owner, ref, kernel, _, identity = case(budget=1616)
     kernel.data[9][96:104] = b'changed!'
-    view = collect(owner, ref, max_total_file_bytes=8)
+    view = _collect(owner, ref, max_total_file_bytes=8)
     assert type(view) is module.RetainedFlatRootView
     assert [(f.name, f.logical_inode, f.content) for f in view.files] == [
         (b'a', 2, b'hello'), (b'b', 3, b'bye')]
@@ -95,14 +95,14 @@ def test_collects_every_declared_file_from_retained_bytes_under_exact_budget(cas
     dict(numbers=(2, 2)), dict(numbers=(1, 3)), dict(kinds=(2, 1)), dict(kinds=(3, 2))])
 def test_unsupported_order_alias_or_kind_never_returns_partial_view(case, changes):
     owner, ref, kernel, _, _ = case(**changes)
-    assert type(collect(owner, ref)) is module.FlatViewUnavailable
+    assert type(_collect(owner, ref)) is module.FlatViewUnavailable
     assert ('read', 100, 5, 96) not in kernel.events
 
 
 @pytest.mark.parametrize('limit', [4, 5, 7])
 def test_total_payload_cap_withholds_whole_view(case, limit):
     owner, ref, kernel, _, _ = case()
-    assert type(collect(owner, ref, max_total_file_bytes=limit)) is module.FlatViewUnavailable
+    assert type(_collect(owner, ref, max_total_file_bytes=limit)) is module.FlatViewUnavailable
     assert ('read', 100, 3, 101) not in kernel.events
     if limit >= 5:
         assert ('read', 100, 5, 96) in kernel.events
@@ -110,20 +110,20 @@ def test_total_payload_cap_withholds_whole_view(case, limit):
 
 def test_file_count_cap_is_not_silent_truncation(case):
     owner, ref, kernel, _, _ = case()
-    assert type(collect(owner, ref, max_files=1)) is module.FlatViewUnavailable
+    assert type(_collect(owner, ref, max_files=1)) is module.FlatViewUnavailable
     assert ('read', 100, 5, 96) not in kernel.events
 
 
 def test_second_inode_failure_withholds_already_read_first_file(case):
     owner, ref, kernel, _, _ = case(inode_kinds=(2, 9))
-    assert type(collect(owner, ref)) is module.FlatViewUnavailable
+    assert type(_collect(owner, ref)) is module.FlatViewUnavailable
     assert ('read', 100, 5, 96) in kernel.events
     assert ('read', 100, 3, 101) not in kernel.events
 
 
 def test_last_data_read_budget_failure_has_no_partial_result(case):
     owner, ref, kernel, _, _ = case(budget=1615)
-    assert type(collect(owner, ref)) is module.FlatViewUnavailable
+    assert type(_collect(owner, ref)) is module.FlatViewUnavailable
     assert ('read', 100, 5, 96) in kernel.events
 
 
@@ -135,7 +135,7 @@ def test_expiry_after_view_allocation_withholds_view(case, monkeypatch):
         clock[0] = 31
         return result
     monkeypatch.setattr(module, 'RetainedFlatRootView', expire)
-    assert type(collect(owner, ref)) is module.FlatViewUnavailable
+    assert type(_collect(owner, ref)) is module.FlatViewUnavailable
     assert type(owner.describe(ref)) is backing.ImageBackingUnavailable
 
 
@@ -148,7 +148,7 @@ def test_cancellation_during_second_file_revokes_once(case):
             raise KeyboardInterrupt
     kernel.fault = fail
     with pytest.raises(KeyboardInterrupt):
-        collect(owner, ref)
+        _collect(owner, ref)
     assert reached and ('read', 100, 5, 96) in kernel.events
     assert type(owner.describe(ref)) is backing.ImageBackingUnavailable
     owner.close()
@@ -165,9 +165,9 @@ def test_view_construction_fault_keeps_borrowed_owner(case, monkeypatch, error):
     monkeypatch.setattr(module, 'RetainedFlatRootView', fail)
     if error is KeyboardInterrupt:
         with pytest.raises(KeyboardInterrupt):
-            collect(owner, ref)
+            _collect(owner, ref)
     else:
-        assert type(collect(owner, ref)) is module.FlatViewUnavailable
+        assert type(_collect(owner, ref)) is module.FlatViewUnavailable
     assert reached and ('read', 100, 3, 101) in kernel.events
     assert type(owner.describe(ref)) is backing.ImageBackingDescription
 
@@ -177,5 +177,5 @@ def test_view_construction_fault_keeps_borrowed_owner(case, monkeypatch, error):
 def test_invalid_budget_refuses_before_backing_activity(case, key):
     owner, ref, kernel, _, _ = case()
     with pytest.raises(ValueError):
-        collect(owner, ref, **{key: False})
+        _collect(owner, ref, **{key: False})
     assert not kernel.events
