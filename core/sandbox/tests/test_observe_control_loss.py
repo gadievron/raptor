@@ -18,7 +18,7 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
 
 
-def operation(path='/tmp/owned', nonce=NONCE, **fields):
+def _operation(path='/tmp/owned', nonce=NONCE, **fields):
     record = {'type': 'write', 'syscall': 'file-read-data', 'target_pid': 1234,
               'path': path, 'observe': True, **fields}
     if nonce is not None:
@@ -26,24 +26,24 @@ def operation(path='/tmp/owned', nonce=NONCE, **fields):
     return record
 
 
-def tail(**fields):
+def _tail(**fields):
     return {'type': 'audit_summary', 'nonce': NONCE,
             'reader_failed': False, 'reader_drained': True,
             'dropped_by_category': {}, **fields}
 
 
-def profile(run):
+def _profile(run):
     return observe.parse_observe_log(run, expected_nonce=NONCE, current_run=True,
                                      sandbox_info={'nonce_delivery': 'in_process',
                                                    'restrict_reads': True})
 
 
-def load(run, control):
+def _load(run, control):
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     path.parent.mkdir(mode=0o700, parents=True)
-    records = [operation('/first'), control, operation('/last'), tail()]
+    records = [_operation('/first'), control, _operation('/last'), _tail()]
     path.write_text(''.join(json.dumps(record) + '\n' for record in records))
-    result = profile(run)
+    result = _profile(run)
     assert result.paths_read == ['/first', '/last']
     assert result.nonce_trusted is True
     assert result.dropped_by_category == {}
@@ -69,7 +69,7 @@ def owner_factory(tmp_path, request):
     return make
 
 
-def records(run):
+def _records(run):
     path = evidence.evidence_write_path(run, observe.OBSERVE_FILENAME)
     return [json.loads(line) for line in path.read_text().splitlines()]
 
@@ -88,12 +88,12 @@ def test_real_producer_binds_control_markers_to_the_run(owner_factory, monkeypat
     if kind == 'ambiguity':
         monkeypatch.setattr(audit, '_AMBIGUOUS_ADMIT_MAX', 1)
     for _ in range(2):
-        record = operation(**({'parse_ambiguous': True} if kind == 'ambiguity' else {}))
+        record = _operation(**({'parse_ambiguous': True} if kind == 'ambiguity' else {}))
         before = dict(record)
         owner._filter_and_append(record)
         assert record == before
     owner.stop()
-    output = records(run)
+    output = _records(run)
     markers = [row for row in output if row.get('type') != 'audit_summary' and 'syscall' not in row]
     assert markers
     assert all(row.get('nonce') == NONCE for row in markers)
@@ -104,9 +104,9 @@ def test_real_producer_binds_control_markers_to_the_run(owner_factory, monkeypat
 @pytest.mark.parametrize('nonce', [None, 'foreign'], ids=['missing', 'foreign'])
 def test_regular_record_nonce_is_not_upgraded(owner_factory, nonce):
     owner, run = owner_factory()
-    owner._filter_and_append(operation(nonce=nonce))
+    owner._filter_and_append(_operation(nonce=nonce))
     owner.stop()
-    row = next(row for row in records(run) if 'syscall' in row)
+    row = next(row for row in _records(run) if 'syscall' in row)
     assert row.get('nonce') == nonce
     assert ('nonce' in row) is (nonce is not None)
 
@@ -114,16 +114,16 @@ def test_regular_record_nonce_is_not_upgraded(owner_factory, nonce):
 def test_nonce_less_control_output_keeps_legacy_shape(owner_factory):
     owner, run = owner_factory(category_cap=1, nonce=None)
     for _ in range(2):
-        owner._filter_and_append(operation(nonce=None))
+        owner._filter_and_append(_operation(nonce=None))
     owner.stop()
-    assert all('nonce' not in row for row in records(run))
+    assert all('nonce' not in row for row in _records(run))
 
 
 def test_interrupted_capture_keeps_known_budget_loss(owner_factory):
     owner, run = owner_factory(category_cap=1)
     for _ in range(2):
-        owner._filter_and_append(operation())
-    result = profile(run)
+        owner._filter_and_append(_operation())
+    result = _profile(run)
     assert result.capture_incomplete is True  # no completion tail yet
     assert result.budget_truncated is True
 
@@ -131,24 +131,24 @@ def test_interrupted_capture_keeps_known_budget_loss(owner_factory):
 def test_global_sampling_notice_without_drops_stays_complete(owner_factory):
     owner, run = owner_factory(global_cap=1, sampling=1)
     for _ in range(2):
-        owner._filter_and_append(operation())
+        owner._filter_and_append(_operation())
     owner.stop()
-    assert any(row.get('type') == 'global_budget_exceeded' for row in records(run))
-    result = profile(run)
+    assert any(row.get('type') == 'global_budget_exceeded' for row in _records(run))
+    result = _profile(run)
     assert result.budget_truncated is False
     assert result.capture_incomplete is False
 
 
 @pytest.mark.parametrize('kind', BUDGET_DROPS)
 def test_guaranteed_drop_markers_survive_later_clean_tails(tmp_path, kind):
-    result = load(tmp_path, {'type': kind, 'nonce': NONCE})
+    result = _load(tmp_path, {'type': kind, 'nonce': NONCE})
     assert result.budget_truncated is True
     assert result.capture_incomplete is False
 
 
 @pytest.mark.parametrize('kind', ['global_budget_exceeded', 'category_budget_exceeded_sampling'])
 def test_sampling_notices_do_not_manufacture_budget_drops(tmp_path, kind):
-    result = load(tmp_path, {'type': kind, 'nonce': NONCE})
+    result = _load(tmp_path, {'type': kind, 'nonce': NONCE})
     assert result.budget_truncated is False
     assert result.capture_incomplete is False
 
@@ -157,7 +157,7 @@ def test_sampling_notices_do_not_manufacture_budget_drops(tmp_path, kind):
                          ids=['positive', 'true', 'false', 'negative', 'float-zero',
                               'float-one', 'string', 'null', 'array', 'object'])
 def test_ambiguity_drop_accounting_reasserts_incompleteness(tmp_path, value):
-    result = load(tmp_path, tail(parse_ambiguous_records_dropped=value))
+    result = _load(tmp_path, _tail(parse_ambiguous_records_dropped=value))
     assert result.capture_incomplete is True
     assert result.budget_truncated is False
 
@@ -166,20 +166,20 @@ def test_ambiguity_drop_accounting_reasserts_incompleteness(tmp_path, value):
                                     {'parse_ambiguous_records': 200, 'foreign_records_dropped': 200}],
                          ids=['legacy', 'zero', 'foreign-ambiguity-total'])
 def test_diagnostic_ambiguity_totals_are_not_capture_loss(tmp_path, fields):
-    result = load(tmp_path, tail(**fields))
+    result = _load(tmp_path, _tail(**fields))
     assert result.capture_incomplete is False
     assert result.budget_truncated is False
 
 
 def test_ambiguity_cap_marker_preserves_known_capture_loss(tmp_path):
-    result = load(tmp_path, {'type': 'parse_ambiguous_cap_exceeded', 'nonce': NONCE})
+    result = _load(tmp_path, {'type': 'parse_ambiguous_cap_exceeded', 'nonce': NONCE})
     assert result.capture_incomplete is True
     assert result.budget_truncated is False
 
 
 @pytest.mark.parametrize('kind', BUDGET_DROPS + ['parse_ambiguous_cap_exceeded', 'audit_summary'])
 def test_foreign_nonce_cannot_claim_loss(tmp_path, kind):
-    result = load(tmp_path, {'type': kind, 'nonce': 'foreign',
+    result = _load(tmp_path, {'type': kind, 'nonce': 'foreign',
                              'parse_ambiguous_records_dropped': 1})
     assert result.budget_truncated is False
     assert result.capture_incomplete is False
