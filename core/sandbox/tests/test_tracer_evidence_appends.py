@@ -40,14 +40,14 @@ def borrowed(tmp_path, monkeypatch):
         handle.close(verify=False)
 
 
-def local_os(monkeypatch, **changes):
+def _local_os(monkeypatch, **changes):
     private = ModuleType('tracer_append_os')
     vars(private).update(vars(os))
     vars(private).update(changes)
     monkeypatch.setattr(tracer, 'os', private)
 
 
-def append(run, caller):
+def _append(run, caller):
     if caller == 'record':
         return tracer._write_record_dict(run, RECORD, filename='events.jsonl')
     return tracer._append_jsonl_line(run, 'events.jsonl', LINE)
@@ -63,8 +63,8 @@ def test_incomplete_borrowed_append_fails_once(borrowed, tmp_path, monkeypatch, 
         calls.append(bytes(data))
         return os.write(fd, data[:written])
 
-    local_os(monkeypatch, write=partial)
-    assert append(tmp_path, caller) is False
+    _local_os(monkeypatch, write=partial)
+    assert _append(tmp_path, caller) is False
     assert len(calls) == 1
     assert borrowed.path.read_bytes() == calls[0][:written]
     assert 'incomplete' in caplog.text
@@ -73,7 +73,7 @@ def test_incomplete_borrowed_append_fails_once(borrowed, tmp_path, monkeypatch, 
 
 @pytest.mark.parametrize('caller', ['line', 'record'])
 def test_complete_borrowed_append_keeps_descriptor_usable(borrowed, tmp_path, caller):
-    assert append(tmp_path, caller) is True
+    assert _append(tmp_path, caller) is True
     expected = RECORD if caller == 'record' else {'detail': 'snowman \u2603'}
     assert json.loads(borrowed.path.read_text()) == expected
     os.fstat(borrowed.fd)
@@ -84,8 +84,8 @@ def test_io_failure_does_not_close_borrowed_descriptor(borrowed, tmp_path, monke
     def fail(*args):
         raise OSError(errno.ENOSPC, 'storage unavailable')
 
-    local_os(monkeypatch, write=fail)
-    assert append(tmp_path, caller) is False
+    _local_os(monkeypatch, write=fail)
+    assert _append(tmp_path, caller) is False
     os.fstat(borrowed.fd)
     assert borrowed.path.read_bytes() == b''
 
@@ -110,8 +110,8 @@ def test_fallback_refuses_fifo_with_live_reader(tmp_path):
 
 
 def test_fallback_regular_file_keeps_complete_records(tmp_path):
-    assert append(tmp_path, 'line') is True
-    assert append(tmp_path, 'record') is True
+    assert _append(tmp_path, 'line') is True
+    assert _append(tmp_path, 'record') is True
     path = evidence.evidence_write_path(tmp_path, 'events.jsonl')
     assert [json.loads(line) for line in path.read_text().splitlines()] == [
         {'detail': 'snowman \u2603'}, RECORD]
@@ -129,7 +129,7 @@ def test_fallback_partial_append_is_not_retried(tmp_path, monkeypatch, written):
         closed.append(fd)
         os.close(fd)
 
-    local_os(monkeypatch, write=partial, close=close)
+    _local_os(monkeypatch, write=partial, close=close)
     assert tracer._append_jsonl_line(tmp_path, 'events.jsonl', LINE) is False
     assert len(calls) == 1
     assert closed == [calls[0][0]]
@@ -147,7 +147,7 @@ def test_fallback_close_error_fails_complete_append(tmp_path, monkeypatch):
         os.close(fd)
         raise OSError(errno.EIO, 'close failed')
 
-    local_os(monkeypatch, close=close)
+    _local_os(monkeypatch, close=close)
     assert tracer._append_jsonl_line(tmp_path, 'events.jsonl', LINE) is False
     assert len(closed) == 1
     assert evidence.evidence_write_path(tmp_path, 'events.jsonl').read_bytes() == LINE.encode()
@@ -172,7 +172,7 @@ def test_fallback_releases_fd_and_preserves_primary_failure(tmp_path, monkeypatc
         os.close(fd)
         raise OSError(errno.EIO, 'secondary close failure')
 
-    local_os(monkeypatch, write=fail, close=close)
+    _local_os(monkeypatch, write=fail, close=close)
     if failure == 'io':
         assert tracer._append_jsonl_line(tmp_path, 'events.jsonl', LINE) is False
     else:
