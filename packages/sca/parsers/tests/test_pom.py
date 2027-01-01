@@ -227,6 +227,24 @@ def test_interval_purl_encoding(
     assert dep.purl == f"pkg:maven/g/x@{suffix}"
 
 
+@pytest.mark.parametrize("managed", ["[1.2.3]", "[${revision}]"])
+def test_inherited_hard_version_is_exact(tmp_path: Path, managed: str) -> None:
+    path = _write(tmp_path, (
+        "<project><dependencies><dependency><groupId>g</groupId><artifactId>x</artifactId>"
+        "</dependency></dependencies></project>"
+    ))
+    deps = parse(path)
+    view = InheritanceView()
+    view.managed[("g", "x")] = managed
+    _apply_inherited_view(deps, {"revision": "1.2.3"}, view)
+    (dep,) = deps
+    assert dep.version == "1.2.3"
+    assert dep.pin_style is PinStyle.EXACT
+    assert (dep.version_floor, dep.version_ceiling) == (None, None)
+    assert dep.declared_in == path and dep.direct and dep.scope == "main"
+    assert dep.purl == "pkg:maven/g/x@1.2.3"
+
+
 def test_inherited_interval_purl(tmp_path: Path) -> None:
     path = _write(tmp_path, (
         "<project><dependencies><dependency><groupId>g</groupId><artifactId>x</artifactId>"

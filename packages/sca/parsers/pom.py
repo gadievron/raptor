@@ -279,12 +279,11 @@ def _apply_inherited_view(
             # ``dep.version`` / purl poisons CVE matching. Leave the
             # dep unpinned instead.
             continue
-        dep.version = resolved
-        dep.pin_style = _classify_version(resolved)[0]
+        dep.pin_style, dep.version = _classify_version(resolved)
         if dep.pin_style is PinStyle.RANGE:
-            dep.version_floor, dep.version_ceiling = _range_corridor(resolved)
-        dep.parser_confidence = _confidence(True, resolved, dep.scope == "build")
-        dep.purl = _maven_purl(group, artifact, resolved)
+            dep.version_floor, dep.version_ceiling = _range_corridor(dep.version)
+        dep.parser_confidence = _confidence(True, dep.version, dep.scope == "build")
+        dep.purl = _maven_purl(group, artifact, dep.version)
 
 
 def _resolve_local_dep_management(deps: list[Dependency]) -> None:
