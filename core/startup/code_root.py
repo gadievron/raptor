@@ -8,18 +8,18 @@ usage: code_root.py [--parent-proxy] <script.py> [arguments...]
 Python finds a package by listing the folder that contains it. A sandboxed
 RAPTOR child may read ``core/`` and ``packages/`` but not the folder above them,
 which also holds earlier results and local settings. So both packages are loaded
-from beside this file first; everything below them then imports as usual.
+by their explicit paths first; everything below them then imports as usual.
 """
 
 import sys
 
 if __name__ == "__main__" and not sys.flags.safe_path:
-    # Python put this file's folder first; core/logging and others there would
-    # hide the standard modules of the same name.
+    # Keep launch-directory modules from shadowing standard library imports.
     del sys.path[0]
 
 import importlib.util
 import os
+from pathlib import Path
 import runpy
 
 
@@ -34,7 +34,7 @@ def _load_package(name: str, folder: str) -> None:
 
 
 def main() -> None:
-    root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    root = Path(__file__).resolve().parents[2]
     for name in ("core", "packages"):
         _load_package(name, os.path.join(root, name))
     del sys.argv[0]

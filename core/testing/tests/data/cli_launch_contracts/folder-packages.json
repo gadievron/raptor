@@ -245,7 +245,7 @@
     "packages/sca/supply_chain/tests/test_workflow_signing.py": "4939234281f53b457035d591ec69353ac12f2c5ed6f58c8ecb70f025500b11b0",
     "packages/sca/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/sca/tests/conftest.py": "c5c9a9cb6d361a7d00846caae51b57a594bc0d738dce574afc12f3c4229ce37a",
-    "packages/sca/tests/test_agent_beside_config.py": "3df66caf59f09c10e88e869ca9861aab6ee0b0d267c9bf84fbde9d7e5f4dc62a",
+    "packages/sca/tests/test_agent_beside_config.py": "057bbd14958190222a03b8e94975111fad015f9eb9bc1c02893fe24707fd8f37",
     "packages/sca/tests/test_bump_e2e.py": "7732efaba37c7bf8cf8e8d79038bfce0deac140eedca0b86248b6275a47adc20",
     "packages/sca/tests/test_cache_budget.py": "1810742e74ab1fc1e01319a2b7114ef8c8080dca444e8fb33f2ffae1744bb168",
     "packages/sca/tests/test_cli_smoke.py": "0b0be0d453991260c7f1b04019df4d2a24f0f3d2418f8046383ae54c374aaecc",

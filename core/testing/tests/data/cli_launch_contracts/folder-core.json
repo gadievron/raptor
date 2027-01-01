@@ -752,7 +752,7 @@
     "core/testing/tests/test_cli_import_ownership.py": "5a56e51a614c49924f46c46da6112795b70429c92cd207b0d61f40ac02084dd3",
     "core/testing/tests/test_cli_launch_inventory.py": "f2cf9628827b49f28cc207a3b2b8493e9796af6b357bee340b0754916d5d2f6a",
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
-    "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
+    "core/testing/tests/test_code_root.py": "94e4b84f023ee580f2b9c5466d3d33f8799c5f977707f2f16f3cb91f955b3400",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "7de640056b100196a66a730f4359a018e8bc42331b716f36bf665316509fdc36",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e0565ef9c2e730aa6c5a19a531eb275d17f6663c4fbd840befac9d05c7415293",
@@ -35873,7 +35873,7 @@
       "index": 7313,
       "path": "core/testing/tests/test_code_root.py",
       "scope": "test_code_runs_below_an_unlistable_folder",
-      "signature": "01027acb9b1fb8a070a62b5e5fc1bc9d01cb49d582629f9ea52b0a98ee2651d8",
+      "signature": "27671a44bb958c59497127ebcc0d8a39ecb95bc219128fa314a90880a4f7ac34",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give Python 60 seconds to start the script through links below a directory it cannot list. Check the script path, module name and arguments."

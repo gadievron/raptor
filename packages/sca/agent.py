@@ -158,7 +158,7 @@ def run_sca_subprocess(
 
     cmd: list = [
         # The child cannot list RAPTOR's folder, only read the code in it.
-        sys.executable, str(Path(__file__).resolve().parents[2] / "core" / "code_root.py"),
+        sys.executable, str(Path(__file__).resolve().parents[2] / "core" / "startup" / "code_root.py"),
         # Its only way out is the proxy started here; use that one directly. The
         # loader is told, not the agent: an override agent knows no such option.
         "--parent-proxy", str(agent_path),

@@ -133,7 +133,7 @@ def test_launch_names_every_read(tmp_path, monkeypatch):
     [(command, options)] = calls
     root = _read_scope._CODE_ROOT
     assert command[1:4] == [
-        str(root / "core/code_root.py"), "--parent-proxy", str(override)]
+        str(root / "core/startup/code_root.py"), "--parent-proxy", str(override)]
     assert options["restrict_reads"] is True
     assert options["stdin"] is subprocess.DEVNULL
     assert options["readable_paths"] == [str(override), "/named/file"]
