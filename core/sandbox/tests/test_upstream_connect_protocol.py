@@ -27,7 +27,7 @@ def _run(coroutine):
             loop.close()
 
 
-def exchange(response, *, host="owned.invalid", port=443):
+def _exchange(response, *, host="owned.invalid", port=443):
     async def scenario():
         reader = asyncio.StreamReader()
         reader.feed_data(response)
@@ -45,7 +45,7 @@ def exchange(response, *, host="owned.invalid", port=443):
     b"HTTP/1.1 200 OK\r\nX-Value:\t\xff\r\n\r\n",
 ], ids=["http11", "http10-no-reason", "header", "obs-text-value"])
 def test_complete_success_is_accepted(response):
-    (_, writer), captured = exchange(response)
+    (_, writer), captured = _exchange(response)
     assert writer is captured
     captured.write.assert_called_once_with(
         b"CONNECT owned.invalid:443 HTTP/1.1\r\nHost: owned.invalid:443\r\n\r\n")
@@ -77,7 +77,7 @@ BAD = [
 @pytest.mark.parametrize("response", [pytest.param(data, id=name) for data, name in BAD])
 def test_incomplete_malformed_and_rejected_heads_fail(response):
     with pytest.raises(protocol.UpstreamConnectError):
-        exchange(response)
+        _exchange(response)
 
 
 @pytest.mark.parametrize("kind", ["status-line", "header-line", "header-count", "header-bytes"])
@@ -89,7 +89,7 @@ def test_response_size_and_count_caps(kind):
         "header-bytes": b"HTTP/1.1 200 OK\r\n" + (b"X: " + b"x" * 1000 + b"\r\n") * 17 + b"\r\n",
     }
     with pytest.raises(protocol.UpstreamConnectError):
-        exchange(responses[kind])
+        _exchange(responses[kind])
 
 
 @pytest.mark.parametrize("header", [b"Content-Length: 1000000", b"Transfer-Encoding: chunked", b"X: retained"])
@@ -107,7 +107,7 @@ def test_bytes_after_head_belong_to_the_tunnel(header):
                                            ("2606:2800:220:1::", "[2606:2800:220:1::]:443")],
                          ids=["dns", "ipv6"])
 def test_connect_authority_has_correct_ipv6_bracketing(host, authority):
-    (_, _), writer = exchange(b"HTTP/1.1 200 OK\r\n\r\n", host=host)
+    (_, _), writer = _exchange(b"HTTP/1.1 200 OK\r\n\r\n", host=host)
     assert writer.write.call_args.args[0] == (
         f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").encode("ascii")
 
@@ -179,12 +179,12 @@ def test_exact_line_and_count_limits_remain_accepted(boundary):
         response = b"HTTP/1.1 200 OK\r\nX:" + b"x" * (protocol.MAX_HEADER_LINE_BYTES - 4) + b"\r\n\r\n"
     else:
         response = b"HTTP/1.1 200 OK\r\n" + b"X: a\r\n" * protocol.MAX_HEADERS + b"\r\n"
-    exchange(response)
+    _exchange(response)
 
 
 @pytest.mark.parametrize("reason", [b"private-response-detail", b"\x1b[31mprivate-response-detail"])
 def test_failure_diagnostics_do_not_echo_upstream_reason_text(reason):
     with pytest.raises(protocol.UpstreamConnectError) as failure:
-        exchange(b"HTTP/1.1 407 " + reason + b"\r\n\r\n")
+        _exchange(b"HTTP/1.1 407 " + reason + b"\r\n\r\n")
     assert "private-response-detail" not in str(failure.value)
     assert "\x1b" not in str(failure.value)
