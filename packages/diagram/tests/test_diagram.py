@@ -31,7 +31,7 @@ def assert_usable_mermaid_flowchart(output: str) -> None:
     assert "```" not in output, "raw flowchart generators should not emit markdown fences"
 
 
-def extract_mermaid_blocks(markdown: str) -> list[str]:
+def _extract_mermaid_blocks(markdown: str) -> list[str]:
     """Return the contents of fenced Mermaid blocks from rendered markdown."""
     blocks: list[str] = []
     in_block = False
@@ -1596,7 +1596,7 @@ class TestRenderer:
         assert all('"' not in line for line in heading_lines)
         assert any("TRACE-X" in line and "evil" in line for line in heading_lines)
         # Mermaid blocks stay well-formed.
-        blocks = extract_mermaid_blocks(out)
+        blocks = _extract_mermaid_blocks(out)
         assert blocks
         assert all(block.startswith("flowchart TD") for block in blocks)
 
@@ -1651,7 +1651,7 @@ class TestRenderer:
                 ]
             },
         })
-        blocks = extract_mermaid_blocks(render_directory(tmp_path, target="full-run"))
+        blocks = _extract_mermaid_blocks(render_directory(tmp_path, target="full-run"))
         assert blocks
         assert all(
             block.startswith(("flowchart TD", "flowchart LR", "pie title", "%%{init:"))
