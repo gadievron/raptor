@@ -13,7 +13,7 @@ from core.testing.module_bindings import patch_module_attribute
 from core.sandbox import proxy as proxy_mod
 
 
-def proxy_handle():
+def _proxy_handle():
     proxy = object.__new__(proxy_mod.EgressProxy)
     proxy._loop = Mock()
     proxy._loop.is_running.return_value = True
@@ -43,7 +43,7 @@ def proxy_handle():
     "bind_unix", "bind_tcp", "close_tcp", "unbind_unix",
 ])
 def test_loop_shutdown_race_closes_actual_coroutine(tmp_path, monkeypatch, operation, failure_type):
-    proxy = proxy_handle()
+    proxy = _proxy_handle()
     path = str(tmp_path / "proxy.sock")
     failure = failure_type("event loop submission rejected")
     submitted = []
@@ -115,7 +115,7 @@ def test_successful_submission_still_executes():
 
 
 def test_failed_unix_bind_keeps_existing_lane(tmp_path, monkeypatch):
-    proxy = proxy_handle()
+    proxy = _proxy_handle()
     path = str(tmp_path / "existing.sock")
     existing = object()
     proxy._unix_lanes[path] = existing
@@ -135,7 +135,7 @@ def short_socket_path():
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_unix_lane_is_published_only_after_successful_bind(short_socket_path, monkeypatch, fails):
-    proxy = proxy_handle()
+    proxy = _proxy_handle()
     path = short_socket_path
     server = Mock(start_serving=AsyncMock())
     binding = AsyncMock(side_effect=OSError("bind failed")) if fails else AsyncMock(return_value=server)
@@ -171,7 +171,7 @@ def test_unix_lane_is_published_only_after_successful_bind(short_socket_path, mo
 
 @pytest.mark.parametrize("drain_timeout", [0, 1], ids=["abrupt", "graceful"])
 def test_stop_shutdown_race_does_not_create_an_unsubmitted_coroutine(drain_timeout):
-    proxy = proxy_handle()
+    proxy = _proxy_handle()
     proxy._loop.call_soon_threadsafe.side_effect = RuntimeError("loop closed")
     proxy.stop(drain_timeout=drain_timeout)
     proxy._loop.call_soon_threadsafe.assert_called_once()

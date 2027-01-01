@@ -23,7 +23,7 @@ def _owned_backends(monkeypatch):
 
 
 
-def receive_all(conn):
+def _receive_all(conn):
     data = bytearray()
     while chunk := conn.recv(4096):
         data.extend(chunk)
@@ -84,7 +84,7 @@ def test_request_eof_is_delivered_before_reply(short_sock_dir, monkeypatch, forc
 
     def reply(conn):
         conn.settimeout(5)
-        request = receive_all(conn)
+        request = _receive_all(conn)
         received.append(request)
         conn.sendall(b"reply:" + request)
 
@@ -116,7 +116,7 @@ def test_request_eof_is_delivered_before_reply(short_sock_dir, monkeypatch, forc
         with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
             client.sendall(payload)
             client.shutdown(socket.SHUT_WR)
-            assert receive_all(client) == b"reply:" + payload
+            assert _receive_all(client) == b"reply:" + payload
         assert received == [payload]
         if force_pending:
             assert partial
@@ -132,12 +132,12 @@ def test_upstream_eof_does_not_prevent_later_client_writes(short_sock_dir):
         conn.settimeout(5)
         conn.sendall(b"ready")
         conn.shutdown(socket.SHUT_WR)
-        received.append(receive_all(conn))
+        received.append(_receive_all(conn))
         finished.set()
 
     with running_bridge(short_sock_dir, upstream) as (port, _):
         with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
-            assert receive_all(client) == b"ready"
+            assert _receive_all(client) == b"ready"
             client.sendall(payload)
             client.shutdown(socket.SHUT_WR)
             assert finished.wait(5)
@@ -149,7 +149,7 @@ def test_half_closed_pair_still_obeys_idle_timeout(short_sock_dir, monkeypatch):
 
     def upstream(conn):
         conn.settimeout(5)
-        receive_all(conn)
+        _receive_all(conn)
         eof_seen.set()
         assert release.wait(5)
 
