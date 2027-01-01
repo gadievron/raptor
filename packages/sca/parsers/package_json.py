@@ -11,8 +11,8 @@ Scope mapping:
 - ``devDependencies``     → dev
 - ``peerDependencies``    → peer
 - ``optionalDependencies``→ optional
-- ``bundleDependencies``  → main (legacy; lists names that ``dependencies``
-                            already declares)
+- ``bundleDependencies``  → main (explicit names or all ``dependencies``
+                            when true)
 
 Pin-style classification covers npm's range grammar; anything we can't
 classify drops to ``unknown`` rather than guessing.
@@ -130,23 +130,24 @@ def parse(path: Path) -> list[Dependency]:
             if d is not None:
                 deps.append(d)
 
-    # bundleDependencies / bundledDependencies — array of names already
-    # declared in `dependencies`; just record them flagged as bundled.
-    for key in ("bundleDependencies", "bundledDependencies"):
-        bundle = data.get(key)
-        if isinstance(bundle, list):
-            for name in bundle:
-                if not isinstance(name, str):
-                    continue
-                d = _build_dep(name, "*", "main", path)
-                if d is not None:
-                    # Mark explicitly so a downstream consumer can spot
-                    # bundling without re-reading the manifest.
-                    d.parser_confidence = Confidence(
-                        "high",
-                        reason="bundleDependencies entry; version unspecified",
-                    )
-                    deps.append(d)
+    # npm prefers the canonical spelling even when explicitly disabled.
+    bundle = data.get("bundleDependencies", data.get("bundledDependencies"))
+    if bundle is True:
+        declared = data.get("dependencies")
+        bundle = list(declared) if isinstance(declared, dict) else []
+    if isinstance(bundle, list):
+        for name in bundle:
+            if not isinstance(name, str):
+                continue
+            d = _build_dep(name, "*", "main", path)
+            if d is not None:
+                # Mark explicitly so a downstream consumer can spot
+                # bundling without re-reading the manifest.
+                d.parser_confidence = Confidence(
+                    "high",
+                    reason="bundleDependencies entry; version unspecified",
+                )
+                deps.append(d)
 
     # ``resolutions`` (Yarn classic + Berry) and ``overrides`` (npm 7+) —
     # project-wide pins of transitive deps. Both fields are emitted as

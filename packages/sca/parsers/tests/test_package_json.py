@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import PinStyle
 from packages.sca.parsers.package_json import extract_project_license, parse
 
@@ -193,6 +195,30 @@ def test_bundle_dependencies_is_recorded(tmp_path: Path) -> None:
     assert len(deps) == 2
     assert any(d.parser_confidence.reason.startswith("bundleDependencies")
                for d in deps)
+
+
+@pytest.mark.parametrize("key", ["bundleDependencies", "bundledDependencies"])
+@pytest.mark.parametrize("enabled", [True, False])
+def test_boolean_bundle_dependencies(tmp_path: Path, key: str, enabled: bool) -> None:
+    manifest = {
+        "dependencies": {"x": "1.0.0", "@scope/y": "^1.0.0"},
+        "devDependencies": {"tool": "*"},
+        "peerDependencies": {"peer": "*"},
+        "optionalDependencies": {"opt": "*"},
+    }
+    expected: dict[str, object] = dict(manifest)
+    if enabled:
+        expected["bundleDependencies"] = ["x", "@scope/y"]
+    # Compare complete rows, including the bundle marker and manifest path.
+    explicit = parse(_write(tmp_path, expected))
+    assert parse(_write(tmp_path, {**manifest, key: enabled})) == explicit
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_bundle_dependencies_takes_precedence_over_alias(tmp_path: Path, enabled: bool) -> None:
+    manifest = {"dependencies": {"x": "1.0.0"}, "bundleDependencies": enabled}
+    canonical = parse(_write(tmp_path, manifest))
+    assert parse(_write(tmp_path, {**manifest, "bundledDependencies": True})) == canonical
 
 
 def test_invalid_json_returns_empty(tmp_path: Path) -> None:
