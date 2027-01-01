@@ -49,7 +49,10 @@ def selected(tree, changed):
     matrix = scope.select(root, registry, changed)['include']
     if not matrix:
         return set(), set()
-    assert {m['platform'] for m in matrix} == {'linux', 'darwin'}
+    assert sorted(row['platform'] for row in matrix) == ['darwin', 'linux']
+    for row in matrix:
+        for field in ('contracts', 'families'):
+            assert len(row[field]) == len(set(row[field])), (row['platform'], field, row[field])
     assert matrix[0]['contracts'] == matrix[1]['contracts']
     return set(matrix[0]['contracts']), set(matrix[0]['families'])
 
