@@ -58,7 +58,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # Memory / bounds
     "CWE-120": {
         "smt": "check-oob",
-        "cocci": None,
+        "cocci": "strcpy_fixed_buffer.cocci",
         "joern": True,
         "codeql": "cpp/overflow-buffer",
         "sinks": ["memcpy", "strcpy", "strncpy", "sprintf", "gets"],
@@ -96,7 +96,7 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
     # channels are identical).
     "CWE-121": {
         "smt": "check-oob",
-        "cocci": None,
+        "cocci": "strcpy_fixed_buffer.cocci",
         "joern": True,
         "codeql": "cpp/overflow-buffer",
         "sinks": ["memcpy", "strcpy", "strncpy", "sprintf", "gets",
