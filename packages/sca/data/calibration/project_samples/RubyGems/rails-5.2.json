@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:30:55Z",
+    "fetched_at": "2027-01-01T14:40:12Z",
     "git_ref": "v5.2.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of rails-5.2",
@@ -257,7 +257,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.02341,
+      "epss": 0.02428,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -272,7 +272,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionpack@5.2.0",
-      "raptor_risk_estimate": 3.9995788146356084,
+      "raptor_risk_estimate": 4.00313073782199,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -281,7 +281,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.9995788146356084
+        "final": 4.00313073782199
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -398,7 +398,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01673,
+      "epss": 0.01792,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -413,7 +413,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionpack@5.2.0",
-      "raptor_risk_estimate": 11.41942944513441,
+      "raptor_risk_estimate": 11.433396116687888,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -422,7 +422,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.41942944513441
+        "final": 11.433396116687888
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -492,7 +492,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01742,
+      "epss": 0.01807,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -507,7 +507,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionpack@5.2.0",
-      "raptor_risk_estimate": 3.9751236193638446,
+      "raptor_risk_estimate": 3.9777773550778086,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -516,7 +516,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.9751236193638446
+        "final": 3.9777773550778086
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -729,7 +729,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.02217,
+      "epss": 0.02384,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -744,7 +744,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionpack@5.2.0",
-      "raptor_risk_estimate": 7.389855161340746,
+      "raptor_risk_estimate": 7.402468571322732,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -753,7 +753,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.389855161340746
+        "final": 7.402468571322732
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -776,7 +776,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00625,
+      "epss": 0.00642,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -791,7 +791,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionpack@5.2.0",
-      "raptor_risk_estimate": 7.36785035960053,
+      "raptor_risk_estimate": 7.369151710767956,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -800,7 +800,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.36785035960053
+        "final": 7.369151710767956
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -823,7 +823,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00512,
+      "epss": 0.00526,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -838,7 +838,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionpack@5.2.0",
-      "raptor_risk_estimate": 6.672341516335467,
+      "raptor_risk_estimate": 6.67331319187381,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -847,7 +847,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.672341516335467
+        "final": 6.67331319187381
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -965,7 +965,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01525,
+      "epss": 0.01532,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -980,7 +980,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionview@5.2.0",
-      "raptor_risk_estimate": 4.759517069699439,
+      "raptor_risk_estimate": 4.75986001400709,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -989,7 +989,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 4.759517069699439
+        "final": 4.75986001400709
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1298,7 +1298,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00741,
+      "epss": 0.0073,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1313,7 +1313,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionview@5.2.0",
-      "raptor_risk_estimate": 2.2621972513870565,
+      "raptor_risk_estimate": 2.2619390224887357,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1322,7 +1322,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 2.2621972513870565
+        "final": 2.2619390224887357
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -1345,7 +1345,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00362,
+      "epss": 0.00357,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1360,7 +1360,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionview@5.2.0",
-      "raptor_risk_estimate": 5.976143722452354,
+      "raptor_risk_estimate": 5.975832418839755,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1369,7 +1369,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.976143722452354
+        "final": 5.975832418839755
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1392,7 +1392,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00639,
+      "epss": 0.00677,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1407,7 +1407,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/actionview@5.2.0",
-      "raptor_risk_estimate": 6.189894530872028,
+      "raptor_risk_estimate": 6.192338009064039,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1416,7 +1416,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.189894530872028
+        "final": 6.192338009064039
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1533,7 +1533,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.02614,
+      "epss": 0.03385,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1548,7 +1548,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activerecord@5.2.0",
-      "raptor_risk_estimate": 18.832123908470063,
+      "raptor_risk_estimate": 18.97992415626247,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1557,7 +1557,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 18.832123908470063
+        "final": 18.97992415626247
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1580,7 +1580,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01278,
+      "epss": 0.01326,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1595,7 +1595,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activerecord@5.2.0",
-      "raptor_risk_estimate": 15.137555484449663,
+      "raptor_risk_estimate": 15.145053826569061,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1604,7 +1604,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.137555484449663
+        "final": 15.145053826569061
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1721,7 +1721,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00341,
+      "epss": 0.0035,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1736,7 +1736,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 3.6240810024481824,
+      "raptor_risk_estimate": 3.6244208847530865,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1745,7 +1745,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.6240810024481824
+        "final": 3.6244208847530865
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -1815,7 +1815,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00734,
+      "epss": 0.00723,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1830,7 +1830,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 6.491050999035487,
+      "raptor_risk_estimate": 6.490309994370742,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1839,7 +1839,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.491050999035487
+        "final": 6.490309994370742
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1957,7 +1957,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00647,
+      "epss": 0.00637,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1972,7 +1972,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 7.860836758518736,
+      "raptor_risk_estimate": 7.860020224452899,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1981,7 +1981,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.860836758518736
+        "final": 7.860020224452899
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2098,7 +2098,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.03028,
+      "epss": 0.03112,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2113,7 +2113,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 7.551800174619463,
+      "raptor_risk_estimate": 7.558230380387915,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2122,7 +2122,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.551800174619463
+        "final": 7.558230380387915
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2145,7 +2145,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00611,
+      "epss": 0.00628,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2160,7 +2160,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 4.22361976428643,
+      "raptor_risk_estimate": 4.224365872289087,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2169,7 +2169,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 4.22361976428643
+        "final": 4.224365872289087
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2192,7 +2192,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00493,
+      "epss": 0.00486,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2207,7 +2207,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 6.37671298379771,
+      "raptor_risk_estimate": 6.376248580047766,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2216,7 +2216,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.37671298379771
+        "final": 6.376248580047766
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2239,7 +2239,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00434,
+      "epss": 0.00428,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2254,7 +2254,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 5.196282036182146,
+      "raptor_risk_estimate": 5.195957463890976,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2263,7 +2263,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.196282036182146
+        "final": 5.195957463890976
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2286,7 +2286,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00679,
+      "epss": 0.00669,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2301,7 +2301,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 6.487345975711761,
+      "raptor_risk_estimate": 6.486672335107446,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2310,7 +2310,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.487345975711761
+        "final": 6.486672335107446
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2333,7 +2333,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.05579,
+      "epss": 0.0544,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2350,7 +2350,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 16.557223364283722,
+      "raptor_risk_estimate": 16.534482347146795,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2359,7 +2359,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 16.557223364283722
+        "final": 16.534482347146795
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -2476,7 +2476,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.32901,
+      "epss": 0.5339,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2493,7 +2493,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activestorage@5.2.0",
-      "raptor_risk_estimate": 21.712894212997515,
+      "raptor_risk_estimate": 25.174292907966556,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2502,7 +2502,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 21.712894212997515
+        "final": 25.174292907966556
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -2525,7 +2525,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00937,
+      "epss": 0.00924,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2540,7 +2540,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activesupport@5.2.0",
-      "raptor_risk_estimate": 6.504725903303062,
+      "raptor_risk_estimate": 6.503850170517453,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2549,7 +2549,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.504725903303062
+        "final": 6.503850170517453
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2619,7 +2619,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01144,
+      "epss": 0.01129,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2634,7 +2634,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activesupport@5.2.0",
-      "raptor_risk_estimate": 7.407579845241323,
+      "raptor_risk_estimate": 7.406431594211242,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2643,7 +2643,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.407579845241323
+        "final": 7.406431594211242
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2666,7 +2666,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00381,
+      "epss": 0.00376,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2681,7 +2681,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activesupport@5.2.0",
-      "raptor_risk_estimate": 5.193414980943481,
+      "raptor_risk_estimate": 5.193144504034175,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2690,7 +2690,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.193414980943481
+        "final": 5.193144504034175
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2713,7 +2713,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00717,
+      "epss": 0.00706,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2728,7 +2728,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activesupport@5.2.0",
-      "raptor_risk_estimate": 6.784901528644889,
+      "raptor_risk_estimate": 6.784126841949929,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2737,7 +2737,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.784901528644889
+        "final": 6.784126841949929
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2807,7 +2807,7 @@
       "dep_version": "5.2.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01759,
+      "epss": 0.01825,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2822,7 +2822,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/activesupport@5.2.0",
-      "raptor_risk_estimate": 3.9758176733198045,
+      "raptor_risk_estimate": 3.9785122357370604,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2831,7 +2831,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.9758176733198045
+        "final": 3.9785122357370604
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2901,7 +2901,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00255,
+      "epss": 0.00276,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2916,7 +2916,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 3.033671091465974,
+      "raptor_risk_estimate": 3.0343355460620467,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2925,7 +2925,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.033671091465974
+        "final": 3.0343355460620467
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2948,7 +2948,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00299,
+      "epss": 0.00323,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2963,7 +2963,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 4.699452823816603,
+      "raptor_risk_estimate": 4.700628632871405,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2972,7 +2972,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 4.699452823816603
+        "final": 4.700628632871405
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2995,7 +2995,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0027,
+      "epss": 0.00293,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3010,7 +3010,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 4.2086537155272525,
+      "raptor_risk_estimate": 4.209663155766141,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3019,7 +3019,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 4.2086537155272525
+        "final": 4.209663155766141
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3042,7 +3042,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00425,
+      "epss": 0.00459,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3057,7 +3057,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.783998405414683,
+      "raptor_risk_estimate": 5.786045864584763,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3066,7 +3066,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.783998405414683
+        "final": 5.786045864584763
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3089,7 +3089,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00573,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3104,7 +3104,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.499438266806233,
+      "raptor_risk_estimate": 3.632842412974594,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3113,7 +3113,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.499438266806233
+        "final": 3.632842412974594
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3136,7 +3136,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00552,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3151,7 +3151,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.499438266806233,
+      "raptor_risk_estimate": 3.6320493542631516,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3160,7 +3160,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.499438266806233
+        "final": 3.6320493542631516
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3183,7 +3183,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00547,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3198,7 +3198,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 4.607637466783601,
+      "raptor_risk_estimate": 11.28727421682166,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3207,7 +3207,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 4.607637466783601
+        "final": 11.28727421682166
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3230,7 +3230,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00733,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3245,7 +3245,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 8.769374533555887,
+      "raptor_risk_estimate": 5.802545976720129,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3254,7 +3254,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.769374533555887
+        "final": 5.802545976720129
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3277,7 +3277,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00437,
+      "epss": 0.0046,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3292,7 +3292,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 7.353458946690186,
+      "raptor_risk_estimate": 7.355219598269643,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3301,7 +3301,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.353458946690186
+        "final": 7.355219598269643
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3324,7 +3324,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00439,
+      "epss": 0.00475,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3339,7 +3339,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.784841476837657,
+      "raptor_risk_estimate": 5.787009374782448,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3348,7 +3348,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.784841476837657
+        "final": 5.787009374782448
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3418,7 +3418,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00438,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3433,7 +3433,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 7.13440640018106,
+      "raptor_risk_estimate": 4.706262717925668,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3442,7 +3442,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.13440640018106
+        "final": 4.706262717925668
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3465,7 +3465,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00663,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3480,7 +3480,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.499438266806233,
+      "raptor_risk_estimate": 3.636241236023633,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3489,7 +3489,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.499438266806233
+        "final": 3.636241236023633
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3512,7 +3512,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00485,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3527,7 +3527,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.499438266806233,
+      "raptor_risk_estimate": 3.629519119326645,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3536,7 +3536,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.499438266806233
+        "final": 3.629519119326645
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3559,7 +3559,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00425,
+      "epss": 0.00459,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3574,7 +3574,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.783998405414683,
+      "raptor_risk_estimate": 5.786045864584763,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3583,7 +3583,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.783998405414683
+        "final": 5.786045864584763
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3606,7 +3606,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00438,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3621,7 +3621,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 7.13440640018106,
+      "raptor_risk_estimate": 4.706262717925668,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3630,7 +3630,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.13440640018106
+        "final": 4.706262717925668
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3653,7 +3653,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00819,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3668,7 +3668,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 5.499438266806233,
+      "raptor_risk_estimate": 11.319198037515324,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3677,7 +3677,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.499438266806233
+        "final": 11.319198037515324
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3700,7 +3700,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00558,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3715,7 +3715,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 4.607637466783601,
+      "raptor_risk_estimate": 11.288565253687945,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3724,7 +3724,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 4.607637466783601
+        "final": 11.288565253687945
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -3747,7 +3747,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00835,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3762,7 +3762,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 8.769374533555887,
+      "raptor_risk_estimate": 5.808688354230374,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3771,7 +3771,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.769374533555887
+        "final": 5.808688354230374
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3794,7 +3794,7 @@
       "dep_version": "2.5.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.00733,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3809,7 +3809,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/addressable@2.5.2",
-      "raptor_risk_estimate": 8.769374533555887,
+      "raptor_risk_estimate": 5.802545976720129,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3818,7 +3818,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.769374533555887
+        "final": 5.802545976720129
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3841,7 +3841,7 @@
       "dep_version": "1.2.0",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00222,
+      "epss": 0.0022,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3856,7 +3856,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/aws-sdk-s3@1.2.0",
-      "raptor_risk_estimate": 5.82410591658,
+      "raptor_risk_estimate": 5.823984385799998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3865,7 +3865,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.82410591658
+        "final": 5.823984385799998
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3888,7 +3888,7 @@
       "dep_version": "3.1.11-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00247,
+      "epss": 0.00243,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3903,7 +3903,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/bcrypt@3.1.11-java",
-      "raptor_risk_estimate": 4.369218788497499,
+      "raptor_risk_estimate": 4.369036492327499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3912,7 +3912,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 4.369218788497499
+        "final": 4.369036492327499
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3935,7 +3935,7 @@
       "dep_version": "3.1.11-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00247,
+      "epss": 0.00243,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3950,7 +3950,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/bcrypt@3.1.11-x64-mingw32",
-      "raptor_risk_estimate": 4.369218788497499,
+      "raptor_risk_estimate": 4.369036492327499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3959,7 +3959,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 4.369218788497499
+        "final": 4.369036492327499
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3982,7 +3982,7 @@
       "dep_version": "3.1.11-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00247,
+      "epss": 0.00243,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3997,7 +3997,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/bcrypt@3.1.11-x86-mingw32",
-      "raptor_risk_estimate": 4.369218788497499,
+      "raptor_risk_estimate": 4.369036492327499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -4006,7 +4006,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 4.369218788497499
+        "final": 4.369036492327499
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4029,7 +4029,7 @@
       "dep_version": "3.1.11",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00247,
+      "epss": 0.00243,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4044,7 +4044,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/bcrypt@3.1.11",
-      "raptor_risk_estimate": 4.369218788497499,
+      "raptor_risk_estimate": 4.369036492327499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -4053,7 +4053,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 4.369218788497499
+        "final": 4.369036492327499
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4076,7 +4076,7 @@
       "dep_version": "1.0.5-java",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0016,
+      "epss": 0.00154,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4091,7 +4091,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/concurrent-ruby@1.0.5-java",
-      "raptor_risk_estimate": 11.241853192525888,
+      "raptor_risk_estimate": 11.241148990598823,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -4100,7 +4100,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.241853192525888
+        "final": 11.241148990598823
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -4217,7 +4217,7 @@
       "dep_version": "1.0.5",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0016,
+      "epss": 0.00154,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4232,7 +4232,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/concurrent-ruby@1.0.5",
-      "raptor_risk_estimate": 11.241853192525888,
+      "raptor_risk_estimate": 11.241148990598823,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -4241,7 +4241,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.241853192525888
+        "final": 11.241148990598823
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -4593,7 +4593,7 @@
       "dep_version": "2.7.6",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.01746,
+      "epss": 0.01788,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4608,7 +4608,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/dalli@2.7.6",
-      "raptor_risk_estimate": 11.339420084221867,
+      "raptor_risk_estimate": 11.344311290368948,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -4617,7 +4617,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.339420084221867
+        "final": 11.344311290368948
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -4687,7 +4687,7 @@
       "dep_version": "0.10.7",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00918,
+      "epss": 0.00949,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4702,7 +4702,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/faye-websocket@0.10.7",
-      "raptor_risk_estimate": 7.882964831702869,
+      "raptor_risk_estimate": 7.885496087306957,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -4711,7 +4711,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.882964831702869
+        "final": 7.885496087306957
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4734,7 +4734,7 @@
       "dep_version": "1.2.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00864,
+      "epss": 0.00871,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4749,7 +4749,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/faye@1.2.4",
-      "raptor_risk_estimate": 7.87855554774736,
+      "raptor_risk_estimate": 7.879127121593443,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -4758,7 +4758,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.87855554774736
+        "final": 7.879127121593443
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5016,7 +5016,7 @@
       "dep_version": "0.4.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01078,
+      "epss": 0.01118,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5031,7 +5031,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/globalid@0.4.1",
-      "raptor_risk_estimate": 3.948014688378116,
+      "raptor_risk_estimate": 3.9496477565097874,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5040,7 +5040,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.948014688378116
+        "final": 3.9496477565097874
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5063,7 +5063,7 @@
       "dep_version": "1.3.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.02425,
+      "epss": 0.02405,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5078,7 +5078,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/jmespath@1.3.1",
-      "raptor_risk_estimate": 9.807370231394684,
+      "raptor_risk_estimate": 9.805369722933387,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5087,7 +5087,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.807370231394684
+        "final": 9.805369722933387
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -5251,7 +5251,7 @@
       "dep_version": "2.2.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00877,
+      "epss": 0.01103,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5266,7 +5266,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/loofah@2.2.2",
-      "raptor_risk_estimate": 6.00820799455012,
+      "raptor_risk_estimate": 6.022278917839626,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5275,7 +5275,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.00820799455012
+        "final": 6.022278917839626
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5345,7 +5345,7 @@
       "dep_version": "2.2.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01173,
+      "epss": 0.01421,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5360,7 +5360,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/loofah@2.2.2",
-      "raptor_risk_estimate": 7.409799797232813,
+      "raptor_risk_estimate": 7.428784214263479,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5369,7 +5369,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.409799797232813
+        "final": 7.428784214263479
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5392,7 +5392,7 @@
       "dep_version": "2.2.2",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01838,
+      "epss": 0.02295,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5407,7 +5407,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/loofah@2.2.2",
-      "raptor_risk_estimate": 15.225036142509337,
+      "raptor_risk_estimate": 15.296426608104468,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5416,7 +5416,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.225036142509337
+        "final": 15.296426608104468
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5721,7 +5721,7 @@
       "dep_version": "4.8.0",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.07639,
+      "epss": 0.07158,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5736,7 +5736,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/mini_magick@4.8.0",
-      "raptor_risk_estimate": 8.157243658473,
+      "raptor_risk_estimate": 8.119247060105998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -5745,7 +5745,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.157243658473
+        "final": 8.119247060105998
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5815,7 +5815,7 @@
       "dep_version": "1.1.0-java",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0055,
+      "epss": 0.00595,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5830,7 +5830,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/msgpack@1.1.0-java",
-      "raptor_risk_estimate": 7.362109104450126,
+      "raptor_risk_estimate": 7.365553857540369,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5839,7 +5839,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.362109104450126
+        "final": 7.365553857540369
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5909,7 +5909,7 @@
       "dep_version": "1.1.0-x64-mingw32",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0055,
+      "epss": 0.00595,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5924,7 +5924,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/msgpack@1.1.0-x64-mingw32",
-      "raptor_risk_estimate": 7.362109104450126,
+      "raptor_risk_estimate": 7.365553857540369,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -5933,7 +5933,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.362109104450126
+        "final": 7.365553857540369
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6003,7 +6003,7 @@
       "dep_version": "1.1.0-x86-mingw32",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0055,
+      "epss": 0.00595,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6018,7 +6018,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/msgpack@1.1.0-x86-mingw32",
-      "raptor_risk_estimate": 7.362109104450126,
+      "raptor_risk_estimate": 7.365553857540369,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -6027,7 +6027,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.362109104450126
+        "final": 7.365553857540369
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6097,7 +6097,7 @@
       "dep_version": "1.1.0",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0055,
+      "epss": 0.00595,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6112,7 +6112,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/msgpack@1.1.0",
-      "raptor_risk_estimate": 7.362109104450126,
+      "raptor_risk_estimate": 7.365553857540369,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -6121,7 +6121,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.362109104450126
+        "final": 7.365553857540369
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6144,7 +6144,7 @@
       "dep_version": "1.0.5",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": null,
+      "epss": 0.01266,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6159,7 +6159,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/mustache@1.0.5",
-      "raptor_risk_estimate": 14.566079733702997,
+      "raptor_risk_estimate": 9.69144076606257,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -6168,7 +6168,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 14.566079733702997
+        "final": 9.69144076606257
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -6191,7 +6191,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04072,
+      "epss": 0.04106,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6206,7 +6206,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 7.572565835099999,
+      "raptor_risk_estimate": 7.575148364174999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -6215,7 +6215,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.572565835099999
+        "final": 7.575148364174999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6330,7 +6330,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.0146,
+      "epss": 0.01447,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6345,7 +6345,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 7.374166836749998,
+      "raptor_risk_estimate": 7.373179399162499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -6354,7 +6354,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.374166836749998
+        "final": 7.373179399162499
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6422,7 +6422,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00155,
+      "epss": 0.00159,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6437,7 +6437,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 1.9400115451499997,
+      "raptor_risk_estimate": 1.9400925656699997,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -6446,7 +6446,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 1.9400115451499997
+        "final": 1.9400925656699997
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -6702,7 +6702,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.03721,
+      "epss": 0.03651,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6717,7 +6717,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 7.545905020237498,
+      "raptor_risk_estimate": 7.540588048612498,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -6726,7 +6726,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.545905020237498
+        "final": 7.540588048612498
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6888,7 +6888,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02729,
+      "epss": 0.02752,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6903,7 +6903,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 6.474481811752498,
+      "raptor_risk_estimate": 6.475995882719999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -6912,7 +6912,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.474481811752498
+        "final": 6.475995882719999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6935,7 +6935,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04626,
+      "epss": 0.04664,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6950,7 +6950,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 7.614645867674999,
+      "raptor_risk_estimate": 7.6175322237,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -6959,7 +6959,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.614645867674999
+        "final": 7.6175322237
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7631,7 +7631,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.05187,
+      "epss": 0.0523,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7646,7 +7646,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 10.005483260619,
+      "raptor_risk_estimate": 10.009751016509998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -7655,7 +7655,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.005483260619
+        "final": 10.009751016509998
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7678,7 +7678,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02938,
+      "epss": 0.02963,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7693,7 +7693,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 8.784078916536,
+      "raptor_risk_estimate": 8.786306980835999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -7702,7 +7702,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.784078916536
+        "final": 8.786306980835999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7956,7 +7956,7 @@
       "dep_version": "1.8.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.01817,
+      "epss": 0.01832,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7971,7 +7971,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-java",
-      "raptor_risk_estimate": 7.401283392037499,
+      "raptor_risk_estimate": 7.402422743099998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -7980,7 +7980,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.401283392037499
+        "final": 7.402422743099998
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8467,7 +8467,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04072,
+      "epss": 0.04106,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8482,7 +8482,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 7.572565835099999,
+      "raptor_risk_estimate": 7.575148364174999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -8491,7 +8491,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.572565835099999
+        "final": 7.575148364174999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8606,7 +8606,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.0146,
+      "epss": 0.01447,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8621,7 +8621,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 7.374166836749998,
+      "raptor_risk_estimate": 7.373179399162499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -8630,7 +8630,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.374166836749998
+        "final": 7.373179399162499
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8698,7 +8698,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00155,
+      "epss": 0.00159,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8713,7 +8713,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 1.9400115451499997,
+      "raptor_risk_estimate": 1.9400925656699997,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -8722,7 +8722,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 1.9400115451499997
+        "final": 1.9400925656699997
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -8978,7 +8978,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.03721,
+      "epss": 0.03651,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8993,7 +8993,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 7.545905020237498,
+      "raptor_risk_estimate": 7.540588048612498,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -9002,7 +9002,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.545905020237498
+        "final": 7.540588048612498
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9164,7 +9164,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02729,
+      "epss": 0.02752,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9179,7 +9179,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 6.474481811752498,
+      "raptor_risk_estimate": 6.475995882719999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -9188,7 +9188,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.474481811752498
+        "final": 6.475995882719999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -9211,7 +9211,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04626,
+      "epss": 0.04664,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9226,7 +9226,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 7.614645867674999,
+      "raptor_risk_estimate": 7.6175322237,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -9235,7 +9235,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.614645867674999
+        "final": 7.6175322237
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9907,7 +9907,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.05187,
+      "epss": 0.0523,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9922,7 +9922,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 10.005483260619,
+      "raptor_risk_estimate": 10.009751016509998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -9931,7 +9931,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.005483260619
+        "final": 10.009751016509998
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -9954,7 +9954,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02938,
+      "epss": 0.02963,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9969,7 +9969,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 8.784078916536,
+      "raptor_risk_estimate": 8.786306980835999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -9978,7 +9978,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.784078916536
+        "final": 8.786306980835999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10232,7 +10232,7 @@
       "dep_version": "1.8.1-x64-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.01817,
+      "epss": 0.01832,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10247,7 +10247,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x64-mingw32",
-      "raptor_risk_estimate": 7.401283392037499,
+      "raptor_risk_estimate": 7.402422743099998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -10256,7 +10256,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.401283392037499
+        "final": 7.402422743099998
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10743,7 +10743,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04072,
+      "epss": 0.04106,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10758,7 +10758,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 7.572565835099999,
+      "raptor_risk_estimate": 7.575148364174999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -10767,7 +10767,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.572565835099999
+        "final": 7.575148364174999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10882,7 +10882,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.0146,
+      "epss": 0.01447,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10897,7 +10897,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 7.374166836749998,
+      "raptor_risk_estimate": 7.373179399162499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -10906,7 +10906,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.374166836749998
+        "final": 7.373179399162499
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10974,7 +10974,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00155,
+      "epss": 0.00159,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10989,7 +10989,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 1.9400115451499997,
+      "raptor_risk_estimate": 1.9400925656699997,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -10998,7 +10998,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 1.9400115451499997
+        "final": 1.9400925656699997
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -11254,7 +11254,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.03721,
+      "epss": 0.03651,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11269,7 +11269,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 7.545905020237498,
+      "raptor_risk_estimate": 7.540588048612498,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -11278,7 +11278,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.545905020237498
+        "final": 7.540588048612498
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11440,7 +11440,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02729,
+      "epss": 0.02752,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11455,7 +11455,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 6.474481811752498,
+      "raptor_risk_estimate": 6.475995882719999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -11464,7 +11464,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.474481811752498
+        "final": 6.475995882719999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11487,7 +11487,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04626,
+      "epss": 0.04664,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11502,7 +11502,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 7.614645867674999,
+      "raptor_risk_estimate": 7.6175322237,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -11511,7 +11511,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.614645867674999
+        "final": 7.6175322237
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -12183,7 +12183,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.05187,
+      "epss": 0.0523,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12198,7 +12198,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 10.005483260619,
+      "raptor_risk_estimate": 10.009751016509998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -12207,7 +12207,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.005483260619
+        "final": 10.009751016509998
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -12230,7 +12230,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02938,
+      "epss": 0.02963,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12245,7 +12245,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 8.784078916536,
+      "raptor_risk_estimate": 8.786306980835999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -12254,7 +12254,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.784078916536
+        "final": 8.786306980835999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -12508,7 +12508,7 @@
       "dep_version": "1.8.1-x86-mingw32",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.01817,
+      "epss": 0.01832,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -12523,7 +12523,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1-x86-mingw32",
-      "raptor_risk_estimate": 7.401283392037499,
+      "raptor_risk_estimate": 7.402422743099998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -12532,7 +12532,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.401283392037499
+        "final": 7.402422743099998
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -13019,7 +13019,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.04072,
+      "epss": 0.04106,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -13034,7 +13034,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 7.572565835099999,
+      "raptor_risk_estimate": 7.575148364174999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -13043,7 +13043,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.572565835099999
+        "final": 7.575148364174999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -13158,7 +13158,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.0146,
+      "epss": 0.01447,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -13173,7 +13173,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 7.374166836749998,
+      "raptor_risk_estimate": 7.373179399162499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -13182,7 +13182,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.374166836749998
+        "final": 7.373179399162499
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -13250,7 +13250,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00155,
+      "epss": 0.00159,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -13265,7 +13265,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 1.9400115451499997,
+      "raptor_risk_estimate": 1.9400925656699997,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -13274,7 +13274,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 1.9400115451499997
+        "final": 1.9400925656699997
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -13530,7 +13530,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.03721,
+      "epss": 0.03651,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -13545,7 +13545,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 7.545905020237498,
+      "raptor_risk_estimate": 7.540588048612498,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -13554,7 +13554,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.545905020237498
+        "final": 7.540588048612498
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -13716,7 +13716,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02729,
+      "epss": 0.02752,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -13731,7 +13731,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 6.474481811752498,
+      "raptor_risk_estimate": 6.475995882719999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -13740,7 +13740,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.474481811752498
+        "final": 6.475995882719999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -14412,7 +14412,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.05187,
+      "epss": 0.0523,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -14427,7 +14427,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 10.005483260619,
+      "raptor_risk_estimate": 10.009751016509998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -14436,7 +14436,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.005483260619
+        "final": 10.009751016509998
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -14459,7 +14459,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02938,
+      "epss": 0.02963,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -14474,7 +14474,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 8.784078916536,
+      "raptor_risk_estimate": 8.786306980835999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -14483,7 +14483,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.784078916536
+        "final": 8.786306980835999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -14737,7 +14737,7 @@
       "dep_version": "1.8.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.01817,
+      "epss": 0.01832,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -14752,7 +14752,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/nokogiri@1.8.1",
-      "raptor_risk_estimate": 7.401283392037499,
+      "raptor_risk_estimate": 7.402422743099998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -14761,7 +14761,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.401283392037499
+        "final": 7.402422743099998
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -15286,6 +15286,53 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-162783"
+        ],
+        "id": "GHSA-4v6q-hvv7-49h9"
+      },
+      "cvss_score": 6.9,
+      "dep_name": "puma",
+      "dep_version": "3.9.1-java",
+      "direct": true,
+      "ecosystem": "RubyGems",
+      "epss": 0.00819,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:puma:3.9.1-java:GHSA-4v6q-hvv7-49h9",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "medium",
+        "numeric": 0.7
+      },
+      "purl": "pkg:gem/puma@3.9.1-java",
+      "raptor_risk_estimate": 4.789181053600959,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 4.789181053600959
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "medium",
+        "numeric": 0.7
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2023-40175"
         ],
         "id": "GHSA-68xg-gqqm-vgj8"
@@ -15626,7 +15673,7 @@
       "dep_version": "3.9.1-java",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02107,
+      "epss": 0.02265,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -15641,7 +15688,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/puma@3.9.1-java",
-      "raptor_risk_estimate": 5.626830030210496,
+      "raptor_risk_estimate": 5.635926848914236,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -15650,7 +15697,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.626830030210496
+        "final": 5.635926848914236
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -15841,6 +15888,53 @@
         "final": 2.5783368642885987
       },
       "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "medium",
+        "numeric": 0.7
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162783"
+        ],
+        "id": "GHSA-4v6q-hvv7-49h9"
+      },
+      "cvss_score": 6.9,
+      "dep_name": "puma",
+      "dep_version": "3.9.1",
+      "direct": true,
+      "ecosystem": "RubyGems",
+      "epss": 0.00819,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:puma:3.9.1:GHSA-4v6q-hvv7-49h9",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "medium",
+        "numeric": 0.7
+      },
+      "purl": "pkg:gem/puma@3.9.1",
+      "raptor_risk_estimate": 4.789181053600959,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 4.789181053600959
+      },
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -16192,7 +16286,7 @@
       "dep_version": "3.9.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.02107,
+      "epss": 0.02265,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16207,7 +16301,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/puma@3.9.1",
-      "raptor_risk_estimate": 5.626830030210496,
+      "raptor_risk_estimate": 5.635926848914236,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -16216,7 +16310,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.626830030210496
+        "final": 5.635926848914236
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16380,7 +16474,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0183,
+      "epss": 0.01914,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16395,7 +16489,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.498006237300311,
+      "raptor_risk_estimate": 10.507054963438687,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16404,7 +16498,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.498006237300311
+        "final": 10.507054963438687
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16615,7 +16709,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00602,
+      "epss": 0.00675,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16630,7 +16724,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.365722478991687,
+      "raptor_risk_estimate": 10.373586252897654,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16639,7 +16733,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.365722478991687
+        "final": 10.373586252897654
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16662,7 +16756,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01671,
+      "epss": 0.01734,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16677,7 +16771,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.480878291395532,
+      "raptor_risk_estimate": 10.487664835999313,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16686,7 +16780,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.480878291395532
+        "final": 10.487664835999313
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16709,7 +16803,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0068,
+      "epss": 0.00735,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16724,7 +16818,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.37412486754875,
+      "raptor_risk_estimate": 10.38004962871078,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16733,7 +16827,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.37412486754875
+        "final": 10.38004962871078
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16803,7 +16897,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00282,
+      "epss": 0.00288,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16818,7 +16912,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 7.3007508065339906,
+      "raptor_risk_estimate": 7.301207551758119,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16827,7 +16921,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.3007508065339906
+        "final": 7.301207551758119
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -16850,7 +16944,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01173,
+      "epss": 0.01149,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16865,7 +16959,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.427232272146593,
+      "raptor_risk_estimate": 10.424646921821344,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16874,7 +16968,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.427232272146593
+        "final": 10.424646921821344
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16897,7 +16991,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0075,
+      "epss": 0.00735,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16912,7 +17006,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 9.551132234850938,
+      "raptor_risk_estimate": 9.549645658413917,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16921,7 +17015,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 9.551132234850938
+        "final": 9.549645658413917
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -16944,7 +17038,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00423,
+      "epss": 0.00433,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -16959,7 +17053,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.34644007448253,
+      "raptor_risk_estimate": 10.347517303784716,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -16968,7 +17062,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.34644007448253
+        "final": 10.347517303784716
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -16991,7 +17085,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01544,
+      "epss": 0.01602,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17006,7 +17100,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 5.582505322270799,
+      "raptor_risk_estimate": 5.5858375515789,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17015,7 +17109,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.582505322270799
+        "final": 5.5858375515789
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17063,6 +17157,100 @@
       },
       "risk_components": {
         "final": 5.5545835387581
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-142591"
+        ],
+        "id": "GHSA-f7cc-57h7-qrcg"
+      },
+      "cvss_score": 5.3,
+      "dep_name": "rack",
+      "dep_version": "2.0.4",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00845,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:rack:2.0.4:GHSA-f7cc-57h7-qrcg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/rack@2.0.4",
+      "raptor_risk_estimate": 7.343608733397955,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 7.343608733397955
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-142590"
+        ],
+        "id": "GHSA-frgv-948x-h96g"
+      },
+      "cvss_score": 4.8,
+      "dep_name": "rack",
+      "dep_version": "2.0.4",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00515,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:rack:2.0.4:GHSA-frgv-948x-h96g",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/rack@2.0.4",
+      "raptor_risk_estimate": 6.628064373800099,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 6.628064373800099
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17132,7 +17320,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00444,
+      "epss": 0.00455,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17147,7 +17335,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.348702256017125,
+      "raptor_risk_estimate": 10.34988720824953,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17156,7 +17344,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.348702256017125
+        "final": 10.34988720824953
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -17273,7 +17461,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.02081,
+      "epss": 0.02598,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17288,7 +17476,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.525044692785217,
+      "raptor_risk_estimate": 10.58073744770831,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17297,7 +17485,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.525044692785217
+        "final": 10.58073744770831
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -17414,7 +17602,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00976,
+      "epss": 0.01054,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17429,7 +17617,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.4060108548935,
+      "raptor_risk_estimate": 10.41441324345056,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17438,7 +17626,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.4060108548935
+        "final": 10.41441324345056
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -17508,7 +17696,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00172,
+      "epss": 0.00176,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17523,7 +17711,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 6.6044170361584795,
+      "raptor_risk_estimate": 6.604692806859839,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17532,7 +17720,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.6044170361584795
+        "final": 6.604692806859839
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17555,7 +17743,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00228,
+      "epss": 0.00233,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17570,7 +17758,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 7.2966400995168454,
+      "raptor_risk_estimate": 7.297020720536951,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17579,7 +17767,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.2966400995168454
+        "final": 7.297020720536951
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17602,7 +17790,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00274,
+      "epss": 0.0028,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17617,7 +17805,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 8.126572961532219,
+      "raptor_risk_estimate": 8.12708141376285,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17626,9 +17814,56 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.126572961532219
+        "final": 8.12708141376285
       },
       "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-142594"
+        ],
+        "id": "GHSA-r243-pfwh-7rpx"
+      },
+      "cvss_score": 3.7,
+      "dep_name": "rack",
+      "dep_version": "2.0.4",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00602,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:rack:2.0.4:GHSA-r243-pfwh-7rpx",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/rack@2.0.4",
+      "raptor_risk_estimate": 5.113756422969232,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 5.113756422969232
+      },
+      "severity": "low",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -17649,7 +17884,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.0058,
+      "epss": 0.00626,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17664,7 +17899,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 8.014325990967448,
+      "raptor_risk_estimate": 8.018158054671765,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17673,7 +17908,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.014325990967448
+        "final": 8.018158054671765
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17696,7 +17931,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01661,
+      "epss": 0.01724,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17711,7 +17946,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 5.58922723311645,
+      "raptor_risk_estimate": 5.5928467235718,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17720,7 +17955,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.58922723311645
+        "final": 5.5928467235718
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17743,7 +17978,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00488,
+      "epss": 0.00481,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17758,7 +17993,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.353442064946751,
+      "raptor_risk_estimate": 10.352688004435219,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17767,7 +18002,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.353442064946751
+        "final": 10.352688004435219
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -17790,7 +18025,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00287,
+      "epss": 0.00283,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17805,7 +18040,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 7.3011314275540995,
+      "raptor_risk_estimate": 7.300826930738011,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17814,7 +18049,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.3011314275540995
+        "final": 7.300826930738011
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -17884,7 +18119,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00594,
+      "epss": 0.00656,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17899,7 +18134,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.364860695549938,
+      "raptor_risk_estimate": 10.371539517223498,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -17908,7 +18143,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.364860695549938
+        "final": 10.371539517223498
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -17978,7 +18213,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00976,
+      "epss": 0.01054,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -17993,7 +18228,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 10.4060108548935,
+      "raptor_risk_estimate": 10.41441324345056,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18002,7 +18237,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.4060108548935
+        "final": 10.41441324345056
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -18025,7 +18260,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01964,
+      "epss": 0.02452,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18040,7 +18275,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 14.0165881465995,
+      "raptor_risk_estimate": 14.086679866528499,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18049,7 +18284,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 14.0165881465995
+        "final": 14.086679866528499
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -18119,7 +18354,7 @@
       "dep_version": "2.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00432,
+      "epss": 0.00425,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18134,7 +18369,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rack@2.0.4",
-      "raptor_risk_estimate": 7.312169437137179,
+      "raptor_risk_estimate": 7.31163656770903,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18143,7 +18378,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 7.312169437137179
+        "final": 7.31163656770903
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18213,7 +18448,7 @@
       "dep_version": "1.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01586,
+      "epss": 0.01994,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18228,7 +18463,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rails-html-sanitizer@1.0.4",
-      "raptor_risk_estimate": 10.471721842326936,
+      "raptor_risk_estimate": 10.515672797856187,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18237,7 +18472,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 10.471721842326936
+        "final": 10.515672797856187
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -18260,7 +18495,7 @@
       "dep_version": "1.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01076,
+      "epss": 0.01354,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18275,7 +18510,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rails-html-sanitizer@1.0.4",
-      "raptor_risk_estimate": 8.472316960304502,
+      "raptor_risk_estimate": 8.496673832979834,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18284,7 +18519,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.472316960304502
+        "final": 8.496673832979834
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18448,7 +18683,7 @@
       "dep_version": "1.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00944,
+      "epss": 0.01188,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18463,7 +18698,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rails-html-sanitizer@1.0.4",
-      "raptor_risk_estimate": 8.46075182651622,
+      "raptor_risk_estimate": 8.482129801094564,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18472,7 +18707,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.46075182651622
+        "final": 8.482129801094564
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18542,7 +18777,7 @@
       "dep_version": "1.0.4",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01209,
+      "epss": 0.01511,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18557,7 +18792,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rails-html-sanitizer@1.0.4",
-      "raptor_risk_estimate": 8.4839697087427,
+      "raptor_risk_estimate": 8.510429333015898,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18566,7 +18801,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.4839697087427
+        "final": 8.510429333015898
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18781,7 +19016,7 @@
       "dep_version": "4.3.1",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00691,
+      "epss": 0.0077,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18796,7 +19031,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/resque-scheduler@4.3.1",
-      "raptor_risk_estimate": 11.216557644098785,
+      "raptor_risk_estimate": 11.225757769946865,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18805,7 +19040,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 11.216557644098785
+        "final": 11.225757769946865
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18828,7 +19063,7 @@
       "dep_version": "1.27.4",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00526,
+      "epss": 0.00629,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18843,7 +19078,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/resque@1.27.4",
-      "raptor_risk_estimate": 6.134707524896999,
+      "raptor_risk_estimate": 6.1412793018255,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18852,7 +19087,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.134707524896999
+        "final": 6.1412793018255
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18875,7 +19110,7 @@
       "dep_version": "1.27.4",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00484,
+      "epss": 0.0058,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18890,7 +19125,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/resque@1.27.4",
-      "raptor_risk_estimate": 6.132027771198,
+      "raptor_risk_estimate": 6.138152922509998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18899,7 +19134,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.132027771198
+        "final": 6.138152922509998
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -18922,7 +19157,7 @@
       "dep_version": "1.27.4",
       "direct": true,
       "ecosystem": "RubyGems",
-      "epss": 0.00514,
+      "epss": 0.00615,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -18937,7 +19172,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:gem/resque@1.27.4",
-      "raptor_risk_estimate": 6.133941880982999,
+      "raptor_risk_estimate": 6.140386050592498,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -18946,7 +19181,7 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.133941880982999
+        "final": 6.140386050592498
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -19016,7 +19251,7 @@
       "dep_version": "1.2.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.01581,
+      "epss": 0.01439,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19031,7 +19266,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rubyzip@1.2.1",
-      "raptor_risk_estimate": 5.456756965184073,
+      "raptor_risk_estimate": 5.448785551366356,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19040,7 +19275,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.456756965184073
+        "final": 5.448785551366356
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -19063,7 +19298,7 @@
       "dep_version": "1.2.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.04339,
+      "epss": 0.0431,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19078,7 +19313,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/rubyzip@1.2.1",
-      "raptor_risk_estimate": 9.99881889114073,
+      "raptor_risk_estimate": 9.99591815387185,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19087,7 +19322,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.99881889114073
+        "final": 9.99591815387185
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -19298,7 +19533,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00494,
+      "epss": 0.00489,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19313,7 +19548,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/sinatra@2.0.1",
-      "raptor_risk_estimate": 5.2976320564352335,
+      "raptor_risk_estimate": 5.297356476188014,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19322,7 +19557,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.2976320564352335
+        "final": 5.297356476188014
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -19392,7 +19627,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00495,
+      "epss": 0.00542,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19407,7 +19642,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/sinatra@2.0.1",
-      "raptor_risk_estimate": 2.648843586242338,
+      "raptor_risk_estimate": 2.65013881340427,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19416,7 +19651,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 2.648843586242338
+        "final": 2.65013881340427
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -19439,7 +19674,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.02137,
+      "epss": 0.02197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19454,7 +19689,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/sinatra@2.0.1",
-      "raptor_risk_estimate": 7.483594063432667,
+      "raptor_risk_estimate": 7.48818706755299,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19463,7 +19698,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.483594063432667
+        "final": 7.48818706755299
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -19486,7 +19721,7 @@
       "dep_version": "3.7.1",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.26346,
+      "epss": 0.259,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19501,7 +19736,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/sprockets@3.7.1",
-      "raptor_risk_estimate": 9.336794675914279,
+      "raptor_risk_estimate": 9.302653345286547,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19510,7 +19745,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.336794675914279
+        "final": 9.302653345286547
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -19956,7 +20191,7 @@
       "dep_version": "0.6.5-java",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00644,
+      "epss": 0.01014,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -19971,7 +20206,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-driver@0.6.5-java",
-      "raptor_risk_estimate": 7.369304810905299,
+      "raptor_risk_estimate": 15.09631460279296,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -19980,7 +20215,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.369304810905299
+        "final": 15.09631460279296
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -20003,7 +20238,7 @@
       "dep_version": "0.6.5-java",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00818,
+      "epss": 0.01146,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -20018,7 +20253,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-driver@0.6.5-java",
-      "raptor_risk_estimate": 7.382624522854234,
+      "raptor_risk_estimate": 7.407732945378666,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -20027,7 +20262,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.382624522854234
+        "final": 7.407732945378666
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -20144,7 +20379,7 @@
       "dep_version": "0.6.5-java",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00806,
+      "epss": 0.01012,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -20159,7 +20394,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-driver@0.6.5-java",
-      "raptor_risk_estimate": 8.956469852063274,
+      "raptor_risk_estimate": 17.201805630356745,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -20168,9 +20403,103 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.956469852063274
+        "final": 17.201805630356745
       },
       "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-144293"
+        ],
+        "id": "GHSA-q3c8-h5pg-2836"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "websocket-driver",
+      "dep_version": "0.6.5-java",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00955,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:websocket-driver:0.6.5-java:GHSA-q3c8-h5pg-2836",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/websocket-driver@0.6.5-java",
+      "raptor_risk_estimate": 15.087097890604529,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.087097890604529
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-144294"
+        ],
+        "id": "GHSA-xr87-hm5c-qpwp"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "websocket-driver",
+      "dep_version": "0.6.5-java",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00955,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:websocket-driver:0.6.5-java:GHSA-xr87-hm5c-qpwp",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/websocket-driver@0.6.5-java",
+      "raptor_risk_estimate": 15.087097890604529,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.087097890604529
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -20285,7 +20614,7 @@
       "dep_version": "0.6.5",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00644,
+      "epss": 0.01014,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -20300,7 +20629,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-driver@0.6.5",
-      "raptor_risk_estimate": 7.369304810905299,
+      "raptor_risk_estimate": 15.09631460279296,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -20309,7 +20638,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.369304810905299
+        "final": 15.09631460279296
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -20332,7 +20661,7 @@
       "dep_version": "0.6.5",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00818,
+      "epss": 0.01146,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -20347,7 +20676,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-driver@0.6.5",
-      "raptor_risk_estimate": 7.382624522854234,
+      "raptor_risk_estimate": 7.407732945378666,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -20356,7 +20685,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.382624522854234
+        "final": 7.407732945378666
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -20473,7 +20802,7 @@
       "dep_version": "0.6.5",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00806,
+      "epss": 0.01012,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -20488,7 +20817,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-driver@0.6.5",
-      "raptor_risk_estimate": 8.956469852063274,
+      "raptor_risk_estimate": 17.201805630356745,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -20497,9 +20826,103 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.956469852063274
+        "final": 17.201805630356745
       },
       "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-144293"
+        ],
+        "id": "GHSA-q3c8-h5pg-2836"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "websocket-driver",
+      "dep_version": "0.6.5",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00955,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:websocket-driver:0.6.5:GHSA-q3c8-h5pg-2836",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/websocket-driver@0.6.5",
+      "raptor_risk_estimate": 15.087097890604529,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.087097890604529
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-144294"
+        ],
+        "id": "GHSA-xr87-hm5c-qpwp"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "websocket-driver",
+      "dep_version": "0.6.5",
+      "direct": false,
+      "ecosystem": "RubyGems",
+      "epss": 0.00955,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:RubyGems:websocket-driver:0.6.5:GHSA-xr87-hm5c-qpwp",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:gem/websocket-driver@0.6.5",
+      "raptor_risk_estimate": 15.087097890604529,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.087097890604529
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -20520,7 +20943,7 @@
       "dep_version": "0.1.3",
       "direct": false,
       "ecosystem": "RubyGems",
-      "epss": 0.00644,
+      "epss": 0.01014,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -20535,7 +20958,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:gem/websocket-extensions@0.1.3",
-      "raptor_risk_estimate": 7.369304810905299,
+      "raptor_risk_estimate": 15.09631460279296,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -20544,7 +20967,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.369304810905299
+        "final": 15.09631460279296
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -21085,7 +21508,7 @@
       "dep_version": "1.1.8",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00501,
+      "epss": 0.00533,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21100,7 +21523,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.8",
-      "raptor_risk_estimate": 6.377243730940503,
+      "raptor_risk_estimate": 6.379366719511674,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21109,7 +21532,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.377243730940503
+        "final": 6.379366719511674
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -21320,7 +21743,7 @@
       "dep_version": "1.1.8",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00611,
+      "epss": 0.00777,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21335,7 +21758,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.8",
-      "raptor_risk_estimate": 11.294785704043695,
+      "raptor_risk_estimate": 11.314268624025859,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21344,7 +21767,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.294785704043695
+        "final": 11.314268624025859
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -21461,7 +21884,7 @@
       "dep_version": "2.2.2",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00564,
+      "epss": 0.00608,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21476,7 +21899,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/browserslist@2.2.2",
-      "raptor_risk_estimate": 15.026017645423579,
+      "raptor_risk_estimate": 15.0328911256997,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21485,7 +21908,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.026017645423579
+        "final": 15.0328911256997
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -21508,7 +21931,7 @@
       "dep_version": "2.2.2",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00474,
+      "epss": 0.00511,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21523,7 +21946,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/browserslist@2.2.2",
-      "raptor_risk_estimate": 7.356291299231051,
+      "raptor_risk_estimate": 7.359123651771916,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21532,7 +21955,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.356291299231051
+        "final": 7.359123651771916
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -21602,7 +22025,7 @@
       "dep_version": "5.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00868,
+      "epss": 0.0132,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21617,7 +22040,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/cross-spawn@5.1.0",
-      "raptor_risk_estimate": 15.073507145513119,
+      "raptor_risk_estimate": 15.144116533804139,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21626,7 +22049,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.073507145513119
+        "final": 15.144116533804139
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -21649,7 +22072,7 @@
       "dep_version": "5.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0101,
+      "epss": 0.01091,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21664,7 +22087,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/cross-spawn@5.1.0",
-      "raptor_risk_estimate": 9.074048486874835,
+      "raptor_risk_estimate": 9.08165450169809,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21673,9 +22096,56 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.074048486874835
+        "final": 9.08165450169809
       },
       "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-137197"
+        ],
+        "id": "GHSA-w3gc-668g-rf8f"
+      },
+      "cvss_score": 8.1,
+      "dep_name": "cross-spawn",
+      "dep_version": "5.1.0",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.01099,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:cross-spawn:5.1.0:GHSA-w3gc-668g-rf8f",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/cross-spawn@5.1.0",
+      "raptor_risk_estimate": 7.996465899523167,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 7.996465899523167
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -21696,7 +22166,7 @@
       "dep_version": "2.6.8",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02187,
+      "epss": 0.02277,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21711,7 +22181,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/debug@2.6.8",
-      "raptor_risk_estimate": 7.487421566866268,
+      "raptor_risk_estimate": 7.494311073046752,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21720,7 +22190,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.487421566866268
+        "final": 7.494311073046752
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -21790,7 +22260,7 @@
       "dep_version": "0.4.2",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02114,
+      "epss": 0.02074,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21805,7 +22275,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/deep-extend@0.4.2",
-      "raptor_risk_estimate": 9.776262324821527,
+      "raptor_risk_estimate": 9.772261307898935,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21814,7 +22284,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.776262324821527
+        "final": 9.772261307898935
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -21837,7 +22307,7 @@
       "dep_version": "6.4.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00496,
+      "epss": 0.00492,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21852,7 +22322,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/elliptic@6.4.0",
-      "raptor_risk_estimate": 5.199635949857563,
+      "raptor_risk_estimate": 5.199419568330118,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21861,7 +22331,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.199635949857563
+        "final": 5.199419568330118
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -21931,7 +22401,7 @@
       "dep_version": "6.4.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0018,
+      "epss": 0.00193,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21946,7 +22416,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/elliptic@6.4.0",
-      "raptor_risk_estimate": 5.475893232350962,
+      "raptor_risk_estimate": 5.476636278350873,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -21955,7 +22425,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.475893232350962
+        "final": 5.476636278350873
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -21978,7 +22448,7 @@
       "dep_version": "6.4.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00459,
+      "epss": 0.00455,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -21993,7 +22463,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/elliptic@6.4.0",
-      "raptor_risk_estimate": 15.00961502203739,
+      "raptor_risk_estimate": 15.008990160194104,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -22002,7 +22472,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.00961502203739
+        "final": 15.008990160194104
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -22352,7 +22822,7 @@
       "dep_version": "2.1.4",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0181,
+      "epss": 0.01888,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -22367,7 +22837,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/form-data@2.1.4",
-      "raptor_risk_estimate": 13.460278235813853,
+      "raptor_risk_estimate": 13.471053777447645,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -22376,7 +22846,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 13.460278235813853
+        "final": 13.471053777447645
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -22634,7 +23104,7 @@
       "dep_version": "2.16.3",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.01325,
+      "epss": 0.0139,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -22649,7 +23119,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/hoek@2.16.3",
-      "raptor_risk_estimate": 8.01515024028464,
+      "raptor_risk_estimate": 8.020524055105419,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -22658,7 +23128,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.01515024028464
+        "final": 8.020524055105419
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -22728,7 +23198,7 @@
       "dep_version": "2.5.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.03612,
+      "epss": 0.03656,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -22743,7 +23213,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/hosted-git-info@2.5.0",
-      "raptor_risk_estimate": 5.368197159738249,
+      "raptor_risk_estimate": 5.370577356540157,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -22752,7 +23222,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.368197159738249
+        "final": 5.370577356540157
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -22776,7 +23246,7 @@
       "dep_version": "1.3.4",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.03655,
+      "epss": 0.03513,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -22791,7 +23261,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/ini@1.3.4",
-      "raptor_risk_estimate": 7.397135812538786,
+      "raptor_risk_estimate": 7.386555572380727,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -22800,7 +23270,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.397135812538786
+        "final": 7.386555572380727
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -22906,6 +23376,53 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-162278"
+        ],
+        "id": "GHSA-2xrw-5p2q-h55j"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "js-yaml",
+      "dep_version": "3.9.0",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.01059,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:js-yaml:3.9.0:GHSA-2xrw-5p2q-h55j",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/js-yaml@3.9.0",
+      "raptor_risk_estimate": 15.1033442985299,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.1033442985299
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-59869"
         ],
         "id": "GHSA-52cp-r559-cp3m"
@@ -22915,7 +23432,7 @@
       "dep_version": "3.9.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00517,
+      "epss": 0.00558,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -22930,7 +23447,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/js-yaml@3.9.0",
-      "raptor_risk_estimate": 15.018675518764999,
+      "raptor_risk_estimate": 15.025080352658653,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -22939,7 +23456,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.018675518764999
+        "final": 15.025080352658653
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -23052,7 +23569,7 @@
       "dep_version": "3.9.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00386,
+      "epss": 0.00394,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23067,7 +23584,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/js-yaml@3.9.0",
-      "raptor_risk_estimate": 5.193685457852791,
+      "raptor_risk_estimate": 5.194118220907683,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23076,7 +23593,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.193685457852791
+        "final": 5.194118220907683
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -23099,7 +23616,7 @@
       "dep_version": "3.9.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00423,
+      "epss": 0.00444,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23114,7 +23631,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/js-yaml@3.9.0",
-      "raptor_risk_estimate": 5.195686986981668,
+      "raptor_risk_estimate": 5.196822990000761,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23123,7 +23640,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.195686986981668
+        "final": 5.196822990000761
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -23193,7 +23710,7 @@
       "dep_version": "0.5.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.09744,
+      "epss": 0.12121,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23208,7 +23725,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/json5@0.5.1",
-      "raptor_risk_estimate": 7.635728545910487,
+      "raptor_risk_estimate": 7.807983551771494,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23217,7 +23734,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.635728545910487
+        "final": 7.807983551771494
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -23240,7 +23757,7 @@
       "dep_version": "1.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02702,
+      "epss": 0.02926,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23255,7 +23772,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/loader-utils@1.1.0",
-      "raptor_risk_estimate": 7.526844852232374,
+      "raptor_risk_estimate": 7.543992067614914,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23264,7 +23781,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.526844852232374
+        "final": 7.543992067614914
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -23287,7 +23804,7 @@
       "dep_version": "1.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.03503,
+      "epss": 0.03792,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23302,7 +23819,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/loader-utils@1.1.0",
-      "raptor_risk_estimate": 19.002544687053007,
+      "raptor_risk_estimate": 19.057945817548475,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23311,7 +23828,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 19.002544687053007
+        "final": 19.057945817548475
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -23334,7 +23851,7 @@
       "dep_version": "1.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02761,
+      "epss": 0.02991,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23349,7 +23866,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/loader-utils@1.1.0",
-      "raptor_risk_estimate": 7.531361306284024,
+      "raptor_risk_estimate": 7.548967822078596,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23358,7 +23875,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.531361306284024
+        "final": 7.548967822078596
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -23664,7 +24181,7 @@
       "dep_version": "4.17.4",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.03067,
+      "epss": 0.03023,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23679,7 +24196,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/lodash@4.17.4",
-      "raptor_risk_estimate": 8.159168477481487,
+      "raptor_risk_estimate": 8.155530818218189,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23688,7 +24205,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.159168477481487
+        "final": 8.155530818218189
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -23712,7 +24229,7 @@
       "dep_version": "4.17.4",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02982,
+      "epss": 0.02788,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23727,7 +24244,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/lodash@4.17.4",
-      "raptor_risk_estimate": 6.54184168859914,
+      "raptor_risk_estimate": 6.5289710703864134,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23736,7 +24253,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.54184168859914
+        "final": 6.5289710703864134
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -23759,7 +24276,7 @@
       "dep_version": "4.17.4",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.01823,
+      "epss": 0.01953,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -23774,7 +24291,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/lodash@4.17.4",
-      "raptor_risk_estimate": 6.862792754520073,
+      "raptor_risk_estimate": 6.871948142733248,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -23783,7 +24300,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.862792754520073
+        "final": 6.871948142733248
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -24039,7 +24556,7 @@
       "dep_version": "3.0.4",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02279,
+      "epss": 0.02432,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24054,7 +24571,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@3.0.4",
-      "raptor_risk_estimate": 7.494464173184097,
+      "raptor_risk_estimate": 7.506176333690919,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24063,7 +24580,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.494464173184097
+        "final": 7.506176333690919
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -24368,7 +24885,7 @@
       "dep_version": "3.0.12",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00466,
+      "epss": 0.00474,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24383,7 +24900,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/pbkdf2@3.0.12",
-      "raptor_risk_estimate": 12.850949682736912,
+      "raptor_risk_estimate": 12.852019594672182,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24392,7 +24909,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 12.850949682736912
+        "final": 12.852019594672182
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -24415,7 +24932,7 @@
       "dep_version": "3.0.12",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00483,
+      "epss": 0.00501,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24430,7 +24947,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/pbkdf2@3.0.12",
-      "raptor_risk_estimate": 12.853223245599361,
+      "raptor_risk_estimate": 12.85563054745372,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24439,7 +24956,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 12.853223245599361
+        "final": 12.85563054745372
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -24462,7 +24979,7 @@
       "dep_version": "6.4.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00396,
+      "epss": 0.00686,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24477,7 +24994,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/qs@6.4.0",
-      "raptor_risk_estimate": 14.999773448005676,
+      "raptor_risk_estimate": 15.045075931643721,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24486,7 +25003,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 14.999773448005676
+        "final": 15.045075931643721
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -24509,7 +25026,7 @@
       "dep_version": "6.4.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00466,
+      "epss": 0.00599,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24524,7 +25041,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/qs@6.4.0",
-      "raptor_risk_estimate": 6.178770274892607,
+      "raptor_risk_estimate": 6.1873224485646485,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24533,7 +25050,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.178770274892607
+        "final": 6.1873224485646485
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -24650,7 +25167,7 @@
       "dep_version": "2.81.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00719,
+      "epss": 0.00727,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24665,7 +25182,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/request@2.81.0",
-      "raptor_risk_estimate": 5.998370800391971,
+      "raptor_risk_estimate": 5.998868886172131,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24674,7 +25191,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.998370800391971
+        "final": 5.998868886172131
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -24724,6 +25241,53 @@
         "final": 15.369223012846978
       },
       "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-137201"
+        ],
+        "id": "GHSA-rfgr-cjwv-66j6"
+      },
+      "cvss_score": 6.2,
+      "dep_name": "semver",
+      "dep_version": "5.4.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.0031,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:semver:5.4.1:GHSA-rfgr-cjwv-66j6",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/semver@5.4.1",
+      "raptor_risk_estimate": 6.070822659387571,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 6.070822659387571
+      },
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -24923,6 +25487,100 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-162021"
+        ],
+        "id": "GHSA-2h56-6pjq-xv8m"
+      },
+      "cvss_score": 2.0,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00286,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-2h56-6pjq-xv8m",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 1.9578399696855213,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 1.9578399696855213
+      },
+      "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140118"
+        ],
+        "id": "GHSA-343g-5v7x-x325"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00826,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-343g-5v7x-x325",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 6.989464287488752,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 6.989464287488752
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-24842"
         ],
         "id": "GHSA-34x7-hfp2-rc4v"
@@ -24932,7 +25590,7 @@
       "dep_version": "2.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00608,
+      "epss": 0.00652,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24947,7 +25605,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tar@2.2.1",
-      "raptor_risk_estimate": 11.597089349518823,
+      "raptor_risk_estimate": 11.602391880099121,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -24956,7 +25614,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.597089349518823
+        "final": 11.602391880099121
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -24979,7 +25637,7 @@
       "dep_version": "2.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.15067,
+      "epss": 0.15133,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -24994,7 +25652,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tar@2.2.1",
-      "raptor_risk_estimate": 9.264235853489392,
+      "raptor_risk_estimate": 9.269759706444766,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25003,7 +25661,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.264235853489392
+        "final": 9.269759706444766
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -25064,6 +25722,194 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-162101"
+        ],
+        "id": "GHSA-5mp5-f8vr-fwgg"
+      },
+      "cvss_score": 5.7,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00286,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-5mp5-f8vr-fwgg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 5.579843913603738,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.579843913603738
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140119"
+        ],
+        "id": "GHSA-5qxq-cgm8-6j7r"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00826,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-5qxq-cgm8-6j7r",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.320019606430234,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.320019606430234
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140240"
+        ],
+        "id": "GHSA-7c32-79xj-j3jp"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00854,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-7c32-79xj-j3jp",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 6.991493374642352,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 6.991493374642352
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162097"
+        ],
+        "id": "GHSA-8282-h5g3-523j"
+      },
+      "cvss_score": 5.7,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00173,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-8282-h5g3-523j",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 5.573269793706182,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.573269793706182
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-26960"
         ],
         "id": "GHSA-83g3-92jg-28cx"
@@ -25111,6 +25957,53 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-162099"
+        ],
+        "id": "GHSA-844h-fxvq-x544"
+      },
+      "cvss_score": 5.7,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00253,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-844h-fxvq-x544",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.252768322395413,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.252768322395413
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-23745"
         ],
         "id": "GHSA-8qq5-rm4j-mr97"
@@ -25120,7 +26013,7 @@
       "dep_version": "2.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00587,
+      "epss": 0.00629,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -25135,7 +26028,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tar@2.2.1",
-      "raptor_risk_estimate": 11.594558596287321,
+      "raptor_risk_estimate": 11.59962010275033,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25144,7 +26037,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.594558596287321
+        "final": 11.59962010275033
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -25205,6 +26098,147 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-140229"
+        ],
+        "id": "GHSA-9239-v992-p74f"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00854,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-9239-v992-p74f",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.323305882089874,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.323305882089874
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140231"
+        ],
+        "id": "GHSA-9hmx-4f52-v64x"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00691,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-9hmx-4f52-v64x",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 6.979681188712465,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 6.979681188712465
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162094"
+        ],
+        "id": "GHSA-9pfw-68pj-348w"
+      },
+      "cvss_score": 2.0,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.0042,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-9pfw-68pj-348w",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.272368609365424,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.272368609365424
+      },
+      "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-31802"
         ],
         "id": "GHSA-9ppj-qmqm-q256"
@@ -25214,7 +26248,7 @@
       "dep_version": "2.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00287,
+      "epss": 0.00283,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -25229,7 +26263,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tar@2.2.1",
-      "raptor_risk_estimate": 11.558404978694389,
+      "raptor_risk_estimate": 11.557922930459815,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25238,7 +26272,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.558404978694389
+        "final": 11.557922930459815
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -25299,6 +26333,100 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-140239"
+        ],
+        "id": "GHSA-ffhw-4r4q-5cwv"
+      },
+      "cvss_score": 7.2,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00438,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-ffhw-4r4q-5cwv",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 15.00633449736015,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.00633449736015
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140247"
+        ],
+        "id": "GHSA-gvrf-jx37-rjv5"
+      },
+      "cvss_score": 7.2,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00929,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-gvrf-jx37-rjv5",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.332108406178202,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.332108406178202
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-59875"
         ],
         "id": "GHSA-gvwx-54wh-qm9j"
@@ -25335,6 +26463,100 @@
         "final": 14.9932123986512
       },
       "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162095"
+        ],
+        "id": "GHSA-hjrx-998g-jwmr"
+      },
+      "cvss_score": 2.0,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.0042,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-hjrx-998g-jwmr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.272368609365424,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.272368609365424
+      },
+      "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140246"
+        ],
+        "id": "GHSA-hqgx-p3r3-2cfg"
+      },
+      "cvss_score": 7.2,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00929,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-hqgx-p3r3-2cfg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.332108406178202,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.332108406178202
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -25393,6 +26615,194 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-140244"
+        ],
+        "id": "GHSA-mhqm-9wj8-w7r4"
+      },
+      "cvss_score": 7.2,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00929,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-mhqm-9wj8-w7r4",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 15.083036288623186,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 15.083036288623186
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140238"
+        ],
+        "id": "GHSA-mpg7-vg3p-wc3m"
+      },
+      "cvss_score": 7.2,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.01159,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-mpg7-vg3p-wc3m",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.359102813382407,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.359102813382407
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162100"
+        ],
+        "id": "GHSA-p4w4-63wp-74wq"
+      },
+      "cvss_score": 5.7,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00238,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-p4w4-63wp-74wq",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.251007817577747,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.251007817577747
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-161970"
+        ],
+        "id": "GHSA-q375-c72j-q2hj"
+      },
+      "cvss_score": 2.5,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00253,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-q375-c72j-q2hj",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 2.446457911351509,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 2.446457911351509
+      },
+      "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2026-29786"
         ],
         "id": "GHSA-qffp-2rhf-9h96"
@@ -25427,6 +26837,100 @@
       },
       "risk_components": {
         "final": 11.584556095419943
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-162102"
+        ],
+        "id": "GHSA-qm2x-gh7j-rqqf"
+      },
+      "cvss_score": 6.9,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00444,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-qm2x-gh7j-rqqf",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.275185417073688,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.275185417073688
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140236"
+        ],
+        "id": "GHSA-qv2w-fc3h-pm27"
+      },
+      "cvss_score": 7.2,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00734,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-qv2w-fc3h-pm27",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 7.081146544402351,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 7.081146544402351
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -25496,7 +27000,7 @@
       "dep_version": "2.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00264,
+      "epss": 0.00283,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -25511,7 +27015,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tar@2.2.1",
-      "raptor_risk_estimate": 8.612519854176973,
+      "raptor_risk_estimate": 8.614226410374568,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25520,7 +27024,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.612519854176973
+        "final": 8.614226410374568
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -25628,6 +27132,100 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-140234"
+        ],
+        "id": "GHSA-wpwg-r92p-fjjh"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00691,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-wpwg-r92p-fjjh",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.304175063071245,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.304175063071245
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140230"
+        ],
+        "id": "GHSA-xm6h-2993-3ch9"
+      },
+      "cvss_score": 7.1,
+      "dep_name": "tar",
+      "dep_version": "2.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00877,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:tar:2.2.1:GHSA-xm6h-2993-3ch9",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/tar@2.2.1",
+      "raptor_risk_estimate": 11.326005322810301,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 11.326005322810301
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2025-54798"
         ],
         "id": "GHSA-52f5-9888-hmc6"
@@ -25637,7 +27235,7 @@
       "dep_version": "0.0.31",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00404,
+      "epss": 0.00414,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -25652,7 +27250,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tmp@0.0.31",
-      "raptor_risk_estimate": 11.270490737559918,
+      "raptor_risk_estimate": 11.271664407438358,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25661,7 +27259,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.270490737559918
+        "final": 11.271664407438358
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -25731,7 +27329,7 @@
       "dep_version": "2.3.2",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02627,
+      "epss": 0.02975,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -25746,7 +27344,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tough-cookie@2.3.2",
-      "raptor_risk_estimate": 15.348290141096985,
+      "raptor_risk_estimate": 15.40265312146264,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25755,7 +27353,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.348290141096985
+        "final": 15.40265312146264
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -25826,7 +27424,7 @@
       "dep_version": "3.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00401,
+      "epss": 0.00439,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -25841,7 +27439,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/uuid@3.1.0",
-      "raptor_risk_estimate": 15.00055452530978,
+      "raptor_risk_estimate": 15.006490712820971,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -25850,7 +27448,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.00055452530978
+        "final": 15.006490712820971
       },
       "severity": "high",
       "ssvc_automatable": null,

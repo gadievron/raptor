@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-10-29T21:47:37Z",
+    "fetched_at": "2027-01-01T14:40:20Z",
     "git_ref": "1.11.29",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of django-1.11",
@@ -68,7 +68,7 @@
       "dep_version": "1.0.1",
       "direct": true,
       "ecosystem": "npm",
-      "epss": 0.02304,
+      "epss": 0.02368,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -83,7 +83,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/grunt@1.0.1",
-      "raptor_risk_estimate": 9.216326106804567,
+      "raptor_risk_estimate": 9.22234937108242,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -92,7 +92,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.216326106804567
+        "final": 9.22234937108242
       },
       "severity": "high",
       "ssvc_automatable": null,

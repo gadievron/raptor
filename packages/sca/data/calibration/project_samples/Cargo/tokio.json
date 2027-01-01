@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:30:27Z",
+    "fetched_at": "2027-01-01T14:39:47Z",
     "git_ref": "tokio-1.35.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of tokio",
@@ -22,7 +22,7 @@
       "dep_version": "0.3.0",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.00341,
+      "epss": 0.00338,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -37,16 +37,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/futures-util@0.3.0",
-      "raptor_risk_estimate": 5.978779502777737,
+      "raptor_risk_estimate": 9.845032024203748,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.978779502777737
+        "final": 9.845032024203748
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -85,16 +85,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/mio@0.8.9",
-      "raptor_risk_estimate": 16.73117699812411,
+      "raptor_risk_estimate": 27.551463102284178,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 16.73117699812411
+        "final": 27.551463102284178
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -132,16 +132,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/rand@0.8.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -179,16 +179,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/rand@0.8.3",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -226,16 +226,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/rand@0.8",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -274,16 +274,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.0.0",
-      "raptor_risk_estimate": 6.446481594486102,
+      "raptor_risk_estimate": 10.615511377947374,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.446481594486102
+        "final": 10.615511377947374
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -321,16 +321,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.0.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -354,7 +354,7 @@
       "dep_version": "1.0.0",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.01239,
+      "epss": 0.01249,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -369,16 +369,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.0.0",
-      "raptor_risk_estimate": 8.887506345667871,
+      "raptor_risk_estimate": 14.636691885754122,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.887506345667871
+        "final": 14.636691885754122
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -417,16 +417,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.0.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -463,16 +463,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.0.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -510,16 +510,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.15.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -543,7 +543,7 @@
       "dep_version": "1.15.0",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.00612,
+      "epss": 0.0084,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -558,16 +558,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.15.0",
-      "raptor_risk_estimate": 5.8866512342546065,
+      "raptor_risk_estimate": 9.71659686519,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 5.8866512342546065
+        "final": 9.71659686519
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -606,16 +606,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.15.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -652,16 +652,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.15.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -700,16 +700,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.2.0",
-      "raptor_risk_estimate": 6.446481594486102,
+      "raptor_risk_estimate": 10.615511377947374,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.446481594486102
+        "final": 10.615511377947374
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -747,16 +747,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.2.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -780,7 +780,7 @@
       "dep_version": "1.2.0",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.01239,
+      "epss": 0.01249,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -795,16 +795,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.2.0",
-      "raptor_risk_estimate": 8.887506345667871,
+      "raptor_risk_estimate": 14.636691885754122,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.887506345667871
+        "final": 14.636691885754122
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -843,16 +843,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.2.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -889,16 +889,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.2.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -937,16 +937,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.28.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -983,16 +983,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.28.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1031,16 +1031,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.5.0",
-      "raptor_risk_estimate": 6.446481594486102,
+      "raptor_risk_estimate": 10.615511377947374,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.446481594486102
+        "final": 10.615511377947374
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1078,16 +1078,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.5.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1111,7 +1111,7 @@
       "dep_version": "1.5.0",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.01239,
+      "epss": 0.01249,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1126,16 +1126,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.5.0",
-      "raptor_risk_estimate": 8.887506345667871,
+      "raptor_risk_estimate": 14.636691885754122,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.887506345667871
+        "final": 14.636691885754122
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1174,16 +1174,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.5.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1220,16 +1220,16 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.5.0",
-      "raptor_risk_estimate": 6.5982729041775,
+      "raptor_risk_estimate": 10.86546825,
       "reachability": {
         "confidence": {
           "level": "high",
           "numeric": 0.95
         },
-        "verdict": "not_function_reachable"
+        "verdict": "imported"
       },
       "risk_components": {
-        "final": 6.5982729041775
+        "final": 10.86546825
       },
       "severity": "medium",
       "ssvc_automatable": null,

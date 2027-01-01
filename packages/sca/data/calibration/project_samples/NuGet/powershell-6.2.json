@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-02T01:33:03Z",
+    "fetched_at": "2027-01-01T14:43:10Z",
     "git_ref": "v6.2.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of powershell-6.2",
@@ -204,6 +204,7 @@
         "aliases": [
           "BIT-dotnet-2021-26701",
           "BIT-dotnet-sdk-2021-26701",
+          "BIT-powershell-2021-26701",
           "CVE-2021-26701"
         ],
         "id": "GHSA-ghhp-997w-qr28"
@@ -354,7 +355,7 @@
       "dep_version": "2.10.95-0ubuntu2.6~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.01034,
+      "epss": 0.01006,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -369,7 +370,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/apparmor@2.10.95-0ubuntu2.6~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 10.840107964005322,
+      "raptor_risk_estimate": 10.836967781831486,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -378,9 +379,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.840107964005322
+        "final": 10.836967781831486
       },
       "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-156668"
+        ],
+        "id": "UBUNTU-CVE-2026-156668"
+      },
+      "cvss_score": 4.8,
+      "dep_name": "apparmor",
+      "dep_version": "2.10.95-0ubuntu2.6~14.04.4",
+      "direct": true,
+      "ecosystem": "Ubuntu:14.04:LTS",
+      "epss": 0.00241,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:apparmor:2.10.95-0ubuntu2.6~14.04.4:UBUNTU-CVE-2026-156668",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/apparmor@2.10.95-0ubuntu2.6~14.04.4?arch=source&distro=ubuntu-14.04",
+      "raptor_risk_estimate": 5.265880907200496,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 5.265880907200496
+      },
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -495,7 +543,7 @@
       "dep_version": "8.21-1ubuntu5.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00345,
+      "epss": 0.00348,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -510,7 +558,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.21-1ubuntu5.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.628807025504889,
+      "raptor_risk_estimate": 12.62920180412902,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -519,7 +567,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.628807025504889
+        "final": 12.62920180412902
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -542,7 +590,7 @@
       "dep_version": "8.21-1ubuntu5.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00318,
+      "epss": 0.00324,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -557,7 +605,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.21-1ubuntu5.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 4.830934661971557,
+      "raptor_risk_estimate": 4.831236778623849,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -566,195 +614,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.830934661971557
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2017-9525"
-        ],
-        "id": "UBUNTU-CVE-2017-9525"
-      },
-      "cvss_score": 6.7,
-      "dep_name": "cron",
-      "dep_version": "3.0pl1-124ubuntu2",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00551,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:cron:3.0pl1-124ubuntu2:UBUNTU-CVE-2017-9525",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cron@3.0pl1-124ubuntu2?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 7.374060898376967,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 7.374060898376967
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2019-9704"
-        ],
-        "id": "UBUNTU-CVE-2019-9704"
-      },
-      "cvss_score": 5.5,
-      "dep_name": "cron",
-      "dep_version": "3.0pl1-124ubuntu2",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00365,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:cron:3.0pl1-124ubuntu2:UBUNTU-CVE-2019-9704",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cron@3.0pl1-124ubuntu2?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.041626553018153,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.041626553018153
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2019-9705"
-        ],
-        "id": "UBUNTU-CVE-2019-9705"
-      },
-      "cvss_score": 5.5,
-      "dep_name": "cron",
-      "dep_version": "3.0pl1-124ubuntu2",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00368,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:cron:3.0pl1-124ubuntu2:UBUNTU-CVE-2019-9705",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cron@3.0pl1-124ubuntu2?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.041815375925836,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.041815375925836
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2019-9706"
-        ],
-        "id": "UBUNTU-CVE-2019-9706"
-      },
-      "cvss_score": 5.5,
-      "dep_name": "cron",
-      "dep_version": "3.0pl1-124ubuntu2",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.0046,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:cron:3.0pl1-124ubuntu2:UBUNTU-CVE-2019-9706",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cron@3.0pl1-124ubuntu2?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.047605945094793,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.047605945094793
+        "final": 4.831236778623849
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -871,7 +731,7 @@
       "dep_version": "0.19.6-1",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00542,
+      "epss": 0.00546,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -886,7 +746,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/fribidi@0.19.6-1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.583924257392272,
+      "raptor_risk_estimate": 8.584281304344984,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -895,7 +755,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.583924257392272
+        "final": 8.584281304344984
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -918,7 +778,7 @@
       "dep_version": "0.19.6-1",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.0051,
+      "epss": 0.00515,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -933,7 +793,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/fribidi@0.19.6-1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.050752993556185,
+      "raptor_risk_estimate": 6.051067698402323,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -942,7 +802,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.050752993556185
+        "final": 6.051067698402323
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -965,7 +825,7 @@
       "dep_version": "0.19.6-1",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00484,
+      "epss": 0.00488,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -980,7 +840,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/fribidi@0.19.6-1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.049116528356262,
+      "raptor_risk_estimate": 6.049368292233172,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -989,7 +849,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.049116528356262
+        "final": 6.049368292233172
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1106,7 +966,7 @@
       "dep_version": "4.8.4-2ubuntu1~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.02738,
+      "epss": 0.02748,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1121,7 +981,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-4.8@4.8.4-2ubuntu1~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 9.117633151139197,
+      "raptor_risk_estimate": 9.118560099958732,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1130,7 +990,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.117633151139197
+        "final": 9.118560099958732
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1247,7 +1107,7 @@
       "dep_version": "4.8.4-2ubuntu1~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.01027,
+      "epss": 0.01036,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1262,7 +1122,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-4.8@4.8.4-2ubuntu1~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.718553366057323,
+      "raptor_risk_estimate": 12.719737701929716,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1271,7 +1131,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.718553366057323
+        "final": 12.719737701929716
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1294,7 +1154,7 @@
       "dep_version": "4.8.4-2ubuntu1~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00429,
+      "epss": 0.00464,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1309,7 +1169,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-4.8@4.8.4-2ubuntu1~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 7.694469713698384,
+      "raptor_risk_estimate": 7.69727344778217,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1318,7 +1178,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.694469713698384
+        "final": 7.69727344778217
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1435,7 +1295,7 @@
       "dep_version": "4.8.4-2ubuntu1~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00516,
+      "epss": 0.00535,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1450,7 +1310,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-4.8@4.8.4-2ubuntu1~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 7.151336210166378,
+      "raptor_risk_estimate": 7.152749521020857,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1459,7 +1319,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.151336210166378
+        "final": 7.152749521020857
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1529,7 +1389,7 @@
       "dep_version": "4.8.4-2ubuntu1~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00268,
+      "epss": 0.00277,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1544,7 +1404,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-4.8@4.8.4-2ubuntu1~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 4.608943522147787,
+      "raptor_risk_estimate": 4.609376098263571,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1553,7 +1413,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.608943522147787
+        "final": 4.609376098263571
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1576,7 +1436,7 @@
       "dep_version": "4.8.4-2ubuntu1~14.04.4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00585,
+      "epss": 0.00608,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1591,7 +1451,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-4.8@4.8.4-2ubuntu1~14.04.4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.477662992747577,
+      "raptor_risk_estimate": 8.479689691956713,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1600,7 +1460,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.477662992747577
+        "final": 8.479689691956713
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1717,7 +1577,7 @@
       "dep_version": "4.9.3-0ubuntu4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.02726,
+      "epss": 0.02704,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1732,7 +1592,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gccgo-4.9@4.9.3-0ubuntu4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 11.029864686795849,
+      "raptor_risk_estimate": 11.027397400802117,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1741,7 +1601,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 11.029864686795849
+        "final": 11.027397400802117
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1905,7 +1765,7 @@
       "dep_version": "4.9.3-0ubuntu4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.01027,
+      "epss": 0.01036,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1920,7 +1780,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gccgo-4.9@4.9.3-0ubuntu4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.718553366057323,
+      "raptor_risk_estimate": 12.719737701929716,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1929,7 +1789,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.718553366057323
+        "final": 12.719737701929716
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1952,7 +1812,7 @@
       "dep_version": "4.9.3-0ubuntu4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00429,
+      "epss": 0.00464,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1967,7 +1827,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gccgo-4.9@4.9.3-0ubuntu4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 7.694469713698384,
+      "raptor_risk_estimate": 7.69727344778217,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1976,7 +1836,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.694469713698384
+        "final": 7.69727344778217
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2093,7 +1953,7 @@
       "dep_version": "4.9.3-0ubuntu4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00516,
+      "epss": 0.00535,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2108,7 +1968,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gccgo-4.9@4.9.3-0ubuntu4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 7.151336210166378,
+      "raptor_risk_estimate": 7.152749521020857,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2117,7 +1977,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.151336210166378
+        "final": 7.152749521020857
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2187,7 +2047,7 @@
       "dep_version": "4.9.3-0ubuntu4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00268,
+      "epss": 0.00277,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2202,7 +2062,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gccgo-4.9@4.9.3-0ubuntu4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 4.608943522147787,
+      "raptor_risk_estimate": 4.609376098263571,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2211,7 +2071,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.608943522147787
+        "final": 4.609376098263571
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2234,7 +2094,7 @@
       "dep_version": "4.9.3-0ubuntu4",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00585,
+      "epss": 0.00608,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2249,7 +2109,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gccgo-4.9@4.9.3-0ubuntu4?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.477662992747577,
+      "raptor_risk_estimate": 8.479689691956713,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2258,7 +2118,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.477662992747577
+        "final": 8.479689691956713
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2319,53 +2179,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2025-48964"
-        ],
-        "id": "UBUNTU-CVE-2025-48964"
-      },
-      "cvss_score": 6.5,
-      "dep_name": "iputils",
-      "dep_version": "3:20121221-4ubuntu1.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00404,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:iputils:3:20121221-4ubuntu1.1:UBUNTU-CVE-2025-48964",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/iputils@3%3A20121221-4ubuntu1.1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.636571005112797,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.636571005112797
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2026-72693"
         ],
         "id": "UBUNTU-CVE-2026-72693"
@@ -2375,7 +2188,7 @@
       "dep_version": "1.15.5-1ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00148,
+      "epss": 0.00154,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2390,7 +2203,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/kbd@1.15.5-1ubuntu1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.548755132550289,
+      "raptor_risk_estimate": 8.549290702979356,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2399,7 +2212,54 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.548755132550289
+        "final": 8.549290702979356
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-146838"
+        ],
+        "id": "UBUNTU-CVE-2026-146838"
+      },
+      "cvss_score": 7.4,
+      "dep_name": "langpack-locales",
+      "dep_version": "2.13+git20120306-12.1",
+      "direct": true,
+      "ecosystem": "Ubuntu:14.04:LTS",
+      "epss": 0.00205,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:langpack-locales:2.13+git20120306-12.1:UBUNTU-CVE-2026-146838",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/langpack-locales@2.13%2Bgit20120306-12.1?arch=source&distro=ubuntu-14.04",
+      "raptor_risk_estimate": 8.11518443359429,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.11518443359429
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2447,100 +2307,6 @@
       },
       "risk_components": {
         "final": 6.028031303664945
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2017-20229"
-        ],
-        "id": "UBUNTU-CVE-2017-20229"
-      },
-      "cvss_score": 9.8,
-      "dep_name": "mawk",
-      "dep_version": "1.3.3-17ubuntu2",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00685,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:mawk:1.3.3-17ubuntu2:UBUNTU-CVE-2017-20229",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/mawk@1.3.3-17ubuntu2?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 20.700129384747115,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 20.700129384747115
-      },
-      "severity": "critical",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2025-46836"
-        ],
-        "id": "UBUNTU-CVE-2025-46836"
-      },
-      "cvss_score": 6.6,
-      "dep_name": "net-tools",
-      "dep_version": "1.60-25ubuntu2.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00223,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:net-tools:1.60-25ubuntu2.1:UBUNTU-CVE-2025-46836",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/net-tools@1.60-25ubuntu2.1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.612752694790228,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.612752694790228
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2704,7 +2470,7 @@
       "dep_version": "1:3.3.9-1ubuntu2.3",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00295,
+      "epss": 0.00288,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2719,7 +2485,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/procps@1%3A3.3.9-1ubuntu2.3?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 3.6223324111033217,
+      "raptor_risk_estimate": 3.6220680590325656,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2728,7 +2494,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.6223324111033217
+        "final": 3.6220680590325656
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2789,1040 +2555,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2018-16881"
-        ],
-        "id": "UBUNTU-CVE-2018-16881"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.02238,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2018-16881",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.399338620520696,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.399338620520696
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2019-17041"
-        ],
-        "id": "UBUNTU-CVE-2019-17041"
-      },
-      "cvss_score": 9.8,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.04445,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2019-17041",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 11.222649442396863,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 11.222649442396863
-      },
-      "severity": "critical",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2019-17042"
-        ],
-        "id": "UBUNTU-CVE-2019-17042"
-      },
-      "cvss_score": 9.8,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.02983,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2019-17042",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 11.058687073177152,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 11.058687073177152
-      },
-      "severity": "critical",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2022-24903"
-        ],
-        "id": "UBUNTU-CVE-2022-24903"
-      },
-      "cvss_score": 8.1,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.03949,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2022-24903",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 9.229886653185114,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 9.229886653185114
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129829"
-        ],
-        "id": "UBUNTU-CVE-2026-129829"
-      },
-      "cvss_score": 5.5,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.0016,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129829",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.02872365432645,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.02872365432645
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129830"
-        ],
-        "id": "UBUNTU-CVE-2026-129830"
-      },
-      "cvss_score": 4.7,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00407,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129830",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 5.165103517547434,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 5.165103517547434
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129831"
-        ],
-        "id": "UBUNTU-CVE-2026-129831"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129831",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129832"
-        ],
-        "id": "UBUNTU-CVE-2026-129832"
-      },
-      "cvss_score": 5.5,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00281,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129832",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.036339511603016,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.036339511603016
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129833"
-        ],
-        "id": "UBUNTU-CVE-2026-129833"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.01405,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129833",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.327843401384193,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.327843401384193
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129834"
-        ],
-        "id": "UBUNTU-CVE-2026-129834"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129834",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129835"
-        ],
-        "id": "UBUNTU-CVE-2026-129835"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129835",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129836"
-        ],
-        "id": "UBUNTU-CVE-2026-129836"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129836",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129837"
-        ],
-        "id": "UBUNTU-CVE-2026-129837"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.0175,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129837",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.357454266452734,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.357454266452734
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129838"
-        ],
-        "id": "UBUNTU-CVE-2026-129838"
-      },
-      "cvss_score": 3.3,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00231,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129838",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 3.619915477884974,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 3.619915477884974
-      },
-      "severity": "low",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129839"
-        ],
-        "id": "UBUNTU-CVE-2026-129839"
-      },
-      "cvss_score": 5.3,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00561,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-129839",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 5.833818874514555,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 5.833818874514555
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-132145"
-        ],
-        "id": "UBUNTU-CVE-2026-132145"
-      },
-      "cvss_score": 5.9,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00448,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-132145",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.486621610079629,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.486621610079629
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-19654"
-        ],
-        "id": "UBUNTU-CVE-2026-19654"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00816,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-19654",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.277290359281674,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.277290359281674
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-61548"
-        ],
-        "id": "UBUNTU-CVE-2026-61548"
-      },
-      "cvss_score": 8.1,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00592,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-61548",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.918709934466584,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.918709934466584
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-92709"
-        ],
-        "id": "UBUNTU-CVE-2026-92709"
-      },
-      "cvss_score": 8.1,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00375,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-92709",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 8.898595145082632,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.898595145082632
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-93402"
-        ],
-        "id": "UBUNTU-CVE-2026-93402"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-93402",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-93403"
-        ],
-        "id": "UBUNTU-CVE-2026-93403"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-93403",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-93404"
-        ],
-        "id": "UBUNTU-CVE-2026-93404"
-      },
-      "cvss_score": null,
-      "dep_name": "rsyslog",
-      "dep_version": "7.4.4-1ubuntu2.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": null,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:rsyslog:7.4.4-1ubuntu2.7:UBUNTU-CVE-2026-93404",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/rsyslog@7.4.4-1ubuntu2.7?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.665964771374999,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.665964771374999
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2023-45927"
         ],
         "id": "UBUNTU-CVE-2023-45927"
@@ -3832,7 +2564,7 @@
       "dep_version": "2.2.4-15ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00844,
+      "epss": 0.00812,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3847,7 +2579,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/slang2@2.2.4-15ubuntu1?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 19.25328233614442,
+      "raptor_risk_estimate": 19.246895695291816,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3856,7 +2588,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 19.25328233614442
+        "final": 19.246895695291816
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -4070,7 +2802,7 @@
       "dep_version": "2.20.1-5.1ubuntu20.9",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00642,
+      "epss": 0.00648,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4085,7 +2817,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.66789010929385,
+      "raptor_risk_estimate": 12.668679666542115,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4094,7 +2826,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.66789010929385
+        "final": 12.668679666542115
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4164,7 +2896,7 @@
       "dep_version": "2.20.1-5.1ubuntu20.9",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00547,
+      "epss": 0.00542,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4179,7 +2911,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.655388786196372,
+      "raptor_risk_estimate": 12.65473082182282,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4188,56 +2920,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.655388786196372
+        "final": 12.65473082182282
       },
       "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2024-28085"
-        ],
-        "id": "UBUNTU-CVE-2024-28085"
-      },
-      "cvss_score": 3.3,
-      "dep_name": "util-linux",
-      "dep_version": "2.20.1-5.1ubuntu20.9",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.02242,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:util-linux:2.20.1-5.1ubuntu20.9:UBUNTU-CVE-2024-28085",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.878438708830359,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.878438708830359
-      },
-      "severity": "low",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -4258,7 +2943,7 @@
       "dep_version": "2.20.1-5.1ubuntu20.9",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00215,
+      "epss": 0.0022,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4273,7 +2958,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 6.690241997557686,
+      "raptor_risk_estimate": 6.690591033841587,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4282,7 +2967,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.690241997557686
+        "final": 6.690591033841587
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4305,7 +2990,7 @@
       "dep_version": "2.20.1-5.1ubuntu20.9",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00156,
+      "epss": 0.00162,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4320,7 +3005,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 7.453383428192157,
+      "raptor_risk_estimate": 7.453850335745701,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4329,7 +3014,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.453383428192157
+        "final": 7.453850335745701
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4352,7 +3037,7 @@
       "dep_version": "2.20.1-5.1ubuntu20.9",
       "direct": true,
       "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00169,
+      "epss": 0.00166,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4367,7 +3052,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.605646679555871,
+      "raptor_risk_estimate": 12.60525190093174,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4376,7 +3061,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.605646679555871
+        "final": 12.60525190093174
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4471,147 +3156,6 @@
       },
       "risk_components": {
         "final": 8.770700497123709
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-78408"
-        ],
-        "id": "UBUNTU-CVE-2026-78408"
-      },
-      "cvss_score": 7.9,
-      "dep_name": "util-linux",
-      "dep_version": "2.20.1-5.1ubuntu20.9",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00237,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:util-linux:2.20.1-5.1ubuntu20.9:UBUNTU-CVE-2026-78408",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.614594995036175,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.614594995036175
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-78409"
-        ],
-        "id": "UBUNTU-CVE-2026-78409"
-      },
-      "cvss_score": 7.0,
-      "dep_name": "util-linux",
-      "dep_version": "2.20.1-5.1ubuntu20.9",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00231,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:util-linux:2.20.1-5.1ubuntu20.9:UBUNTU-CVE-2026-78409",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.61380543778791,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.61380543778791
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-78410"
-        ],
-        "id": "UBUNTU-CVE-2026-78410"
-      },
-      "cvss_score": 7.8,
-      "dep_name": "util-linux",
-      "dep_version": "2.20.1-5.1ubuntu20.9",
-      "direct": true,
-      "ecosystem": "Ubuntu:14.04:LTS",
-      "epss": 0.00198,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:14.04:LTS:util-linux:2.20.1-5.1ubuntu20.9:UBUNTU-CVE-2026-78410",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.20.1-5.1ubuntu20.9?arch=source&distro=ubuntu-14.04",
-      "raptor_risk_estimate": 12.609462872922471,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.609462872922471
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4728,7 +3272,7 @@
       "dep_version": "2.10.95-0ubuntu2.11",
       "direct": true,
       "ecosystem": "Ubuntu:16.04:LTS",
-      "epss": 0.01034,
+      "epss": 0.01006,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4743,7 +3287,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/apparmor@2.10.95-0ubuntu2.11?arch=source&distro=ubuntu-16.04",
-      "raptor_risk_estimate": 10.840107964005322,
+      "raptor_risk_estimate": 10.836967781831486,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4752,9 +3296,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.840107964005322
+        "final": 10.836967781831486
       },
       "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-156668"
+        ],
+        "id": "UBUNTU-CVE-2026-156668"
+      },
+      "cvss_score": 4.8,
+      "dep_name": "apparmor",
+      "dep_version": "2.10.95-0ubuntu2.11",
+      "direct": true,
+      "ecosystem": "Ubuntu:16.04:LTS",
+      "epss": 0.00241,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:16.04:LTS:apparmor:2.10.95-0ubuntu2.11:UBUNTU-CVE-2026-156668",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/apparmor@2.10.95-0ubuntu2.11?arch=source&distro=ubuntu-16.04",
+      "raptor_risk_estimate": 5.265880907200496,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 5.265880907200496
+      },
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -4822,7 +3413,7 @@
       "dep_version": "8.25-2ubuntu3~16.04",
       "direct": true,
       "ecosystem": "Ubuntu:16.04:LTS",
-      "epss": 0.00345,
+      "epss": 0.00348,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4837,7 +3428,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.25-2ubuntu3~16.04?arch=source&distro=ubuntu-16.04",
-      "raptor_risk_estimate": 12.628807025504889,
+      "raptor_risk_estimate": 12.62920180412902,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4846,7 +3437,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.628807025504889
+        "final": 12.62920180412902
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4869,7 +3460,7 @@
       "dep_version": "8.25-2ubuntu3~16.04",
       "direct": true,
       "ecosystem": "Ubuntu:16.04:LTS",
-      "epss": 0.00318,
+      "epss": 0.00324,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4884,7 +3475,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.25-2ubuntu3~16.04?arch=source&distro=ubuntu-16.04",
-      "raptor_risk_estimate": 4.830934661971557,
+      "raptor_risk_estimate": 4.831236778623849,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4893,54 +3484,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.830934661971557
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2016-4484"
-        ],
-        "id": "UBUNTU-CVE-2016-4484"
-      },
-      "cvss_score": 6.8,
-      "dep_name": "cryptsetup",
-      "dep_version": "2:1.6.6-5ubuntu2.1",
-      "direct": true,
-      "ecosystem": "Ubuntu:16.04:LTS",
-      "epss": 0.00709,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:16.04:LTS:cryptsetup:2:1.6.6-5ubuntu2.1:UBUNTU-CVE-2016-4484",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cryptsetup@2%3A1.6.6-5ubuntu2.1?arch=source&distro=ubuntu-16.04",
-      "raptor_risk_estimate": 7.496416741043841,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 7.496416741043841
+        "final": 4.831236778623849
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5057,7 +3601,7 @@
       "dep_version": "1.32-3ubuntu1.2",
       "direct": true,
       "ecosystem": "Ubuntu:16.04:LTS",
-      "epss": 0.00149,
+      "epss": 0.00171,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5072,7 +3616,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/libidn@1.32-3ubuntu1.2?arch=source&distro=ubuntu-16.04",
-      "raptor_risk_estimate": 4.384022766301778,
+      "raptor_risk_estimate": 4.385029821809423,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5081,7 +3625,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.384022766301778
+        "final": 4.385029821809423
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5131,53 +3675,6 @@
         "final": 6.028031303664945
       },
       "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2017-20229"
-        ],
-        "id": "UBUNTU-CVE-2017-20229"
-      },
-      "cvss_score": 9.8,
-      "dep_name": "mawk",
-      "dep_version": "1.3.3-17ubuntu2",
-      "direct": true,
-      "ecosystem": "Ubuntu:16.04:LTS",
-      "epss": 0.00685,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:16.04:LTS:mawk:1.3.3-17ubuntu2:UBUNTU-CVE-2017-20229",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/mawk@1.3.3-17ubuntu2?arch=source&distro=ubuntu-16.04",
-      "raptor_risk_estimate": 20.700129384747115,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 20.700129384747115
-      },
-      "severity": "critical",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -5480,7 +3977,7 @@
       "dep_version": "20211016~18.04.1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00541,
+      "epss": 0.00676,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5495,7 +3992,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/ca-certificates@20211016~18.04.1?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.253687495821245,
+      "raptor_risk_estimate": 8.265274356065456,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5504,7 +4001,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.253687495821245
+        "final": 8.265274356065456
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5664,7 +4161,7 @@
       "dep_version": "8.28-1ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00345,
+      "epss": 0.00348,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5679,7 +4176,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.28-1ubuntu1?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.628807025504889,
+      "raptor_risk_estimate": 12.62920180412902,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5688,7 +4185,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.628807025504889
+        "final": 12.62920180412902
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5711,7 +4208,7 @@
       "dep_version": "8.28-1ubuntu1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00318,
+      "epss": 0.00324,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5726,7 +4223,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/coreutils@8.28-1ubuntu1?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 4.830934661971557,
+      "raptor_risk_estimate": 4.831236778623849,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5735,7 +4232,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.830934661971557
+        "final": 4.831236778623849
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5805,7 +4302,7 @@
       "dep_version": "7.58.0-2ubuntu3.21",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.01742,
+      "epss": 0.01859,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5820,7 +4317,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/curl@7.58.0-2ubuntu3.21?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 17.05362686333349,
+      "raptor_risk_estimate": 17.074119426933503,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5829,7 +4326,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 17.05362686333349
+        "final": 17.074119426933503
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5879,147 +4376,6 @@
         "final": 21.077340360104238
       },
       "severity": "critical",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-107161"
-        ],
-        "id": "UBUNTU-CVE-2026-107161"
-      },
-      "cvss_score": 7.5,
-      "dep_name": "cyrus-sasl2",
-      "dep_version": "2.1.27~101-g0780600+dfsg-3ubuntu2.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00376,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:cyrus-sasl2:2.1.27~101-g0780600+dfsg-3ubuntu2.4:UBUNTU-CVE-2026-107161",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cyrus-sasl2@2.1.27~101-g0780600%2Bdfsg-3ubuntu2.4?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.239525777744987,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.239525777744987
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-129483"
-        ],
-        "id": "UBUNTU-CVE-2026-129483"
-      },
-      "cvss_score": 9.3,
-      "dep_name": "cyrus-sasl2",
-      "dep_version": "2.1.27~101-g0780600+dfsg-3ubuntu2.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00469,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:cyrus-sasl2:2.1.27~101-g0780600+dfsg-3ubuntu2.4:UBUNTU-CVE-2026-129483",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cyrus-sasl2@2.1.27~101-g0780600%2Bdfsg-3ubuntu2.4?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 19.599943040051897,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 19.599943040051897
-      },
-      "severity": "critical",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-132138"
-        ],
-        "id": "UBUNTU-CVE-2026-132138"
-      },
-      "cvss_score": 5.3,
-      "dep_name": "cyrus-sasl2",
-      "dep_version": "2.1.27~101-g0780600+dfsg-3ubuntu2.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00574,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:cyrus-sasl2:2.1.27~101-g0780600+dfsg-3ubuntu2.4:UBUNTU-CVE-2026-132138",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/cyrus-sasl2@2.1.27~101-g0780600%2Bdfsg-3ubuntu2.4?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 5.83460735320179,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 5.83460735320179
-      },
-      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -6125,100 +4481,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2025-6297"
-        ],
-        "id": "UBUNTU-CVE-2025-6297"
-      },
-      "cvss_score": 8.2,
-      "dep_name": "dpkg",
-      "dep_version": "1.19.0.5ubuntu2.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00513,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:dpkg:1.19.0.5ubuntu2.4:UBUNTU-CVE-2025-6297",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/dpkg@1.19.0.5ubuntu2.4?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 9.021404162727947,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 9.021404162727947
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-91094"
-        ],
-        "id": "UBUNTU-CVE-2026-91094"
-      },
-      "cvss_score": 5.5,
-      "dep_name": "dpkg",
-      "dep_version": "1.19.0.5ubuntu2.4",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.0025,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:dpkg:1.19.0.5ubuntu2.4:UBUNTU-CVE-2026-91094",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/dpkg@1.19.0.5ubuntu2.4?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 6.034388341556954,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 6.034388341556954
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2018-12886"
         ],
         "id": "UBUNTU-CVE-2018-12886"
@@ -6228,7 +4490,7 @@
       "dep_version": "8.4.0-1ubuntu1~18.04",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.02738,
+      "epss": 0.02748,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6243,7 +4505,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 9.117633151139197,
+      "raptor_risk_estimate": 9.118560099958732,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6252,7 +4514,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.117633151139197
+        "final": 9.118560099958732
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6369,7 +4631,7 @@
       "dep_version": "8.4.0-1ubuntu1~18.04",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.01027,
+      "epss": 0.01036,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6384,7 +4646,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.718553366057323,
+      "raptor_risk_estimate": 12.719737701929716,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6393,7 +4655,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.718553366057323
+        "final": 12.719737701929716
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6416,7 +4678,7 @@
       "dep_version": "8.4.0-1ubuntu1~18.04",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00429,
+      "epss": 0.00464,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6431,7 +4693,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 7.694469713698384,
+      "raptor_risk_estimate": 7.69727344778217,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6440,7 +4702,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.694469713698384
+        "final": 7.69727344778217
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6557,7 +4819,7 @@
       "dep_version": "8.4.0-1ubuntu1~18.04",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00516,
+      "epss": 0.00535,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6572,7 +4834,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 7.151336210166378,
+      "raptor_risk_estimate": 7.152749521020857,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6581,7 +4843,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.151336210166378
+        "final": 7.152749521020857
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6651,7 +4913,7 @@
       "dep_version": "8.4.0-1ubuntu1~18.04",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00268,
+      "epss": 0.00277,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6666,7 +4928,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 4.608943522147787,
+      "raptor_risk_estimate": 4.609376098263571,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6675,9 +4937,56 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.608943522147787
+        "final": 4.609376098263571
       },
       "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-159686"
+        ],
+        "id": "UBUNTU-CVE-2026-159686"
+      },
+      "cvss_score": 3.6,
+      "dep_name": "gcc-8",
+      "dep_version": "8.4.0-1ubuntu1~18.04",
+      "direct": true,
+      "ecosystem": "Ubuntu:18.04:LTS",
+      "epss": 0.00193,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:gcc-8:8.4.0-1ubuntu1~18.04:UBUNTU-CVE-2026-159686",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
+      "raptor_risk_estimate": 3.9474331895853605,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 3.9474331895853605
+      },
+      "severity": "low",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -6698,7 +5007,7 @@
       "dep_version": "8.4.0-1ubuntu1~18.04",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00585,
+      "epss": 0.00608,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6713,7 +5022,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/gcc-8@8.4.0-1ubuntu1~18.04?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.477662992747577,
+      "raptor_risk_estimate": 8.479689691956713,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6722,7 +5031,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.477662992747577
+        "final": 8.479689691956713
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6745,7 +5054,7 @@
       "dep_version": "7.5.0+dfsg-1ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.01195,
+      "epss": 0.01203,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6760,7 +5069,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/heimdal@7.5.0%2Bdfsg-1ubuntu0.1?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.309819396559867,
+      "raptor_risk_estimate": 8.31050602531508,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6769,7 +5078,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.309819396559867
+        "final": 8.31050602531508
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6792,7 +5101,7 @@
       "dep_version": "7.5.0+dfsg-1ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.06891,
+      "epss": 0.0851,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6807,7 +5116,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/heimdal@7.5.0%2Bdfsg-1ubuntu0.1?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 11.496966785154326,
+      "raptor_risk_estimate": 11.678536604420202,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6816,7 +5125,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 11.496966785154326
+        "final": 11.678536604420202
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -6839,7 +5148,7 @@
       "dep_version": "7.5.0+dfsg-1ubuntu0.1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00491,
+      "epss": 0.00504,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6854,7 +5163,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/heimdal@7.5.0%2Bdfsg-1ubuntu0.1?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.249396066101168,
+      "raptor_risk_estimate": 8.250511837828387,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6863,101 +5172,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.249396066101168
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2025-5222"
-        ],
-        "id": "UBUNTU-CVE-2025-5222"
-      },
-      "cvss_score": 7.0,
-      "dep_name": "icu",
-      "dep_version": "60.2-3ubuntu3.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00439,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:icu:60.2-3ubuntu3.2:UBUNTU-CVE-2025-5222",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/icu@60.2-3ubuntu3.2?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 7.695270780579467,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 7.695270780579467
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-137326"
-        ],
-        "id": "UBUNTU-CVE-2026-137326"
-      },
-      "cvss_score": 7.3,
-      "dep_name": "icu",
-      "dep_version": "60.2-3ubuntu3.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00239,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:icu:60.2-3ubuntu3.2:UBUNTU-CVE-2026-137326",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/icu@60.2-3ubuntu3.2?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.00836013337032,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 8.00836013337032
+        "final": 8.250511837828387
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6980,7 +5195,7 @@
       "dep_version": "1.16-2ubuntu0.2",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.0927,
+      "epss": 0.09024,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6995,7 +5210,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/krb5@1.16-2ubuntu0.2?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 9.002885296352485,
+      "raptor_risk_estimate": 8.9817714621297,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7004,7 +5219,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.002885296352485
+        "final": 8.9817714621297
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7027,7 +5242,7 @@
       "dep_version": "1.16-2ubuntu0.2",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.06891,
+      "epss": 0.0851,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7042,7 +5257,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/krb5@1.16-2ubuntu0.2?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 10.323806909118174,
+      "raptor_risk_estimate": 10.486849195805895,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7051,7 +5266,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.323806909118174
+        "final": 10.486849195805895
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7112,16 +5327,16 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-41989"
+          "CVE-2026-162930"
         ],
-        "id": "UBUNTU-CVE-2026-41989"
+        "id": "UBUNTU-CVE-2026-162930"
       },
-      "cvss_score": 6.7,
-      "dep_name": "libgcrypt20",
-      "dep_version": "1.8.1-4ubuntu1.3",
+      "cvss_score": 7.0,
+      "dep_name": "lz4",
+      "dep_version": "0.0~r131-2ubuntu3.1",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.0019,
+      "epss": 0.0015,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7129,14 +5344,14 @@
         "msf_modules": []
       },
       "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:libgcrypt20:1.8.1-4ubuntu1.3:UBUNTU-CVE-2026-41989",
+      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:lz4:0.0~r131-2ubuntu3.1:UBUNTU-CVE-2026-162930",
       "in_kev": false,
       "parser_confidence": {
         "level": "high",
         "numeric": 0.95
       },
-      "purl": "pkg:deb/ubuntu/libgcrypt20@1.8.1-4ubuntu1.3?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 7.3463817488730925,
+      "purl": "pkg:deb/ubuntu/lz4@0.0~r131-2ubuntu3.1?arch=source&distro=ubuntu-18.04",
+      "raptor_risk_estimate": 7.672119947716218,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7145,103 +5360,9 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.3463817488730925
+        "final": 7.672119947716218
       },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-124851"
-        ],
-        "id": "UBUNTU-CVE-2026-124851"
-      },
-      "cvss_score": null,
-      "dep_name": "libzstd",
-      "dep_version": "1.3.3+dfsg-2ubuntu1.2",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00636,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:libzstd:1.3.3+dfsg-2ubuntu1.2:UBUNTU-CVE-2026-124851",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/libzstd@1.3.3%2Bdfsg-2ubuntu1.2?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 4.406315313221009,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 4.406315313221009
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2017-20229"
-        ],
-        "id": "UBUNTU-CVE-2017-20229"
-      },
-      "cvss_score": 9.8,
-      "dep_name": "mawk",
-      "dep_version": "1.3.3-17ubuntu3",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00685,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:mawk:1.3.3-17ubuntu3:UBUNTU-CVE-2017-20229",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/mawk@1.3.3-17ubuntu3?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 20.700129384747115,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 20.700129384747115
-      },
-      "severity": "critical",
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -7309,7 +5430,7 @@
       "dep_version": "1.0.2n-1ubuntu5.10",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.61757,
+      "epss": 0.59854,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7324,7 +5445,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl1.0@1.0.2n-1ubuntu5.10?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 13.507770730707295,
+      "raptor_risk_estimate": 13.34443891556112,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7333,7 +5454,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 13.507770730707295
+        "final": 13.34443891556112
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7356,7 +5477,7 @@
       "dep_version": "1.0.2n-1ubuntu5.10",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.03985,
+      "epss": 0.03881,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7371,7 +5492,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl1.0@1.0.2n-1ubuntu5.10?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.549281174940225,
+      "raptor_risk_estimate": 8.540355001122466,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7380,7 +5501,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.549281174940225
+        "final": 8.540355001122466
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7497,7 +5618,7 @@
       "dep_version": "1.1.1-1ubuntu2.1~18.04.20",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.61757,
+      "epss": 0.59854,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7512,7 +5633,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@1.1.1-1ubuntu2.1~18.04.20?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 13.507770730707295,
+      "raptor_risk_estimate": 13.34443891556112,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7521,7 +5642,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 13.507770730707295
+        "final": 13.34443891556112
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7544,7 +5665,7 @@
       "dep_version": "1.1.1-1ubuntu2.1~18.04.20",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.03985,
+      "epss": 0.03881,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7559,7 +5680,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/openssl@1.1.1-1ubuntu2.1~18.04.20?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 8.549281174940225,
+      "raptor_risk_estimate": 8.540355001122466,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7568,7 +5689,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.549281174940225
+        "final": 8.540355001122466
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7685,7 +5806,7 @@
       "dep_version": "1.1.8-3.6ubuntu2.18.04.3",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.01613,
+      "epss": 0.0166,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7700,7 +5821,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/pam@1.1.8-3.6ubuntu2.18.04.3?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 10.90504244538577,
+      "raptor_risk_estimate": 10.910313465463283,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7709,7 +5830,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.90504244538577
+        "final": 10.910313465463283
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7921,7 +6042,7 @@
       "dep_version": "1:4.5-1ubuntu2.3",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00307,
+      "epss": 0.00309,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7936,7 +6057,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/shadow@1%3A4.5-1ubuntu2.3?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 4.391255255856682,
+      "raptor_risk_estimate": 4.391346806357378,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7945,7 +6066,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 4.391255255856682
+        "final": 4.391346806357378
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8060,7 +6181,7 @@
       "dep_version": "237-3ubuntu10.56",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00823,
+      "epss": 0.00839,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8075,7 +6196,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/systemd@237-3ubuntu10.56?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.69170841961642,
+      "raptor_risk_estimate": 12.693813905611785,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8084,7 +6205,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.69170841961642
+        "final": 12.693813905611785
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8107,7 +6228,7 @@
       "dep_version": "1.29b-2ubuntu0.3",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.01537,
+      "epss": 0.01549,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8122,7 +6243,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/tar@1.29b-2ubuntu0.3?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.785665732159586,
+      "raptor_risk_estimate": 12.78724484665611,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8131,7 +6252,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.785665732159586
+        "final": 12.78724484665611
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8154,7 +6275,7 @@
       "dep_version": "2.31.1-0.4ubuntu3.7",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.02242,
+      "epss": 0.02144,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8169,7 +6290,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.878438708830359,
+      "raptor_risk_estimate": 12.865542607108745,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8178,7 +6299,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.878438708830359
+        "final": 12.865542607108745
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -8201,7 +6322,7 @@
       "dep_version": "2.31.1-0.4ubuntu3.7",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00215,
+      "epss": 0.0022,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8216,7 +6337,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 6.690241997557686,
+      "raptor_risk_estimate": 6.690591033841587,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8225,7 +6346,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.690241997557686
+        "final": 6.690591033841587
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8248,7 +6369,7 @@
       "dep_version": "2.31.1-0.4ubuntu3.7",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00156,
+      "epss": 0.00162,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8263,7 +6384,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 7.453383428192157,
+      "raptor_risk_estimate": 7.453850335745701,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8272,7 +6393,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.453383428192157
+        "final": 7.453850335745701
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8295,7 +6416,7 @@
       "dep_version": "2.31.1-0.4ubuntu3.7",
       "direct": true,
       "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00169,
+      "epss": 0.00166,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8310,7 +6431,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.605646679555871,
+      "raptor_risk_estimate": 12.60525190093174,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -8319,7 +6440,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.605646679555871
+        "final": 12.60525190093174
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8414,147 +6535,6 @@
       },
       "risk_components": {
         "final": 8.770700497123709
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-78408"
-        ],
-        "id": "UBUNTU-CVE-2026-78408"
-      },
-      "cvss_score": 7.9,
-      "dep_name": "util-linux",
-      "dep_version": "2.31.1-0.4ubuntu3.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00237,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:util-linux:2.31.1-0.4ubuntu3.7:UBUNTU-CVE-2026-78408",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.614594995036175,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.614594995036175
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-78409"
-        ],
-        "id": "UBUNTU-CVE-2026-78409"
-      },
-      "cvss_score": 7.0,
-      "dep_name": "util-linux",
-      "dep_version": "2.31.1-0.4ubuntu3.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00231,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:util-linux:2.31.1-0.4ubuntu3.7:UBUNTU-CVE-2026-78409",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.61380543778791,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.61380543778791
-      },
-      "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 0,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-78410"
-        ],
-        "id": "UBUNTU-CVE-2026-78410"
-      },
-      "cvss_score": 7.8,
-      "dep_name": "util-linux",
-      "dep_version": "2.31.1-0.4ubuntu3.7",
-      "direct": true,
-      "ecosystem": "Ubuntu:18.04:LTS",
-      "epss": 0.00198,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:Ubuntu:18.04:LTS:util-linux:2.31.1-0.4ubuntu3.7:UBUNTU-CVE-2026-78410",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:deb/ubuntu/util-linux@2.31.1-0.4ubuntu3.7?arch=source&distro=ubuntu-18.04",
-      "raptor_risk_estimate": 12.609462872922471,
-      "reachability": {
-        "confidence": {
-          "level": "low",
-          "numeric": 0.3
-        },
-        "verdict": "not_evaluated"
-      },
-      "risk_components": {
-        "final": 12.609462872922471
       },
       "severity": "high",
       "ssvc_automatable": null,
