@@ -126,6 +126,16 @@ def _wheel_matrix_from_files(
     )
 
 
+def _covers_arch(pair: PlatformPair, wheel: WheelTag) -> bool:
+    """Count both macOS slices of a universal2 wheel in matches and diagnostics."""
+    if wheel.arch == "universal2":
+        return (
+            wheel.os == "macosx"
+            and pair.arch in ("x86_64", "aarch64")
+        )
+    return wheel.arch == pair.arch
+
+
 def _best_match(
     pair: PlatformPair, wheel_tags: list[WheelTag],
 ) -> WheelTag | None:
@@ -142,7 +152,7 @@ def _best_match(
         if w.arch == "any" and w.os == "any":
             candidates.append(w)
             continue
-        if w.arch not in (pair.arch, "any", "universal2"):
+        if w.arch != "any" and not _covers_arch(pair, w):
             continue
         # OS-family check on the pair's EXPLICIT os field. macOS /
         # Windows tags don't satisfy a Linux project pair and
@@ -238,7 +248,7 @@ def _verdict_for_pair(
     # No wheel matched this pair — dig deeper to give a useful
     # diagnostic. Check if any wheel exists for the arch (then it's
     # a libc / OS mismatch); else it's arch_gap.
-    same_arch = [w for w in wm.wheel_tags if w.arch == pair.arch]
+    same_arch = [w for w in wm.wheel_tags if _covers_arch(pair, w)]
     if not same_arch:
         if wm.has_sdist:
             return CompatVerdict(

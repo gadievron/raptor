@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import pytest
+
 from packages.sca.platform_matrix import PlatformPair, ProjectPlatformMatrix
 from packages.sca.platform_matrix.glibc_db import LibcVersion
 from packages.sca.wheel_compat.compat import (
@@ -546,6 +548,33 @@ def _macos_pair(arch: str, macos_version: tuple) -> PlatformPair:
         arch=arch, libc=None, source="test",
         macos_version=macos_version,
     )
+
+
+@pytest.mark.parametrize(("arch", "os", "version", "expected"), [
+    ("x86_64", "macosx", (13, 0), "macos_too_new"),
+    ("aarch64", "macosx", (13, 0), "macos_too_new"),
+    ("x86_64", "macosx", (14, 0), "ok"),
+    ("aarch64", "macosx", (14, 0), "ok"),
+    ("i686", "macosx", (14, 0), "arch_gap"),
+    ("x86_64", "linux", None, "variant_mismatch"),
+    ("aarch64", "windows", None, "variant_mismatch"),
+])
+def test_macos_universal2_compat(arch, os, version, expected):
+    tag = "macosx_14_0_universal2"
+    pypi = _StubPyPI({
+        "pkg": {"releases": {"1.0": [
+            {"filename": f"pkg-1.0-cp312-cp312-{tag}.whl"},
+        ]}},
+    })
+    wm = wheel_matrix_for_version(pypi, "pkg", "1.0")
+    assert wm is not None
+    matrix = ProjectPlatformMatrix()
+    matrix.add(PlatformPair(
+        arch=arch, os=os, libc=None, macos_version=version, source="test",
+    ))
+    verdict, = check_compat(matrix, wm)
+    assert verdict.verdict == expected
+    assert verdict.matching_wheel == (tag if expected in ("ok", "macos_too_new") else None)
 
 
 def test_macos_wheel_too_new_for_project_runner():

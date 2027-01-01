@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from packages.sca.models import (
     Confidence, Dependency, PinStyle,
 )
@@ -41,6 +43,47 @@ def _matrix_bookworm_dual_arch() -> ProjectPlatformMatrix:
     m.add(PlatformPair(arch="x86_64", libc=libc, source="test"))
     m.add(PlatformPair(arch="aarch64", libc=libc, source="test"))
     return m
+
+
+@pytest.mark.parametrize(("arch", "macos_version", "severity", "reason"), [
+    ("x86_64", (13, 0), "low", "require macOS 14.0 or newer"),
+    ("aarch64", (13, 0), "low", "require macOS 14.0 or newer"),
+    ("x86_64", None, "low", "has x86_64 wheels but none compatible"),
+    ("aarch64", None, "low", "has aarch64 wheels but none compatible"),
+    ("x86_64", (14, 0), None, None),
+    ("aarch64", (14, 0), None, None),
+    ("i686", (14, 0), "medium", "no wheels for i686 and no sdist"),
+])
+def test_universal2_without_sdist(
+    tmp_path: Path,
+    arch: str,
+    macos_version: tuple[int, int] | None,
+    severity: str | None,
+    reason: str | None,
+) -> None:
+    pypi = _StubPyPI({
+        "demo": {"releases": {"1.0": [
+            {"filename": "demo-1.0-cp311-cp311-macosx_14_0_universal2.whl"},
+        ]}},
+    })
+    pair = PlatformPair(
+        arch=arch, os="macosx" if macos_version else "linux",
+        libc=None if macos_version else LibcVersion("glibc", (2, 36)),
+        macos_version=macos_version, source="test",
+    )
+    matrix = ProjectPlatformMatrix()
+    matrix.add(pair)
+    findings = evaluate_platform_compat(
+        [_dep("demo", "1.0")], target=tmp_path,
+        pypi_client=pypi, platform_matrix=matrix,
+    )
+    if severity is None:
+        assert findings == []
+        return
+    finding, = findings
+    assert finding.finding_id == f"sca:hygiene:platform_compat:PyPI:demo:1.0:{pair.as_str()}"
+    assert finding.severity == severity
+    assert reason is not None and reason in finding.detail
 
 
 def test_z3_solver_4_16_0_0_high_finding_with_recommendation(
