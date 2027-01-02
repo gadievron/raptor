@@ -16,7 +16,7 @@ PID = 2147483000
 MARKER = f"_SBX_RUN_ID={TOKEN}".encode()
 
 
-def select_marker(environment):
+def _select_marker(environment):
     sent = []
     alive = True
 
@@ -43,7 +43,7 @@ def select_marker(environment):
 
 
 def test_marker_text_inside_another_value_is_not_selected():
-    killed, sent = select_marker(b"DESCRIPTION=" + MARKER + b"\0")
+    killed, sent = _select_marker(b"DESCRIPTION=" + MARKER + b"\0")
     assert killed == [] and sent == []
 
 
@@ -54,7 +54,7 @@ def test_marker_text_inside_another_value_is_not_selected():
     b"OTHER=x\0DESCRIPTION=" + MARKER + b"\0",
 ])
 def test_inexact_or_unterminated_marker_never_requests_signal(environment):
-    assert select_marker(environment) == ([], [])
+    assert _select_marker(environment) == ([], [])
 
 
 @pytest.mark.parametrize("environment", [
@@ -63,7 +63,7 @@ def test_inexact_or_unterminated_marker_never_requests_signal(environment):
     b"OTHER=x\0" + MARKER + b"\0",
 ])
 def test_exact_marker_entry_is_still_selected(environment):
-    assert select_marker(environment) == ([PID], [(PID, signal.SIGKILL)])
+    assert _select_marker(environment) == ([PID], [(PID, signal.SIGKILL)])
 
 
 def test_byte_cap_cannot_turn_a_longer_value_into_an_exact_marker():
@@ -73,4 +73,4 @@ def test_byte_cap_cannot_turn_a_longer_value_into_an_exact_marker():
     environment = prefix + MARKER + b"-foreign\0"
     assert len(environment[:cap]) == cap
     assert environment[:cap].endswith(MARKER)
-    assert select_marker(environment) == ([], [])
+    assert _select_marker(environment) == ([], [])
