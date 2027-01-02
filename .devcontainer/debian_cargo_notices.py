@@ -72,7 +72,7 @@ def _archive(raw, *, mode, prefix=None, copyright=False):
     hashes, texts, expanded = {}, {}, 0
     if len(raw) > MAX_ARCHIVE:
         raise ValueError('Debian source archive exceeds compressed budget')
-    with tarfile.open(fileobj=io.BytesIO(raw), mode=mode) as archive:
+    with tarfile.open(fileobj=io.BytesIO(raw), mode=mode, stream=True) as archive:
         for index, member in enumerate(archive):
             expanded += member.size
             name = member.name.rstrip('/')

@@ -152,3 +152,24 @@ def test_reordering_dual_license_alternatives_does_not_reopen_a_gap():
     raw, body, fetch, _ = _fixture(declared='MIT OR Apache-2.0', distributor_license='Apache-2.0 or MIT')
     proof, retained = tool.recover_debian_notice('example','1.0.0',raw,'MIT OR Apache-2.0','https://github.com/publisher/project',fetch)
     assert proof is not None and retained == body
+
+
+def test_repacked_notice_does_not_cache_visited_members(monkeypatch):
+    from core.testing.module_bindings import patch_module_attribute
+
+    raw, body, fetch, _ = _fixture('repack')
+    opened = []
+
+    def track(*args, **kwargs):
+        archive = tarfile.open(*args, **kwargs)
+        opened.append(archive)
+        return archive
+
+    patch_module_attribute(monkeypatch, tool, "tarfile", "open", track)
+    proof, retained = tool.recover_debian_notice(
+        'example', '1.0.0', raw, 'MIT', 'https://github.com/publisher/project', fetch,
+    )
+    assert retained == body
+    assert proof['source_match']['kind'] == 'repacked_source_files'
+    assert len(opened) == 3
+    assert all(not archive.members for archive in opened)
