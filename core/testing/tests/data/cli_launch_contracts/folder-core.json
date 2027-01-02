@@ -685,7 +685,7 @@
     "core/testing/front_end.py": "1f1d2c1a67f895b3fb87807af4c672d7d82d45773d16168ec1b23153abb417b8",
     "core/testing/git_hermeticity.py": "ed1c1ae8ad74ba48645fb36ffb75a52923ea41e45523c889c26180db5cbc7c39",
     "core/testing/gitrepo.py": "9cea364bdde76b5e3ecf5e38f030723a99c4e5f5438f3fdffc7c7219233b51d3",
-    "core/testing/key_metadata.py": "28bcf05f22b944ec0eb4594bac7c24c78f9079338e5f87a2db506a80c3e80789",
+    "core/testing/key_metadata.py": "e8a722a0826f0f7e7887408daec1bc15d39a21310efd9973b552c2032c06bf9b",
     "core/testing/launch_catalogue.py": "936d98e5f463b96cd7a2e998a248f4488e787bffb7a3e071502ba50e8b89c7a1",
     "core/testing/live_network.py": "c8d0a86e3acd66717e8dacaf8c87596a2b6d68921cdc124ad8c698252fb41dc7",
     "core/testing/llm_connections.py": "5a2261a5878eb1088922741f3c0a70faaa6965e479e8bcdac9e73cd99fa4cc81",

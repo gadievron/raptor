@@ -75,6 +75,7 @@ reference for what each CI tier sets.
 | `RAPTOR_PYTEST_NO_MOUNT_NAMESPACE` | unset | Test-only flag for hosts without mount namespaces. Leave unset outside CI. |
 | `RAPTOR_PYTEST_FRESH_REPORTS` | unset | Report path for an isolated test. Leave unset. |
 | `RAPTOR_PYTEST_FRESH_ABSENT_CONFIG` | unset | Marks a test that requires an absent models configuration. Leave unset. |
+| `RAPTOR_PYTEST_DEFAULT_MODELS` | unset | Process and path of the empty models configuration that a test run made for itself. Leave unset. |
 | `RAPTOR_PYTEST_PROGRESS` | unset | Progress file for supervised test runs. Leave unset outside the test runner. |
 | `RAPTOR_TEST_LIVE_LLM` | unset | Set to exactly `1` to allow live model calls during tests. Charges may apply. By default, pytest blocks Python connections to known provider hosts and sets `RAPTOR_CC_TRANSPORT_DISABLED=1` for the session and its subprocesses. |
 | `RAPTOR_CGROUP_ACCEPTANCE` | unset | Set to `1` to run native session-cleanup acceptance tests in a disposable delegated cgroup. Missing delegation fails the opted-in check; ordinary CI does not require a user service manager. Registered as the manual `delegated-cgroup` native family in `.github/sandbox-wrapper-tests.json`: run `python3 .github/scripts/run_sandbox_wrapper_tests.py --lane native --family delegated-cgroup --include-manual --report-dir <dir>` inside `systemd-run --user --scope -p Delegate=yes`, which sets the variable for you. |

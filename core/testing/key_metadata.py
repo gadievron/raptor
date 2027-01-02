@@ -27,7 +27,11 @@ def _validate_owned_records(mac, descriptors, owner_identity, roots):
     # The tripwire's own config file belongs to the test process, not to a case
     # root. A healthy record of exactly that file is retired like the others.
     tripwire = sys.modules.get("core.testing.llm_tripwire")
-    harness_config = tripwire.worker_models_file() if tripwire is not None else None
+    harness_configs = {tripwire.worker_models_file() if tripwire is not None else None}
+    # So does the empty default config, where the root conftest made one.
+    maker, _, default = os.environ.get("RAPTOR_PYTEST_DEFAULT_MODELS", "").partition(":")
+    if maker == str(os.getpid()):
+        harness_configs.add(Path(default))
     registry = mac._NORMAL_DENIAL_RECORDS
     scope = mac._NORMAL_METADATA_SCOPE
     if scope is None:
@@ -46,7 +50,7 @@ def _validate_owned_records(mac, descriptors, owner_identity, roots):
         assert owner.identity == identity
         owner.require_current()
         path = Path("/").joinpath(*(link[1] for link in owner.links))
-        assert (path == harness_config
+        assert (path in harness_configs
                 or any(path.is_relative_to(root) for root in roots)), {
             "metadata_path": str(path),
             "declared_roots": tuple(str(root) for root in roots),
