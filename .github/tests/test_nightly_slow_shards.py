@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -48,6 +49,22 @@ def test_matrix_covers_each_file_once_regardless_of_shuffle(scheduler):
             assert list(stopped) == paths[:1]
     fresh = [f"test_new_{i}.py" for i in range(500)]
     assert Counter(p for paths in scheduler.schedule(fresh).values() for p in paths) == Counter(fresh)
+
+
+def test_isolated_selection_preserves_node_counts_in_any_order(scheduler):
+    first = "test_sample.py::test_first"
+    second = "test_sample.py::test_second"
+    options = {"nightly_file_digest": scheduler._digest([first, first, second])}
+    config = SimpleNamespace(getoption=options.__getitem__)
+
+    def run(*nodes):
+        items = [SimpleNamespace(nodeid=node) for node in nodes]
+        return scheduler.pytest_runtestloop(SimpleNamespace(config=config, items=items))
+
+    assert run(second, first, first) is None
+    for changed in ((first, second), (first, first, first, second), (first, second, second)):
+        with pytest.raises(pytest.UsageError, match="isolated nightly selection differs"):
+            run(*changed)
 
 
 def test_timing_sources_and_stopped_files(scheduler, monkeypatch):
