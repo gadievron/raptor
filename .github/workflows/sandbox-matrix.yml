@@ -40,6 +40,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # The AppArmor restriction is kernel-wide: not even --privileged lifts
+      # it inside a container. Without this the `full` and `no-landlock`
+      # lanes have no mount namespace and do not test what they are for.
+      - name: Enable unprivileged user namespaces
+        uses: ./.github/actions/enable-userns
+
       - name: Self-test the harness wiring (no docker)
         run: core/sandbox/scripts/feature-matrix/run-matrix.sh --self-test
 

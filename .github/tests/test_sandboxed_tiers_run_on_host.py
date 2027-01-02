@@ -42,3 +42,15 @@ def test_nightly_jobs_that_start_real_tools_enable_namespaces_first(name):
               if step.get("uses") == "./.github/actions/enable-userns"]
     tests = [i for i, step in enumerate(steps) if "pytest " in step.get("run", "")]
     assert len(enable) == 1 and tests and enable[0] < tests[0]
+
+
+@pytest.mark.parametrize("workflow,name", [
+    ("tests.yml", "sandbox-feature-matrix"), ("sandbox-matrix.yml", "feature-matrix")])
+def test_matrix_lanes_with_namespaces_get_them_from_the_host(workflow, name):
+    steps = _load(workflow)["jobs"][name]["steps"]
+    enable = [i for i, step in enumerate(steps)
+              if step.get("uses") == "./.github/actions/enable-userns"]
+    lanes = [i for i, step in enumerate(steps)
+             if "run-matrix.sh" in step.get("run", "") and "--self-test" not in step["run"]]
+    assert len(enable) == 1 and lanes and enable[0] < lanes[0]
+    assert "if" not in steps[enable[0]]
