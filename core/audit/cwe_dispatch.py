@@ -2095,9 +2095,9 @@ def _routing_cache_key(
 def route_hypothesis_to_checkers(
     cwe: str,
     hypothesis: str,
-    llm_client: object,
+    llm_client: Any,
     *,
-    library_candidates: list[str] | None = None,
+    library_candidates: list[Any] | None = None,
 ) -> RoutingResult:
     """Ask the LLM whether the standing checkers cover *hypothesis*.
 
