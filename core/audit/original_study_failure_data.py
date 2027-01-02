@@ -1155,7 +1155,8 @@ def retain_original_study_failure(value, result, config, prior, error):
     event = {'action': 'original_study_retained_assessment', 'study_retention': payload}
     expected = g._g_builtin_pin(event)
     writer, reader = seal[7]
-    if not all(g._original_scalar_function_binding_current(item, None) for item in (writer, reader)):
+    if (not g._original_scalar_function_binding_current(writer, (('expected_data_home', None),))
+            or not g._original_scalar_function_binding_current(reader, None)):
         raise ValueError('original_study_failure_original_event_io_changed')
     writer[2](config.out_dir, event)
     rows = reader[2](config.out_dir)
