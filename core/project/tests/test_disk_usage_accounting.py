@@ -543,3 +543,35 @@ def test_disk_status_preserves_link_charges_without_full_entries(
     assert disk._status_totals(root) == (total, partial)
     note = 'partial estimate' if partial else 'estimate'
     assert f'({note})' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('portable', BACKENDS)
+def test_estimate_ranks_only_shared_owners(tmp_path, monkeypatch, portable):
+    first, second = tmp_path / 'one', tmp_path / 'two'
+    first.mkdir()
+    second.mkdir()
+    private = first / 'private'
+    private.write_bytes(b'private')
+    os.link(private, first / 'alias')
+    shared = first / 'shared'
+    shared.write_bytes(b'shared')
+    os.link(shared, second / 'shared')
+    if portable:
+        patch_module_attribute(monkeypatch, disk, 'os', 'fwalk', None, raising=False)
+
+    ranked = []
+
+    def counted_max(*args, **kwargs):
+        if 'key' in kwargs:
+            ranked.append(set(args[0]))
+        return max(*args, **kwargs)
+
+    monkeypatch.setattr(disk, 'max', counted_max, raising=False)
+    for earlier, later in [(first, second), (second, first)]:
+        ranked.clear()
+        sizes, partial = disk.estimate_removals([earlier, later, earlier])
+        expected = {first: allocated(first) + allocated(private), second: allocated(second)}
+        expected[later] += allocated(shared)
+        assert not partial
+        assert sizes == expected
+        assert ranked == [{first, second}]

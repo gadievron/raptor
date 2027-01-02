@@ -297,6 +297,9 @@ def estimate_removals(paths):
     sizes = {path: 0 for path in paths}
     for entry in inventory.entries.values():
         if entry.reclaimable:
-            owner = max(entry.roots, key=order.__getitem__)
+            if len(entry.roots) == 1:
+                owner, = entry.roots
+            else:
+                owner = max(entry.roots, key=order.__getitem__)
             sizes[owner] += entry.size
     return sizes, inventory.incomplete
