@@ -4,6 +4,7 @@ MockTransport and owned Python source exercise caller-context continuations;
 this is not a source-study latency, provider, or global-ownership guarantee.
 """
 from collections import Counter
+from contextlib import ExitStack
 from functools import wraps
 import json
 
@@ -14,8 +15,11 @@ from core.audit.journal import load_entries
 from core.audit.llm_review import make_review_fn
 from core.audit.record import load_verified_audit_log
 from core.audit.review_claims import read_history
+from core.audit.run_lock import acquire_run_lock
 from core.inventory import save_checklist
+from core.json import save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
+from core.run import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.wallclock import wall_deadline
 
@@ -30,6 +34,7 @@ def test_actual_fair_graph_joins_sdk_attempts_and_journal_passes(tmp_path,monkey
     items=[{'name':f'f{i}','kind':'function','line_start':2*i+1,'line_end':2*i+2} for i in range(10)]
     checklist={'files':[{'path':'units.py','items':items}]}
     save_checklist(out,checklist)
+    save_json(out/'audit-run-config.json',{'target_path':str(target.resolve()),'checkpoint_io_timeout_s':30.0})
     inventory={'files':checklist['files']+[{'path':'caller.py','items':[
         {'name':'caller','kind':'function','line_start':1,'line_end':2}]}]}
     monkeypatch.setattr(orch,'_run_mechanical_detectors',lambda *a,**k:({},set()))
@@ -74,7 +79,15 @@ def test_actual_fair_graph_joins_sdk_attempts_and_journal_passes(tmp_path,monkey
         enable_session_context=False,on_demand_synthesis=False,propagate_constraints=False,
         no_binary_oracle=True,dynamic_validation=False,library_replay=False,
         cross_run_import=False,domain_model_import=False,annotations_read=False)
-    with isolated_audit_shutdown(orch),wall_deadline(30,code_bound_s=float('inf'),what='joined fair SDK graph'):
+    config._knowledge_checkpoint_policy='bc63-core-v1'
+    config._knowledge_checkpoint_requirement='required'
+    with ExitStack() as owned:
+        lock=acquire_run_lock(out,'joined fair SDK graph')
+        assert lock is not None and lock.held
+        owned.callback(lock.release)
+        owned.enter_context(tracked_run(out,'audit',target=str(target.resolve())))
+        owned.enter_context(isolated_audit_shutdown(orch))
+        owned.enter_context(wall_deadline(600,code_bound_s=float('inf'),what='joined fair SDK graph'))
         result=orch.run_orchestrator(config,review)
     assert ''.join(admissions[:12])=='IIICIIICIIIC'
     assert admissions.count('I')==admissions.count('C')==10
