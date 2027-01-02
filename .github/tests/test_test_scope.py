@@ -1939,20 +1939,16 @@ class TestBatchMatrixExplicitDurations:
 class TestDerivedFastTierOwnership:
     @pytest.fixture
     def declaration_variant(self, tmp_path):
-        import copy
         import importlib.util
 
         source = Path(__file__).resolve().parents[1] / "scripts/test_scope.py"
-        original = ast.parse(source.read_text())
-        owner = next(n for n in original.body if isinstance(n, ast.AnnAssign)
+        tree = ast.parse(source.read_text())
+        owner = next(n for n in tree.body if isinstance(n, ast.AnnAssign)
                      and isinstance(n.target, ast.Name) and n.target.id == "TIERS")
         tiers = ast.literal_eval(owner.value)
 
         def load():
-            tree = copy.deepcopy(original)
-            assignment = next(n for n in tree.body if isinstance(n, ast.AnnAssign)
-                              and isinstance(n.target, ast.Name) and n.target.id == "TIERS")
-            assignment.value = ast.parse(repr(tiers), mode="eval").body
+            owner.value = ast.parse(repr(tiers), mode="eval").body
             ast.fix_missing_locations(tree)
             path = tmp_path / "owned_scope_declaration.py"
             path.write_text(ast.unparse(tree) + "\n")
