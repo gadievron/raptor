@@ -17,6 +17,7 @@ from types import FunctionType
 import pytest
 
 from core.audit.tests._original_study_allowance import STUDY_PANEL_STRESS_MAX_SECONDS
+from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
 
 from core.audit import orchestrator as orch
 from core.audit import ordinary_primary_publication as g
@@ -224,8 +225,6 @@ def test_original_configured_study_width_and_partial_history(
             system_prompt='Inspect supplied source; return bounded source-test JSON.')) for model in configured_models}
         from core.audit.knowledge_runtime import AuditKnowledgeRuntime
         from core.coverage import ordinary_commit
-        original_profile = sys.getprofile()
-        original_threads = threading.getprofile()
         observer_codes = {id(code): code for code in (
             study_failure.capture_original_study_partial_failure.__code__,
             AuditKnowledgeRuntime.__init__.__code__,
@@ -374,8 +373,9 @@ def test_original_configured_study_width_and_partial_history(
             return local_trace
         if fault == 'copy-reservation':
             sys.settrace(trace_prepare)
-        sys.setprofile(observe)
-        threading.setprofile(observe)
+        observer = TargetedFrameObserver(
+            observe, tuple((code, {'call', 'return'}) for code in observer_codes.values()), all_threads=True)
+        observer.start()
         try:
             with isolated_audit_shutdown(orch):
                 if str(fault).startswith('partial-deny-'):
@@ -414,8 +414,7 @@ def test_original_configured_study_width_and_partial_history(
         finally:
             if fault == 'copy-reservation':
                 sys.settrace(original_trace)
-            sys.setprofile(original_profile)
-            threading.setprofile(original_threads)
+            observer.close()
         store = bundle.client._attempt_reservation_store
         runtime = observed['runtime']
         assert runtime._closed and not runtime._active and not runtime._active_units
