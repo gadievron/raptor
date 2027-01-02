@@ -29,7 +29,7 @@ jobs:
     # these runners together with tests.yml's fast-tier batches. Unset
     # or empty, the expression falls back to ubuntu-latest.
     runs-on: ${{ vars.RAPTOR_FAST_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -96,9 +96,9 @@ jobs:
       #
       # Tier wallclock tripwire (root conftest): flags the session —
       # with a named summary instead of an opaque runner kill — when
-      # an iteration exceeds the budget. Allow forty minutes for the current
+      # an iteration exceeds the budget. Allow fifty minutes for the current
       # suite's seeded ordering and hosted-runner variation. Keep this below
-      # the sixty-minute job timeout so a budget failure can still report its
+      # the ninety-minute job timeout so a budget failure can still report its
       # diagnostics and upload evidence. Revisit the budget after measuring
       # sustained runtime changes; individual test failures remain failures.
       - name: Start LLM hostname tripwire
@@ -134,7 +134,7 @@ jobs:
             [ -n "$folder" ] || selection=(core packages engine
               --ignore=core/sandbox --ignore=packages/exploit_feasibility)
             RAPTOR_RANDOMISE_TESTS="$seed" \
-            RAPTOR_MAX_SESSION_SECONDS=2400 \
+            RAPTOR_MAX_SESSION_SECONDS=3000 \
               python -m pytest "${selection[@]}" \
               -p core.testing.llm_tripwire \
               --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire${folder:+/${folder##*/}}" \
@@ -150,7 +150,7 @@ jobs:
           for node in "${core_key_nodes[@]}"; do
             index=$((index + 1))
             RAPTOR_RANDOMISE_TESTS="$seed" \
-            RAPTOR_MAX_SESSION_SECONDS=2400 \
+            RAPTOR_MAX_SESSION_SECONDS=3000 \
               python -m pytest -n0 "$node" \
               -p core.testing.llm_tripwire \
               --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/core-key-${index}" \

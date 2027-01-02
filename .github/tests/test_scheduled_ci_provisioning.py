@@ -462,7 +462,7 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                      *('--deselect=' + node for node in exclusions['after_pristine']),
                      '-q', '--durations=25', '--tb=short',
                      '--junitxml=' + str(runner / f'fast-iter-2{report}.xml')],
-            'seed': '12345-2', 'budget': '2400',
+            'seed': '12345-2', 'budget': '3000',
         }
     for index, node in enumerate(CORE_KEY_SELECTORS, 1):
         assert calls[f'key-pytest-{index}'] == {
@@ -471,7 +471,7 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                      '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
                      '-q', '--durations=25', '--tb=short',
                      '--junitxml=' + str(runner / f'core-key-iter-2-{index}.xml')],
-            'seed': '12345-2', 'budget': '2400',
+            'seed': '12345-2', 'budget': '3000',
         }
     assert calls['key-report']['args'] == ['-', str(runner), '2', *CORE_KEY_SELECTORS]
 
