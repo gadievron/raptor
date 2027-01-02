@@ -266,3 +266,11 @@ def test_the_browser_takes_the_same_way(with_model, user_env):
     user_env.setattr(egress, "_original_proxy_env", {"HTTP_PROXY": "http://proxy.example:3128", "NO_PROXY": "a.example"})
     assert BrowserEngine("http://site.example/")._proxy_settings() == {
         "server": "http://proxy.example:3128", "bypass": "a.example"}
+
+
+@pytest.mark.parametrize("login", ["ann:SECRET/more", "ann:12/SECRET", "ann:SECRET\u2100"])
+def test_a_mistyped_proxy_address_is_not_shown(user_env, login, names, caplog):
+    user_env.setenv("http_proxy", f"http://{login}@proxy.example:3128")
+    with pytest.raises(requests.exceptions.InvalidProxyURL, match="percent-encoded") as refused:
+        _client(80).get("/page")
+    assert "SECRET" not in caplog.text + str(refused.value)

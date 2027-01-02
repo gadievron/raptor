@@ -93,6 +93,7 @@ import time
 import weakref
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Generic, Protocol, TypeVar
+from urllib.request import getproxies
 
 import httpx
 
@@ -715,6 +716,23 @@ class ClientShards(Generic[_PooledT]):
         self._close_stale(clients)  # type: ignore[arg-type]
 
 
+def _plain_client(client_kwargs: dict[str, Any]) -> httpx.Client:
+    """A client with httpx's own reading of the proxy variables."""
+    try:
+        return httpx.Client(**client_kwargs)
+    except (httpx.InvalidURL, ValueError):
+        if not any(getproxies().get(name) for name in ("https", "http", "all")):
+            raise
+        # Their text can repeat a part of the proxy's login.
+        msg = (
+            "no connection for model requests: the address of your proxy "
+            "(HTTPS_PROXY/ALL_PROXY/HTTP_PROXY) is not valid. It must look like "
+            "http://host:port, and special characters in its login must be "
+            "percent-encoded"
+        )
+    raise httpx.InvalidURL(msg)
+
+
 def sdk_http_client(
     timeout: float | httpx.Timeout,
     *,
@@ -812,14 +830,14 @@ def sdk_http_client(
                 # degrade below rebuilds plain.
                 _close_abandoned((transport, *mounts.values()))
                 raise
-    except Exception:  # noqa: BLE001 — degrade, never break the SDK path
+    except Exception as error:  # noqa: BLE001 — degrade, never break the SDK path
         logger.warning(
             "keepalive-aware SDK client construction failed — building "
-            "a plain client (no TCP keepalive on this leg%s)",
+            "a plain client (no TCP keepalive on this leg%s): %s",
             "; HTTP/2 blast-radius sharding lost too" if count > 1 else "",
-            exc_info=True,
+            type(error).__name__,  # Its text can hold the login of a proxy.
         )
-    return httpx.Client(**client_kwargs)
+    return _plain_client(client_kwargs)
 
 
 # ── TCP keepalive for the forwarding leg ──────────────────────────
@@ -1118,13 +1136,13 @@ def forwarding_client(
                 # degrade below rebuilds plain.
                 _close_abandoned((transport, *mounts.values()))
                 raise
-    except Exception:  # noqa: BLE001 — degrade, never break the relay path
+    except Exception as error:  # noqa: BLE001 — degrade, never break the relay path
         logger.warning(
             "keepalive-aware client construction failed — building a "
-            "plain client (no TCP keepalive on this leg)",
-            exc_info=True,
+            "plain client (no TCP keepalive on this leg): %s",
+            type(error).__name__,  # Its text can hold the login of a proxy.
         )
-    return httpx.Client(**client_kwargs)
+    return _plain_client(client_kwargs)
 
 
 # ── SDK-side HTTP/2 shard transport ───────────────────────────────

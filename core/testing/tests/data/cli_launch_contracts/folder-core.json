@@ -310,7 +310,7 @@
     "core/llm/tests/test_dispatcher_child_cleanup.py": "785ca2e0ee6283964a4af5efe10c098dac133ecd6543d01d9a4d1515397fb313",
     "core/llm/tests/test_dispatcher_integration.py": "fecffcb43b854087baa1bed5501f4b8ecf9f980d1ef8bca9971faa7758c417ef",
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
-    "core/llm/tests/test_http_pool.py": "b5f1bf5a76e158d6bacda06f30aa3d54bdf05de274ec0fce17f2b49690f5605f",
+    "core/llm/tests/test_http_pool.py": "f4ed59481a6fb6a8328ee51ea97fa52e580a68cd115fde94d30ce5b0c9c3a2de",
     "core/llm/tests/test_lazy_sdk_availability.py": "f378f3ff11c5fad838944294966aa6619c43b245d2405754a008ac31621ecdd4",
     "core/llm/tests/test_litellm_migration.py": "cff0726a41034b81ac11235528d5b6a8cc15a9533ed5dd2c57cf2e37efa986f9",
     "core/llm/tests/test_llm_ask_json_lane_scrub.py": "c0680f40c33d606140d3e5917162a1199824ac5259a08f773fee336d08285e56",

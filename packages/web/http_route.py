@@ -14,6 +14,8 @@ from urllib.request import proxy_bypass_environment  # type: ignore[attr-defined
 
 import requests
 from requests.utils import address_in_network, is_ipv4_address, is_valid_cidr
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 
 def user_proxy_env() -> dict[str, str]:
@@ -55,6 +57,22 @@ def _is_exception(url: str) -> bool:
     return any(proxy_bypass_environment(name, {"no": value}) for name in names)
 
 
+def _check_proxy(proxy: str) -> None:
+    """Refuse a mistyped address before requests repeats it, login included."""
+    try:
+        parsed = parse_url(proxy)
+        valid = "@" not in (parsed.path or "") + (parsed.query or "") + (parsed.fragment or "")
+        urlsplit(proxy)  # Refuses characters that turn into / or @ later on.
+    except (LocationParseError, ValueError):
+        valid = False
+    if not valid:
+        msg = (
+            "the address of your proxy (http_proxy/all_proxy) is not valid; special "
+            "characters in its login must be percent-encoded"
+        )
+        raise requests.exceptions.InvalidProxyURL(msg) from None
+
+
 class TargetSession(requests.Session):
     """A session whose plain http requests take the user's own way."""
 
@@ -67,6 +85,7 @@ class TargetSession(requests.Session):
             route = {**self.proxies, **given}
             proxy = http_proxy()
             if proxy and not _is_exception(str(url)):
+                _check_proxy(proxy)
                 route.setdefault("http", proxy)
             settings["proxies"] = route
         return settings

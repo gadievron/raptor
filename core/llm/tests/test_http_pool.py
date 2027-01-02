@@ -2192,3 +2192,16 @@ class TestSdkShardWiring:
         assert set(http_pool._SHARD_STRIKE_ERRORS) == set(
             server._SHARD_HEALTH_ERRORS,
         )
+
+
+@pytest.mark.parametrize("make", [http_pool.sdk_http_client, http_pool.forwarding_client])
+@pytest.mark.parametrize("login", ["ann:SECRET/more", "ann:SECRET?"])
+def test_a_mistyped_proxy_address_is_not_shown(make, login, monkeypatch, caplog):
+    for name in ("HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "HTTPS_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", f"http://{login}@proxy.example:3128")
+    with pytest.raises(httpx.InvalidURL, match="percent-encoded") as refused:
+        make(timeout=5)
+    assert refused.value.__context__ is None
+    assert "SECRET" not in caplog.text + str(refused.value)
