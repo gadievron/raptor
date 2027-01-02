@@ -81,6 +81,10 @@ class RunOwnershipError(ValueError):
 
 
 # Status enum
+#: In the run metadata: this output folder also holds the records of a run that
+#: had ended before this one began. A resumed run is not another run.
+HAD_EARLIER_RUN = "folder_had_earlier_run"
+
 STATUS_RUNNING = "running"
 STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
@@ -1292,6 +1296,9 @@ def start_run(output_dir: Path, command: str,
         # contention identity. resume_run is the sanctioned re-owning
         # path (it refreshes the full stamp).
         _prior_meta = _load_meta(output_dir / RUN_METADATA_FILE)
+        if isinstance(_prior_meta, dict) and (
+                _prior_meta.get(HAD_EARLIER_RUN) is True or _prior_meta.get("status") in _TERMINAL_STATUSES):
+            metadata[HAD_EARLIER_RUN] = True
         from core.run.report_identity import identity_for_start
         retry_metadata = _load_meta(Path(retry_of) / RUN_METADATA_FILE) if retry_of is not None else None
         reporting_identity = identity_for_start(command, _prior_meta, retry_metadata=retry_metadata,

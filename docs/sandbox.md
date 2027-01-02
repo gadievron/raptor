@@ -939,6 +939,9 @@ Every run folder has an `egress-summary.json`:
   made, because on macOS both use the same entry of the proxy.
 - `subfolders` names the folders in the run folder that have records of their
   own. The counts at the top leave those out.
+- `includes_earlier_runs` is there if you used the same `--out` folder for an
+  earlier run: the numbers then count both. Use a new folder for a record of one
+  run. A resumed run is still the same run.
 
 If a record is damaged or was cut, `input_incomplete`, `unreadable_records` or
 `not_listed` says so. Connections without RAPTOR's proxy are not in the summary:

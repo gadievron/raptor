@@ -299,8 +299,15 @@ def _air_gap(summary: dict[str, Any]) -> dict[str, Any]:
         statement = (f"Air gap mode: RAPTOR recorded no connection to another computer, and {refused} refused "
                      f"attempt{'' if refused == 1 else 's'}. Not covered: containers, compiled "
                      "libraries, and what your model server does.")
+    if summary.get("includes_earlier_runs"):
+        statement += " This also counts earlier runs in the same output folder."
     return {"set_by": air_gap.source(), "refused": refused, "other_computers_reached": bool(elsewhere),
             "statement": sanitise_for_terminal(statement, max_len=1000)}
+
+
+def _had_earlier_run(output_dir: Path) -> bool:
+    from core.run.metadata import HAD_EARLIER_RUN, load_run_metadata
+    return (load_run_metadata(output_dir) or {}).get(HAD_EARLIER_RUN) is True
 
 
 def _log_own(own: dict[str, Any]) -> None:
@@ -332,6 +339,11 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
 
         if subfolders := _in_subfolders(output_dir):
             summary["subfolders"] = subfolders
+
+        if _had_earlier_run(output_dir):
+            summary["includes_earlier_runs"] = True
+            log.info("egress: the numbers also count earlier runs in this output folder. "
+                     "Use a new folder for a record of one run.")
 
         if air_gap.is_on():
             summary["air_gap"] = _air_gap(summary)
