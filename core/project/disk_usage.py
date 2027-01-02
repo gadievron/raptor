@@ -197,7 +197,8 @@ def scan_usage(root: Path) -> Usage:
             for row in walker:
                 path, directories, files = row[:3]
                 try:
-                    parent = os.fstat(cast(tuple[str, list[str], list[str], int], row)[3]) if anchored else os.lstat(path)
+                    fd = cast(tuple[str, list[str], list[str], int], row)[3] if anchored else None
+                    parent = os.fstat(fd) if fd is not None else os.lstat(path)
                     parent_key = _key(parent, path)
                     children = expected.visit(str(path), parent_key) if stat.S_ISDIR(parent.st_mode) else None
                     if children is None:
@@ -211,7 +212,6 @@ def scan_usage(root: Path) -> Usage:
                     for name in directories + files:
                         try:
                             if directory is None:
-                                fd = cast(tuple[str, list[str], list[str], int], row)[3]
                                 info = os.stat(name, dir_fd=fd, follow_symlinks=False)
                                 # Only the missing-inode fallback needs the full path.
                                 item = None if info.st_ino else Path(path) / name

@@ -488,3 +488,24 @@ def test_portable_walk_constructs_each_nonempty_directory_once(tmp_path, monkeyp
     assert not usage.incomplete
     assert len(usage.entries) == 5
     assert constructed == [tmp_path, str(tmp_path)]
+
+
+@pytest.mark.skipif(not callable(getattr(os, 'fwalk', None)), reason='requires fwalk')
+def test_anchored_walk_casts_each_row_once(tmp_path, monkeypatch):
+    (tmp_path / 'empty').mkdir()
+    for name in ('first', 'second', 'third'):
+        (tmp_path / name).write_bytes(b'data')
+
+    rows = []
+    original = disk.cast
+
+    def counted(target, value):
+        if isinstance(value, tuple):
+            rows.append(value[0])
+        return original(target, value)
+
+    monkeypatch.setattr(disk, 'cast', counted)
+    usage = disk.scan_usage(tmp_path)
+    assert not usage.incomplete
+    assert len(usage.entries) == 5
+    assert rows == [str(tmp_path), str(tmp_path / 'empty')]
