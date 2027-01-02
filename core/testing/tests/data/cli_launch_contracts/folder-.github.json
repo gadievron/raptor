@@ -51,7 +51,7 @@
     ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "34b5988c8618cd10d14e8c827ab12a0a5c0856240da58aedd792720b3743381c",
-    ".github/tests/test_aggregate_gate_diagnostics.py": "e87787d7d9c18fa227a4fb7d585664baf6e4ba370dc8512961b941ef35a0bee5",
+    ".github/tests/test_aggregate_gate_diagnostics.py": "e413fa1ba3f2caf58852ef8618dd6cb20111dea67072212253fb804e529a20bf",
     ".github/tests/test_approval_surface_registry.py": "dad866ea1438f5ba60900ffa26c6b22977b05ca7e277441ce3d78582f39aecf5",
     ".github/tests/test_changed_files_step.py": "41b249e4f4b41af995943436d03a8c484b4fd89a951f63ad8c88e43cdeee7ab8",
     ".github/tests/test_check_report_writer_closure.py": "469b21b96c22a4ee1612e51476384c6f5b1182aced2d0310b8e2c4dc080443e3",

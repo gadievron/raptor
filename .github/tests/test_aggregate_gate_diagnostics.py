@@ -1,4 +1,6 @@
 """Isolated Python steps for aggregate diagnostics and replay case discovery."""
+from copy import deepcopy
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -30,12 +32,17 @@ def workflow_source(name):
     return (Path(__file__).resolve().parents[1] / 'workflows' / name).read_text()
 
 
-def aggregate_job(workflow):
+@lru_cache(maxsize=len(WORKFLOWS))
+def _aggregate_owner(workflow):
     jobs = _SOURCE.load_mapping(workflow).get('jobs')
     assert isinstance(jobs, dict), 'literal workflow jobs required'
     owners = [body for name,body in jobs.items() if re.fullmatch(r'[\w-]+-passed', name)]
     assert len(owners) == 1 and isinstance(owners[0], dict), 'missing or ambiguous aggregate gate owner'
     return owners[0]
+
+
+def aggregate_job(workflow):
+    return deepcopy(_aggregate_owner(workflow))
 
 
 def aggregate_step(workflow):
@@ -90,7 +97,8 @@ def test_real_gate_process_starts_with_oversized_prerequisite_outputs(tmp_path, 
     result = subprocess.run([sys.executable, '-I', '-c', source_script(workflow)],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert all(f'| {job} | success |' in summary.read_text() for job in spec)
+    report = summary.read_text()
+    assert all(f'| {job} | success |' in report for job in spec)
 
 
 
