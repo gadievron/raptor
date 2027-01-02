@@ -120,3 +120,30 @@ def test_only_javascript_paths_check_scope_ancestry(tmp_path, monkeypatch):
     assert "LICENSE" not in checked
     assert {"extra.cjs", "index.js", "pnpm.mjs", "worker.js"} <= set(checked)
     assert removed == [scope]
+
+
+def test_pnpm_releases_bundle_text_before_next_read(tmp_path, monkeypatch):
+    import gc
+    import weakref
+
+    bundles = []
+    retained = []
+    removed = []
+
+    class Bundle(str):
+        pass
+
+    class TrackedPath(type(tmp_path)):
+        def read_text(self, *args, **kwargs):
+            gc.collect()
+            retained.append(sum(ref() is not None for ref in bundles))
+            text = Bundle(super().read_text(*args, **kwargs))
+            bundles.append(weakref.ref(text))
+            return text
+
+    root, scope = _package(tmp_path)
+    (root / "extra.cjs").write_text("module.exports = {}")
+    patch_module_attribute(monkeypatch, tool, "shutil", "rmtree", removed.append)
+    tool.prune_pnpm(TrackedPath(root))
+    assert removed == [scope]
+    assert retained == [0, 0, 0]

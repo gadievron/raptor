@@ -36,6 +36,7 @@ def prune_pnpm(root):
         if text.count("@reflink/") != 1 or len(_GUARD.findall(text)) != 1:
             print("WARNING: pnpm platform guard changed; retaining reflink packages")
             return
+        del text
     # Do not miss a newly introduced consumer outside the two checked bundles.
     for path in root.rglob("*"):
         if path.suffix not in {".js", ".mjs", ".cjs"} or scope in path.parents:
