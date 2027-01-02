@@ -302,7 +302,11 @@ def test_actual_study_protected_history_and_two_rounds(
                     observed['reservation'] = reservation
                     assert frame.f_locals['required_calls'] == width
                     if fault == 'policy-drift':
-                        frame.f_locals['cycle'].max_model_calls += 1
+                        allocation = frame.f_back
+                        assert allocation is not None
+                        assert allocation.f_code is AuditKnowledgeRuntime._reserve_cycle.__code__
+                        assert allocation.f_locals['reservation'] is reservation
+                        allocation.f_locals['cycle'].max_model_calls += 1
                         observed['fault'] = fault
             if event == 'return' and frame.f_code is producer.prepare_original_caller_panel.__code__ and value is not None:
                 observed['handoff'] = value
@@ -432,9 +436,12 @@ def test_actual_study_protected_history_and_two_rounds(
                     assert caught.value is protected
                     result = observed['result']
                 elif fault in ('counter-stage', 'counter-ACK', 'material-final', 'cost-mutation','unit-policy-final'):
-                    with pytest.raises(primary.SourceFoundationUnavailable,
-                            match='^original_ordinary_G_completion_or_publication_unavailable$'):
+                    with pytest.raises(primary.SourceFoundationUnavailable) as final_error:
                         orch.run_orchestrator(config, review)
+                    # match() would also compare diagnostic notes.
+                    assert final_error.value.args == ('original_ordinary_G_completion_or_publication_unavailable',)
+                    assert tuple(getattr(final_error.value, '__notes__', ())) in (
+                        (), ('Original study failure report unavailable: ValueError',))
                     result = observed['result']
                 elif fault in ('copy-reservation', 'policy-drift'):
                     message = ('original_caller_panel_reservation_not_current_source' if fault == 'copy-reservation'
