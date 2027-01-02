@@ -7,7 +7,7 @@ from core.analysis import clone_index as ci
 from core import json as core_json
 
 
-def setup_cache(tmp_path, monkeypatch, version):
+def _setup_cache(tmp_path, monkeypatch, version):
     sources = {"owned.c": "owned inert source text; never parsed"}
     fingerprint = ci.source_fingerprint(sources)
     raw = {"version": version, "source_fingerprint": fingerprint,
@@ -29,7 +29,7 @@ def setup_cache(tmp_path, monkeypatch, version):
                                      ci.CLONE_INDEX_VERSION + 0.25, True],
                          ids=["fraction-half", "fraction-quarter", "boolean"])
 def test_lossy_version_cannot_serve_cache(tmp_path, monkeypatch, version):
-    sources, rebuilt, calls, saves = setup_cache(tmp_path, monkeypatch, version)
+    sources, rebuilt, calls, saves = _setup_cache(tmp_path, monkeypatch, version)
     assert ci.load_or_build_clone_index(sources, tmp_path) is rebuilt
     assert calls == [True]
     assert len(saves) == 1
@@ -39,7 +39,7 @@ def test_lossy_version_cannot_serve_cache(tmp_path, monkeypatch, version):
                                      str(ci.CLONE_INDEX_VERSION)],
                          ids=["integer", "equivalent-float", "integer-text"])
 def test_existing_lossless_version_forms_still_serve_cache(tmp_path, monkeypatch, version):
-    sources, rebuilt, calls, saves = setup_cache(tmp_path, monkeypatch, version)
+    sources, rebuilt, calls, saves = _setup_cache(tmp_path, monkeypatch, version)
     result = ci.load_or_build_clone_index(sources, tmp_path)
     assert result is not rebuilt
     assert result.stats == {"owned": "cached"}
