@@ -307,6 +307,7 @@ def collect(name, binary, args, pattern, repository, tag_prefix, output, *, pyth
         definitions = (("Cargo.lock", "rust-toolchain.toml") if cargo_dependencies else ("Makefile",) if name == "git"
                        else ("build.conf",) if name == "subversion" else ())
         record["files"], contents = release_notices(archive, definitions if build_inventory or cargo_dependencies else (), members)
+        del archive
         extra_records, extra_contents = upstream_commit_notices(dependencies)
         record["files"].extend(extra_records)
         contents.update(extra_contents)

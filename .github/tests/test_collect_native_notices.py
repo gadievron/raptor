@@ -108,6 +108,38 @@ def test_limits_archive_expansion_and_notice_bytes(monkeypatch):
         tool.release_notices(data)
 
 
+def test_release_bytes_are_freed_before_dependency_notices(tmp_path, monkeypatch):
+    import gc
+    import weakref
+
+    class Archive(bytearray):
+        pass
+
+    binary = tmp_path / "uv"
+    binary.write_bytes(b"installed binary")
+    references = []
+
+    def download(url):
+        data = Archive(_archive([("uv/LICENSE", b"notice")]))
+        references.append(weakref.ref(data))
+        return data
+
+    def upstream(packages):
+        assert len(references) == 1
+        gc.collect()
+        reference = references.pop()
+        assert reference() is None
+        return [], {}
+
+    monkeypatch.setattr(tool, "identify", lambda *args: "0.7.22")
+    monkeypatch.setattr(tool, "download", download)
+    monkeypatch.setattr(tool, "upstream_commit_notices", upstream)
+    result = tool.collect("uv", binary, [], "unused", "astral-sh/uv", "", tmp_path / "notices")
+    assert not references
+    assert result["status"] == "release_notice_candidates_captured"
+    assert (tmp_path / "notices" / "uv" / result["files"][0]["file"]).read_bytes() == b"notice"
+
+
 def test_version_bump_refreshes_text_and_failure_removes_stale_evidence(tmp_path, monkeypatch):
     binary = tmp_path / "uv"
     binary.write_bytes(b"installed binary")
