@@ -25,7 +25,7 @@ def addition(tmp_path):
     source.write_text("import subprocess\ndef test_version():\n    subprocess.run(['example'])\n")
     path = str(source.relative_to(root))
     args = SimpleNamespace(base="HEAD", paths=[path], review=None, write=False)
-    checker = SimpleNamespace(_load_inventory_module=lambda _: cli_launch_inventory,
+    checker = SimpleNamespace(inventory=cli_launch_inventory,
                               _CONTRACTS={"non-cli-probe"}, closure_failures=lambda *_: [])
 
     def git(command, *args):
@@ -149,7 +149,7 @@ def test_reconcile_mixed_changes(tmp_path):
                        for p, b in files.items()).encode()
 
     args = SimpleNamespace(base="base", paths=[old, new, helper], review=None, write=False)
-    checker = SimpleNamespace(_load_inventory_module=lambda _: cli_launch_inventory,
+    checker = SimpleNamespace(inventory=cli_launch_inventory,
                               _CONTRACTS={"non-cli-probe"}, closure_failures=lambda *_: [])
 
     def run():
@@ -241,3 +241,78 @@ def test_recreated_shard_does_not_interrupt_rollback(tmp_path, monkeypatch):
     assert not last.exists()
     assert "installation interrupted" in str(exc.value)
     assert retired.name in str(exc.value)
+
+
+@pytest.mark.parametrize("drift", [None, "head", "index", "source", "destination"])
+def test_bootstrap_without_target_tools(tmp_path, monkeypatch, drift):
+    root = tmp_path / "empty"
+    root.mkdir()
+    path = root / "test_version.py"
+    source = b"import subprocess\ndef version():\n    subprocess.run(['example'])\n"
+    path.write_bytes(source)
+    oid = hashlib.sha256(b"blob " + str(len(source)).encode() + bytes(1) + source).hexdigest()
+
+    head = b"tip"
+    staged = b""
+
+    def git(command, *args):
+        return {"rev-parse": head, "ls-tree": f"100644 blob {oid}\t{path.name}\0".encode(),
+                "ls-files": path.name.encode() + bytes(1), "diff": staged}[command]
+
+    checker = SimpleNamespace(inventory=cli_launch_inventory, _CONTRACTS={"non-cli-probe"},
+                              shell_witnesses=lambda *_: ({}, []), closure_failures=lambda *_: [])
+    args = SimpleNamespace(review=None, write=False)
+
+    def run():
+        return launch_add.generate(root, args, git, launch_refresh, launch_catalogue, checker)
+
+    plan = json.loads(run())
+    assert plan["sites"][0]["contract"] == ""
+    assert not (root / "core").exists()
+    args.write = True
+    with pytest.raises(ValueError, match="requires"):
+        run()
+    args.review = tmp_path / "plan.json"
+    plan["sites"][0].update(contract="non-cli-probe", purpose="Fixture query")
+    args.review.write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match="confirm"):
+        run()
+    plan["confirm"] = True
+    args.review.write_text(json.dumps(plan))
+    args.write = False
+    diff = run()
+    assert not (root / "core").exists()
+    args.write = True
+    directory = root / launch_catalogue.DIRECTORY
+    if drift:
+        class StagingPath(type(tmp_path)):
+            def write_bytes(self, content):
+                nonlocal head, staged
+                written = super().write_bytes(content)
+                if self.name == "metadata.json":
+                    if drift == "head":
+                        head = b"later"
+                    elif drift == "index":
+                        staged = b"test_version.py\0"
+                    elif drift == "source":
+                        path.write_bytes(source + b"# edited\n")
+                    else:
+                        directory.mkdir(parents=True, exist_ok=True)
+                        (directory / "local").write_bytes(b"private")
+                return written
+
+        monkeypatch.setattr(launch_refresh, "Path", StagingPath)
+        with pytest.raises(ValueError, match="HEAD moved|Unreviewed change|Existing"):
+            run()
+        if drift == "destination":
+            assert list(directory.iterdir()) == [directory / "local"]
+            assert (directory / "local").read_bytes() == b"private"
+        else:
+            assert not directory.exists()
+        return
+
+    assert run() == diff
+    assert launch_catalogue.load(directory)["sites"] == plan["sites"]
+    with pytest.raises(ValueError, match="Existing"):
+        run()
+    assert launch_catalogue.load(directory)["sites"] == plan["sites"]

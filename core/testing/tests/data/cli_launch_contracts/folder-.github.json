@@ -4,7 +4,7 @@
     ".github/scripts/ast_census.py": "8c53e7c6bcb2bf709becd7261842727f8351a3087ef4f070b287571bd12c3b43",
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
     ".github/scripts/check_env_docs.py": "e1feba0e8d7b58760eda831929f03e08c817ae09b1fd3e2ec5f55bea38782d60",
-    ".github/scripts/check_launch_contracts.py": "822ae66d53d2541185b20a7f30406fb1dbc994c08203fdf74aee50895631028f",
+    ".github/scripts/check_launch_contracts.py": "496a17f5f22754419559ef0e47125461e1880f11ff3a981be715f2f977ca45d1",
     ".github/scripts/check_mypy_universe.py": "51bb12f49fcaf62eedbe6e943bc19142600091d29b7b746965e72b7bd00297e2",
     ".github/scripts/check_node_release.py": "4431eeffdf7a7b2e0c123afef40702d8bf57fe81a3546bf42654e1e028a917c9",
     ".github/scripts/check_playwright_source.py": "ddc86e55b2cf2f8f2fce9798aa27a54455085ca5db875910facdd7e84b061864",

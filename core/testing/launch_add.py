@@ -89,7 +89,7 @@ def add(root, args, git, refresh, catalogue, checker):
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(content)
         paths = sorted([*entries, *selected])
-        plan = _proposal(checker._load_inventory_module(root), tree, paths, data, selected)
+        plan = _proposal(checker.inventory, tree, paths, data, selected)
         plan["base"] = commit
         if not args.review:
             if args.write:
@@ -105,7 +105,7 @@ def add(root, args, git, refresh, catalogue, checker):
         return _install(tree, paths, data, directory, catalogue, checker, refresh, recheck, args.write)
 
 
-def _install(tree, paths, data, directory, catalogue, checker, refresh, recheck, write):
+def _install(tree, paths, data, directory, catalogue, checker, refresh, recheck, write, *, create=False):
     target = tree / catalogue.DIRECTORY
     updates = {}
     diff = []
@@ -131,7 +131,10 @@ def _install(tree, paths, data, directory, catalogue, checker, refresh, recheck,
     if failures:
         raise ValueError("Proposed catalogue failed closure: " + "\n".join(failures))
     if write and updates:
-        refresh._apply(directory, updates, recheck)
+        if create:
+            refresh._apply(directory, updates, recheck, create=True)
+        else:
+            refresh._apply(directory, updates, recheck)
     return "".join(diff)
 
 
@@ -194,7 +197,7 @@ def reconcile(root, args, git, refresh, catalogue, checker):
         snapshot(tree)
         data = catalogue.load(tree / catalogue.DIRECTORY)
         paths = sorted(entries)
-        plan, keep, pins = _changes(data, checker._load_inventory_module(root), tree, paths, selected)
+        plan, keep, pins = _changes(data, checker.inventory, tree, paths, selected)
         plan.update(base=base, head=head, confirm=False)
         if not args.review:
             if args.write:
@@ -207,3 +210,48 @@ def reconcile(root, args, git, refresh, catalogue, checker):
         data["sites"] = keep + _review(plan, review, checker._CONTRACTS)
         data["sources"] = pins
         return _install(tree, paths, data, directory, catalogue, checker, refresh, snapshot, args.write)
+
+
+def generate(root, args, git, refresh, catalogue, checker):
+    """Bootstrap a catalogue for a clean checkout with no existing records."""
+    directory = root / catalogue.DIRECTORY
+    legacy = directory.with_suffix(".json")
+    head = git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+    entries = refresh._tree(git, head)
+    paths = sorted(entries)
+
+    def snapshot(destination=None):
+        if (directory.resolve() != directory or legacy.exists() or legacy.is_symlink()
+                or directory.exists() or directory.is_symlink()):
+            raise ValueError("Existing or linked catalogue path. Review existing records separately.")
+        if (git("rev-parse", "--verify", "HEAD^{commit}").decode().strip() != head
+                or git("diff", "--cached", "--name-only", "-z", head)):
+            raise ValueError("HEAD moved or staged changes present")
+        refresh._snapshot(root, entries, set(), git, destination)
+
+    with tempfile.TemporaryDirectory() as temp:
+        tree = Path(temp)
+        snapshot(tree)
+        inventory = checker.inventory
+        rows = inventory.inventory(tree, paths)
+        pins = inventory.source_witnesses(tree, paths, rows)
+        routers, unreadable = checker.shell_witnesses(tree, paths, inventory)
+        if unreadable:
+            raise ValueError("Unreadable shell routers: " + ", ".join(unreadable))
+        counts = Counter((r["path"], r["scope"], r["signature"]) for r in rows)
+        sites = [dict(path=p, scope=s, signature=h, count=count, contract="", purpose="")
+                 for (p, s, h), count in sorted(counts.items())]
+        plan = dict(head=head, sources=pins, shell_routers=routers, sites=sites, confirm=False)
+        if not args.review:
+            if args.write:
+                raise ValueError("--write requires a completed --review file")
+            return json.dumps(plan, indent=2) + "\n"
+        review = catalogue._read(args.review)
+        if review.get("confirm") is not True:
+            raise ValueError("Review all witnesses and set confirm to true")
+        plan["confirm"] = True
+        data = dict(version=1, note="Reviewed launch contracts", sources=pins,
+                    shell_routers=routers, sites=_review(plan, review, checker._CONTRACTS))
+        (tree / catalogue.DIRECTORY).mkdir(parents=True)
+        return _install(tree, paths, data, directory, catalogue, checker, refresh,
+                        snapshot, args.write, create=True)

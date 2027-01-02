@@ -2,6 +2,7 @@
 """Preview or apply reviewed launch catalogue changes."""
 
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import runpy
@@ -10,12 +11,12 @@ import sys
 import tokenize
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[2]
+TOOLS = Path(__file__).resolve().parents[2]
 
 
-def git(*args):
+def _git(root, *args):
     return subprocess.run(
-        ["git", "--no-replace-objects", *args], cwd=ROOT, capture_output=True,
+        ["git", "--no-replace-objects", *args], cwd=root, capture_output=True,
         check=True, timeout=60,
         env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
     ).stdout
@@ -23,26 +24,44 @@ def git(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["refresh-hashes", "add-witnesses", "reconcile"])
-    parser.add_argument("--base", required=True, help="trusted reviewed commit")
+    parser.add_argument("command", choices=["refresh-hashes", "add-witnesses", "reconcile", "generate"])
+    parser.add_argument("--root", type=Path, help="target Git checkout (defaults to current repository)")
+    parser.add_argument("--base", help="trusted reviewed commit")
     parser.add_argument("--review", type=Path, help="completed preview JSON outside the checkout")
     parser.add_argument("--write", action="store_true", help="apply the checked diff")
-    parser.add_argument("paths", nargs="+", help="repository-relative Python witnesses")
+    parser.add_argument("paths", nargs="*", help="repository-relative Python witnesses")
     args = parser.parse_intermixed_args()
-    refresh = SimpleNamespace(**runpy.run_path(str(ROOT / "core/testing/launch_refresh.py")))
-    catalogue = SimpleNamespace(**runpy.run_path(str(ROOT / "core/testing/launch_catalogue.py")))
-    checker = SimpleNamespace(**runpy.run_path(str(ROOT / ".github/scripts/check_launch_contracts.py")))
+    if args.command == "generate":
+        if args.base or args.paths:
+            parser.error("generate inventories the whole checkout without --base or paths")
+    elif not args.base or not args.paths:
+        parser.error("supply --base and the affected paths")
+    refresh = SimpleNamespace(**runpy.run_path(str(TOOLS / "core/testing/launch_refresh.py")))
+    catalogue = SimpleNamespace(**runpy.run_path(str(TOOLS / "core/testing/launch_catalogue.py")))
+    checker = SimpleNamespace(**runpy.run_path(str(TOOLS / ".github/scripts/check_launch_contracts.py")))
     try:
-        if args.command == "reconcile":
-            reconcile = runpy.run_path(str(ROOT / "core/testing/launch_add.py"))["reconcile"]
-            diff = reconcile(ROOT, args, git, refresh, catalogue, checker)
+        root = (args.root or Path.cwd()).resolve(strict=True)
+        checkout = Path(_git(root, "rev-parse", "--show-toplevel").decode().rstrip("\n")).resolve()
+        if args.root and root != checkout:
+            parser.error("--root must name the checkout root")
+        git = partial(_git, checkout)
+        # Keep discovery and verification bound to the same installed implementation.
+        inventory = checker._load_inventory_module(TOOLS)
+        checker.inventory = inventory
+        checker.closure_failures = partial(checker.closure_failures, inventory_module=inventory)
+        if args.command == "generate":
+            generate = runpy.run_path(str(TOOLS / "core/testing/launch_add.py"))["generate"]
+            diff = generate(checkout, args, git, refresh, catalogue, checker)
+        elif args.command == "reconcile":
+            reconcile = runpy.run_path(str(TOOLS / "core/testing/launch_add.py"))["reconcile"]
+            diff = reconcile(checkout, args, git, refresh, catalogue, checker)
         elif args.command == "add-witnesses":
-            add = runpy.run_path(str(ROOT / "core/testing/launch_add.py"))["add"]
-            diff = add(ROOT, args, git, refresh, catalogue, checker)
+            add = runpy.run_path(str(TOOLS / "core/testing/launch_add.py"))["add"]
+            diff = add(checkout, args, git, refresh, catalogue, checker)
         else:
             if args.review:
-                parser.error("--review requires add-witnesses or reconcile")
-            diff = refresh.refresh(ROOT, args.base, args.paths, args.write, git, catalogue,
+                parser.error("--review is not supported by refresh-hashes")
+            diff = refresh.refresh(checkout, args.base, args.paths, args.write, git, catalogue,
                                    checker.closure_failures)
     except (OSError, ValueError, SyntaxError, tokenize.TokenError, subprocess.SubprocessError) as exc:
         print(f"Cannot update launch catalogue: {exc}", file=sys.stderr)

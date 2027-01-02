@@ -92,18 +92,23 @@ def _restore(destination, backup, before, after, installed):
         os.replace(backup, destination)
 
 
-def _apply(directory, updates, recheck):
+def _apply(directory, updates, recheck, *, create=False):
     """Stage both versions on the same filesystem and roll back failed replacements."""
     with tempfile.TemporaryDirectory() as temp:
         staging = Path(temp)
-        if staging.stat().st_dev != directory.stat().st_dev:
+        existing = next(p for p in directory.parents if p.exists()) if create else directory
+        if staging.stat().st_dev != existing.stat().st_dev:
             raise ValueError("Set TMPDIR to a directory on the catalogue filesystem")
         for name, (before, after) in updates.items():
             if after is not None:
                 (staging / name).write_bytes(after)
             if before is not None:
                 (staging / ("old-" + name)).write_bytes(before)
+        # Keep the destination absent until the staged bytes are ready and
+        # the reviewed checkout has passed its final consistency check.
         recheck()
+        if create:
+            directory.mkdir(parents=True, exist_ok=False)
         applied = []
         try:
             for name in updates:
@@ -127,6 +132,11 @@ def _apply(directory, updates, recheck):
                     _restore(directory / name, staging / ("old-" + name), *updates[name], installed)
                 except OSError as conflict:
                     conflicts.append(f"{name} ({conflict})")
+            if create:
+                try:
+                    directory.rmdir()  # Never remove an unexpected file.
+                except OSError as conflict:
+                    conflicts.append(f"{directory} ({conflict})")
             if conflicts:
                 raise OSError(f"Installation failed: {error}. Rollback incomplete: "
                               + ", ".join(conflicts)) from error

@@ -979,3 +979,43 @@ The command updates the catalogue in the working tree only. It does not
 rewrite earlier commits or approve a release. When each commit must pass
 independently, include its catalogue edits in that commit and check each
 intermediate tree before submission.
+
+### Generating a catalogue from a separate checkout
+
+Run the command from a trusted copy of the tooling. Use `--root` to select
+the target Git checkout for any command. If omitted, the current Git
+repository is the target. Inventory discovery and closure checks use the
+tooling copy. The target need not contain the scripts or Python modules.
+
+Use `generate` only for a clean committed checkout without a catalogue.
+Launch discovery checks tracked `.py` files whose paths contain `test`
+or start with `core/testing/` or `.github/`. It also records hashes for
+support files and dependencies. For example, `src/main.py` may be a
+dependency, but the tool does not search it for launches.
+
+Shell router discovery checks files under `bin/`, `libexec/`, `plugins/`
+and `.claude/hooks/`. It records scripts with a recognised shell shebang
+that delegate to other commands, modules or scripts.
+
+Keep submodules uninitialised. Save the proposal outside the target
+checkout. Set `TMPDIR` to a writable directory outside the checkout on
+the same filesystem.
+
+```sh
+tool=/path/to/tooling/.github/scripts/launch-contracts
+target=/path/to/checkout
+review=$(mktemp)
+"$tool" generate --root "$target" > "$review"
+```
+
+Review the hashes and site counts, supply each contract and purpose, and
+set `confirm` to `true`. Inspect the proposed diff before writing.
+
+```sh
+"$tool" generate --root "$target" --review "$review"
+"$tool" generate --root "$target" --review "$review" --write
+```
+
+Generation refuses to overwrite an existing catalogue. Use `reconcile` for
+a checkout with reviewed folder records. Submit any changes for independent
+review before release.

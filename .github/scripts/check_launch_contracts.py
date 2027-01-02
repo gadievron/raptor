@@ -96,10 +96,41 @@ def _bounded(items: list, label: str) -> str:
     return f"{label}: {shown}{suffix}"
 
 
-def closure_failures(root: Path, paths: list[str]) -> list[str]:
+def shell_witnesses(root: Path, paths: list[str], mod: ModuleType) -> tuple[dict[str, str], list[str]]:
+    """Derive shell router pins for both generation and closure checks."""
+    routers: dict[str, str] = {}
+    undecodable: list[str] = []
+    for path in paths:
+        if not path.startswith(_ROUTER_PREFIXES):
+            continue
+        candidate = root / path
+        if not candidate.is_file():
+            continue
+        try:
+            source = candidate.read_text()
+        except UnicodeError:
+            # Fail closed: a router the closure cannot read is a hole,
+            # not a pass — an undecodable byte sequence would otherwise
+            # exempt a router from review entirely.
+            undecodable.append(path)
+            continue
+        shebang = source.splitlines()[0] if source.startswith("#!") else ""
+        # Any POSIX-shell interpreter counts (sh/bash/dash/zsh/ksh,
+        # plain or via env) — a zsh- or dash-only router delegates into
+        # Python exactly like a bash one.
+        if shebang and _SHELL_SHEBANG.search(shebang):
+            route = mod.shell_routes(path, source)
+            if (route["delegates"] or route["modules"]
+                    or route.get("scripts")):
+                routers[path] = hashlib.sha256(
+                    candidate.read_bytes()).hexdigest()
+    return routers, undecodable
+
+
+def closure_failures(root: Path, paths: list[str], *, inventory_module: ModuleType | None = None) -> list[str]:
     """Every launch-contract closure violation for *root*, as
     human-readable report lines (empty list == closed)."""
-    mod = _load_inventory_module(root)
+    mod = inventory_module if inventory_module is not None else _load_inventory_module(root)
     try:
         catalogue = _load_catalogue(root / _CATALOGUE)
     except (OSError, ValueError) as exc:
@@ -162,32 +193,7 @@ def closure_failures(root: Path, paths: list[str]) -> list[str]:
             "their launch ownership and refresh the pinned sha256 "
             "(path, reviewed, current)"))
 
-    routers: dict[str, str] = {}
-    undecodable: list[str] = []
-    for path in paths:
-        if not path.startswith(_ROUTER_PREFIXES):
-            continue
-        candidate = root / path
-        if not candidate.is_file():
-            continue
-        try:
-            source = candidate.read_text()
-        except UnicodeError:
-            # Fail closed: a router the closure cannot read is a hole,
-            # not a pass — an undecodable byte sequence would otherwise
-            # exempt a router from review entirely.
-            undecodable.append(path)
-            continue
-        shebang = source.splitlines()[0] if source.startswith("#!") else ""
-        # Any POSIX-shell interpreter counts (sh/bash/dash/zsh/ksh,
-        # plain or via env) — a zsh- or dash-only router delegates into
-        # Python exactly like a bash one.
-        if shebang and _SHELL_SHEBANG.search(shebang):
-            route = mod.shell_routes(path, source)
-            if (route["delegates"] or route["modules"]
-                    or route.get("scripts")):
-                routers[path] = hashlib.sha256(
-                    candidate.read_bytes()).hexdigest()
+    routers, undecodable = shell_witnesses(root, paths, mod)
     if undecodable:
         failures.append(_bounded(
             sorted(undecodable),
