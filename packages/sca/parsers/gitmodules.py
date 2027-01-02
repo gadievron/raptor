@@ -49,6 +49,7 @@ What this parser does NOT do:
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import subprocess
@@ -86,8 +87,8 @@ def parse(path: Path) -> list[Dependency]:
 
     out: list[Dependency] = []
     for section_name, fields in sections:
-        url = fields.get("url", "").strip()
-        sm_path = fields.get("path", "").strip()
+        url = fields.get("url", "")
+        sm_path = fields.get("path", "")
         if not url or not sm_path:
             # A malformed section without both url and path can't be
             # turned into a meaningful Dependency row.
@@ -105,6 +106,41 @@ def parse(path: Path) -> list[Dependency]:
         if dep is not None:
             out.append(dep)
     return out
+
+
+_VALUE_TOKEN = re.compile(r'[^"\\#; \t]+|[ \t]+|\\.?|.')
+_VALUE_ESCAPES = {"n": "\n", "t": "\t", "b": "\b", '"': '"', "\\": "\\"}
+
+
+def _config_value(raw: str) -> str:
+    """Decode a single Git config line, treating malformed values as absent."""
+    if not any(char in raw for char in '"\\#;'):
+        return raw.strip(" \t")
+    quoted = False
+    value = io.StringIO()
+    end = 0
+    for match in _VALUE_TOKEN.finditer(raw):
+        token = match[0]
+        if token == '"':
+            quoted = not quoted
+        elif token.startswith("\\"):
+            escaped = _VALUE_ESCAPES.get(token[1:])
+            if escaped is None:
+                return ""
+            value.write(escaped)
+        elif not quoted and token in ("#", ";"):
+            break
+        elif not quoted and token[0] in " \t":
+            # Keep internal spaces, but commit them only at the next token.
+            if value.tell():
+                value.write(token)
+            continue
+        else:
+            value.write(token)
+        end = value.tell()
+    if quoted:
+        return ""
+    return value.getvalue()[:end]
 
 
 def _parse_sections(text: str) -> list[tuple[str, dict[str, str]]]:
@@ -132,7 +168,10 @@ def _parse_sections(text: str) -> list[tuple[str, dict[str, str]]]:
             continue
         kv = _KEYVAL_RE.match(raw_line)
         if kv:
-            current_fields[kv.group(1).lower()] = kv.group(2)
+            current_fields[kv.group(1).lower()] = _config_value(kv.group(2))
+        elif stripped.endswith("="):
+            # A bare empty assignment supersedes any earlier value.
+            current_fields.pop(stripped[:-1].rstrip().lower(), None)
     if current_name is not None:
         out.append((current_name, current_fields))
     return out
