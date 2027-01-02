@@ -7,6 +7,7 @@ collector, journal, final CAS and real close execute unchanged when admitted.
 from collections import Counter
 from contextlib import ExitStack
 from copy import copy
+import hashlib
 import json
 import re
 import sys
@@ -57,6 +58,7 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
         code+='\ndef unrelated():\n    return 0\n'
     (target / 'unit.py').write_text(code)
     inventory = {'target_path': str(target), 'files': [{'path': 'unit.py',
+        'sha256': hashlib.sha256((target / 'unit.py').read_bytes()).hexdigest(),
         'language': 'python', 'items': [{'kind': 'function', 'name': 'f',
             'line_start': function_line, 'line_end': function_line + (2 if stronger else 1), 'sloc': 3 if stronger else 2},
             {'kind': 'class', 'name': 'foo_t', 'line_start': 1, 'line_end': 2, 'sloc': 2}]}]}
@@ -153,6 +155,8 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                 if local.kind=='continuation':payload['body']='Actual reference continuation; no safety proof.'
             if local.kind=='unrelated':
                 payload.update(body='Independent actual unrelated review.',reading_list=[],hypothesis='')
+            if stronger:
+                payload['language_reference_requests'] = []
             if stronger and local.kind == 'initial':
                 payload['cwe'] = 'CWE-252'
                 if fault == 'mixed-history':
@@ -507,8 +511,24 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
         unique_targets = {}
         for code, events in targets:
             unique_targets[code] = events
+        original_trace = sys.gettrace()
+        prepare_code = producer.prepare_original_caller_panel.__code__
+        def trace_prepare(frame, event, value):
+            previous = original_trace(frame, event, value) if original_trace is not None else None
+            if frame.f_code is not prepare_code:
+                return previous
+            def local_trace(current, kind, detail):
+                nonlocal previous
+                if kind == 'exception':
+                    observed['prepare_exception'] = detail
+                if previous is not None:
+                    previous = previous(current, kind, detail)
+                return local_trace
+            return local_trace
         observer = TargetedFrameObserver(observe, tuple(unique_targets.items()), all_threads=True)
         observer.start()
+        if fault == 'copy-reservation':
+            sys.settrace(trace_prepare)
         try:
             with isolated_audit_shutdown(orch):
                 if failure_variant in ('budget-after-ACK','clean-budget-after-ACK','task-budget-context','schema-budget-text'):
@@ -532,24 +552,27 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                     assert type(notes) in (list,tuple) and all(type(note) is str for note in notes)
                     assert tuple(notes) in ((),('Original study failure report unavailable: ValueError',))
                     result=observed['result']
-                elif fault in ('counter-stage', 'counter-ACK', 'material-final', 'cost-mutation'):
+                elif fault in ('counter-stage', 'counter-ACK'):
                     with pytest.raises(primary.SourceFoundationUnavailable,
                             match='^original_ordinary_G_completion_or_publication_unavailable$'):
                         orch.run_orchestrator(config, review)
                     result = observed['result']
-                elif fault in ('copy-reservation', 'policy-drift'):
-                    message = ('original_caller_panel_reservation_not_current_source' if fault == 'copy-reservation'
-                        else 'original_caller_panel_reservation_not_issued')
-                    with pytest.raises(ValueError, match='^' + message + '$'):
-                        orch.run_orchestrator(config, review)
-                    result = observed['result']
-                elif fault == 'copy-main-outcome':
-                    with pytest.raises(ValueError, match='^original_caller_panel_main_return_changed$'):
+                elif fault == 'copy-reservation':
+                    result = orch.run_orchestrator(config, review)
+                    exception_type, exception, traceback = observed['prepare_exception']
+                    assert exception_type is ValueError and type(exception) is ValueError
+                    assert exception.args == ('original_caller_panel_reservation_not_current_source',)
+                    assert traceback.tb_frame.f_code is prepare_code
+                    del traceback
+                elif fault == 'policy-drift':
+                    with pytest.raises(ValueError, match='^original_caller_panel_reservation_not_issued$'):
                         orch.run_orchestrator(config, review)
                     result = observed['result']
                 else:
                     result = orch.run_orchestrator(config, review)
         finally:
+            if fault == 'copy-reservation':
+                sys.settrace(original_trace)
             observer.close()
             assert sys.getprofile() is original_profile
             assert threading.getprofile() is original_threads
@@ -562,6 +585,19 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
         assert not producer._CALLER_SESSION_PINS and not producer._RETAINED_RECEIPTS
         assert calls['initial'] == 2 and calls['study'] == (0 if control_variant=='reference-only' else 1)
         assert result.total_cost_usd == pytest.approx(bundle.client.reported_spend_usd)
+        def assert_only_the_first_assessment_counts(*, unadopted):
+            assert result.terminated_by == 'complete' and not result.environment_fault
+            assert result.outcomes == [observed['prior']]
+            assert result.reviewed == result.suspicious == 1 and result.errors == 0
+            assert (observed['prior'].body, observed['prior'].hypothesis) == observed['prior_material']
+            with pytest.raises(primary.SourceFoundationUnavailable):
+                g.require_original_completion_or_publication(observed['prior'])
+            from core.audit.report import generate_report
+            kept = generate_report(out, target_path=target)['returned_panel_assessments']
+            assert json.loads((out / 'findings-graded.json').read_text())['returned_panel_assessments'] == kept
+            assert kept['flags']['current_source_authority'] is False
+            assert not kept.get('selected_generations')
+            assert len(kept['records']) == 2 and len(kept['unadopted']) == unadopted
         if control_variant in ('config-model-final','semantic-policy-final'):
             assert observed['final_policy_denied'] and observed['ACK']
             assert observed['publication']=='committed_review_not_selected'
@@ -668,6 +704,8 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                 'copy-work-item', 'context-copy', 'copy-dispatch'):
             assert observed['fault'] == fault and calls['continuation'] == 0
             assert len(bundle.state['requests']) == len(store.reported()) == 3
+            if fault == 'copy-reservation':
+                assert_only_the_first_assessment_counts(unadopted=0)
             return
         assert calls['continuation'] == 2
         assert len(bundle.state['requests']) == len(store.reported()) == 5
@@ -681,6 +719,12 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                 'counter-stage', 'counter-ACK', 'material-final', 'cost-mutation'):
             assert observed['fault'] == fault and result.outcomes == [observed['prior']]
             assert (observed['prior'].body, observed['prior'].hypothesis) == observed['prior_material']
+            if fault in ('copy-main-outcome', 'material-final', 'cost-mutation'):
+                # The altered second assessment is never selected. The audit
+                # keeps the first one and still finishes with its report.
+                assert observed.get('publication') == (
+                    None if fault == 'copy-main-outcome' else 'committed_review_not_selected')
+                assert_only_the_first_assessment_counts(unadopted=2)
             return
         from core.audit.report import generate_report
         report = generate_report(out, target_path=target)
@@ -701,6 +745,13 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
         assert len(block['records']) == 4 and block['unadopted'] == []
         assert len({row['generation'] for row in block['records']}) == 2
         assert len(block['selected_generations']) == 1
+        if fault == 'commit-cancel':
+            # Stopped by the operator before the final report was written.
+            # The published second assessment stays selected on disk.
+            assert not (out / 'findings-graded.json').exists()
+            assert not [event for event in runtime.events() if event.get('event') == 'continuation_completed']
+            assert (selected.body, selected.hypothesis) == observed['prior_material']
+            return
         saved = json.loads((out / 'findings-graded.json').read_text())
         assert saved['returned_panel_assessments'] == block
         trace = json.loads((out / 'knowledge-results.json').read_text())
