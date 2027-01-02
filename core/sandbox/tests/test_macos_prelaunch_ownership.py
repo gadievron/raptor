@@ -15,7 +15,7 @@ from core.testing.module_views import module_function_view
 from core.testing.spawn_kwargs import spawn_kwargs
 
 
-def exercise(tmp_path, stage, failure_type=OSError, *, cleanup_fault=False):
+def _exercise(tmp_path, stage, failure_type=OSError, *, cleanup_fault=False):
     failure = (OSError(errno.EMFILE, "owned preparation failure")
                if failure_type is OSError else failure_type("owned preparation failure"))
     owned, streamer_fds, parent_fds = {}, [], []
@@ -171,16 +171,16 @@ def exercise(tmp_path, stage, failure_type=OSError, *, cleanup_fault=False):
 @pytest.mark.parametrize("stage", ["first", "second", "environment", "pin"])
 @pytest.mark.parametrize("failure_type", [OSError, MemoryError, KeyboardInterrupt])
 def test_prelaunch_failure_retires_all_acquired_owners(tmp_path, stage, failure_type):
-    exercise(tmp_path, stage, failure_type)
+    _exercise(tmp_path, stage, failure_type)
 
 
 def test_secondary_close_failure_does_not_abandon_other_owners(tmp_path):
-    exercise(tmp_path, "environment", KeyboardInterrupt, cleanup_fault=True)
+    _exercise(tmp_path, "environment", KeyboardInterrupt, cleanup_fault=True)
 
 
 def test_prelaunch_pin_refusal_keeps_security_category_and_retires_owners(tmp_path):
-    exercise(tmp_path, "pin-refusal")
+    _exercise(tmp_path, "pin-refusal")
 
 
 def test_normal_audit_dispatch_keeps_readiness_and_retires_owners(tmp_path):
-    exercise(tmp_path, "normal")
+    _exercise(tmp_path, "normal")

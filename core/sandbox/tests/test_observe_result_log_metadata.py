@@ -33,7 +33,7 @@ def owned_state(tmp_path, caplog):
         yield run
 
 
-def call_route(route, command, *, extra=None):
+def _call_route(route, command, *, extra=None):
     if route == 'seccomp' and sys.platform != 'linux':
         pytest.skip('stderr seccomp hints are Linux-only')
     signals = {'crash': 'SIGSEGV', 'resource': 'SIGXCPU', 'sigsys': 'SIGSYS',
@@ -116,10 +116,10 @@ def _assert_display(caplog, route, variant):
 @pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('variant', ['plain', 'control', 'long'])
 def test_command_display_preserves_structured_outcomes(owned_state, caplog, route, variant):
-    reference = call_route(route, 'owned-tool')
+    reference = _call_route(route, 'owned-tool')
     caplog.clear()
     command = {'plain': 'owned-tool', 'control': CONTROL, 'long': 'owned-' + 'x' * 5000}[variant]
-    actual = call_route(route, command)
+    actual = _call_route(route, command)
     assert actual == reference
     if route in {'network', 'degraded-network', 'write', 'udp', 'seccomp'}:
         path = evidence.resolve_read_path(owned_state, summary.DENIALS_FILE)
@@ -142,7 +142,7 @@ def test_command_display_preserves_structured_outcomes(owned_state, caplog, rout
 @pytest.mark.parametrize('route', ['asan', 'write'])
 def test_long_secondary_metadata_is_bounded_only_for_display(owned_state, caplog, route):
     value = ('owned-' if route == 'asan' else '/owned/') + 'x' * 5000
-    info = call_route(route, 'owned-tool', extra=value)
+    info = _call_route(route, 'owned-tool', extra=value)
     if route == 'asan':
         assert info['evidence'] == 'AddressSanitizer: ' + value
     else:
