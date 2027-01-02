@@ -26,6 +26,7 @@ from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any, Callable, Literal
 
+from core.audit.release_calls import calls_release_function
 from core.audit.source_view import (
     SanitizedView,
     sanitized_view,
@@ -1056,6 +1057,11 @@ def run_prefilter(
     ):
         result.skip_llm = True
         result.skip_reason = "no sink path + no logic-class signals"
+
+    if result.skip_llm and calls_release_function(
+            source, function=function_name, language=lang):
+        result.skip_llm = False
+        result.skip_reason = ""
 
     return result
 

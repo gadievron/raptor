@@ -13,11 +13,13 @@ from enum import Enum
 from typing import Any, TYPE_CHECKING
 
 from core.inventory.binary_builder import BINARY_PATH_PREFIX
+from core.inventory.languages import detect_language
 from core.inventory.perlasm import source_path
 from core.source import read_text_capped, split_lines
 from core.source.lines import slice_text
 
 from .listed_source import listed_source_current
+from .release_calls import calls_release_function
 from .vendored_detector import (
     KIND_GENERATED,
     VendorVerdict,
@@ -207,6 +209,8 @@ def classify_function(
         and not is_callback_target
         and not stack_buffer_writer
         and sloc <= 30
+        and not calls_release_function(
+            source, function=function, language=detect_language(file) or "")
     ):
         reasons.append("no sink path, no dangerous callees, small")
         return TriageResult(

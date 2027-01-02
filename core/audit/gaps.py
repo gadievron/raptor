@@ -1231,6 +1231,25 @@ def _without_left_out(entries, pins, covered: set, credits: dict | None) -> list
     return kept
 
 
+#: What the quick check of small functions gives as its reasons.
+_QUICK_CHECK_REASONS = frozenset({
+    "small, no risky call found", "only calls another function",
+    "only returns a field or a constant",
+})
+
+
+def _left_out_despite_release(entry, target_path: Path | None) -> bool:
+    """Whether the quick check left out a function that it has to let through."""
+    if target_path is None or left_out_reason(entry) not in _QUICK_CHECK_REASONS:
+        return False
+    from core.inventory.languages import detect_language
+    from .release_calls import calls_release_function
+    source = read_gap_source({"file": entry.file, "line_start": getattr(entry, "line_start", None),
+                              "line_end": getattr(entry, "line_end", None)}, target_path)
+    return calls_release_function(source, function=entry.function,
+                                  language=detect_language(entry.file) or "")
+
+
 def _classify_unmatched_pin(
     pin: str,
     checklist: dict[str, Any] | None,
@@ -3982,6 +4001,8 @@ def _verify_entries_fold(
         )
 
     def _context_admitted(entry, key: str) -> bool:
+        if _left_out_despite_release(entry, target_path):
+            return False
         if (_review_context_preceded(entry, barriers)
                 or not _review_context_current(entry, target_path, source_roots, follow_ups)):
             reuse_blocked["review_context_inputs"] = reuse_blocked.get("review_context_inputs", 0) + 1
