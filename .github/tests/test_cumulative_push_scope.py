@@ -180,7 +180,7 @@ def test_lint_invariant_rider_also_uses_verified_base():
     source = (ROOT / ".github/workflows/lint.yml").read_text()
     block = _job_block(source, "repo-invariants")
     assert "ci_push_base.py --workflow lint.yml" in block
-    assert "steps.push_base.outputs.base" in block and "github.event.before" not in block
+    assert "github.event.before" not in block
     assert "actions: read" in block
 
 

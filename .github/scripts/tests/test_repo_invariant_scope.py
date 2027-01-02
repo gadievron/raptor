@@ -143,7 +143,10 @@ def test_workflow_gates_only_reviewed_steps_and_preserves_failure_reporting():
         return selected[0]
 
     selected = by_id('invariant_scope')
-    assert 'github.event.merge_group.base_sha' in selected.get('env', {}).get('BASE_SHA', '')
+    base = selected.get('env', {}).get('BASE_SHA', '')
+    assert 'github.event.merge_group.base_sha' in base
+    assert 'steps.push_base.outputs.base' in base
+    assert 'github.event.before' not in base
     assert selected.get('run') == 'python3 .github/scripts/repo_invariant_scope.py'
     env_docs = [step for step in steps if step.get('run') == 'python3 .github/scripts/check_env_docs.py']
     assert len(env_docs) == 1, 'missing or ambiguous env-docs command'
@@ -190,7 +193,8 @@ def test_workflow_gates_only_reviewed_steps_and_preserves_failure_reporting():
 
 @pytest.mark.parametrize('variant,accepted', [
     ('renamed-labels', True), ('quoted-jobs', True), ('block-needs', True),
-    ('safe-duplicate-label', True), ('hidden-failing-duplicate', False), ('unnamed-detector', False),
+    ('unverified-base', False), ('safe-duplicate-label', True),
+    ('hidden-failing-duplicate', False), ('unnamed-detector', False),
 ])
 def test_invariant_policy_tracks_steps_not_display_label_dictionary(monkeypatch, variant, accepted):
     path = SCRIPTS.parent / 'workflows/lint.yml'
@@ -209,6 +213,9 @@ def test_invariant_policy_tracks_steps_not_display_label_dictionary(monkeypatch,
         before = '    needs: [ruff-pr, ruff-tree, command-metadata, repo-invariants]'
         assert source.count(before) == 1
         source = source.replace(before, '    needs:\n      - ruff-pr\n      - ruff-tree\n      - command-metadata\n      - repo-invariants')
+    elif variant == 'unverified-base':
+        source = source.replace('steps.push_base.outputs.base', 'steps.push_base.outputs.other')
+        source = source.replace(detector, '      # steps.push_base.outputs.base\n' + detector)
     elif variant == 'safe-duplicate-label':
         source = source.replace(detector, detector * 2, 1)
     elif variant == 'hidden-failing-duplicate':

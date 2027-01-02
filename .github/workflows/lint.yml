@@ -158,7 +158,7 @@ jobs:
 
       - name: Select Ruff work before allocating lint runners
         id: ruff_scope
-        env:
+        env: &lint_scope_env
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name != 'push' && (github.event.pull_request.base.sha || github.event.merge_group.base_sha) || steps.push_base.outputs.base }}
         run: python3 .github/scripts/ruff_scope.py
@@ -212,9 +212,7 @@ jobs:
 
       - name: Select invariant steps from complete changes
         id: invariant_scope
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event_name != 'push' && (github.event.pull_request.base.sha || github.event.merge_group.base_sha) || steps.push_base.outputs.base }}
+        env: *lint_scope_env
         run: python3 .github/scripts/repo_invariant_scope.py
 
       # Invocations are verbatim (no flags, pipes, or wrappers) so a
