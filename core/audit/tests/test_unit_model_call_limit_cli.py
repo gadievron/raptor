@@ -158,3 +158,24 @@ def test_actual_resume_refuses_invalid_saved_unit_limit_without_pipeline(
     assert saved["study_job_call_limit"] == 3
     _assert_resume_only_telemetry(cli_env.out_dir)
 
+
+
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+def test_only_raised_limits_that_this_audit_recorded_count(tmp_path):
+    from core.audit.record import AUDIT_LOG_FILENAME
+    from core.audit.resume import highest_call_limit, next_call_limit, record_raised_call_limit
+    audit, other = tmp_path / "audit", tmp_path / "other"
+    for out in (audit, other):
+        out.mkdir()
+        (out / "audit-run-config.json").write_text(json.dumps({"unit_model_call_limit": 5}))
+    for segment, limit in ((2, 4), (3, 9), (4, 7)):
+        record_raised_call_limit(audit, segment, limit)
+    assert (highest_call_limit(audit), next_call_limit(audit)) == (9, 14)
+
+    record_raised_call_limit(other, 2, 50)
+    with (audit / AUDIT_LOG_FILENAME).open("a") as log:
+        log.write((other / AUDIT_LOG_FILENAME).read_text())
+        log.write(json.dumps({"action": "audit_model_call_limit", "run_binding": str(audit.resolve()),
+                              "segment": 5, "unit_model_call_limit": 40}) + "\n")
+    assert highest_call_limit(other) == 50
+    assert (highest_call_limit(audit), next_call_limit(audit)) == (9, 14)
