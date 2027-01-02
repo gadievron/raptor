@@ -377,6 +377,31 @@ def test_an_offline_scan_goes_on_without_the_rule_packs_it_lacks(lab, options):
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("offline", [True, False])
+def test_configuration_files_without_the_rule_packs_for_them_are_no_empty_folder(lab, offline):
+    if offline:
+        _packs_a_python_scan_lacks()
+        lab.env["RAPTOR_SEMGREP_OFFLINE"] = "1"
+    else:
+        lab.env["HTTPS_PROXY"] = lab.env["HTTP_PROXY"] = "http://127.0.0.1:9"
+    for path in lab.target.iterdir():
+        path.unlink()
+    for name in ("docker-compose.yml", ".env", "Dockerfile"):
+        (lab.target / name).write_text("# nothing\n")
+    lab.install("clean", None)
+    program = lab.folder / "semgrep-dist" / "semgrep"
+    program.write_text(program.read_text().replace("names -size", "names -name '*.py' -size"))
+    code, out, err = lab.run("scan")
+    assert code == 4, err[-3000:]
+    assert lab.json("scan_metrics.json")["execution_status"] == "partial"
+    last_lines = err.split("The scan ran, but it is NOT COMPLETE (exit code 4).")[1]
+    for text in (last_lines, (lab.out / "scan-report.md").read_text()):
+        assert "the folder has configuration files but no source code" in text
+        assert ("offline mode is on" if offline else "semgrep.dev could not be reached") in text
+    assert "there is no source code in this folder" not in out + err
+
+
+@pytest.mark.slow
 def test_an_offline_scan_without_any_usable_rules_fails(lab):
     lacking = _packs_a_python_scan_lacks()
     lab.install("empty", None)

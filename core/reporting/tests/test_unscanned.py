@@ -6,7 +6,7 @@ import pytest
 
 from core.reporting import unscanned
 from core.reporting.scan_coverage import scan_execution_status, scan_gaps
-from core.reporting.unscanned import sentences, survey, with_other_scanner, write_list
+from core.reporting.unscanned import nothing_to_scan, sentences, survey, with_other_scanner, write_list
 
 _LEFT_OUT = ("vendor/", "node_modules/", "*.min.js")
 
@@ -175,3 +175,13 @@ def test_many_files_are_summed_up():
     text = unscanned.unfinished_sentence({"semgrep_not_fully_analysed": entry})
     assert text.startswith("300 source files were not fully analysed") and text.endswith("and 295 more.")
     assert len(text) < 600
+
+
+@pytest.mark.parametrize(("names", "lacks", "nothing"), [
+    ((".env",), True, False), ((".env",), False, True), (("README.md",), True, True),
+    (("vendor/compose.yaml",), True, True)])
+def test_configuration_files_count_when_rule_packs_are_missing(tmp_path, names, lacks, nothing):
+    entry, _rows = survey(_project(tmp_path, *names), [], {}, [], _LEFT_OUT)
+    metrics = {"not_scanned": entry, "dropped_registry_packs": ["semgrep_secrets"] if lacks else []}
+    assert nothing_to_scan(metrics) is nothing
+    assert ("no source code in this folder" in sentences(metrics)[0][0][0]) is nothing

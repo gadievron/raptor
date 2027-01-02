@@ -67,9 +67,11 @@ def _is_configuration(name: str) -> bool:
     return os.path.splitext(base)[1] in _CONFIGURATION or base.startswith((".env", "dockerfile", "makefile"))
 
 
-def _source_files(target: Path) -> tuple[list[str], list[str], bool]:
-    """(source files below *target*, folders that cannot be read, whether everything was counted)."""
+def _source_files(target: Path, left_out: frozenset[str]) -> tuple[list[str], bool, list[str], bool]:
+    """(source files below *target*, whether there are configuration files outside the
+    folders *left_out*, folders that cannot be read, whether everything was counted)."""
     found: list[str] = []
+    configuration = False
     locked: list[str] = []
 
     def refused(error: OSError) -> None:
@@ -83,9 +85,11 @@ def _source_files(target: Path) -> tuple[list[str], list[str], bool]:
             path = os.path.join(folder, name)
             if _is_source(name) and not os.path.islink(path):
                 found.append(os.path.relpath(path, target))
+            elif not configuration and _is_configuration(name) and not os.path.islink(path):
+                configuration = not _left_out_folder(os.path.relpath(path, target), left_out)
         if entries > _MAX_ENTRIES:
-            return sorted(found), sorted(locked), False
-    return sorted(found), sorted(locked), True
+            return sorted(found), configuration, sorted(locked), False
+    return sorted(found), configuration, sorted(locked), True
 
 
 def _grouped(rows: Iterable[tuple[str, str]], left_out: frozenset[str]) -> dict[str, dict[str, Any]]:
@@ -155,7 +159,7 @@ def survey(target: Path, examined: Iterable[str], skipped: Mapping[str, str], fa
     broken = {path for path in map(relative, failed) if path is not None}
     late = {path for path in map(relative, unfinished) if path is not None}
     folders = _folder_names(left_out_patterns)
-    files, locked, all_counted = _source_files(target)
+    files, configuration, locked, all_counted = _source_files(target, folders)
 
     rows = [(FAILED if path in broken else UNFINISHED if path in late else _reason(path, reasons, folders, otherwise), path)
             for path in files if path in broken or path in late or path not in seen]
@@ -163,6 +167,7 @@ def survey(target: Path, examined: Iterable[str], skipped: Mapping[str, str], fa
     rows += [(LOCKED_FOLDER, path) for path in locked if not _left_out_folder(path, folders)]
     return {
         "source_files": len(files),
+        "configuration_files": configuration,
         "all_counted": all_counted,
         "nothing_scanned": not any(_is_source(path) or _is_configuration(path) for path in seen | partly),
         "groups": _grouped(rows, folders),
@@ -255,11 +260,20 @@ def nothing_scanned(metrics: Mapping[str, Any]) -> bool:
     return isinstance(entry, dict) and entry.get("nothing_scanned") is True
 
 
+def _lacked_packs(metrics: Mapping[str, Any]) -> bool:
+    return any(metrics.get(key) for key in ("semgrep_packs_not_usable", "dropped_registry_packs", "semgrep_failed_packs"))
+
+
 def nothing_to_scan(metrics: Mapping[str, Any]) -> bool:
-    """The folder has no source code at all, and all of it could be read."""
+    """The folder has no source code at all, and all of it could be read.
+
+    Configuration files count, too, if rule packs are missing: only such packs read them.
+    """
     if not nothing_scanned(metrics):
         return False
     entry = metrics["not_scanned"]
+    if entry.get("configuration_files") and _lacked_packs(metrics):
+        return False
     return entry.get("source_files") == 0 and LOCKED_FOLDER not in (entry.get("groups") or {})
 
 
@@ -305,7 +319,10 @@ def _about_files(metrics: Mapping[str, Any]) -> tuple[list[tuple[str, str]], lis
     if entry.get("nothing_scanned"):
         if nothing_to_scan(metrics):
             return [(NOTHING_TO_SCAN, "Check the path given with --repo.")], []
-        if not entry.get("source_files"):
+        if not entry.get("source_files") and LOCKED_FOLDER not in groups:
+            missed.append(("Nothing was scanned: the folder has configuration files but no source code, and rule packs "
+                           "that could read such files are missing.", ""))
+        elif not entry.get("source_files"):
             missed.append(("Nothing was scanned: there is no source code in the folders that could be read.", ""))
         else:
             missed.append((f"Nothing was scanned: the folder has {at_least}{_files(entry['source_files'])}, "
