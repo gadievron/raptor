@@ -51,6 +51,7 @@ selected = sys.argv[5]
 work = work / ("beside" if Path(os.environ["RAPTOR_CONFIG"]).exists() else "without")
 bindir = toolchain / "lib/rustlib/host/bin"
 regex_rust._rust_sysroot_llvm_bin_cache = str(bindir) if bindir.is_dir() else None
+regex_rust._home_toolchain = lambda: None
 core.git.clone_repository = lambda url, src, **kwargs: src.mkdir() or True
 leveldb._patch_drop_benchmark = leveldb._patch_hidden_values_setup = lambda path: None
 report = {}

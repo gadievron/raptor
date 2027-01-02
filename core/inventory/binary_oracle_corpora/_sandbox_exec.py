@@ -47,8 +47,9 @@ _LABEL = "binary-oracle-corpus"
 
 def _raise_if_failed(proc, cmd, check: bool):
     if check and proc.returncode != 0:
-        tail = (proc.stderr or "")[-2000:] if isinstance(
-            proc.stderr, str) else ""
+        # ctest and make report the failing test on stdout.
+        tail = "\n".join(text[-2000:] for text in (proc.stdout, proc.stderr)
+                         if isinstance(text, str) and text)
         if tail:
             logger.error("%s: build step failed (rc=%s): %s",
                          _LABEL, proc.returncode, tail)
@@ -64,6 +65,7 @@ def run_build_step(
     timeout: int,
     extra_env: dict | None = None,
     proxy_hosts: Sequence[str] = (),
+    tool_paths: Sequence[Path] = (),
     writable_paths: list | None = None,
     check: bool = True,
     scope: Path | None = None,
@@ -86,7 +88,8 @@ def run_build_step(
     for package-manager fetch steps (cargo pulling crates): the step
     reaches these hosts through RAPTOR's egress proxy, which looks the
     names up and goes through the operator's own proxy if there is one.
-    Everything else builds without a network.
+    Everything else builds without a network. ``tool_paths`` names a
+    toolchain outside the system directories.
     """
     from core.config import RaptorConfig
     from core.sandbox import run as sandbox_run
@@ -113,6 +116,8 @@ def run_build_step(
         kwargs.update(use_egress_proxy=True, proxy_hosts=list(proxy_hosts))
     else:
         kwargs["block_network"] = True
+    if tool_paths:
+        kwargs["tool_paths"] = [str(p) for p in tool_paths]
     if writable_paths:
         kwargs["writable_paths"] = [str(p) for p in writable_paths]
 

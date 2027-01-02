@@ -104,6 +104,15 @@ class TestRunBuildStep:
         assert "PYTHONSTARTUP" not in env
         assert env["CFLAGS"] == "-O0"
 
+    def test_toolchain_and_failing_test_reach_sandbox_and_log(self, tmp_path, monkeypatch, caplog):
+        rec = _Recorder(returncode=8)
+        monkeypatch.setattr(sandbox_mod, "run", rec)
+        with pytest.raises(subprocess.CalledProcessError):
+            _sandbox_exec.run_build_step(
+                ["ctest"], cwd=tmp_path, timeout=10, tool_paths=[tmp_path / "toolchain"])
+        assert rec.calls[0][1]["tool_paths"] == [str(tmp_path / "toolchain")]
+        assert "out\nerr" in caplog.text
+
     def test_nonzero_exit_raises_calledprocesserror(
             self, tmp_path, monkeypatch):
         rec = _Recorder(returncode=2)

@@ -117,6 +117,25 @@ def _rust_tool_paths(tool: str) -> list[Path]:
     return [sysroot / "lib/rustlib"] if is_shared_folder(sysroot) else [sysroot]
 
 
+def _home_toolchain() -> Path | None:
+    """The Rust toolchain in use if it lies outside the system directories.
+
+    rustup's own `cargo` only starts the one in the toolchain, from
+    settings in the home folder, which the sandbox does not show. The
+    build therefore uses the toolchain's programs directly.
+    """
+    try:
+        proc = subprocess.run(["rustc", "--print", "sysroot"],
+                              capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    sysroot = Path((proc.stdout or "").strip() or "/usr").resolve()
+    if proc.returncode or sysroot.is_relative_to("/usr") or not (sysroot / "bin/cargo").is_file():
+        return None
+    from core.sandbox.tool_folders import is_shared_folder
+    return None if is_shared_folder(sysroot) else sysroot
+
+
 def _rust_cov_candidates() -> tuple[str, ...]:
     """Cov candidates with the Rust sysroot's tool first."""
     bindir = _rust_sysroot_llvm_bin()
@@ -295,10 +314,14 @@ def _build_and_run(tag_dir: Path, target_dir: Path, profdata: Path) -> None:
     # the registry download re-runs per cold corpus build and the
     # sentinel cache absorbs it afterwards.
     build_env["CARGO_HOME"] = str(tag_dir / "cargo-home")
+    toolchain = _home_toolchain()
+    if toolchain:
+        build_env["PATH"] = f"{toolchain / 'bin'}:/usr/local/bin:/usr/bin:/bin"
     build = run_build_step(
         ["cargo", "build", "--release", "--test", "integration", "--message-format=json"],
         cwd=src, scope=tag_dir, extra_env=build_env,
-        proxy_hosts=CRATE_HOSTS, timeout=1800,
+        proxy_hosts=CRATE_HOSTS, tool_paths=[toolchain] if toolchain else (),
+        timeout=1800,
     )
 
     # Integration executables moved out of release/deps in Cargo 1.100.
