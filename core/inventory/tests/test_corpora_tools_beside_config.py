@@ -150,6 +150,7 @@ def test_gcov_and_nm_beside_config(tmp_path):
     assert not list(builds.rglob("*.gcov"))
 
 
+@pytest.mark.wall_budget(30)  # Compiles nine programs and starts real gcov, nm and ar.
 def test_archive_link_cannot_reach_an_undeclared_file(tmp_path):
     _require("gcc", "gcov", "nm", "ar")
     builds = _gcov_builds(tmp_path / "builds")

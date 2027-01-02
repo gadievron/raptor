@@ -5,6 +5,7 @@
     "engine/coccinelle/tests/test_alloc_narrow_count_rule.py": "ddb12f1567aeaf4c10cca0ce4d879a297e66e21a26894a1b8c872562d994b27d",
     "engine/coccinelle/tests/test_atomic_check_then_act_rule.py": "cfb902f8df3274e6649441701d8b5120edfc40f4bd9c77aba8d0c4d7a41c3e99",
     "engine/coccinelle/tests/test_chroot_no_chdir_rule.py": "1244a9b3684a9bbc714c1664b3e4ced33d267bdaae1c0b7451b67669e80b94ed",
+    "engine/coccinelle/tests/test_copy_size_swap_rule.py": "ebebae670337555c6d2750ce3ab997c0062eab0bc43aa0ddaf99515576c76baf",
     "engine/coccinelle/tests/test_copy_to_user_uninit_rule.py": "ccf59f42d2aa002945701be40587846ebb260f4e1d3c6494a5ee55605cbf2830",
     "engine/coccinelle/tests/test_copy_user_size_mismatch_rule.py": "5059312153914aef05b44b901e4c109ffcde4be7392a78091e119edfcf805912",
     "engine/coccinelle/tests/test_dead_memset_free_rule.py": "0e884b99396c7aec549d138eeab3d09d471db5ed7c2ee95e669397197e9ffa74",
@@ -336,6 +337,96 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the checker 45 seconds to read the earlier directory change sample. Compare its output with the test's expected results."
+    },
+    {
+      "index": 7647,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_memcpy_literal_size_not_flagged",
+      "signature": "6e79d0a50467f82c4528dc9343fac137700a11167a0bdfa7b4f7b012d7ed6e14",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the memcpy() sample with a fixed number as the size. Compare the matches with the expected result."
+    },
+    {
+      "index": 7648,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_memcpy_sizeof_dst_not_flagged",
+      "signature": "0b75587743e7ea51278c75d72e089e42af9ce352e636b791d3459437efc811c7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the memcpy() sample that uses the size of the destination. Compare the matches with the expected result."
+    },
+    {
+      "index": 7649,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_memcpy_sizeof_src_flagged",
+      "signature": "06c550b44ac339d0f5556bead2736fbaafd8da8bdbd573942682465af081441c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the memcpy() sample that uses the size of the source. Compare the matches with the expected result."
+    },
+    {
+      "index": 7650,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_memmove_sizeof_src_flagged",
+      "signature": "cfaa00ad93a6a361bfff7d96bbab3dc042c6fd303f2af9ec6a045b1e4efd0100",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the memmove() sample that uses the size of the source. Compare the matches with the expected result."
+    },
+    {
+      "index": 7651,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_multiple_copies_both_flagged",
+      "signature": "e7740ca593cce7193fc433b6d60b406dbb00f93f0b2e7a3cf4ba8ba88a53e4f4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the sample with two copies that both use the size of the source. Compare the matches with the expected result."
+    },
+    {
+      "index": 7652,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_strncpy_same_buffer_not_flagged",
+      "signature": "53880f0cfdb9e959709b983e193196387f91273ab0a2e11af95d72c26738a573",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strncpy() sample that copies from a parameter. Compare the matches with the expected result."
+    },
+    {
+      "index": 7653,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_strncpy_sizeof_deref_src_flagged",
+      "signature": "aba9f98f007a652f71a6f55261409cf2edb2d7cc95051ca97a7221bae58fd0ed",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strncpy() sample that uses the size of one source character. Compare the matches with the expected result."
+    },
+    {
+      "index": 7654,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_strncpy_sizeof_dst_not_flagged",
+      "signature": "efb0ce174d5bafeb094c2a2d66c94ba7b74f072454fa3f2f00eac145c0141ffa",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strncpy() sample that uses the size of the destination. Compare the matches with the expected result."
+    },
+    {
+      "index": 7655,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_strncpy_sizeof_src_flagged",
+      "signature": "39ac7254abe51b03e906c85f63fcf569adb7c0a4e6eae2040ea6e0adb8b6d2ba",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the strncpy() sample that uses the size of the source. Compare the matches with the expected result."
+    },
+    {
+      "index": 7656,
+      "path": "engine/coccinelle/tests/test_copy_size_swap_rule.py",
+      "scope": "TestCopySizeSwap.test_struct_member_copy",
+      "signature": "0ea2ca1981f21ab7e6dae0c7685f60086716da100fd214ddb73c316890663753",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Give the checker two minutes to read the sample that copies between two fields of a struct. Compare the matches with the expected result."
     },
     {
       "index": 4320,
