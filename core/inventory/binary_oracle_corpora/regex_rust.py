@@ -385,6 +385,24 @@ def _build_demangle_map(binary: Path) -> dict[str, str]:
     return mapping
 
 
+def _filt_names(names: set[str]) -> dict[str, str]:
+    """Demangle *names* with one c++filt call; empty if that fails."""
+    ordered = sorted(names)
+    if not ordered:
+        return {}
+    try:
+        proc = run_tool(["c++filt"], reads=(), input_text="\n".join(ordered) + "\n",
+                        check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("regex-rust: c++filt failed: %s", exc)
+        return {}
+    lines = proc.stdout.split("\n")[:-1]
+    if proc.returncode != 0 or len(lines) != len(ordered):
+        logger.warning("regex-rust: c++filt returned %d names for %d", len(lines), len(ordered))
+        return {}
+    return {name: line.strip() or name for name, line in zip(ordered, lines, strict=True)}
+
+
 def _liveness_from_llvm_cov(
     binary: Path, profdata: Path,
 ) -> tuple[set[str], set[str]]:
@@ -413,6 +431,9 @@ def _liveness_from_llvm_cov(
 
     fns = blocks[0].get("functions") or []
     demangle_map = _build_demangle_map(binary)
+    # c++filt for what nm did not catch (auto-mode handles v0).
+    demangle_map.update(_filt_names(
+        {fn.get("name") or "" for fn in fns} - demangle_map.keys() - {""}))
 
     live: set[str] = set()
     candidates: set[str] = set()
@@ -420,18 +441,7 @@ def _liveness_from_llvm_cov(
         mangled = fn.get("name") or ""
         if not mangled:
             continue
-        # nm-map first; c++filt fallback (auto-mode handles v0, no-op on
-        # legacy Rust which nm did catch).
-        demangled = demangle_map.get(mangled)
-        if demangled is None:
-            try:
-                proc = run_tool(
-                    ["c++filt"], reads=(), input_text=mangled,
-                    check=False, timeout=5,
-                )
-                demangled = proc.stdout.strip() or mangled
-            except (OSError, subprocess.TimeoutExpired):
-                demangled = mangled
+        demangled = demangle_map.get(mangled) or mangled
         # ``_qualified_from_demangled`` now applies BOTH the Rust
         # impl-block bracket strip AND the crate-hash strip internally
         # (both promoted from this driver after the Inc 3g regex
