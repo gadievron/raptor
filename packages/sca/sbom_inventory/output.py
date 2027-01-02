@@ -51,6 +51,7 @@ def record_chunks(inventory, records, *, jsonl=False):
 
     if not jsonl:
         yield '{"format":"raptor-sbom-selected-records","schema_version":1,"source_sha256":' + json.dumps(inventory.source_sha256) + ',"selection_only":true,"records":['
+    encode = json.JSONEncoder(ensure_ascii=True, allow_nan=False, default=fallback).encode
     for index, row in enumerate(records):
         value = project(row)
         if jsonl:
@@ -58,7 +59,7 @@ def record_chunks(inventory, records, *, jsonl=False):
                      "source_sha256": inventory.source_sha256, "selection_only": True, "record": value}
         elif index:
             yield ','
-        yield json.dumps(value, ensure_ascii=True, allow_nan=False, default=fallback)
+        yield encode(value)
         if jsonl:
             yield '\n'
     if not jsonl:
