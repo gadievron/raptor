@@ -359,11 +359,15 @@ def collect_cargo_notices(lock, fetch, header_reader=None):
     if len(keys) != len(set(keys)):
         raise ValueError("duplicate locked Cargo identity")
     rows, contents = [], {}
+    notice_bytes = 0
     with ThreadPoolExecutor(max_workers=4) as workers:
         for row, texts in workers.map(lambda package: _candidate(package, fetch, header_reader), external):
             rows.append(row)
-            contents.update({"LICENSE-" + sha + ".txt": body for sha, body in texts.items()})
-            if sum(map(len, contents.values())) > MAX_NOTICE_TOTAL:
+            for sha, body in texts.items():
+                filename = "LICENSE-" + sha + ".txt"
+                notice_bytes += len(body) - len(contents.get(filename, b""))
+                contents[filename] = body
+            if notice_bytes > MAX_NOTICE_TOTAL:
                 raise ValueError("Cargo notices exceed aggregate text budget")
     inventory = {"format": "raptor-cargo-source-inventory", "version": 1,
                  "lock_sha256": hashlib.sha256(lock).hexdigest(), "packages": rows,

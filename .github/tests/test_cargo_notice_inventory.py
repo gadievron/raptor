@@ -261,3 +261,31 @@ def test_archive_splits_combined_licences_once(monkeypatch):
         "MIT.txt": b"first", "sub/ISC.txt": b"second",
     }
     assert expressions == ["MIT OR Apache-2.0 ISC"]
+
+
+def test_notice_budget_counts_new_and_replaced_texts(monkeypatch):
+    sizes = []
+
+    class Notice(bytes):
+        def __len__(self):
+            sizes.append(self)
+            return super().__len__()
+
+    def candidate(package, fetch, header_reader):
+        index = int(package["name"])
+        key = str(index % 5) * 64
+        return {"status": "notice_candidates_captured"}, {key: Notice(b"ab" if index == 5 else b"a")}
+
+    lock = "".join(
+        f'[[package]]\nname="{index}"\nversion="1"\nsource="fixture"\n'
+        for index in range(7)
+    ).encode()
+    monkeypatch.setattr(tool, "_candidate", candidate)
+    monkeypatch.setattr(tool, "MAX_NOTICE_TOTAL", 6)
+    result = tool.collect_cargo_notices(lock, None)
+    assert list(result.contents.values()) == [b"ab", b"a", b"a", b"a", b"a"]
+    assert len(sizes) <= 2 * 7
+
+    monkeypatch.setattr(tool, "MAX_NOTICE_TOTAL", 5)
+    with pytest.raises(ValueError, match="aggregate"):
+        tool.collect_cargo_notices(lock, None)
