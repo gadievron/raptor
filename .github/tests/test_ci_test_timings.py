@@ -31,6 +31,12 @@ assert Path(scope.__file__).resolve() == SCRIPTS / 'test_scope.py'
 assert timings.batch_matrix is scope.batch_matrix
 
 
+@pytest.fixture(autouse=True)
+def _default_timing_sources(monkeypatch):
+    # Only tests exercising scheduled backfill should opt into it.
+    monkeypatch.delenv("FULL_TIMING_EVENT", raising=False)
+
+
 @pytest.fixture
 def selected(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -142,13 +148,36 @@ def test_main_keeps_exact_selection_and_input_matrix(tmp_path, monkeypatch, sele
     assert matrix.read_bytes() == before
 
 
-def test_no_timings_leaves_scope_output_unmodified(tmp_path, monkeypatch, selected):
+@pytest.mark.parametrize("empty_downloads", [False, True], ids=["no-timings", "empty-downloads"])
+def test_no_timings_leaves_scope_output_unmodified(tmp_path, monkeypatch, selected, empty_downloads):
     matrix, output = configure(tmp_path, monkeypatch, selected)
     before = matrix.read_bytes()
-    monkeypatch.setattr(timings, "download_timings", lambda *args: {})
+    sources = []
+    downloads = []
+
+    def gh(*args, **kwargs):
+        if args[0] == "api":
+            sources.append(args[-1])
+            return json.dumps({"workflow_runs": [{"id": len(sources)}]})
+        assert args[:2] == ("run", "download")
+        downloads.append(args[2])
+        return ""
+
+    if empty_downloads:
+        monkeypatch.setenv("FULL_TIMING_EVENT", "schedule")
+        monkeypatch.setattr(timings, "_gh", gh)
+    else:
+        monkeypatch.setattr(timings, "download_timings", lambda *args: {})
     assert timings.main() == 0
     assert not output.exists()
     assert matrix.read_bytes() == before
+    assert not (tmp_path / "test_durations.json").exists()
+    if empty_downloads:
+        assert len(sources) == 3
+        assert "tests.yml/runs" in sources[0] and "event=push" in sources[0]
+        assert "tests.yml/runs" in sources[1] and "event=schedule" in sources[1]
+        assert "nightly_shuffled.yml/runs" in sources[2]
+        assert downloads == ["1", "2", "3"]
 
 
 def test_inventory_mismatch_cannot_publish_a_narrowed_matrix(tmp_path, monkeypatch, selected):
