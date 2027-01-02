@@ -216,7 +216,7 @@ def _sandbox_state_guard(_process_pin_state):
     state_names = [
         # CLI overrides
         "_cli_sandbox_disabled", "_cli_sandbox_profile",
-        "_cli_sandbox_disable_consent",
+        "_cli_sandbox_disable_consent", "_cli_sandbox_exploits_bare",
         "_cli_sandbox_audit", "_cli_sandbox_audit_verbose",
         "_cli_sandbox_audit_budget",
         "_cli_sandbox_readable_paths", "_cli_sandbox_tool_paths",

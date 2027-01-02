@@ -142,14 +142,16 @@ class TestSession:
         supervisor.write_text(
             "import subprocess, sys\n"
             "sys.exit(subprocess.call(sys.argv[sys.argv.index('--') + 1:]))\n")
+        # A shell keeps the name that it is started with. Python on macOS starts
+        # another program of its own, which is then called Python.
         claude = tmp_path / "claude"
-        claude.symlink_to(sys.executable)
+        claude.symlink_to("/bin/bash")
         ask = ("import sys; sys.path.insert(0, sys.argv[1])\n"
                "from core.sandbox import disable_consent as dc\n"
                "print(dc.resolve_disable_consent())")
-        front_end = "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))"
+        front_end = '"$@"; exit $?'
         done = subprocess.run(
-            [sys.executable, str(supervisor), *options, "--", str(claude), "-c", front_end,
+            [sys.executable, str(supervisor), *options, "--", str(claude), "-c", front_end, "claude",
              sys.executable, "-c", ask, str(REPO_ROOT)],
             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                  "PYTHONPATH": os.pathsep.join(filter(None, sys.path))},
@@ -235,6 +237,7 @@ class TestBesideKeys:
         assert result.sandbox_info["disable_consent"] == "user"
 
     @pytest.mark.fresh_process
+    @pytest.mark.skipif(sys.platform != "linux", reason="this key check exists on Linux only")
     def test_disabled_keyword_alone_is_still_refused(self):
         from core.sandbox.errors import LiveKeyModeRefused
         with pytest.raises(LiveKeyModeRefused):
@@ -247,9 +250,12 @@ class TestBesideKeys:
         set_cli_profile("none")
         work = tmp_path / "work"
         work.mkdir()
-        result = run_untrusted(
-            ["/bin/sh", "-c", 'cat "$1" && echo READ', "sh", str(self.config)],
-            output=str(work), keep_limits=keeps_exploits_contained(),
-            capture_output=True, text=True)
+        try:
+            result = run_untrusted(
+                ["/bin/sh", "-c", 'cat "$1" && echo READ', "sh", str(self.config)],
+                output=str(work), keep_limits=keeps_exploits_contained(),
+                capture_output=True, text=True)
+        except SandboxSetupError:
+            return  # This machine cannot contain it, so it did not start.
         assert "READ" not in result.stdout
         assert "models" not in result.stdout

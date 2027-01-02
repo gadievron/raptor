@@ -1013,9 +1013,12 @@ class TestPropagation:
         """Worker-inherit: the /agentic sandbox passthrough re-emits
         --sandbox-floor on worker command lines (same structural-drift
         defense as test_audit_propagation.py)."""
+        from core.sandbox import options_for_workers
         src = (_REPO_ROOT / "raptor_agentic.py").read_text()
-        assert "--sandbox-floor" in src
-        assert 'getattr(args, "sandbox_floor"' in src
+        assert "sandbox_passthrough = options_for_workers()" in src
+        state._cli_sandbox_floor = "landlock"
+        options = options_for_workers()
+        assert options[options.index("--sandbox-floor") + 1] == "landlock"
 
     @pytest.mark.parametrize("entry", [
         "raptor_agentic.py", "raptor_codeql.py", "raptor_fuzzing.py",
