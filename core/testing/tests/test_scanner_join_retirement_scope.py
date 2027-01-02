@@ -86,7 +86,7 @@ def probe(tmp_path, method, submit_error=None):
                 real.shutdown(pool, wait=True)
                 assert all(not worker.is_alive() for worker in pool._threads)
 
-def invoke(case, method, capsys):
+def _invoke(case, method, capsys):
     if method == 'test_stage_exception_demoted_no_abort':
         getattr(case, method)(capsys)
     else:
@@ -118,7 +118,7 @@ def test_actual_join_fixture_retires_worker(tmp_path, capsys, method, phase):
             expected = (pytest.raises(error, match=message)
                         if phase != 'normal' else nullcontext())
             with expected:
-                invoke(case, method, capsys)
+                _invoke(case, method, capsys)
             assert len(pools) == 1
             pool = pools[0]
             assert pool.waits == [True]
