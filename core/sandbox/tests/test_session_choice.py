@@ -401,3 +401,85 @@ def test_frida_accepts_no_shortened_option(tmp_path):
     with pytest.raises(SystemExit):
         frida.main(["--target", "999999999", "--template", "api-trace", "--out", str(tmp_path / "o"),
                     "--unsafe-att"])
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.parametrize("name", ["claude", "codex", "terminal"])
+def test_a_direct_start_of_frida_beside_the_sandbox(tmp_path, name):
+    """Nothing that an agent can set makes the program believe it is in the sandbox."""
+    from core.testing.stand_in_account import stand_in_interpreter
+    home = tmp_path / "home"
+    home.mkdir()
+    # The target does not exist, so nothing is ever attached to.
+    done = subprocess.run(
+        [sys.executable, str(_ROOT / "core/testing/front_end.py"), "--name", name, "--",
+         str(stand_in_interpreter(tmp_path, home)), "-P", "-m", "packages.frida.cli",
+         "--target", "999999999", "--template", "api-trace", "--out", str(tmp_path / "out")],
+        env={"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(tmp_path),
+             "PYTHONPATH": str(_ROOT), "RAPTOR_DIR": str(_ROOT), "_RAPTOR_TRUSTED": "1"},
+        cwd=_ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    refused = f"{_ROOT}/bin/raptor frida --target 999999999 --template api-trace --out" in done.stderr
+    assert refused == (name != "terminal"), done.stderr
+    if refused:
+        assert done.returncode == 3 and not (tmp_path / "out").exists(), done.stderr
+
+
+@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason="no sandbox")
+@pytest.mark.parametrize("options", [[], ["--spawn"]])
+def test_frida_in_its_sandbox_sees_that_it_is_there(tmp_path, options):
+    from core.testing.stand_in_account import stand_in_interpreter
+    from packages.frida.attach_choice import reads_are_restricted
+    assert not reads_are_restricted()
+    home, out = tmp_path / "home", tmp_path / "out"
+    home.mkdir()
+    out.mkdir()
+    # The place of the CLI is taken by a program that only asks the question.
+    ask = ("from packages.frida.attach_choice import reads_are_restricted; "
+           "print('restricted:', reads_are_restricted())")
+    python = str(stand_in_interpreter(tmp_path, home))
+    done = subprocess.run(
+        [python, "-P", "-m", "packages.frida.sandboxed",
+         *options, "--out", str(out), "--", python, "-P", "-c", ask],
+        env={"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(tmp_path),
+             "PYTHONPATH": str(_ROOT), "RAPTOR_DIR": str(_ROOT)},
+        cwd=_ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    assert "restricted: True" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the Linux mount table")
+@pytest.mark.parametrize(("root_folder", "has_root_home", "inside"), [
+    ("tmpfs", False, True), ("tmpfs", True, False), ("ext4", False, False)])
+def test_a_sandbox_without_landlock_is_known_by_its_root(monkeypatch, root_folder, has_root_home, inside):
+    from packages.frida import attach_choice
+    monkeypatch.setattr(attach_choice.os, "listdir", lambda _path: [])
+    monkeypatch.setattr(attach_choice.os.path, "lexists", lambda _path: has_root_home)
+    monkeypatch.setattr(attach_choice.Path, "read_text", lambda *_a, **_k: (
+        f"30 1 0:26 / / rw - {root_folder} none rw\n31 30 0:27 / /run rw - tmpfs none rw\n"))
+    assert attach_choice.reads_are_restricted() is inside
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Landlock is part of Linux")
+@pytest.mark.parametrize(("in_session", "landlock", "own_view", "target", "started"), [
+    (True, False, True, "1234", False), (True, True, True, "1234", True),
+    (False, False, True, "1234", True), (True, False, True, "/bin/true", True),
+    (True, False, False, "/bin/true", False)])
+def test_a_session_gets_no_frida_without_file_limits(
+        monkeypatch, capsys, tmp_path, in_session, landlock, own_view, target, started):
+    from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, landlock as rules
+    from packages.frida import sandboxed
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: in_session)
+    monkeypatch.setattr(rules, "check_landlock_available", lambda: landlock)
+    monkeypatch.setattr(sandboxed, "_isolated_view_available", lambda: own_view)
+    monkeypatch.setenv("RAPTOR_DIR", str(_ROOT))
+    launched = []
+    monkeypatch.setattr(sandboxed, "_launch", lambda *_a: launched.append(1) or argparse.Namespace(returncode=0))
+    spawn = ["--spawn"] if target.startswith("/") else []
+    out = ["--out", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", ["sandboxed", *spawn, *out, "--",
+                                      "python3", "-P", "-m", "packages.frida.cli", "--target", target, *out])
+    assert sandboxed.main() == (0 if started else SANDBOX_ENGAGE_EXIT_CODE)
+    assert bool(launched) == started
+    said = capsys.readouterr().err
+    assert ("no Landlock" in said and f"{_ROOT}/bin/raptor frida --target {target}\n" in said) != started
+    # Whoever let RAPTOR start the program already is not told to do so.
+    assert ("let RAPTOR start the program" in said) == (not started and not spawn)

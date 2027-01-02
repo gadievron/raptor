@@ -28,6 +28,10 @@ from core.security.env_sanitisation import safe_subprocess_env
 
 log = get_logger("frida.active")
 
+_BESIDE_TARGET = (
+    "from core.startup.config_folder import at_process_start; at_process_start(); "
+    "from packages.frida.cli import main; raise SystemExit(main())")
+
 __all__ = ["auto_observe", "observe_paired", "observe_target", "watch_sinks"]
 
 _STALENESS_THRESHOLD_S = 3600.0
@@ -42,7 +46,7 @@ _STALENESS_THRESHOLD_S = 3600.0
 _MAX_STDOUT_CAPTURE = 10 * 1024 * 1024  # 10MB cap on captured output
 
 
-def _safe_env() -> dict[str, str]:
+def _safe_env(*, wrapper: bool = True) -> dict[str, str]:
     """Frida-CLI subprocess environment.
 
     Sanitised base from the shared fail-closed helper
@@ -67,7 +71,10 @@ def _safe_env() -> dict[str, str]:
         env.pop("CLAUDECODE", None)
     raptor_root = str(raptor_dir())
     env["RAPTOR_DIR"] = raptor_root
-    env["CLAUDECODE"] = "1"
+    if wrapper:
+        # Its mark for a start by RAPTOR. CLAUDECODE would say that an agent
+        # session started it, which has fewer choices than the user.
+        env["_RAPTOR_TRUSTED"] = "1"
     env["PYTHONPATH"] = raptor_root
     return env
 
@@ -371,8 +378,10 @@ def observe_paired(
     target_binary = Path(target_cmd[0])
     target_name = target_binary.name[:15]  # TASK_COMM_LEN truncation
 
+    # The coordinator puts Frida beside the target, in a sandbox that leaves
+    # reads alone. The module itself refuses such a start in an agent session.
     frida_cmd = [
-        sys.executable, "-P", "-m", "packages.frida.cli",
+        sys.executable, "-P", "-c", _BESIDE_TARGET,
         "--target", target_name,
         "--template", template,
         "--duration", str(max(1, int(duration_sec))),
@@ -415,7 +424,7 @@ def observe_paired(
         "wait_listen_timeout_s": wait_timeout_s,
     }
 
-    env = _safe_env()
+    env = _safe_env(wrapper=False)
 
     log.info("launching paired observation via netns coordinator: "
              "target=%s, template=%s", target_name, template)

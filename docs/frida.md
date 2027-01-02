@@ -642,12 +642,13 @@ simple query without report output.
 |---------|-------------|
 | `frida: run failed: ptrace denied` (Linux) | `kernel.yama.ptrace_scope` >= 1; relax via `sysctl` or attach as the target's owning user. |
 | `Frida runs in a sandbox and may not attach to a process outside it` (Linux) | A local process lies outside the sandbox. With a models config or signing key the sandbox does not start at all for such a target. Let RAPTOR start the program (`--target /path/to/program`), or use `--unsafe-attach`: Frida and the hook script then run without a sandbox and can use your files, keys and network as you can. In an agent session, run the command shown in your own terminal. |
+| `This kernel has no Landlock, so for this target the sandbox cannot limit which files Frida and the hook script use` (Linux, for example WSL) | In an agent session RAPTOR does not start Frida without file limits. Let RAPTOR start the program (`--target /path/to/program`), or run the command shown in your own terminal. |
 | `frida: run failed: ... task_for_pid` (macOS) | System process or hardened target; needs SIP-disabled or signed binary entitlement. |
 | `Failed to enumerate processes: unable to connect to remote frida-server` | frida-server bound to localhost only -- re-launch with `-l 0.0.0.0:27042` or SSH-forward 27042. |
 | `failed to enumerate processes: timeout` | Network filter/firewall between host and target. |
 | Empty `events.jsonl` | Script did not hook anything that fired during the window; raise `--duration` or check `metadata.json` for an error. |
 | `PermissionDeniedError: unable to access executable at ...` (wrapper spawn) | The sandbox read allowlist does not cover the target's path — the wrapper grants the `--target` file's directory automatically; if you see this, the target argument is likely not the real binary path (symlink chain outside the granted tree, or a name that shadows a file). |
-| `Error sending credentials` / `ProcessNotRespondingError: unexpected early end-of-stream` (wrapper spawn) | Frida's agent-injection channel blocked by the sandbox on this host. Pre-flight the target with the raw CLI (`python3 -m packages.frida.cli ...`) to distinguish sandbox friction from a target problem. |
+| `Error sending credentials` / `ProcessNotRespondingError: unexpected early end-of-stream` (wrapper spawn) | Frida's agent-injection channel blocked by the sandbox on this host. In your own terminal, pre-flight the target with the raw CLI (`python3 -m packages.frida.cli ...`), which has no sandbox and is refused in an agent session, to distinguish sandbox friction from a target problem. |
 | frida-server killed by SELinux (Android-flavoured Linux) | Run `setenforce 0` while researching, or label the binary appropriately. |
 | No provisioning profile / arch mismatch (macOS) | Old Intel frida-server binary on Apple Silicon; match host and target architectures. |
 

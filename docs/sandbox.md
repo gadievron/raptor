@@ -477,7 +477,8 @@ the command for you to run in your own terminal:
   Deleting or renaming such a project, or importing over it, is refused too;
 * `--sandbox` with `network-only`, `target_run`, `frida` or `chromium`.
   RAPTOR's own commands for Frida and the browser still use their profiles;
-* `--unsafe-attach` of `/frida` and `/binary`, which runs Frida without a sandbox;
+* `--unsafe-attach` of `/frida` and `/binary`, which runs Frida without a sandbox, and a
+  direct start of `python3 -m packages.frida.cli`, which does the same;
 * `--allow-unsandboxed-chromium` of `/web`;
 * `bin/raptor wsl-consent grant`.
 

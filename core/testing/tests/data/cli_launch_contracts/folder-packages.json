@@ -142,7 +142,7 @@
     "packages/exploitability_validation/tests/test_validate_pipeline_e2e.py": "72795b89f5cc7d30f4f2bd4bcfa0ee95bc749e7f14030a7ddc4221648e3362a4",
     "packages/exploitability_validation/tests/test_witness_helper_floor.py": "1662829d474d4779be2a5d0dcc22cf3680b2d67db1c4251dbd5f3037e65f8cc0",
     "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py": "c9cab86deb4172aab111bff9616d901dc6ca747337f4a13f4c64238efa27a6c2",
-    "packages/frida/tests/test_e2e_live.py": "783583f7c7b2fc8e7096f8bbce452e7564a840bfe3453521c6ad38d4494ba075",
+    "packages/frida/tests/test_e2e_live.py": "0f23dc789122ad41ec15b7cfacbae99bf69d15de94cf45813945579c5feb5e13",
     "packages/frida/tests/test_enrich_context_map_shim.py": "db7489ccb53345249ac2f7cc7f0fca1cf1450099a2e0432ba3880bad368b5e64",
     "packages/frida/tests/test_memory_scan_runtime.py": "76bd3595c960b922c95dc13165fb527a76840e28958bed372b491ffab7e6c55d",
     "packages/frida/tests/test_runner.py": "947e70e3a51cefc64e6e05075c93d07f8b53a5e99bb203c7e9f1d7d0c6a0549a",
@@ -6345,7 +6345,7 @@
       "purpose": "Give GCC 30 seconds to build the local program used by the command tests."
     },
     {
-      "index": 7676,
+      "index": 7678,
       "path": "packages/frida/tests/test_e2e_live.py",
       "scope": "TestWrapperLiveE2E.test_refused_attach_says_why_and_what_to_do",
       "signature": "3736e1eec03f7f23cedad6f81a3499e8237e52705179615f5eecd187c0bf11d2",
@@ -6354,7 +6354,7 @@
       "purpose": "Run the Frida command on a process outside its sandbox and check that the refusal gives the reason and the command to use."
     },
     {
-      "index": 7677,
+      "index": 7679,
       "path": "packages/frida/tests/test_e2e_live.py",
       "scope": "TestWrapperLiveE2E.test_refused_attach_says_why_and_what_to_do",
       "signature": "ec4fb562f303786b03a7dfe034e0e5c5926b532ad12f21a803fe26bdd8d48d22",

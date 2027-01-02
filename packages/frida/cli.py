@@ -278,4 +278,5 @@ def _maybe_harvest_seeds(out_dir: Path) -> None:
 if __name__ == "__main__":
     from core.startup.config_folder import at_process_start
     at_process_start()
-    raise SystemExit(main())
+    from packages.frida.attach_choice import direct_start_refused
+    raise SystemExit(3 if direct_start_refused(sys.argv[1:]) else main())

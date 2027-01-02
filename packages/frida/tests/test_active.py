@@ -105,7 +105,8 @@ class TestSafeEnv:
         monkeypatch.setenv("RAPTOR_DIR", "/opt/raptor")
         env = _safe_env()
         assert env["RAPTOR_DIR"] == "/opt/raptor"
-        assert env["CLAUDECODE"] == "1"
+        assert env["_RAPTOR_TRUSTED"] == "1"
+        assert "CLAUDECODE" not in env  # That would claim an agent session.
         assert env["PYTHONPATH"] == "/opt/raptor"
 
     def test_does_not_leak_sensitive_vars(self, monkeypatch):

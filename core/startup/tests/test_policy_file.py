@@ -117,6 +117,34 @@ class TestFullSandbox:
         assert state._cli_sandbox_floor is None
         assert not state._cli_sandbox_audit
 
+    @pytest.mark.linux_native  # The simulated Mac has no module for its proxy settings.
+    def test_frida_and_the_browser_keep_their_sandbox(self, files, monkeypatch, capsys):
+        from core.sandbox import session_choice
+        from packages.frida import attach_choice
+        from packages.web import scanner
+        monkeypatch.setattr(session_choice, "in_session", lambda: False)
+        said = f'{files[0]} says minimum_sandbox = "full"'
+        assert attach_choice.refused(["--target", "1", "--unsafe-attach"])
+        assert said in capsys.readouterr().err
+        monkeypatch.setattr(attach_choice, "reads_are_restricted", lambda: False)
+        assert attach_choice.direct_start_refused(["--target", "1"])
+        assert said in capsys.readouterr().err
+        monkeypatch.setattr(sys, "argv", ["scanner.py", "--url", "https://target.invalid", "--browser",
+                                          "--allow-unsandboxed-chromium"])
+        with pytest.raises(SystemExit) as stopped:
+            scanner.main()
+        assert stopped.value.code == 2
+        assert said in capsys.readouterr().err
+
+    @pytest.mark.parametrize("flags", [
+        ["--no-sandbox"], ["--sandbox", "none"], ["--sandbox", "debug"], ["--sandbox", "full", "--audit"]])
+    def test_the_dependency_scan_follows_it_too(self, files, tmp_path, capsys, flags):
+        from packages.sca import agent
+        with pytest.raises(SystemExit) as stopped:
+            agent.main(["--repo", str(tmp_path), "--out", str(tmp_path / "out"), "--offline", *flags])
+        assert stopped.value.code == 2
+        assert f'{files[0]} says minimum_sandbox = "full"' in capsys.readouterr().err
+
     def test_stricter_options_still_work(self):
         _apply("--sandbox", "strict")
         assert state._cli_sandbox_profile == "strict"

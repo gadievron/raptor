@@ -78,7 +78,7 @@ def _run_side(binary: Path, script_path: Path, side_dir: Path,
     # launch (active._safe_env): even inside the sandbox the spawned
     # target must not read operator credentials via getenv. _safe_env
     # keeps RAPTOR_DIR/PYTHONPATH (wrapper + CLI imports) and the
-    # CLAUDECODE dispatch trust marker the wrapper checks.
+    # trust marker that the wrapper checks.
     from packages.frida.active import _safe_env
     env = _safe_env()
     libexec = Path(os.environ["RAPTOR_DIR"]) / "libexec" / "raptor-frida"

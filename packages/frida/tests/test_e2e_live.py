@@ -80,7 +80,8 @@ def run_dir(tmp_path):
 
 def _run_frida_cli(binary: Path, run_dir: Path, duration: int = 3,
                    template: str = "api-trace") -> int:
-    """Run the frida CLI in spawn mode via the packages.frida.cli module."""
+    """Run the frida CLI in spawn mode, beside the sandbox."""
+    from packages.frida.active import _BESIDE_TARGET
     env = os.environ.copy()
     env["RAPTOR_DIR"] = str(RAPTOR_DIR)
     env["PYTHONPATH"] = str(RAPTOR_DIR)
@@ -91,7 +92,7 @@ def _run_frida_cli(binary: Path, run_dir: Path, duration: int = 3,
         pytest.skip("cannot find frida-python interpreter")
 
     cmd = [
-        frida_python, "-m", "packages.frida.cli",
+        frida_python, "-c", _BESIDE_TARGET,
         "--target", str(binary),
         "--template", template,
         "--duration", str(duration),

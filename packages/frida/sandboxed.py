@@ -218,6 +218,15 @@ def main() -> int:
                *(f"{name}={env[name]}" for name in ("RAPTOR_DIR", "PYTHONPATH")
                  if name in env),
                *cmd]
+    elif _files_open_to_a_session():
+        print("raptor-frida: This kernel has no Landlock, so for this target the sandbox cannot "
+              "limit which files Frida and the hook script use. In an agent session RAPTOR does "
+              "not accept that.\n"
+              + ("" if spawn_mode else
+                 "  If you can, let RAPTOR start the program: --target /path/to/program\n")
+              + "  To run it as it is, use your own terminal, outside the agent session:\n"
+              f"    {_raptor_command(cmd)}", file=sys.stderr)
+        return SANDBOX_ENGAGE_EXIT_CODE
     local_attach = not (spawn_mode or remote or "--usb" in cmd)
     streams, relays = _relay_terminal_output()
     try:
@@ -242,6 +251,31 @@ def main() -> int:
     return result.returncode
 
 
+def _files_open_to_a_session() -> bool:
+    """Whether an agent session asks for a sandbox that cannot limit files.
+
+    Only for a sandbox that keeps the computer's own view of files and
+    processes. There Landlock alone limits files.
+    """
+    if sys.platform != "linux":
+        return False
+    from core.sandbox.landlock import check_landlock_available
+    from core.security.operator_folders import in_agent_session
+    return not check_landlock_available() and in_agent_session()
+
+
+def _raptor_command(cmd: list[str], *extra: str) -> str:
+    """The user's ``raptor frida`` command for the CLI command *cmd*."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    options = cmd[cmd.index("packages.frida.cli") + 1:]
+    if "--out" in options:  # Added by the wrapper. A new run gets a folder of its own.
+        at = options.index("--out")
+        del options[at:at + 2]
+    command = shlex.join([str(Path(__file__).resolve().parents[2] / "bin" / "raptor"),
+                          "frida", *extra, *options])
+    return sanitise_for_terminal(command, max_len=8000)
+
+
 def _sandbox_kept_from_attaching(out_dir: str) -> bool:
     """Whether the record of the run says that Frida had no right to attach."""
     from core.json import load_json
@@ -259,15 +293,8 @@ def _sandbox_kept_from_attaching(out_dir: str) -> bool:
 
 def _attach_advice(cmd: list[str]) -> str:
     """What the user can do instead of a local attach in the sandbox."""
-    from core.security.log_sanitisation import sanitise_for_terminal
     from core.security.operator_folders import in_agent_session
     from .platform import _linux_ptrace_scope
-    options = cmd[cmd.index("packages.frida.cli") + 1:]
-    if "--out" in options:  # Added by the wrapper. A new run gets a folder of its own.
-        at = options.index("--out")
-        del options[at:at + 2]
-    command = shlex.join([str(Path(__file__).resolve().parents[2] / "bin" / "raptor"),
-                          "frida", "--unsafe-attach", *options])
     where = ("run this in your own terminal, outside the agent session" if in_agent_session()
              else "run")
     lines = [
@@ -275,7 +302,7 @@ def _attach_advice(cmd: list[str]) -> str:
         "  --unsafe-attach attaches without a sandbox. Frida and the hook script can then "
         "use your files, keys and network as you can.",
         f"  To do that, {where}:",
-        f"    {sanitise_for_terminal(command, max_len=8000)}"]
+        f"    {_raptor_command(cmd, '--unsafe-attach')}"]
     scope = _linux_ptrace_scope()
     if scope in (1, 2):
         lines.append(
