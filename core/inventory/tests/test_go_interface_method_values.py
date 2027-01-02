@@ -12,7 +12,7 @@ def indexes():
         yield
 
 
-def inventory(tmp_path, parameter, body, result="", types="type Runner interface{Run()}"):
+def _inventory(tmp_path, parameter, body, result="", types="type Runner interface{Run()}"):
     pytest.importorskip("tree_sitter_go")
     root = tmp_path / "source"
     root.mkdir()
@@ -28,7 +28,7 @@ def inventory(tmp_path, parameter, body, result="", types="type Runner interface
     ("callbacks := []func(){r.Run}; _ = callbacks", ""),
 ], ids=["return", "short", "var", "assignment", "composite"])
 def test_method_value_retains_uncertainty_without_call(tmp_path, body, result):
-    inv = inventory(tmp_path, "r Runner", body, result)
+    inv = _inventory(tmp_path, "r Runner", body, result)
     graph = inv["files"][0]["call_graph"]
     assert graph["quality_losses"]["interface_method_value"] == 1
     assert graph["calls"] == []
@@ -45,12 +45,12 @@ def test_method_value_retains_uncertainty_without_call(tmp_path, body, result):
     ("r Runner", "type Runner interface{Other()}"),
 ])
 def test_unknown_selector_or_scalar_field_does_not_mint_method_loss(tmp_path, parameter, types):
-    inv = inventory(tmp_path, parameter, "value := r.Run; _ = value", types=types)
+    inv = _inventory(tmp_path, parameter, "value := r.Run; _ = value", types=types)
     assert "interface_method_value" not in inv["files"][0]["call_graph"].get("quality_losses", {})
 
 
 def test_actual_method_call_is_not_a_method_value(tmp_path):
-    inv = inventory(tmp_path, "r Runner", "r.Run(); leaf()")
+    inv = _inventory(tmp_path, "r Runner", "r.Run(); leaf()")
     graph = inv["files"][0]["call_graph"]
     assert "interface_method_value" not in graph.get("quality_losses", {})
     assert len(graph["calls"]) == 2
@@ -63,14 +63,14 @@ def test_actual_method_call_is_not_a_method_value(tmp_path):
     "value := Runner.Run; _ = value",
 ])
 def test_rebinding_local_types_and_method_expressions_refuse_refinement(tmp_path, body):
-    inv = inventory(tmp_path, "r Runner", body)
+    inv = _inventory(tmp_path, "r Runner", body)
     assert "interface_method_value" not in inv["files"][0]["call_graph"].get("quality_losses", {})
 
 
 def test_method_value_loss_rebuilds_stale_cache(tmp_path):
     from copy import deepcopy
     from core.inventory import save_checklist
-    first = inventory(tmp_path, "r Runner", "return r.Run", "func()")
+    first = _inventory(tmp_path, "r Runner", "return r.Run", "func()")
     old = deepcopy(first)
     old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=9|", "|go-quality=5|")
     old["files"][0]["call_graph"]["quality_losses"].pop("interface_method_value")
