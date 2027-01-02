@@ -251,6 +251,14 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reviewed recipe"):
             self.refresh()
 
+    def test_release_files_builds_one_path_per_member(self):
+        files = [("package/LICENSE", b"notice"), ("package/lib/index.js", b"code")]
+        data = _archive_bytes(files)
+        with patch.object(REFRESH, "Path", wraps=Path) as member_path:
+            result = REFRESH.release_files(data)
+        self.assertEqual(list(result.items()), files)
+        self.assertEqual([call.args for call in member_path.call_args_list], [(name,) for name, _ in files])
+
     def test_unsafe_archive_members_are_rejected(self):
         for name in ["../LICENSE", "/package/LICENSE", "package/./LICENSE", "package//LICENSE"]:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unsafe"):

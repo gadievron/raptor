@@ -75,12 +75,13 @@ def release_files(data):
         for number, member in enumerate(archive):
             if number >= 50000:
                 raise ValueError("release contains too many entries")
-            parts = Path(member.name).parts
+            member_path = Path(member.name)
+            parts = member_path.parts
             if not parts or parts[0] != "package" or ".." in parts or member.name.startswith("/"):
                 raise ValueError("unsafe release path")
             if member.isdir():
                 continue
-            if (not member.isfile() or member.name in files or member.name != Path(member.name).as_posix()
+            if (not member.isfile() or member.name in files or member.name != member_path.as_posix()
                     or member.size > 64 * 1024 * 1024):
                 raise ValueError("unsafe or ambiguous release member")
             total += member.size
