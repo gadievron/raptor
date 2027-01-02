@@ -164,36 +164,78 @@ def test_matching_image_publication_wait_preserves_exact_identity_and_failures(t
     digest = 'sha256:' + 'a' * 64
     tools = tmp_path / 'owned-tools'
     tools.mkdir()
-    docker = tools / 'docker'
-    docker.write_text(r'''#!/bin/bash
-set -euo pipefail
-if [ "$1" = login ]; then
-  [ "$#" -eq 5 ] && [ "$2" = ghcr.io ] && [ "$3" = -u ] && [ "$4" = owned-actor ] && [ "$5" = --password-stdin ] || exit 99
-  owned_token="$(cat)"
-  [ "$owned_token" = owned-token ] || exit 99
-  printf 'login\n' >> "$OWNED_TRACE"
-  if [ "$OWNED_MODE" = login ]; then echo 'owned login refused' >&2; exit 17; fi
-  exit 0
-fi
-[ "$#" -eq 6 ] && [ "$1" = buildx ] && [ "$2" = imagetools ] && [ "$3" = inspect ] && [ "$4" = "$OWNED_TAG" ] && [ "$5" = --format ] && [ "$6" = '{{json .Manifest}}' ] || exit 99
-printf 'inspect %s\n' "$4" >> "$OWNED_TRACE"
-owned_count=0
-if [ -f "$OWNED_COUNT" ]; then owned_count="$(<"$OWNED_COUNT")"; fi
-owned_count=$((owned_count + 1))
-printf '%s' "$owned_count" > "$OWNED_COUNT"
-case "$OWNED_MODE" in
- auth) echo "ERROR: unauthorized: ${OWNED_TAG}: not found" >&2; exit 13 ;;
- registry) echo 'ERROR: owned TLS refusal' >&2; exit 29 ;;
- other-missing) echo 'ERROR: ghcr.io/owned/other:req-absent: not found' >&2; exit 31 ;;
- missing) echo "ERROR: ${OWNED_TAG}: not found" >&2; exit 7 ;;
- late) if [ "$owned_count" -le 2 ]; then echo "ERROR: ${OWNED_TAG}: not found" >&2; exit 7; fi ;;
- bad-digest) printf '{"digest":"sha256:invalid"}\n'; exit 0 ;;
- bad-json) printf 'not-json\n'; exit 0 ;;
-esac
-printf '{"digest":"%s"}\n' "$OWNED_DIGEST"
+    # Run the simulated commands in Bash so polling does not start a new shell per call.
+    # Block the host tools if the workflow ever bypasses the functions.
+    for name in ('docker', 'sleep'):
+        (tools / name).symlink_to('/bin/false')
+    stubs = tools / 'stubs.bash'
+    stubs.write_text(r'''unset BASH_ENV
+docker() {
+  if [ "$1" = login ]; then
+    [ "$#" -eq 5 ] && [ "$2" = ghcr.io ] && [ "$3" = -u ] && [ "$4" = owned-actor ] && [ "$5" = --password-stdin ] || return 99
+    owned_token="$(cat)"
+    [ "$owned_token" = owned-token ] || return 99
+    printf 'login\n' >> "$OWNED_TRACE"
+    if [ "$OWNED_MODE" = login ]; then echo 'owned login refused' >&2; return 17; fi
+    return 0
+  fi
+  [ "$#" -eq 6 ] && [ "$1" = buildx ] && [ "$2" = imagetools ] && [ "$3" = inspect ] && [ "$4" = "$OWNED_TAG" ] && [ "$5" = --format ] && [ "$6" = '{{json .Manifest}}' ] || return 99
+  printf 'inspect %s\n' "$4" >> "$OWNED_TRACE"
+  local owned_count=0
+  if [ -f "$OWNED_COUNT" ]; then owned_count="$(<"$OWNED_COUNT")"; fi
+  owned_count=$((owned_count + 1))
+  printf '%s' "$owned_count" > "$OWNED_COUNT"
+  case "$OWNED_MODE" in
+   auth) echo "ERROR: unauthorized: ${OWNED_TAG}: not found" >&2; return 13 ;;
+   registry) echo 'ERROR: owned TLS refusal' >&2; return 29 ;;
+   other-missing) echo 'ERROR: ghcr.io/owned/other:req-absent: not found' >&2; return 31 ;;
+   missing) echo "ERROR: ${OWNED_TAG}: not found" >&2; return 7 ;;
+   late) if [ "$owned_count" -le 2 ]; then echo "ERROR: ${OWNED_TAG}: not found" >&2; return 7; fi ;;
+   bad-digest) printf '{"digest":"sha256:invalid"}\n'; return 0 ;;
+   bad-json) printf 'not-json\n'; return 0 ;;
+  esac
+  printf '{"digest":"%s"}\n' "$OWNED_DIGEST"
+}
+sleep() {
+  [ "$#" -eq 1 ] && [ "$1" = 10 ] || return 99
+  printf '%s\n' "$1" >> "$OWNED_SLEEPS"
+}
 ''')
-    sleeper = tools / 'sleep'
-    sleeper.write_text('#!/bin/bash\nset -euo pipefail\n[ "$#" -eq 1 ] && [ "$1" = 10 ] || exit 99\nprintf "%s\\n" "$1" >> "$OWNED_SLEEPS"\n')
+    if mode == 'missing':
+        # Repeated identical diagnostics need only one real grep per query.
+        with stubs.open('a', encoding='utf-8') as stream:
+            stream.write(r'''owned_error="$RUNNER_TEMP/ci-deps-manifest.err"
+owned_missing() {
+  local text
+  [[ $1 == "$owned_error" && -f $1 && -r $1 ]] || return 1
+  # Only EOF after the exact diagnostic qualifies. Delegate other input.
+  if IFS= read -r -d '' text < "$1"; then return 1; fi
+  [[ $text == "ERROR: ${OWNED_TAG}: not found"$'\n' ]]
+}
+cat() {
+  if [[ $# == 1 ]] && owned_missing "$1"; then
+    printf 'ERROR: %s: not found\n' "$OWNED_TAG"
+  else
+    command cat "$@"
+  fi
+}
+grep() {
+  local slot key status=0
+  case "$#:${1-}:${2-}" in
+    3:-Eiq:*) slot=0 ;;
+    4:-Fq:--) slot=1 ;;
+    *) command grep "$@"; return ;;
+  esac
+  if ! owned_missing "${!#}"; then command grep "$@"; return; fi
+  printf -v key '%q ' "$@" "$OWNED_TAG"
+  if [[ ${owned_keys[slot]-} != "$key" ]]; then
+    command grep "$@" || status=$?
+    owned_keys[slot]=$key
+    owned_results[slot]=$status
+  fi
+  return "${owned_results[slot]}"
+}
+''')
     jq = tools / 'jq'
     jq.write_text('#!' + sys.executable + '\n' + r'''import json,re,sys
 assert sys.argv[1:3] == ['-er', '.digest | select(type == "string") | select(test("^sha256:[0-9a-f]{64}$"))']
@@ -211,7 +253,7 @@ print(value)
                       'import hashlib,sys\n'
                       'assert len(sys.argv) == 1\n'
                       'print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest() + "  -")\n')
-    for executable in (docker, sleeper, jq, hasher):
+    for executable in (jq, hasher):
         executable.chmod(0o700)
     runner = tmp_path / 'runner'
     runner.mkdir()
@@ -220,7 +262,7 @@ print(value)
     trace, count, sleeps = (tmp_path / name for name in ('calls', 'count', 'sleeps'))
     env = {'PATH': str(tools) + ':/usr/bin:/bin', 'OWNER': 'OwNeD', 'ACTOR': 'owned-actor',
            'GH_TOKEN': 'owned-token', 'RUNNER_TEMP': str(runner), 'GITHUB_OUTPUT': str(output),
-           'OWNED_MODE': mode, 'OWNED_TAG': tag, 'OWNED_DIGEST': digest,
+           'BASH_ENV': str(stubs), 'OWNED_MODE': mode, 'OWNED_TAG': tag, 'OWNED_DIGEST': digest,
            'OWNED_TRACE': str(trace), 'OWNED_COUNT': str(count), 'OWNED_SLEEPS': str(sleeps)}
     result = subprocess.run(['/bin/bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', str(script)],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
