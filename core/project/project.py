@@ -967,6 +967,14 @@ class Project:
         return groups
 
 
+def _refuse_a_lower_level(project: Project, before: str | None) -> None:
+    """Leave a lower sandbox level than *before* to the user's own terminal."""
+    after = project.get_setting("sandbox-floor")
+    if after != before:
+        from core.sandbox.session_choice import check_project_floor
+        check_project_floor(project.name, before, after)
+
+
 class ProjectManager:
     """Manages project lifecycle."""
 
@@ -1315,6 +1323,9 @@ class ProjectManager:
         if not project:
             msg = f"Project '{name}' not found"
             raise ValueError(msg)
+        from core.sandbox.session_choice import check_project_removal
+        check_project_removal(name, project.get_setting("sandbox-floor"), "delete",
+                              *["--purge"] * purge, *["--force"] * force, name)
 
         purge_identity = None
         if purge:
@@ -1475,6 +1486,9 @@ class ProjectManager:
         if not project:
             msg = f"Project '{old_name}' not found"
             raise ValueError(msg)
+        from core.sandbox.session_choice import check_project_removal
+        check_project_removal(old_name, project.get_setting("sandbox-floor"), "rename",
+                              *["--force"] * force, old_name, new_name)
 
         new_file = self.projects_dir / f"{new_name}.json"
         if new_file.exists():
@@ -1706,7 +1720,9 @@ class ProjectManager:
         """Registry-validated setting write on a project."""
         with self._mutation_lock(name):
             project = self._load_or_raise(name)
+            before = project.get_setting("sandbox-floor")
             project.set_setting(key, value)
+            _refuse_a_lower_level(project, before)
             self._save(project)
         return project
 
@@ -1714,7 +1730,9 @@ class ProjectManager:
         """Remove a setting. Returns True if it was set."""
         with self._mutation_lock(name):
             project = self._load_or_raise(name)
+            before = project.get_setting("sandbox-floor")
             removed = project.unset_setting(key)
+            _refuse_a_lower_level(project, before)
             if removed:
                 self._save(project)
         return removed

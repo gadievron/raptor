@@ -1190,4 +1190,4 @@ def _import_project(zip_path: Path, projects_dir: Path, force: bool,
 
     from .import_transaction import publish_import
     return publish_import(mgr, project_name, embedded_meta or {},
-                          staging_dir, output_dir, force)
+                          staging_dir, output_dir, force, zip_path)

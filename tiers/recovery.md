@@ -161,18 +161,24 @@ never invent values:
    remedy from the refusal (e.g. install the uidmap package, relax
    the AppArmor userns sysctl, upgrade to a Landlock kernel) and
    re-run at full containment.
-2. **Lower the floor for this run** — re-run with the exact flag the
-   refusal names (e.g. `--sandbox-floor landlock`). State exactly
-   what is being accepted (the refusal says: e.g. host process table
-   visible to attacker-derived code; /proc read grant withdrawn).
+2. **Lower the floor for this run** — the user re-runs with the exact
+   flag the refusal names (e.g. `--sandbox-floor landlock`). State
+   exactly what is being accepted (the refusal says: e.g. host process
+   table visible to attacker-derived code; /proc read grant withdrawn).
 3. **Persist for this project** — `/project set sandbox-floor
    <tier>`; the same grant, standing for every subsequent run on the
    project (per-run `--sandbox-floor` still overrides).
 
+Options 2 and 3 choose less protection, so only the user can carry them
+out. RAPTOR refuses them inside an agent session. Show the complete
+command and ask the user to run it in their own terminal, outside the
+session. Claude Code's `!` prefix does not help: such a command still
+runs inside the session.
+
 **Non-interactive fallback: refuse** — report the refusal text
 (which already names all the remedies) and stop. Never select a
 floor on the operator's behalf, and never re-run with a lowered
-floor without the operator choosing it. Note: `--sandbox-floor none`
+floor. Note: `--sandbox-floor none`
 is not a consentable untrusted floor — if the operator truly wants
 no sandbox, that is the authoritative `--sandbox none` /
 `--no-sandbox` surface.

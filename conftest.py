@@ -373,6 +373,19 @@ def _own_tools_for_each_test():
 
 
 @pytest.fixture(autouse=True)
+def _not_in_an_agent_session(request, monkeypatch):
+    """An agent that runs the tests must not change what RAPTOR accepts in them.
+
+    Inside a session RAPTOR refuses or ignores choices of less protection, which
+    many tests make. Those of core/security ask for the real answer themselves.
+    Programs that a test starts still see the session.
+    """
+    if "core/security/tests" not in request.node.path.as_posix():
+        from core.security import operator_folders
+        monkeypatch.setattr(operator_folders, "in_agent_session", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def _healthy_key_metadata(request, tmp_path_factory, _contained_system_tmp):
     """Stop healthy test keys accumulating to the process registry's cap.
 

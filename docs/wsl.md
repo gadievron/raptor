@@ -109,11 +109,14 @@ containment tier for untrusted work: namespaces, fresh procfs, and
 seccomp stay enforced; the Landlock filesystem/TCP policy layer is
 absent.
 
-```text
+Run it in your own terminal. RAPTOR refuses a lower level
+[inside an agent session](sandbox.md#inside-an-agent-session).
+
+```bash
 # per run
-/agentic --repo <path> --sandbox-floor ns-only
+python3 raptor.py agentic --repo <path> --sandbox-floor ns-only
 # standing, per project
-/project set sandbox-floor ns-only
+bin/raptor project set sandbox-floor ns-only
 ```
 
 Trade-off: this is a real containment reduction, and RAPTOR says so

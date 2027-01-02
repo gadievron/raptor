@@ -481,8 +481,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # CLI-parsed value only — same prompt-injection-safety contract as
     # every other set_cli_profile() caller.
-    from core.sandbox.cli import set_cli_profile
-    set_cli_profile(args.sandbox)
+    from core.sandbox.cli import apply_cli_args
+    apply_cli_args(args, parser=p)
 
     # Late import: the registry is the only thing the harness depends on
     # for driver lookup; pulling it lazily lets the harness module stay

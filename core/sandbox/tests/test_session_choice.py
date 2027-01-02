@@ -1,0 +1,258 @@
+"""An agent does not choose less protection for the user."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import zipfile
+
+import pytest
+
+from core.sandbox import cli, session_choice, state
+from core.sandbox.errors import SessionChoiceRefused
+from core.security import operator_folders
+
+_ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+def session(monkeypatch):
+    monkeypatch.setattr(session_choice, "in_session", lambda: True)
+    monkeypatch.delenv("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", raising=False)
+
+
+@pytest.fixture
+def project(monkeypatch, tmp_path):
+    """The active project, whose target is the folder ``code``."""
+    from core.project.project import ProjectManager
+    monkeypatch.setattr("core.project.project.PROJECTS_DIR", tmp_path / "projects")
+    manager = ProjectManager(projects_dir=tmp_path / "projects")
+    (tmp_path / "code").mkdir()
+    manager.create("p", str(tmp_path / "code"), output_dir=str(tmp_path / "out"))
+    manager.set_active("p")
+    return manager
+
+
+def _apply(*options, repo="."):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo")
+    cli.add_cli_args(parser)
+    cli.apply_cli_args(parser.parse_args(["--repo", str(repo), *options]), parser=parser)
+
+
+_WEAKER = [
+    ["--sandbox", "network-only"], ["--sandbox=network-only"], ["--sandbox", "target_run"],
+    ["--sandbox", "frida"], ["--sandbox=chromium"],
+]
+_LOWER = [
+    ["--sandbox-floor", "landlock"], ["--sandbox-floor=ns-only"], ["--sandbox-fl", "mountless-ns"],
+    ["--sandbox-f=landlock"],
+]
+
+
+@pytest.mark.parametrize("options", [
+    *_WEAKER,
+    *(pytest.param(one, marks=pytest.mark.skipif(sys.platform != "linux", reason="Linux levels"))
+      for one in _LOWER)])
+def test_a_session_gets_no_weaker_option(session, capsys, options):
+    with pytest.raises(SystemExit) as stop:
+        _apply(*options)
+    assert stop.value.code == 2
+    shown = capsys.readouterr().err
+    assert "gives less protection than" in shown
+    assert "in your own terminal, outside the session" in shown
+    assert state._cli_sandbox_profile is None and state._cli_sandbox_floor is None
+
+
+@pytest.mark.parametrize("options", _WEAKER)
+def test_the_own_terminal_keeps_every_profile(monkeypatch, options):
+    monkeypatch.setattr(session_choice, "in_session", lambda: False)
+    _apply(*options)
+    assert state._cli_sandbox_profile == options[-1].split("=")[-1]
+
+
+@pytest.mark.parametrize("profile", ["full", "strict", "debug", "rr"])
+def test_a_session_keeps_the_other_profiles(session, profile):
+    _apply("--sandbox", profile)
+    assert state._cli_sandbox_profile == profile
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux levels")
+class TestLevel:
+    def test_the_own_terminal_may_lower_it(self, monkeypatch):
+        monkeypatch.setattr(session_choice, "in_session", lambda: False)
+        _apply("--sandbox-floor", "landlock")
+        assert state._cli_sandbox_floor == "landlock"
+
+    def test_the_highest_is_always_accepted(self, session):
+        _apply("--sandbox-floor", "mount-ns")
+        assert state._cli_sandbox_floor == "mount-ns"
+
+    def test_the_level_of_the_project_may_be_named_or_raised(self, session, project, tmp_path,
+                                                             monkeypatch):
+        with monkeypatch.context() as own_terminal:
+            own_terminal.setattr(session_choice, "in_session", lambda: False)
+            project.update_setting("p", "sandbox-floor", "ns-only")
+        for label in ("ns-only", "mountless-ns"):
+            _apply("--sandbox-floor", label, repo=tmp_path / "code")
+            assert state._cli_sandbox_floor == label
+        with pytest.raises(SystemExit):
+            _apply("--sandbox-floor", "landlock", repo=tmp_path / "code")
+        with pytest.raises(SystemExit):  # The setting is for the project's target only.
+            _apply("--sandbox-floor", "ns-only", repo=tmp_path)
+
+    def test_a_project_keeps_its_level(self, session, project, monkeypatch):
+        with pytest.raises(SessionChoiceRefused, match="less protection"):
+            project.update_setting("p", "sandbox-floor", "landlock")
+        assert project.load("p").get_setting("sandbox-floor") is None
+        project.update_setting("p", "sandbox-floor", "mount-ns")
+        assert project.remove_setting("p", "sandbox-floor")  # The same level without it.
+
+        project.update_setting("p", "sandbox-floor", "mount-ns")
+        from core.sandbox.tiers import ContainmentTier
+        monkeypatch.setattr(session_choice, "_level_without_choice",
+                            lambda: ContainmentTier.LANDLOCK_ONLY)
+        with pytest.raises(SessionChoiceRefused, match="Without the setting"):
+            project.remove_setting("p", "sandbox-floor")
+        assert project.load("p").get_setting("sandbox-floor") == "mount-ns"
+
+    @pytest.mark.parametrize("change, command", [
+        (lambda project: project.update_setting("p", "sandbox-floor", "landlock"),
+         ["set", "sandbox-floor", "landlock", "p"]),
+        (lambda project: project.remove_setting("p", "sandbox-floor"),
+         ["unset", "sandbox-floor", "p"]),
+    ])
+    def test_the_command_for_the_terminal_names_the_project(self, session, project, monkeypatch,
+                                                            change, command):
+        project.update_setting("p", "sandbox-floor", "mount-ns")
+        from core.sandbox.tiers import ContainmentTier
+        monkeypatch.setattr(session_choice, "_level_without_choice",
+                            lambda: ContainmentTier.LANDLOCK_ONLY)
+        with pytest.raises(SessionChoiceRefused) as refused:
+            change(project)
+        shown = refused.value.instructions.splitlines()[-1]
+        assert shlex.split(shown) == [str(_ROOT / "bin/raptor"), "project", *command]
+
+    @pytest.mark.parametrize("in_session, without, refused", [
+        (True, "landlock", True), (True, "mount-ns", False), (False, "landlock", False)])
+    @pytest.mark.parametrize("change, command", [
+        (lambda project: project.delete("p"), ["delete", "p"]),
+        (lambda project: project.delete("p", purge=True, force=True),
+         ["delete", "--purge", "--force", "p"]),
+        (lambda project: project.rename("p", "q"), ["rename", "p", "q"]),
+    ])
+    def test_a_project_with_a_raised_level_keeps_its_name(
+            self, project, monkeypatch, tmp_path, change, command, in_session, without, refused):
+        from core.project import project as model
+        from core.sandbox.tiers import label_tier
+        monkeypatch.setattr(model, "DEFAULT_OUTPUT_BASE", tmp_path)
+        project.update_setting("p", "sandbox-floor", "mount-ns")
+        monkeypatch.setattr(operator_folders, "in_agent_session", lambda: in_session)
+        monkeypatch.setattr(session_choice, "_level_without_choice", lambda: label_tier(without))
+        if refused:
+            with pytest.raises(SessionChoiceRefused, match="more protection") as refusal:
+                change(project)
+            shown = refusal.value.instructions.splitlines()[-1]
+            assert shlex.split(shown) == [str(_ROOT / "bin/raptor"), "project", *command]
+        else:
+            change(project)
+        assert (project.load("p") is not None) is refused
+
+    @pytest.mark.parametrize("in_session, without, refused", [
+        (True, "landlock", True), (True, "mount-ns", False), (False, "landlock", False)])
+    def test_an_import_does_not_replace_a_raised_level(
+            self, project, monkeypatch, tmp_path, in_session, without, refused):
+        """And it takes no level from the archive."""
+        from core.project import project as model
+        from core.project.export import import_project
+        from core.sandbox.tiers import label_tier
+        project.update_setting("p", "sandbox-floor", "mount-ns")
+        monkeypatch.setattr(operator_folders, "in_agent_session", lambda: in_session)
+        monkeypatch.setattr(session_choice, "_level_without_choice", lambda: label_tier(without))
+        monkeypatch.setattr(model, "DEFAULT_OUTPUT_BASE", tmp_path / "imported")
+        archive = tmp_path / "p.zip"
+        with zipfile.ZipFile(archive, "w") as content:
+            content.writestr("p/.project.json", json.dumps({
+                "name": "p", "target": "/other", "settings": {"sandbox-floor": "landlock"}}))
+            content.writestr("p/data", "new")
+        def replace():
+            import_project(archive, project.projects_dir, output_base=tmp_path / "imported",
+                           force=True)
+        if refused:
+            with pytest.raises(SessionChoiceRefused) as refusal:
+                replace()
+            assert refusal.value.instructions.endswith(
+                shlex.join(["project", "import", "--force", str(archive)]))
+        else:
+            replace()
+        assert (project.load("p").target == "/other") is not refused
+        assert project.load("p").get_setting("sandbox-floor") == ("mount-ns" if refused else None)
+
+    def test_other_settings_are_not_affected(self, session, project):
+        project.update_setting("p", "notes", "text")
+        assert project.remove_setting("p", "notes")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.parametrize("name, code, refused", [("claude", 2, True), ("codex", 2, True),
+                                                 ("terminal", None, False)])
+def test_a_real_scan_names_the_command_to_type(tmp_path, name, code, refused):
+    missing = tmp_path / "no project"
+    done = subprocess.run(
+        [sys.executable, str(_ROOT / "core/testing/front_end.py"), "--name", name, "--",
+         sys.executable, str(_ROOT / "raptor.py"), "scan", "--repo", str(missing),
+         "--sandbox-fl", "landlock"],
+        cwd=tmp_path, env=dict(os.environ, HOME=str(tmp_path)), stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=120)
+    shown = done.stdout + done.stderr
+    assert ("gives less protection than" in shown) is refused, shown
+    if refused:
+        assert done.returncode == code
+        command = f"python3 {shlex.join([str(_ROOT / 'raptor.py'), 'scan', '--repo', str(missing)])}"
+        assert f"cd {shlex.quote(str(tmp_path))}\n" in shown
+        assert f"{command} --sandbox-fl landlock" in shown
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.parametrize("profile", ["frida", "target_run", "network-only"])
+def test_raptors_own_code_keeps_its_profiles_in_a_session(tmp_path, profile):
+    from core.sandbox import check_net_available
+    from core.testing.stand_in_account import stand_in_interpreter
+    if profile == "network-only" and not check_net_available():
+        pytest.skip("needs network namespaces")
+    (tmp_path / "home").mkdir()
+    python = stand_in_interpreter(tmp_path / "python", tmp_path / "home")
+    code = ("import sys; from core.sandbox import run; from core.sandbox.session_choice import in_session; "
+            "assert in_session(); sys.exit(run(['true'], profile=sys.argv[1], target=sys.argv[2], "
+            "output=sys.argv[2]).returncode)")
+    (tmp_path / "work").mkdir()
+    (tmp_path / "scratch").mkdir()  # Beside the home, as on a real computer.
+    done = subprocess.run(
+        [sys.executable, str(_ROOT / "core/testing/front_end.py"), "--",
+         str(python), "-c", code, profile, str(tmp_path / "work")],
+        cwd=_ROOT, env={"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home"),
+                        "TMPDIR": str(tmp_path / "scratch"), "PYTHONPATH": str(_ROOT)},
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+
+
+def test_every_command_that_takes_a_profile_asks():
+    """A new parser with its own ``--sandbox`` has to ask as well."""
+    takes = re.compile(r"""add_argument\(\s*["']--sandbox(-floor)?["']""")
+    asks = re.compile(r"\bapply_cli_args\(|session_choice\.check_profile\(")
+    # It reads the option only to look at the host; the scanner then asks.
+    known = {"core/sandbox/preflight.py"}
+    missing = []
+    for top in ("core", "packages", "libexec", "bin"):
+        for path in (_ROOT / top).rglob("*"):
+            name = path.relative_to(_ROOT).as_posix()
+            if "/tests/" in name or path.suffix not in ("", ".py") or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if takes.search(text) and not asks.search(text) and name not in known:
+                missing.append(name)
+    assert missing == []

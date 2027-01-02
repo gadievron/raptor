@@ -78,7 +78,8 @@ modes do not accept them and reject them with an
                                            pin the full contract; 'none' is never a
                                            consentable untrusted floor). mount-ns is
                                            Full, mountless-ns Shared file view, ns-only
-                                           No file rules, landlock File rules only
+                                           No file rules, landlock File rules only.
+                                           In an agent session only raising is accepted
 --sandbox-readable-path PATH               Extend the sandbox read allowlist (repeatable)
 --sandbox-tool-path DIR                    Make an operator-installed tool dir visible
                                            inside the sandbox (repeatable; read-only)

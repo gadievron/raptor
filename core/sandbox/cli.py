@@ -19,7 +19,8 @@ from core.startup.policy_file import FULL_PROFILES, full_sandbox_message
 
 from . import state
 from . import tiers as _tiers
-from .errors import SandboxDisableRefusedError
+from . import session_choice
+from .errors import SandboxDisableRefusedError, SessionChoiceRefused
 from .profiles import PROFILES
 
 logger = logging.getLogger(__name__)
@@ -533,6 +534,14 @@ def apply_cli_args(
                 f"RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1 remains the only "
                 f"lowering surface."
             )
+    # An agent does not choose less protection for the user.
+    try:
+        session_choice.check_profile(profile)
+        session_choice.check_floor(floor, args)
+    except SessionChoiceRefused as exc:
+        if parser is not None:
+            parser.error(str(exc))
+        raise
     # Allowlist extensions: validate existence up-front (a typo'd path
     # would otherwise surface later as the very read-denial the flag
     # was meant to fix), and reject the incoherent no-sandbox combo.

@@ -365,6 +365,11 @@ def _process_above(pid: int) -> tuple[str, int]:
 
 def in_agent_session() -> bool:
     """Whether an agent may have started this process. Uncertainty says yes."""
+    return agent_session_found() is not False
+
+
+def agent_session_found() -> bool | None:
+    """Whether an agent session started this process, None if that cannot be seen."""
     if any(os.environ.get(name) for name in _SESSION_VARIABLES):
         return True
     pid = os.getpid()
@@ -378,7 +383,7 @@ def in_agent_session() -> bool:
             pid = parent
     except Exception:  # noqa: BLE001 - an unreadable parent proves nothing
         pass
-    return True
+    return None
 
 
 def _process_status(process: int) -> tuple[str, int, int]:

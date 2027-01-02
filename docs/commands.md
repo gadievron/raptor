@@ -1306,7 +1306,8 @@ containment-floor consent, one of
 `mount-ns` (Full), `mountless-ns` (Shared file view), `ns-only` (No file rules)
 or `landlock` (File rules only) (`none` is refused —
 untrusted work never runs bare by consent; a per-run
-`--sandbox-floor` always overrides, see [sandbox](sandbox.md)). `get <key>` prints the bare value and exits 1 when
+`--sandbox-floor` always overrides, see [sandbox](sandbox.md); a lower level
+can only be set [outside an agent session](sandbox.md#inside-an-agent-session)). `get <key>` prints the bare value and exits 1 when
 unset, for scripting.
 
 ---

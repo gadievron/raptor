@@ -465,6 +465,27 @@ sets all of these aside: the default then always applies.
   any other surface chose, higher or lower, is never moved by it.
   Full semantics in [wsl.md](wsl.md).
 
+#### Inside an agent session
+
+Only you choose less protection, not an agent that works for you. Inside a
+Claude Code or Codex session RAPTOR therefore refuses the following, and prints
+the command for you to run in your own terminal:
+
+* `--sandbox-floor` with a level below the one that applies without the flag;
+* `/project set sandbox-floor` with a lower level, and `/project unset
+  sandbox-floor` if the project would get less protection without the setting.
+  Deleting or renaming such a project, or importing over it, is refused too;
+* `--sandbox` with `network-only`, `target_run`, `frida` or `chromium`.
+  RAPTOR's own commands for Frida and the browser still use their profiles.
+
+Raising the level, or naming the one you have already chosen, works in a session.
+So do `--sandbox debug`, `rr`, `full` and `strict`. Your own terminal and jobs
+without a session are not affected. Claude Code's `!` prefix runs a command
+inside the session, so it counts as the session.
+
+This stops an agent from quietly choosing less protection. It is no wall against
+a hostile agent with a free shell, which could start programs without RAPTOR.
+
 When surfaces disagree, the explicit surface wins and a banner names
 both sides and both values (e.g. a paranoid `--sandbox-floor
 mount-ns` over a CI-wide env waiver refuses the degraded lanes and
@@ -615,7 +636,8 @@ prove less than those of a sandboxed one.
 ## Profiles
 
 Profiles bundle layer settings into a single name for CLI use:
-`--sandbox <profile>` on any RAPTOR command that honours it.
+`--sandbox <profile>` on any RAPTOR command that honours it. Some of them can
+only be chosen [outside an agent session](#inside-an-agent-session).
 
 | Profile | Network | Landlock | Seccomp | Notes |
 |---|---|---|---|---|

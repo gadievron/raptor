@@ -210,7 +210,7 @@ def test_the_rules_apply_beside_a_config_on_macos(tmp_path, monkeypatch, config)
     monkeypatch.setattr(rules, "_account_home", lambda: str(home))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("RAPTOR_CONFIG", raising=False)
-    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setattr(rules, "in_agent_session", lambda: True)
     assert rules.nothing_to_guard() is not config
     # The start of the front end is unknown, so a moved config is doubt.
     monkeypatch.setenv("RAPTOR_CONFIG", str(tmp_path / "models.json"))

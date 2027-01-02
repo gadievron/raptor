@@ -133,7 +133,9 @@ errno is named in the message, e.g. `ETXTBSY` from a lingering writer)
 — a per-invocation condition that is safe to retry at full isolation.
 Every other category means isolation itself could not engage: RAPTOR
 does not auto-degrade — if you can't fix the underlying cause,
-downgrade explicitly: `--sandbox network-only` or `--sandbox none`.
+downgrade explicitly: `--sandbox network-only` or `--sandbox none`, in
+your own terminal. RAPTOR refuses both
+[inside an agent session](sandbox.md#inside-an-agent-session).
 
 ### macOS: another sandbox is already running
 
@@ -184,7 +186,8 @@ kernel with Landlock via `.wslconfig`, explicit per-run/per-project
 `/project set sandbox-floor ns-only`), or standing host-scoped
 consent via `bin/raptor wsl-consent grant` — with recipes,
 verification steps, and the drvfs mount guidance in
-[wsl.md](wsl.md).
+[wsl.md](wsl.md). Give either consent in your own terminal: RAPTOR does not
+accept it from an agent session.
 
 
 ## Running under endpoint security (EDR)

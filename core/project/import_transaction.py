@@ -118,7 +118,7 @@ def _rollback(record, record_id, old_record_id, record_backup,
 
 
 def publish_import(manager: ProjectManager, name: str, metadata: dict,
-                   staging: Path, output: Path, force: bool) -> dict[str, str]:
+                   staging: Path, output: Path, force: bool, archive: Path) -> dict[str, str]:
     """Commit only after data and a complete registration have been prepared.
 
     Existing output is renamed, never copied. Recovery backups live outside
@@ -140,6 +140,10 @@ def publish_import(manager: ProjectManager, name: str, metadata: dict,
                 info = record.lstat()
                 if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
                     raise ValueError('Refusing import over non-regular or foreign registration')
+            if existing:
+                from core.sandbox.session_choice import check_project_removal
+                check_project_removal(name, existing.get_setting('sandbox-floor'),
+                                      'import', '--force', os.path.abspath(archive))
             owner = manager._output_dir_owner(output, exclude=name)
             if owner:
                 raise ValueError(f"Refusing import: output overlaps project '{owner}'")

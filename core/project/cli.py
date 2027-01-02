@@ -54,6 +54,17 @@ _WAIT_HELP = ("Block until a concurrent project operation releases the "
               "holder)")
 
 
+@contextlib.contextmanager
+def _session_refusal_shown():
+    """Show the refusal of less protection in an agent session, without a traceback."""
+    from core.sandbox.errors import SessionChoiceRefused
+    try:
+        yield
+    except SessionChoiceRefused as refused:
+        print(_red(str(refused)), file=sys.stderr)
+        sys.exit(1)
+
+
 def _confirm(prompt: str) -> bool:
     """y/N confirmation that treats an unanswerable prompt as "no".
 
@@ -1273,7 +1284,8 @@ def main() -> int:
             _handle_trust(mgr, args)
 
         elif args.subcommand in ("set", "unset", "get"):
-            _handle_settings(mgr, args)
+            with _session_refusal_shown():
+                _handle_settings(mgr, args)
 
         elif args.subcommand == "threat-model":
             return _handle_threat_model(mgr, args)
@@ -1561,16 +1573,18 @@ def main() -> int:
                     print("Cancelled.")
                     return 1
             output_dir = p.output_dir
-            mgr.delete(args.name, purge=args.purge,
-                       force=getattr(args, "force", False))
+            with _session_refusal_shown():
+                mgr.delete(args.name, purge=args.purge,
+                           force=getattr(args, "force", False))
             if args.purge:
                 print(f"Deleted project '{args.name}' and its output")
             else:
                 print(f"Deleted project '{args.name}' (output retained at {output_dir})")
 
         elif args.subcommand == "rename":
-            mgr.rename(args.old, args.new,
-                       force=getattr(args, "force", False))
+            with _session_refusal_shown():
+                mgr.rename(args.old, args.new,
+                           force=getattr(args, "force", False))
             print(f"Renamed '{args.old}' → '{args.new}'")
 
         elif args.subcommand == "notes":
@@ -1881,8 +1895,9 @@ def main() -> int:
                     print(_problem(f"Hash mismatch: expected {args.sha256.lower()}, got {actual}. "
                                    "Verify the archive with its sender.", "help import"), file=sys.stderr)
                     sys.exit(1)
-            result = import_project(zip_path, mgr.projects_dir,
-                                    force=args.force)
+            with _session_refusal_shown():
+                result = import_project(zip_path, mgr.projects_dir,
+                                        force=args.force)
             print(f"Imported project '{result['name']}'")
             print("  Note: the archive's target path is stamped "
                   "target-provenance=imported; no-path commands will "

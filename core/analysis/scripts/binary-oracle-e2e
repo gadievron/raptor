@@ -61,7 +61,7 @@ import argparse  # noqa: E402
 
 from core.json import load_json  # noqa: E402
 from core.sandbox import PROFILES as _SANDBOX_PROFILES  # noqa: E402
-from core.sandbox.cli import set_cli_profile  # noqa: E402
+from core.sandbox.cli import apply_cli_args  # noqa: E402
 
 # Suppression records written by this audit are tiny.
 _MAX_RECORD_BYTES = 8 * 1024 * 1024
@@ -71,7 +71,7 @@ _ap.add_argument("--sandbox", default="strict",
                  choices=sorted(_SANDBOX_PROFILES),
                  help="sandbox profile for oracle tool invocations "
                       "(default: strict — fail-closed)")
-set_cli_profile(_ap.parse_args().sandbox)
+apply_cli_args(_ap.parse_args(), parser=_ap)
 # ─── end sandbox posture ────────────────────────────────────
 
 # Per-run private scratch dir, cleaned on exit. A fixed, predictable

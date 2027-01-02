@@ -303,6 +303,12 @@ def main(argv=None) -> int:
     by_policy = full_sandbox_message(option) if option else ""
     if by_policy:
         ap.error(by_policy)
+    from core.sandbox import session_choice
+    from core.sandbox.errors import SessionChoiceRefused
+    try:
+        session_choice.check_profile(args.sandbox)
+    except SessionChoiceRefused as exc:
+        ap.error(str(exc))
 
     sarif_dirs = [Path(p) for p in args.sarif_dirs] if args.sarif_dirs else None
     target = Path(args.repo).resolve()

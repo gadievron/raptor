@@ -128,6 +128,10 @@ class StreamRefused(SandboxSetupError):
     """An input or output that a command beside a key must not get."""
 
 
+class SessionChoiceRefused(SandboxSetupError):
+    """Less protection was asked for in an agent session, not by the user."""
+
+
 class SandboxDisableRefusedError(SandboxSetupError):
     """A CLI sandbox disable (``--no-sandbox`` / ``--sandbox none``)
     was requested without a matching-authority consent — refused.
