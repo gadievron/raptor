@@ -9,7 +9,7 @@ import pytest
 from core.audit.joern_backend import sibling_run_dirs
 
 
-def runs(tmp_path):
+def _runs(tmp_path):
     target = tmp_path / 'source'
     target.mkdir()
     parent = tmp_path / 'runs'
@@ -22,7 +22,7 @@ def runs(tmp_path):
 
 @pytest.mark.parametrize('code', [errno.EACCES, errno.EPERM, errno.ENOENT])
 def test_foreign_manifest_refusal_preserves_readable_matching_run(tmp_path, monkeypatch, code):
-    target, _, me, good, foreign = runs(tmp_path)
+    target, _, me, good, foreign = _runs(tmp_path)
     marker = foreign / '.raptor-run.json'
     real_exists, real_open = Path.exists, os.open
     def exists(path):
@@ -40,7 +40,7 @@ def test_foreign_manifest_refusal_preserves_readable_matching_run(tmp_path, monk
 
 @pytest.mark.parametrize('code', [errno.EACCES, errno.EPERM, errno.ENOENT])
 def test_foreign_directory_stat_refusal_is_skipped(tmp_path, monkeypatch, code):
-    target, _, me, good, foreign = runs(tmp_path)
+    target, _, me, good, foreign = _runs(tmp_path)
     real = Path.is_dir
     def is_dir(path):
         if path == foreign:
@@ -51,7 +51,7 @@ def test_foreign_directory_stat_refusal_is_skipped(tmp_path, monkeypatch, code):
 
 
 def test_foreign_directory_io_error_is_not_silenced(tmp_path, monkeypatch):
-    target, _, me, _, foreign = runs(tmp_path)
+    target, _, me, _, foreign = _runs(tmp_path)
     real = Path.is_dir
     def is_dir(path):
         if path == foreign:
@@ -64,7 +64,7 @@ def test_foreign_directory_io_error_is_not_silenced(tmp_path, monkeypatch):
 
 
 def test_selected_target_resolution_error_is_not_silenced(tmp_path, monkeypatch):
-    target, _, me, _, _ = runs(tmp_path)
+    target, _, me, _, _ = _runs(tmp_path)
     real = Path.resolve
     def resolve(path, *args, **kwargs):
         if path == target:
@@ -77,7 +77,7 @@ def test_selected_target_resolution_error_is_not_silenced(tmp_path, monkeypatch)
 
 
 def test_parent_enumeration_error_is_not_silenced(tmp_path, monkeypatch):
-    target, parent, me, _, _ = runs(tmp_path)
+    target, parent, me, _, _ = _runs(tmp_path)
     real = Path.iterdir
     def iterdir(path):
         if path == parent:
@@ -90,7 +90,7 @@ def test_parent_enumeration_error_is_not_silenced(tmp_path, monkeypatch):
 
 
 def test_foreign_manifest_io_error_is_not_silenced(tmp_path, monkeypatch):
-    target, _, me, _, foreign = runs(tmp_path)
+    target, _, me, _, foreign = _runs(tmp_path)
     marker = foreign / '.raptor-run.json'
     real_open = os.open
     def opened(path, flags, *args, **kwargs):
@@ -105,13 +105,13 @@ def test_foreign_manifest_io_error_is_not_silenced(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('content', ['{broken', '[1, 2]', 'x' * (1024 * 1024 + 1)])
 def test_foreign_malformed_nonobject_oversize_metadata_is_refused(tmp_path, content):
-    target, _, me, good, foreign = runs(tmp_path)
+    target, _, me, good, foreign = _runs(tmp_path)
     (foreign / '.raptor-run.json').write_text(content)
     assert sibling_run_dirs(me, target_path=target) == [good]
 
 
 def test_foreign_symlink_metadata_is_refused(tmp_path):
-    target, _, me, good, foreign = runs(tmp_path)
+    target, _, me, good, foreign = _runs(tmp_path)
     marker = foreign / '.raptor-run.json'
     marker.unlink()
     marker.symlink_to(good / '.raptor-run.json')

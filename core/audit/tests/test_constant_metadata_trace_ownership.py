@@ -15,7 +15,7 @@ CASES = {
 }
 
 
-def case_view(case, **bindings):
+def _case_view(case, **bindings):
     module, name = CASES[case]
     view = module_function_view(module, bindings=bindings)
     invoke = getattr(view, name)
@@ -42,7 +42,7 @@ def test_start_fault_retires_owned_trace(case, after, error, tmp_path):
         raise failure
 
     trace.start = start
-    invoke = case_view(case, tracemalloc=trace)
+    invoke = _case_view(case, tracemalloc=trace)
     try:
         with pytest.raises(error) as caught:
             invoke(tmp_path)
@@ -82,7 +82,7 @@ def test_scan_fault_after_real_warmup_retires_trace(case, error, tmp_path):
         raise failure
 
     producer._scan_definitions = scan
-    invoke = case_view(case, cr=producer)
+    invoke = _case_view(case, cr=producer)
     try:
         with pytest.raises(error) as caught:
             invoke(tmp_path)
