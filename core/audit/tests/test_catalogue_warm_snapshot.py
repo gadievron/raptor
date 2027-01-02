@@ -21,7 +21,7 @@ def cat(tmp_path):
         yield value
 
 
-def ingest(cat, source, body=None):
+def _ingest(cat, source, body=None):
     if body is None:
         body = source.encode('utf-8')
     (cat.root / 'm.c').write_bytes(body)
@@ -30,7 +30,7 @@ def ingest(cat, source, body=None):
     return sha
 
 
-def snapshot(cat):
+def _snapshot(cat):
     row = cat.db.execute('SELECT * FROM files WHERE path=?', ('m.c',)).fetchone()
     return dict(row)
 
@@ -41,8 +41,8 @@ def snapshot(cat):
     pytest.param('/* café 漢字 */ void f(struct item *p){p->value=1;}', id='unicode'),
 ])
 def test_exact_native_snapshot(cat, source):
-    sha = ingest(cat, source)
-    row = snapshot(cat)
+    sha = _ingest(cat, source)
+    row = _snapshot(cat)
     assert row['sha'] == sha
     assert zlib.decompress(row['body']) == source.encode('utf-8')
     assert row['status'] == 'indexed'
@@ -66,7 +66,7 @@ def test_native_store_hashes_once_and_avoids_redundant_lookup(cat, monkeypatch):
     monkeypatch.setattr(catalogue, 'hashlib', SimpleNamespace(sha256=sha256))
     cat.db.set_trace_callback(queries.append)
     source = 'void f(struct item *p){p->value=1;}'
-    ingest(cat, source)
+    _ingest(cat, source)
     assert calls == [source.encode('utf-8')]
     assert not any(q.startswith('SELECT sha FROM files') for q in queries)
 
@@ -78,8 +78,8 @@ def test_custom_encoder_terms_follow_encoded_bytes(cat):
         def encode(self, *args, **kwargs):
             return body
 
-    sha = ingest(cat, Source('void fake(struct wrong *p){p->misleading=1;}'), body)
-    row = snapshot(cat)
+    sha = _ingest(cat, Source('void fake(struct wrong *p){p->misleading=1;}'), body)
+    row = _snapshot(cat)
     assert row['sha'] == sha
     assert zlib.decompress(row['body']) == body
     assert cat.matching_files({'field:encoded'}) == ['m.c']
@@ -105,22 +105,22 @@ def test_unchanged_indexed_snapshot_is_not_recompressed(cat, monkeypatch):
 
     monkeypatch.setattr(catalogue, 'zlib', SimpleNamespace(compress=compress))
     source = 'void f(void){}'
-    sha = ingest(cat, source)
+    sha = _ingest(cat, source)
     cat.changed.clear()
-    before = snapshot(cat)
+    before = _snapshot(cat)
     cat.ingest({'m.c': source}, {'m.c': sha})
-    assert snapshot(cat) == before
+    assert _snapshot(cat) == before
     assert cat.changed_files() == []
     assert calls == [source.encode('utf-8')]
 
 
 def test_replacement_updates_hash_body_and_terms(cat):
-    ingest(cat, 'void old(struct item *p){p->old_field=1;}')
+    _ingest(cat, 'void old(struct item *p){p->old_field=1;}')
     cat.changed.clear()
     source = 'void current(struct item *p){p->new_field=1;}'
-    sha = ingest(cat, source)
-    assert snapshot(cat)['sha'] == sha
-    assert zlib.decompress(snapshot(cat)['body']) == source.encode('utf-8')
+    sha = _ingest(cat, source)
+    assert _snapshot(cat)['sha'] == sha
+    assert zlib.decompress(_snapshot(cat)['body']) == source.encode('utf-8')
     assert cat.matching_files({'field:old_field'}) == []
     assert cat.matching_files({'field:new_field'}) == ['m.c']
     assert cat.changed_files() == ['m.c']
@@ -128,11 +128,11 @@ def test_replacement_updates_hash_body_and_terms(cat):
 
 def test_pending_same_hash_reindexes_without_reporting_content_change(cat):
     source = 'void f(void){}'
-    sha = ingest(cat, source)
+    sha = _ingest(cat, source)
     cat.changed.clear()
     cat.db.execute("UPDATE files SET status='pending' WHERE path='m.c'")
     cat.ingest({'m.c': source}, {'m.c': sha})
-    assert snapshot(cat)['status'] == 'indexed'
+    assert _snapshot(cat)['status'] == 'indexed'
     assert cat.changed_files() == []
 
 
@@ -141,7 +141,7 @@ def test_cold_byte_store_keeps_replacement_decoding(cat):
     (cat.root / 'm.c').write_bytes(body)
     cat._discover('m.c')
     cat._store('m.c', body)
-    row = snapshot(cat)
+    row = _snapshot(cat)
     assert row['sha'] == hashlib.sha256(body).hexdigest()
     assert zlib.decompress(row['body']) == body
     assert cat.matching_files({'field:value'}) == ['m.c']
