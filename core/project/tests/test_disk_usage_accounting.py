@@ -575,3 +575,31 @@ def test_estimate_ranks_only_shared_owners(tmp_path, monkeypatch, portable):
         assert not partial
         assert sizes == expected
         assert ranked == [{first, second}]
+
+
+def test_status_allocates_extra_links_only_for_distinct_names(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(disk, '_MAX_USAGE_RECORDS', 4)
+    usage = disk._StatusUsage()
+
+    def observe(name, size):
+        info = SimpleNamespace(st_dev=1, st_ino=2, st_size=size)
+        usage.add(info, None, ((1, 3), name), None)
+
+    observe('a', 1)
+    observe('a', 2)
+    entry = usage.entries[1, 2]
+    assert entry.extra_links is None
+    assert (usage._records, usage.allocated_bytes) == (3, 2)
+
+    observe('b', 3)
+    observe('a', 4)
+    observe('b', 5)
+    assert (usage._records, usage.allocated_bytes) == (4, 5)
+    assert not usage.incomplete
+    with pytest.raises(disk._InventoryLimit):
+        observe('c', 6)
+    assert usage.incomplete and usage.truncated
+    assert (usage._records, usage.allocated_bytes) == (4, 5)
+    assert entry.extra_links == {((1, 3), 'b')}

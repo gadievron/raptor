@@ -163,7 +163,8 @@ def scan_usage(root: Path) -> Usage:
 @dataclass(slots=True)
 class _SizeEntry:
     size: int
-    links: set = field(default_factory=set)
+    first_link: tuple
+    extra_links: set | None = None
 
 
 class _StatusUsage(_Inventory):
@@ -177,11 +178,14 @@ class _StatusUsage(_Inventory):
         # One key, one link and one implicit root for each new inode.
         if entry is None:
             self._reserve(3)
-            entry = self.entries[key] = _SizeEntry(_allocated(info))
-        else:
-            self._reserve(int(link not in entry.links))
-            entry.size = max(entry.size, _allocated(info))
-        entry.links.add(link)
+            self.entries[key] = _SizeEntry(_allocated(info), link)
+            return
+        if link != entry.first_link and (entry.extra_links is None or link not in entry.extra_links):
+            self._reserve(1)
+            if entry.extra_links is None:
+                entry.extra_links = set()
+            entry.extra_links.add(link)
+        entry.size = max(entry.size, _allocated(info))
 
 
 def _status_totals(root: Path) -> tuple[int, bool]:
