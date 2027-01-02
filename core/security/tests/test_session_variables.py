@@ -8,7 +8,8 @@ import sys
 import pytest
 
 from core.security import operator_folders
-from core.security.session_variables import SetBy, set_by
+from core.security import session_variables
+from core.security.session_variables import SetBy, is_users_choice, is_users_registry, set_by
 
 _ROOT = Path(__file__).resolve().parents[3]
 _NAME = "RAPTOR_TEST_SESSION_VARIABLE"
@@ -89,3 +90,44 @@ def test_macos_cannot_tell(monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(operator_folders, "_front_ends", lambda: pytest.fail("asked"))
     assert set_by(_NAME) is SetBy.UNKNOWN
+
+
+@pytest.mark.parametrize("session, answer, counts", [
+    (False, SetBy.LATER, True), (False, SetBy.UNKNOWN, True),
+    (True, SetBy.FRONT_END, True), (True, SetBy.LATER, False), (True, SetBy.UNKNOWN, False),
+])
+def test_a_weakening_variable_is_the_users_choice(monkeypatch, caplog, session, answer, counts):
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: session)
+    monkeypatch.setattr(session_variables, "set_by", lambda _name: answer)
+    monkeypatch.setattr(session_variables, "_told", set())
+    assert [is_users_choice(_NAME), is_users_choice(_NAME)] == [counts, counts]
+    assert caplog.text.count("is ignored") == (0 if counts else 1)
+    assert ("your own terminal" in caplog.text) is not counts
+
+
+@pytest.mark.parametrize("registry, home, own", [
+    (SetBy.FRONT_END, SetBy.FRONT_END, True), (SetBy.LATER, SetBy.FRONT_END, False),
+    (SetBy.FRONT_END, SetBy.LATER, False),
+])
+def test_the_registry_is_the_one_of_the_session(monkeypatch, registry, home, own):
+    answers = {"RAPTOR_REGISTRY_HOME": registry, "HOME": home}
+    monkeypatch.setattr(session_variables, "set_by", answers.__getitem__)
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: True)
+    assert is_users_registry() is own
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: False)
+    assert is_users_registry() is True
+
+
+def test_an_unseen_front_end_leaves_the_usual_registry(monkeypatch, tmp_path):
+    import os
+    import pwd
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: True)
+    monkeypatch.setattr(session_variables, "set_by", lambda _name: SetBy.UNKNOWN)
+    monkeypatch.delenv("RAPTOR_REGISTRY_HOME", raising=False)
+    monkeypatch.setenv("HOME", pwd.getpwuid(os.getuid()).pw_dir)
+    assert is_users_registry() is True
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert is_users_registry() is False
+    monkeypatch.setenv("HOME", pwd.getpwuid(os.getuid()).pw_dir)
+    monkeypatch.setenv("RAPTOR_REGISTRY_HOME", str(tmp_path))
+    assert is_users_registry() is False

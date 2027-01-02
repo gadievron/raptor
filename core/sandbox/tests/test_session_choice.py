@@ -14,14 +14,15 @@ import pytest
 
 from core.sandbox import cli, session_choice, state
 from core.sandbox.errors import SessionChoiceRefused
-from core.security import operator_folders
+from core.security import operator_folders, session_variables
+from core.security.session_variables import SetBy
 
 _ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
 def session(monkeypatch):
-    monkeypatch.setattr(session_choice, "in_session", lambda: True)
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: True)
     monkeypatch.delenv("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", raising=False)
 
 
@@ -70,7 +71,7 @@ def test_a_session_gets_no_weaker_option(session, capsys, options):
 
 @pytest.mark.parametrize("options", _WEAKER)
 def test_the_own_terminal_keeps_every_profile(monkeypatch, options):
-    monkeypatch.setattr(session_choice, "in_session", lambda: False)
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: False)
     _apply(*options)
     assert state._cli_sandbox_profile == options[-1].split("=")[-1]
 
@@ -83,8 +84,36 @@ def test_a_session_keeps_the_other_profiles(session, profile):
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux levels")
 class TestLevel:
+    @pytest.mark.parametrize("answer", list(SetBy))
+    def test_the_variable_counts_only_from_the_front_end(self, session, monkeypatch, caplog, answer):
+        from core.sandbox import context, tiers
+        monkeypatch.setattr(session_variables, "set_by", lambda _name: answer)
+        monkeypatch.setattr(session_variables, "_told", set())
+        monkeypatch.setenv("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", "1")
+        levels = {context.resolve_untrusted_floor()[0] for _twice in range(2)}
+        if answer is SetBy.FRONT_END:
+            assert levels == {tiers.ContainmentTier.LANDLOCK_ONLY}
+            _apply("--sandbox-floor", "landlock")  # The level that applies already.
+        else:
+            assert levels == {tiers.ContainmentTier.MOUNT_NS}
+            assert caplog.text.count("RAPTOR_ALLOW_DEGRADED_UNTRUSTED is ignored") == 1
+
+    @pytest.mark.parametrize("label, kept", [("landlock", False), ("mount-ns", True)])
+    def test_a_project_from_another_registry_lowers_nothing(self, session, project, monkeypatch,
+                                                            tmp_path, caplog, label, kept):
+        from core.project.trust import active_project_sandbox_floor
+        with monkeypatch.context() as own_terminal:
+            own_terminal.setattr(operator_folders, "in_agent_session", lambda: False)
+            project.update_setting("p", "sandbox-floor", label)
+            assert active_project_sandbox_floor() == label
+        monkeypatch.setattr(session_variables, "is_users_registry", lambda: True)
+        assert active_project_sandbox_floor() == label
+        monkeypatch.setattr(session_variables, "is_users_registry", lambda: False)
+        assert active_project_sandbox_floor() == (label if kept else None)
+        assert ("is ignored" in caplog.text) is not kept
+
     def test_the_own_terminal_may_lower_it(self, monkeypatch):
-        monkeypatch.setattr(session_choice, "in_session", lambda: False)
+        monkeypatch.setattr(operator_folders, "in_agent_session", lambda: False)
         _apply("--sandbox-floor", "landlock")
         assert state._cli_sandbox_floor == "landlock"
 
@@ -95,8 +124,9 @@ class TestLevel:
     def test_the_level_of_the_project_may_be_named_or_raised(self, session, project, tmp_path,
                                                              monkeypatch):
         with monkeypatch.context() as own_terminal:
-            own_terminal.setattr(session_choice, "in_session", lambda: False)
+            own_terminal.setattr(operator_folders, "in_agent_session", lambda: False)
             project.update_setting("p", "sandbox-floor", "ns-only")
+        monkeypatch.setattr(session_variables, "is_users_registry", lambda: True)
         for label in ("ns-only", "mountless-ns"):
             _apply("--sandbox-floor", label, repo=tmp_path / "code")
             assert state._cli_sandbox_floor == label

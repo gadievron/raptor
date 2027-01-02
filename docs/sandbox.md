@@ -479,6 +479,15 @@ the command for you to run in your own terminal:
   RAPTOR's own commands for Frida and the browser still use their profiles;
 * `bin/raptor wsl-consent grant`.
 
+Some settings are ignored there, with one line that says so, unless Claude Code or
+Codex itself was started with them:
+
+* `RAPTOR_ALLOW_DEGRADED_UNTRUSTED` and `RAPTOR_ALLOW_UNSANDBOXED_TOOLS`. On macOS
+  RAPTOR cannot see what the front end was started with, so a session always
+  ignores both. The same holds inside Codex's own sandbox;
+* a project's lower `sandbox-floor`, if `RAPTOR_REGISTRY_HOME` or `HOME` point to
+  another project folder than the one the session was started with.
+
 Raising the level, or naming the one you have already chosen, works in a session.
 So do `--sandbox debug`, `rr`, `full` and `strict`. Your own terminal and jobs
 without a session are not affected. Claude Code's `!` prefix runs a command

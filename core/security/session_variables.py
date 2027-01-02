@@ -22,8 +22,13 @@ Rules for callers:
 from __future__ import annotations
 
 import enum
+import logging
 import os
 import sys
+
+
+logger = logging.getLogger(__name__)
+_told: set[str] = set()
 
 
 class SetBy(enum.Enum):
@@ -72,3 +77,41 @@ def variables_at_start() -> dict[str, str] | None:
         return None
     _process, started = front_ends[-1]
     return {os.fsdecode(name): os.fsdecode(value) for name, value in started.items()}
+
+
+def is_users_choice(name: str) -> bool:
+    """Whether the variable *name*, which weakens protection, counts.
+
+    Outside a session it always does. Inside one it counts only if the front end
+    was started with this value; otherwise one line per process says that it is
+    ignored. Ask only if the variable is set.
+    """
+    from core.security.operator_folders import in_agent_session
+    if not in_agent_session() or set_by(name) is SetBy.FRONT_END:
+        return True
+    if name not in _told:
+        _told.add(name)
+        way = ("run RAPTOR in your own terminal" if sys.platform == "darwin" else
+               "start Claude Code or Codex with it, or run RAPTOR in your own terminal")
+        logger.warning(
+            "%s is ignored: an agent session cannot show that you set it. To use it, %s, "
+            "outside the session.", name, way)
+    return False
+
+
+def is_users_registry() -> bool:
+    """Whether the project registry in use is the one the user's session has.
+
+    Outside a session it always is. Inside one the variables that place it must
+    be those the front end was started with. If its start is not visible, only
+    the usual place in the home folder of the account counts.
+    """
+    from core.security.operator_folders import in_agent_session
+    if not in_agent_session():
+        return True
+    answers = {set_by(name) for name in ("RAPTOR_REGISTRY_HOME", "HOME")}
+    if SetBy.UNKNOWN not in answers:
+        return answers == {SetBy.FRONT_END}
+    import pwd
+    return (not os.environ.get("RAPTOR_REGISTRY_HOME")
+            and os.environ.get("HOME") == pwd.getpwuid(os.getuid()).pw_dir)

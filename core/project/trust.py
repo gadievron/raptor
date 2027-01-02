@@ -630,7 +630,16 @@ def active_project_sandbox_floor(
         if not proj:
             return None
         label = proj.get_setting("sandbox-floor")
-        return label if isinstance(label, str) and label else None
+        if not isinstance(label, str) or not label:
+            return None
+        from core.security.session_variables import is_users_registry
+        if label != "mount-ns" and not is_users_registry():
+            logger.warning(
+                "The sandbox-floor of project %s is ignored: its project folder "
+                "is not the one your agent session was started with. Run RAPTOR in "
+                "your own terminal, outside the session, to use it.", active)
+            return None
+        return label
     except Exception as exc:  # noqa: BLE001 — consent loading must never break a run
         from core.run.pin import ProjectArgvError
         if isinstance(exc, ProjectArgvError):

@@ -225,6 +225,11 @@ the audit trail. Intended only for dev hosts where the sandbox's
 platform prerequisites are genuinely absent *and* the input is
 trusted. Never set it when scanning untrusted repositories.
 
+Inside a Claude Code or Codex session it counts only if the front end was
+started with it. Otherwise it is ignored, with one line that says so. On macOS
+a session always ignores it: use your own terminal. Jobs without a session are
+not affected. See [sandbox](sandbox.md#inside-an-agent-session).
+
 ### `RAPTOR_ALLOW_DEGRADED_UNTRUSTED`
 
 The other isolation waiver, scoped to the untrusted entry points.
@@ -282,6 +287,11 @@ and Landlock ABI v4+ — accepting it there means accepting
 UNRESTRICTED network for those runs, and the warning says so (the
 narrower per-run escapes are a profile without the network block,
 e.g. `--sandbox target_run`, or `degraded_net_deny=False`).
+
+Inside a Claude Code or Codex session it counts only if the front end was
+started with it. Otherwise it is ignored, with one line that says so. On macOS
+a session always ignores it: use your own terminal. Jobs without a session are
+not affected. See [sandbox](sandbox.md#inside-an-agent-session).
 
 Its meaning is frozen as a containment-floor mapping: **"untrusted
 floor := `landlock`"** (see the containment-floor section of

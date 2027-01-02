@@ -50,7 +50,10 @@ class SandboxUnavailableError(RuntimeError):
 
 def unsandboxed_optout_active() -> bool:
     """Whether the operator has explicitly waived sandbox isolation."""
-    return os.environ.get(ALLOW_UNSANDBOXED_ENV) == "1" and not current().full_sandbox
+    if os.environ.get(ALLOW_UNSANDBOXED_ENV) != "1" or current().full_sandbox:
+        return False
+    from core.security.session_variables import is_users_choice
+    return is_users_choice(ALLOW_UNSANDBOXED_ENV)
 
 
 def require_sandbox_or_optout(tool: str, exc: BaseException | None) -> None:

@@ -11172,9 +11172,13 @@ def _degraded_untrusted_waiver() -> bool:
     never consents the network axis; sharing the value grammar just
     prevents the three inline copies drifting on what "set" means.
     """
-    return not _current_policy().full_sandbox and os.environ.get(
-        "RAPTOR_ALLOW_DEGRADED_UNTRUSTED", ""
-    ).strip().lower() in ("1", "true", "yes", "on")
+    name = "RAPTOR_ALLOW_DEGRADED_UNTRUSTED"
+    if os.environ.get(name, "").strip().lower() not in ("1", "true", "yes", "on"):
+        return False
+    if _current_policy().full_sandbox:
+        return False
+    from core.security.session_variables import is_users_choice
+    return is_users_choice(name)
 
 
 def _explicit_untrusted_floor() -> (
