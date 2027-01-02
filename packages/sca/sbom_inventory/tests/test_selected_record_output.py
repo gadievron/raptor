@@ -71,3 +71,47 @@ def test_one_encoder_per_selected_display(monkeypatch, jsonl):
             text = "".join(output.record_chunks(inventory, rows, jsonl=jsonl))
             assert text.count(r"Caf\u00e9") == len(rows)
             assert len(encoders) == count
+
+
+@pytest.mark.parametrize("jsonl", [False, True])
+def test_selected_display_discovers_each_ordinary_schema_once(monkeypatch, jsonl):
+    import dataclasses
+
+    from core.testing.module_views import scoped_function_imports
+    from packages.sca.sbom_inventory import output
+
+    @dataclasses.dataclass
+    class ExtraRecord(Record):
+        extra: str = "retained"
+
+    calls = []
+
+    def fields(obj):
+        calls.append(type(obj))
+        return dataclasses.fields(obj)
+
+    inventory = SimpleNamespace(source_sha256="0" * 64)
+    row = Record("1", "first", "1", "library", notices=[Notice("1" * 64, "LICENSE", "archive")])
+    extra = ExtraRecord("2", "second", "1", "library")
+    override = Record("3", "third", "1", "library")
+    override.__dataclass_fields__ = {"id": Record.__dataclass_fields__["id"]}
+
+    def rows():
+        row.name = "first"
+        yield row
+        row.name = "updated"
+        yield row
+        yield extra
+        yield override
+
+    with scoped_function_imports(output, ("record_chunks",), {"dataclasses": dataclasses}) as imports:
+        monkeypatch.setattr(imports.dataclasses, "fields", fields)
+        for _ in range(2):
+            calls.clear()
+            text = "".join(output.record_chunks(inventory, rows(), jsonl=jsonl))
+            records = ([json.loads(line)["record"] for line in text.splitlines()]
+                       if jsonl else json.loads(text)["records"])
+            assert [item["name"] for item in records[:2]] == ["first", "updated"]
+            assert records[2]["extra"] == "retained"
+            assert records[3] == {"id": "3"}
+            assert calls == [Record, Notice, ExtraRecord, Record]

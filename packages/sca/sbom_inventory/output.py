@@ -41,8 +41,23 @@ def record_chunks(inventory, records, *, jsonl=False):
     import json
     from dataclasses import fields, is_dataclass
 
+    from .model import Notice, Record
+
+    record_names = notice_names = None
+
     def project(obj):
-        return {f.name: getattr(obj, f.name) for f in fields(obj)}
+        nonlocal record_names, notice_names
+        if type(obj) is Record and obj.__dataclass_fields__ is Record.__dataclass_fields__:
+            if record_names is None:
+                record_names = tuple(f.name for f in fields(obj))
+            names = record_names
+        elif type(obj) is Notice and obj.__dataclass_fields__ is Notice.__dataclass_fields__:
+            if notice_names is None:
+                notice_names = tuple(f.name for f in fields(obj))
+            names = notice_names
+        else:
+            return {f.name: getattr(obj, f.name) for f in fields(obj)}
+        return {name: getattr(obj, name) for name in names}
 
     def fallback(obj):
         if is_dataclass(obj) and not isinstance(obj, type):
