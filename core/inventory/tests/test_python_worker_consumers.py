@@ -8,7 +8,7 @@ from core.audit import fail_open_lang as lang
 SOURCE = "def gate():\n    try:\n        check()\n    except Exception:\n        pass\ndef check():\n    raise ValueError()\n"
 
 
-def recovered():
+def _recovered():
     raw = SOURCE.encode()
     reply = child._analyse_source(raw, "owned-request")
     reply["limits_enforced"] = {"cpu_seconds": child.MAX_CPU_SECONDS, "address_space_bytes": child.MAX_ADDRESS_SPACE_BYTES}
@@ -16,7 +16,7 @@ def recovered():
 
 
 def test_handlers_recover_positive_observations_without_erasing_resource_loss(monkeypatch):
-    result = recovered()
+    result = _recovered()
     assert result.semantic_authority
     monkeypatch.setattr(worker, "parse_captured_python", lambda source: result)
     def exhausted(*args, **kwargs):
@@ -49,7 +49,7 @@ def test_worker_capacity_refuses_without_dispatch(monkeypatch):
 
 def test_inventory_worker_definitions_cannot_certify_complete_extraction(monkeypatch):
     from core.inventory import extractors
-    result = recovered()
+    result = _recovered()
     monkeypatch.setattr(worker, "parse_captured_python", lambda source: result)
     monkeypatch.setattr(extractors, "_TS_AVAILABLE", False)
     def exhausted(*args, **kwargs):

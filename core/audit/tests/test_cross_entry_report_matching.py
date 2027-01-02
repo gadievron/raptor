@@ -73,13 +73,13 @@ def test_empty_or_unmatched_reports_keep_empty_results(data, reports):
     assert runner._match_reports(index, reports) == ({}, {})
 
 
-def require_grammar():
+def _require_grammar():
     from core.audit.callsite_consistency import _parse_source_cached
     if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
 
 
-def repository(tmp_path):
+def _repository(tmp_path):
     from core.audit.tests.test_cross_entry import sources
     component = tmp_path / 'component'
     component.mkdir()
@@ -89,8 +89,8 @@ def repository(tmp_path):
 
 
 def test_ambiguity_and_missing_diagnostics_keep_canonical_report_order(tmp_path):
-    require_grammar()
-    component = repository(tmp_path)
+    _require_grammar()
+    component = _repository(tmp_path)
     (component / 'ambiguous.c').write_text(
         '#include "state.h"\n#if MODE\n'
         'int ambiguous(struct state *s){return s->len;}\n#else\n'
@@ -110,8 +110,8 @@ def test_ambiguity_and_missing_diagnostics_keep_canonical_report_order(tmp_path)
 
 
 def test_warm_lookup_is_reused_and_expanded_index_gets_its_own_lookup(tmp_path, monkeypatch):
-    require_grammar()
-    component = repository(tmp_path)
+    _require_grammar()
+    component = _repository(tmp_path)
     calls = []
     original = runner._match_reports
 
