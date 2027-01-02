@@ -1,5 +1,6 @@
 """Recover allocation failures without retrying tests or executing source-run code."""
 from copy import deepcopy
+from functools import lru_cache
 import ast
 import importlib
 import json
@@ -40,6 +41,12 @@ def _workflow_source(text):
         return workflow_source.load_mapping(text)
     except workflow_source.SourceError as exc:
         raise AssertionError('unsupported workflow source') from exc
+
+
+@lru_cache(maxsize=len(recovery.MACOS_JOBS))
+def _workflow_title(text):
+    # Reuse only the title. A changed source must be parsed again.
+    return _workflow_source(text)['name']
 
 
 class API:
@@ -304,7 +311,7 @@ def test_recovery_workflow_matches_sources_and_only_loads_trusted_code():
     trigger = workflow['on']['workflow_run']
     names = trigger['workflows']
     assert isinstance(names, list) and all(isinstance(name, str) for name in names)
-    expected = {_workflow_source((ROOT / source).read_text())['name'] for source in recovery.MACOS_JOBS}
+    expected = {_workflow_title((ROOT / source).read_text()) for source in recovery.MACOS_JOBS}
     assert set(names) == expected
     assert trigger.get('types') == ['completed']
     assert workflow.get('permissions') == {}
@@ -529,7 +536,7 @@ def test_recovery_empty_summary_target_keeps_logged_decision(recovery_report, mo
 
 def _owned_recovery_workflow():
     """Stable source fixture: live workflows supply titles, not layout."""
-    names = [_workflow_source((ROOT / path).read_text())['name'] for path in recovery.MACOS_JOBS]
+    names = [_workflow_title((ROOT / path).read_text()) for path in recovery.MACOS_JOBS]
     return ('name: Owned recovery source fixture\non:\n  workflow_run:\n    workflows: ' + json.dumps(names) + '\n    types: [completed]\n' + '''
 permissions: {}
 jobs:
