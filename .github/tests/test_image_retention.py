@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+from functools import lru_cache
 import re
 import shlex
 import sys
@@ -136,6 +137,14 @@ if sys.argv[1] == 'export':
 
 
 
+@lru_cache(maxsize=1)
+def _resolve_script(text):
+    source = workflow_source.load_mapping(text)
+    owner = source['jobs']['resolve-image']
+    step = next(s for s in owner['steps'] if s.get('id') == 'resolve')
+    return step['run']
+
+
 @pytest.mark.parametrize('mode,status,checks,waits', [
     pytest.param('ready', 0, 1, 0, id='already-published'),
     pytest.param('late', 0, 3, 2, id='publisher-finishes'),
@@ -148,11 +157,8 @@ if sys.argv[1] == 'export':
     pytest.param('bad-json', 4, 1, 0, id='invalid-manifest'),
 ])
 def test_matching_image_publication_wait_preserves_exact_identity_and_failures(tmp_path, mode, status, checks, waits):
-    source = workflow_source.load_mapping((ROOT / '.github/workflows/_tier.yml').read_text())
-    owner = source['jobs']['resolve-image']
-    step = next(s for s in owner['steps'] if s.get('id') == 'resolve')
     script = tmp_path / 'resolve.sh'
-    script.write_text(step['run'])
+    script.write_text(_resolve_script((ROOT / '.github/workflows/_tier.yml').read_text()))
     contents = [(".github/docker/ci-deps.Dockerfile", b"FROM owned\n"),
                 ("pyproject.toml", b"[project]\nname='owned'\n"),
                 ("uv.lock", b"version=1\n")]
