@@ -6023,6 +6023,8 @@ def create_provider(config: ModelConfig) -> LLMProvider:
         LLMProvider instance
     """
     _refuse_an_invalid_address(config)
+    from .egress import require_valid_proxy_address
+    require_valid_proxy_address(config)
     provider = config.provider.lower()
     if provider == "openai" and config.openai_api == "responses":
         from .openai_responses import OpenAIResponsesProvider

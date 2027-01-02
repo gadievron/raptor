@@ -652,7 +652,7 @@
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/startup/tests/test_launcher_guards.py": "d9a11b6e02db14ac1d606a49cd370edd174a8e3518c08509ed80a3867d71f7d2",
     "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
-    "core/startup/tests/test_operator_settings.py": "fdf981f04befe6a59e5862038d02056cc8aa688c53148913514f55b526057e4b",
+    "core/startup/tests/test_operator_settings.py": "f8736bb03524f4a301f945be66e99dc4a0b76bcab7935a178710f90c77c0e543",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_project_path.py": "b3d98fc914b1adab7654bf4d64f4ad7abb5b0c7f0434497c977cc82db6866823",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
@@ -33618,7 +33618,7 @@
       "path": "core/startup/tests/test_operator_settings.py",
       "purpose": "Runs raptor.py analyze through the helper start with a model at an address that does not exist and with a wrong proxy address. Checks that the run stops instead of connecting directly.",
       "scope": "test_strict_egress_reaches_the_analysis_and_stops_it",
-      "signature": "348faca87219921e4c99d389f6e29a8d4dd4319660179ca041f4d5e45b54c7e8"
+      "signature": "908bb64565fbfb1285161ad181fb34aefd98bb5908bfd370ab8471b8218a2e6b"
     },
     {
       "index": 3621,

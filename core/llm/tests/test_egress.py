@@ -787,6 +787,43 @@ class TestBringupFailurePolicy:
         assert self.NOTICE not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("name", ["HTTPS_PROXY", "all_proxy"])
+@pytest.mark.parametrize("address", [
+    "http://proxy.corp.example:99999", "http://ann:se/cret@proxy.corp.example:3128", "http://:3128",
+    "htp://proxy.corp.example:3128", "http://ann%3Ax:secret@proxy.corp.example:3128"])
+@pytest.mark.parametrize("start", [
+    lambda: egress.enable_llm_egress_or_degrade(_config(primary=_model(provider="anthropic"))),
+    lambda: egress.enable_llm_egress_for_model(_model(provider="anthropic"))])
+def test_a_mistyped_proxy_address_stops_model_requests(monkeypatch, address, name, start):
+    monkeypatch.delenv("RAPTOR_LLM_EGRESS_STRICT", raising=False)
+    monkeypatch.setenv(name, address)
+    with pytest.raises(egress.LLMProxyAddressError, match="no model request is sent") as stopped:
+        start()
+    text = str(stopped.value)
+    assert text.count("Correct HTTPS_PROXY/ALL_PROXY/HTTP_PROXY") == 1
+    assert not any(part in text for part in ("cret", "ann", "corp.example"))
+    assert os.environ[name] == address
+
+
+def test_a_provider_made_directly_checks_the_proxy_address(monkeypatch):
+    from core.llm.providers import create_provider
+    monkeypatch.setenv("HTTPS_PROXY", "http://ann%3Ax:cret@proxy.corp.example:3128")
+    with pytest.raises(egress.LLMProxyAddressError, match="no model request is sent"):
+        create_provider(_model(provider="openai"))
+    # A model on this machine is asked without the proxy.
+    egress.require_valid_proxy_address(_model(provider="openai", api_base="http://127.0.0.1:9/v1"))
+
+
+@pytest.mark.parametrize("address", ["https://proxy.corp.example:3128", "socks5://proxy.corp.example:1080"])
+def test_another_kind_of_proxy_is_no_mistake(monkeypatch, capsys, address):
+    from core.sandbox.proxy import _reset_for_tests
+    _reset_for_tests()  # A proxy of an earlier test would keep the address that it started with.
+    monkeypatch.delenv("RAPTOR_LLM_EGRESS_STRICT", raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", address)
+    egress.enable_llm_egress_or_degrade(_config(primary=_model(provider="anthropic")))
+    assert "falling back to direct outbound" in capsys.readouterr().err
+
+
 class TestClientInitBringupPolicy:
     """The wrapper is wired into ``LLMClient.__init__`` (the pre-fix
     blanket handler lived there)."""

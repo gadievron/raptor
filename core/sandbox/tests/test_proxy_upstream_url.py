@@ -16,7 +16,7 @@ import base64
 
 import pytest
 
-from core.sandbox.proxy import _parse_proxy_login, _parse_proxy_url
+from core.sandbox.proxy import ProxyAddressError, _parse_proxy_login, _parse_proxy_url
 
 
 class TestHttpsUpstreamRejected:
@@ -55,6 +55,10 @@ class TestHttpUpstreamStillAccepted:
     def test_http_default_port_is_80(self):
         assert _parse_proxy_url("http://corp-proxy.example") == \
             ("corp-proxy.example", 80)
+
+    def test_an_address_without_a_scheme_is_an_http_proxy(self):
+        assert _parse_proxy_url("corp-proxy.example:3128") == ("corp-proxy.example", 3128)
+        assert _parse_proxy_login("ann:pass@corp-proxy.example:3128") == _basic(b"ann:pass")
 
     def test_empty_and_none_return_none(self):
         assert _parse_proxy_url(None) is None
@@ -95,7 +99,7 @@ def test_no_login(url):
 @pytest.mark.parametrize("url", [
     "https://ann:SECRET@corp-proxy.example:3128",
     "socks5h://ann:SECRET@corp-proxy.example:1080",
-    "ann:SECRET@corp-proxy.example:3128",
+    "ann://SECRET@corp-proxy.example:3128",
     "http://ann:SECRET@:3128",
     "http://ann:SECRET@corp-proxy.example:port",
     "http://ann:SECRET@corp-proxy.example:99999",
@@ -122,6 +126,16 @@ def test_a_character_that_ends_the_address_is_named():
 def test_a_bad_port_is_named():
     with pytest.raises(ValueError, match="the port must be a number"):
         _parse_proxy_url("http://ann:word@corp-proxy.example:99999")
+
+
+@pytest.mark.parametrize("address", [
+    "http:/proxy.corp:3128", "http//proxy.corp:3128", "http;//proxy.corp:3128", "http:",
+    "http://http://proxy.corp:3128",
+    "socks5:/proxy.corp:1080", "proxy.corp:"])
+def test_a_mistake_before_the_host_is_no_host(address):
+    with pytest.raises(ProxyAddressError, match="does not begin correctly") as refused:
+        _parse_proxy_url(address)
+    assert "corp" not in str(refused.value)
 
 
 @pytest.mark.parametrize("login", ["", ":"])

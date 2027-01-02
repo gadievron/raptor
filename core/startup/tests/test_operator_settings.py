@@ -332,8 +332,8 @@ def test_no_claude_reaches_the_analysis(start):
 
 @pytest.mark.slow
 def test_strict_egress_reaches_the_analysis_and_stops_it(start):
-    """The proxy for model requests cannot start behind this wrong address."""
-    done, started = start(model=True, HTTPS_PROXY="http://127.0.0.1:no-port", **{_STRICT: "1"})
+    """The proxy for model requests cannot start behind this kind of proxy."""
+    done, started = start(model=True, HTTPS_PROXY="socks5://127.0.0.1:1080", **{_STRICT: "1"})
     assert not started
     assert done.returncode == 1
     assert "aborting instead of falling back to direct" in done.stderr

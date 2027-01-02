@@ -1388,14 +1388,31 @@ def _ip_is_blocked(ip_str: str) -> bool:
     return False
 
 
+class ProxyAddressError(ValueError):
+    """The address of the user's proxy is mistyped, so nothing can use it."""
+
+
+# Real kinds of proxy that the egress proxy cannot use, while other programs can.
+_OTHER_PROXY_SCHEMES = frozenset({"socks4", "socks4a", "socks5", "socks5h"})
+
+
 def _split_proxy_url(url: str) -> SplitResult:
     """Check and split a proxy URL. No message repeats the URL or a part of its
-    login: the value may hold a password, also where a typing error hides it."""
+    login: the value may hold a password, also where a typing error hides it.
+
+    An address without a scheme, such as ``proxy:3128``, is an http:// proxy.
+    """
+    # "http:/proxy:3128" or "http//proxy:3128" is no address without a scheme.
+    no_beginning = "://" not in url and ("/" in url or url.endswith(":"))
+    if "://" not in url:
+        url = "http://" + url
     try:
         parsed = urlsplit(url)
         # An unescaped / ? or # in the login ends the address too early: what
         # follows, and the real host with it, would be taken for a path.
         cut_short = "@" in parsed.path + parsed.query + parsed.fragment
+        # "http://http://proxy:3128" would name a host "http".
+        no_beginning = no_beginning or parsed.path.startswith("//")
         port_is_valid = parsed.port is None or parsed.port >= 0
     except ValueError:
         cut_short, port_is_valid = "@" in url, False
@@ -1406,9 +1423,12 @@ def _split_proxy_url(url: str) -> SplitResult:
             "%23, @ as %40), and the port must be a number up to 65535. Correct "
             "HTTPS_PROXY/ALL_PROXY/HTTP_PROXY."
         )
-        raise ValueError(msg)
+        raise ProxyAddressError(msg)
+    if no_beginning:
+        raise ProxyAddressError(
+            "egress proxy: the proxy URL does not begin correctly. Write it as http://host:port")
     if not port_is_valid:
-        raise ValueError("egress proxy: the host or port in the proxy URL is not valid")
+        raise ProxyAddressError("egress proxy: the host or port in the proxy URL is not valid")
     if parsed.scheme == "https":
         msg = (
             "egress proxy: an https:// upstream proxy URL is not "
@@ -1424,9 +1444,9 @@ def _split_proxy_url(url: str) -> SplitResult:
             "egress proxy: unsupported scheme in the upstream proxy URL — "
             "only http:// is honoured"
         )
-        raise ValueError(msg)
+        raise (ValueError if parsed.scheme in _OTHER_PROXY_SCHEMES else ProxyAddressError)(msg)
     if not parsed.hostname:
-        raise ValueError("egress proxy: no host in the upstream proxy URL")
+        raise ProxyAddressError("egress proxy: no host in the upstream proxy URL")
     return parsed
 
 
@@ -1466,7 +1486,7 @@ def _parse_proxy_login(url: str | None) -> bytes | None:
     user = unquote_to_bytes(os.fsencode(parsed.username or ""))
     password = unquote_to_bytes(os.fsencode(parsed.password or ""))
     if b":" in user:
-        raise ValueError("egress proxy: the user name in the proxy URL contains a colon")
+        raise ProxyAddressError("egress proxy: the user name in the proxy URL contains a colon")
     return b"Basic " + base64.b64encode(user + b":" + password)
 
 
@@ -1478,6 +1498,19 @@ def _operator_proxy_url() -> str | None:
         if os.environ.get(name):
             return normalise_proxy_url(os.environ[name]) or None
     return None
+
+
+def check_operator_proxy() -> None:
+    """Raise ProxyAddressError if the address of the user's proxy is mistyped.
+
+    The message is safe to print. A proxy of another kind is no mistake.
+    """
+    try:
+        _parse_proxy_login(_operator_proxy_url())
+    except ProxyAddressError:
+        raise
+    except ValueError:
+        return
 
 
 def operator_proxy_for(host: str) -> tuple | None:

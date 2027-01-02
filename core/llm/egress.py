@@ -200,6 +200,10 @@ class LLMEgressBringupError(RuntimeError):
     un-allowlisted outbound."""
 
 
+class LLMProxyAddressError(LLMEgressBringupError):
+    """The address of the user's proxy is mistyped: no model request is sent."""
+
+
 def operator_proxy_env() -> dict[str, str]:
     """Proxy vars as the operator set them at launch.
 
@@ -632,6 +636,35 @@ def _union_no_proxy(existing: str, additions: tuple[str, ...]) -> str:
     return ",".join(parts)
 
 
+def require_valid_proxy_address(model: ModelConfig) -> None:
+    """Raise :class:`LLMProxyAddressError` if *model* is reached over the network
+    and the address of the user's proxy is mistyped.
+    """
+    address, _where = configured_address(model)
+    if not is_local_inference(model.provider, address or None):
+        _require_valid_proxy_address()
+
+
+def _require_valid_proxy_address() -> None:
+    """RAPTOR's own proxy cannot start with a mistyped address, and the requests
+    would leave without that proxy's list of allowed hosts.
+    """
+    if _enabled:
+        return  # The variables name RAPTOR's own proxy now.
+    from core.sandbox.proxy import ProxyAddressError, check_operator_proxy
+    try:
+        check_operator_proxy()
+    except ProxyAddressError as exc:
+        reason = str(exc).removeprefix("egress proxy: ").rstrip(".")
+        advice = "" if "Correct HTTPS_PROXY" in reason else (
+            ". Correct HTTPS_PROXY/ALL_PROXY/HTTP_PROXY")
+        msg = (
+            f"no model request is sent: {reason}{advice}, or unset the "
+            "variable if you need no proxy"
+        )
+        raise LLMProxyAddressError(msg) from None
+
+
 def enable_llm_egress(config: LLMConfig) -> None:
     """Wire LLM SDK calls through the in-process proxy.
 
@@ -717,6 +750,7 @@ def _enable_llm_egress_locked(config: LLMConfig) -> None:
     # processing large prompts — the default 300s idle kills the
     # tunnel before the model responds.
     from core.sandbox.proxy import get_proxy
+    _require_valid_proxy_address()
     max_model_timeout = _max_model_timeout(config)
     proxy = get_proxy(list(remote_hosts), idle_timeout=max_model_timeout)
 
@@ -784,9 +818,14 @@ def enable_llm_egress_or_degrade(config: LLMConfig) -> None:
       ``egress_degraded`` record on the run's ``llm-telemetry.jsonl``
       so the downgrade is visible in run artifacts, not just
       scrollback.
+
+    A mistyped address of the user's proxy always stops, with
+    :class:`LLMProxyAddressError`: going on would hide the mistake.
     """
     try:
         enable_llm_egress(config)
+    except LLMProxyAddressError:
+        raise
     except Exception as exc:  # noqa: BLE001 — single policy boundary for any bring-up fault
         _handle_bringup_failure(exc)
 
@@ -916,6 +955,8 @@ def enable_llm_egress_for_model(
     view = cast("LLMConfig", _SingleModelView(model))
     try:
         enable_llm_egress(view)
+    except LLMProxyAddressError:
+        raise
     except Exception as exc:  # noqa: BLE001 — single policy boundary for any bring-up fault
         _handle_bringup_failure(exc)
         return
