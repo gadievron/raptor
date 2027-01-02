@@ -413,3 +413,22 @@ def test_installed_record_releases_previous_rows(tmp_path, monkeypatch, dirty):
     assert [record.read_bytes() for record in records] == [expected, expected]
     assert len(first_rows) == 2
     assert len(buffers) == (2 if dirty else 0)
+
+
+def test_wheel_family_matching_skips_unrelated_names(tmp_path, monkeypatch):
+    wheel = tmp_path / "resources.whl"
+    candidates = ["docs/sample.exe.txt", "docs/example.exe\n"]
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name in ["pkg/__init__.py", "pkg/LICENSE", *candidates]:
+            archive.writestr(name, b"text")
+
+    matched = []
+    original = PRUNE.helper_family
+
+    def track(path):
+        matched.append(path)
+        return original(path)
+
+    monkeypatch.setattr(PRUNE, "helper_family", track)
+    assert PRUNE.wheel_helpers(wheel) == []
+    assert matched == ["/site-packages/" + name for name in candidates]

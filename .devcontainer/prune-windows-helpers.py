@@ -105,6 +105,8 @@ def wheel_helpers(path: Path) -> list[dict]:
                     or stat.S_ISLNK(entry.external_attr >> 16)):
                 raise ValueError(f"unsafe or duplicate wheel member: {path}")
             names.add(entry.filename)
+            if ".exe" not in entry.filename:
+                continue
             family = helper_family("/site-packages/" + entry.filename)
             if family is None:
                 continue
