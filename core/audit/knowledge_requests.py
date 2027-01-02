@@ -100,7 +100,7 @@ def register_requests(review: object, origin: KnowledgeOrigin) -> KnowledgeBatch
         return KnowledgeBatch((), ())
     accepted = []
     rejected = []
-    seen = set()
+    seen: dict[tuple, str] = {}
     fields: tuple[tuple[str, Literal["target_study", "language_reference"]], ...] = (
         ("reading_list", "target_study"), ("language_reference_requests", "language_reference"))
     for field, kind in fields:
@@ -160,9 +160,10 @@ def register_requests(review: object, origin: KnowledgeOrigin) -> KnowledgeBatch
                     source_line = anchor["line"]
             key = (kind, subject, context, resolution, entry_id, source_line)
             if key in seen:
-                refuse("duplicate_request")
+                # Only a full repeat asks for nothing beyond the accepted request.
+                refuse("duplicate_request" if seen[key] == priority else "duplicate_request_priority")
                 continue
-            seen.add(key)
+            seen[key] = priority
             accepted.append(KnowledgeRequest(
                 uuid4().hex, origin, kind, subject, context, priority,
                 resolution, entry_id, source_line,
@@ -196,7 +197,8 @@ def _record_request_rejections(ctx: dict, result: dict) -> None:
     raw = None if binary else _raw_ihv_review_source(ctx.get("source"), start)
     end = start + len(split_lines(raw)) - 1 if isinstance(raw, str) and raw else start
     origin = KnowledgeOrigin("", ctx["file"], ctx["function"], start, end, None)
-    rejected = register_requests(result, origin).rejected
+    rejected = tuple(row for row in register_requests(result, origin).rejected
+                     if row.reason != "duplicate_request")
     if not rejected:
         return
     record = {"version": 1, "role": "rejected-knowledge-requests",
