@@ -18,7 +18,7 @@ CASES = [
 ]
 
 
-def require_parser(language, source):
+def _require_parser(language, source):
     parser = _ts_parser_for(language)
     if parser is None:
         pytest.skip(f'{language} grammar not installed')
@@ -27,7 +27,7 @@ def require_parser(language, source):
 
 @pytest.mark.parametrize('language,extension,source,names', CASES, ids=[row[0] for row in CASES])
 def test_named_globals_and_exact_spans(language, extension, source, names):
-    require_parser(language, source)
+    _require_parser(language, source)
     items = [item for item in extract_items(f'example.{extension}', language, source)
              if item.kind == KIND_GLOBAL]
     assert {item.name for item in items} == names
@@ -52,7 +52,7 @@ SCOPES = [
 
 @pytest.mark.parametrize('language,source,names', SCOPES, ids=[row[0] for row in SCOPES])
 def test_declaration_scopes_exclude_locals_and_rhs(language, source, names):
-    require_parser(language, source)
+    _require_parser(language, source)
     items = extract_items('example', language, source)
     assert {item.name for item in items if item.kind == KIND_GLOBAL} == names
 
@@ -66,7 +66,7 @@ def test_rust_layouts_aliases_and_methods_remain_addressable(tmp_path):
         'impl Api { fn read(&self) {} }\n'
         'fn f() { struct Local; const LOCAL: usize = 2; }\n'
     )
-    require_parser('rust', source)
+    _require_parser('rust', source)
     items = extract_items('ffi.rs', 'rust', source)
     types = [item for item in items if item.kind == KIND_CLASS]
     assert {item.name for item in types} == {'Api', 'Mode', 'Bits', 'Handle', 'Access', 'Nested'}
@@ -96,7 +96,7 @@ def test_rust_layouts_aliases_and_methods_remain_addressable(tmp_path):
     ('rust', '#[allow(dead_code)]\nconst VALUE: usize = 1;\nconst _: () = ();\n', {'VALUE'}),
 ])
 def test_additional_binding_shapes(language, source, names):
-    require_parser(language, source)
+    _require_parser(language, source)
     items = [item for item in extract_items('example', language, source) if item.kind == KIND_GLOBAL]
     assert {item.name for item in items} == names
     assert len(items) == len(names)
@@ -107,7 +107,7 @@ def test_additional_binding_shapes(language, source, names):
 def test_rust_attributes_cross_comment_trivia_but_not_other_items():
     source = ('#[repr(C)]\n// FFI layout\n/* shared with C */\nstruct Api { value: i32 }\n'
               'struct Other;\n')
-    require_parser('rust', source)
+    _require_parser('rust', source)
     items = {item.name: item for item in extract_items('ffi.rs', 'rust', source)
              if item.kind == KIND_CLASS}
     assert items['Api'].line_start == 1 and items['Api'].line_end == 4
