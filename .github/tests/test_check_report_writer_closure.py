@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
@@ -366,7 +367,12 @@ def test_report_candidates_decode_raw_git_names_without_creating_them(tmp_path, 
 
 
 def _selection_script(workflow: str) -> str:
-    source = _SOURCE.load_mapping((REPO / ".github/workflows" / workflow).read_text())
+    return _selection_from_text((REPO / ".github/workflows" / workflow).read_text())
+
+
+@lru_cache(maxsize=len(WORKFLOWS))
+def _selection_from_text(text: str) -> str:
+    source = _SOURCE.load_mapping(text)
     jobs = source.get("jobs", {})
     assert isinstance(jobs, dict), "literal workflow jobs required"
     matches = []

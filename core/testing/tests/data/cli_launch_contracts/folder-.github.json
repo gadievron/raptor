@@ -54,7 +54,7 @@
     ".github/tests/test_aggregate_gate_diagnostics.py": "e413fa1ba3f2caf58852ef8618dd6cb20111dea67072212253fb804e529a20bf",
     ".github/tests/test_approval_surface_registry.py": "dad866ea1438f5ba60900ffa26c6b22977b05ca7e277441ce3d78582f39aecf5",
     ".github/tests/test_changed_files_step.py": "41b249e4f4b41af995943436d03a8c484b4fd89a951f63ad8c88e43cdeee7ab8",
-    ".github/tests/test_check_report_writer_closure.py": "469b21b96c22a4ee1612e51476384c6f5b1182aced2d0310b8e2c4dc080443e3",
+    ".github/tests/test_check_report_writer_closure.py": "e8a30b344ac377046950b3f488f98c49e2f2eda2cfaf7272be967ea13541499f",
     ".github/tests/test_check_tracked_file_census.py": "5053dd4ae647e22babcfdeceb5e6d848e4d7f79523ec448ccf5b0477ae3801bb",
     ".github/tests/test_ci_test_timings.py": "5ee848f02085523880ce3c9293ce9f305bc1d2a2a52cc2414e034e072ce10a78",
     ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
