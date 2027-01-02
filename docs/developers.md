@@ -892,8 +892,11 @@ Run `python3 .github/scripts/check_launch_contracts.py` from the checkout.
 Review changes to launch behaviour, ownership and dependencies separately.
 Keep source hashes and launch records in the matching folder file under
 `core/testing/tests/data/cli_launch_contracts/`. Use `root.json` for files at
-repository level. Keep paths sorted, preserve existing record indices and
-update the counts in `metadata.json` when adding or retiring records.
+repository level. Keep paths sorted within each file. Reconciliation keeps
+retained records in their original relative order, then appends new and
+revised groups. Indices run consecutively from zero across the catalogue.
+Retiring a record can therefore renumber later records in other files.
+Check the counts in `metadata.json` when adding or retiring records.
 
 To convert an earlier single-file catalogue, run
 `python3 core/testing/launch_catalogue.py INPUT.json NEW_DIRECTORY`.
@@ -941,3 +944,38 @@ Inspect the first command's diff before running the second. Submit the new
 files and catalogue diff together for independent review. The JSON records
 proposed classifications and does not constitute approval. Changes to
 existing launches or unrelated edits require separate reconciliation.
+
+### Reconciling launch witnesses across commits
+
+Use `reconcile` on a clean branch descended from a trusted reviewed commit.
+The branch may contain unrelated commits. The catalogue, inventory module,
+catalogue loader and closure checker must still match the base. Leave
+submodules uninitialised. Keep the review file outside the checkout and
+use a writable temporary directory on the checkout filesystem.
+
+```sh
+tool=.github/scripts/launch-contracts
+review=$(mktemp)
+"$tool" reconcile --base REVIEWED_COMMIT -- path/to/test_changed.py > "$review"
+```
+
+List every affected Python path after `--`, including retired paths and
+derived helpers. The command reports the required set if it differs.
+Check the old and new hashes, retired contracts and proposed removals.
+A file without launch sites can still be a dependency. Only witnesses
+absent from the derived inventory are proposed for removal.
+
+Fill in each new contract and purpose. A changed occurrence count requires
+review of the complete group of identical launches. Set `confirm` to
+`true` only after reviewing all changes. Leave every other field intact.
+
+```sh
+"$tool" reconcile --base REVIEWED_COMMIT --review "$review" -- path/to/test_changed.py
+"$tool" reconcile --base REVIEWED_COMMIT --review "$review" --write -- path/to/test_changed.py
+```
+
+Inspect the diff before writing. A changed tip requires a new proposal.
+The command updates the catalogue in the working tree only. It does not
+rewrite earlier commits or approve a release. When each commit must pass
+independently, include its catalogue edits in that commit and check each
+intermediate tree before submission.

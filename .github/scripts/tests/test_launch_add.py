@@ -2,11 +2,13 @@
 
 import hashlib
 import json
+import os
 from types import SimpleNamespace
 
 import pytest
 
 from core.testing import cli_launch_inventory, launch_add, launch_catalogue, launch_refresh
+from core.testing.module_bindings import patch_module_attribute
 
 
 @pytest.fixture
@@ -104,3 +106,138 @@ def test_new_shard_collision_rolls_back_partial_install(tmp_path):
     assert old.read_bytes() == b"original"
     assert not (tmp_path / "folder-a.json").exists()
     assert collision.read_bytes() == b"private"
+
+
+def test_reconcile_mixed_changes(tmp_path):
+    root = tmp_path / "repo"
+    directory = root / launch_catalogue.DIRECTORY
+    directory.mkdir(parents=True)
+    old = "old/test_retire.py"
+    new = "new/test_query.py"
+    helper = "new/test_helper.py"
+    launch = "import subprocess\ndef sample():\n    subprocess.run(['example'])\n"
+    retained = ["z/test_keep.py", "a/test_keep.py"]
+    paths = [old, helper, *retained]
+    for path in [new, *paths]:
+        (root / path).parent.mkdir(exist_ok=True)
+    for path in paths:
+        (root / path).write_text(launch)
+    rows = cli_launch_inventory.inventory(root, paths)
+    rows.sort(key=lambda row: paths.index(row["path"]))
+    data = dict(version=1, note="example", shell_routers={},
+                sources=cli_launch_inventory.source_witnesses(root, paths, rows),
+                sites=[dict(path=r["path"], scope=r["scope"], signature=r["signature"],
+                            count=1, purpose="Before", contract="non-cli-probe") for r in rows])
+    for name, value in launch_catalogue.split(data).items():
+        (directory / name).write_text(launch_catalogue.render(value))
+    (root / old).write_text("# No launches remain\n")
+    (root / helper).write_text("value = 1\n")
+    (root / new).write_text("import new.test_helper\n" + launch)
+    (root / "unrelated.txt").write_text("another commit")
+    files = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    head = "tip"
+
+    def git(command, *args):
+        if command == "rev-parse":
+            return (head if args[-1].startswith("HEAD") else "base").encode()
+        if command in ("diff", "merge-base"):
+            return b""
+        if command == "ls-files":
+            return "".join(p + "\0" for p in files).encode()
+        assert command == "ls-tree"
+        return "".join(f"100644 blob {hashlib.sha256(b'blob ' + str(len(b)).encode() + bytes(1) + b).hexdigest()}\t{p}\0"
+                       for p, b in files.items()).encode()
+
+    args = SimpleNamespace(base="base", paths=[old, new, helper], review=None, write=False)
+    checker = SimpleNamespace(_load_inventory_module=lambda _: cli_launch_inventory,
+                              _CONTRACTS={"non-cli-probe"}, closure_failures=lambda *_: [])
+
+    def run():
+        return launch_add.reconcile(root, args, git, launch_refresh, launch_catalogue, checker)
+
+    plan = json.loads(run())
+    assert plan["remove_sources"] == [old]
+    assert set(plan["sources"]) == {helper, new}
+    assert len(plan["retire_sites"]) == 2
+    assert len(plan["sites"]) == 1
+    assert launch_catalogue.load(directory) == data
+    args.review = tmp_path / "review.json"
+    args.write = True
+    args.review.write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match="confirm"):
+        run()
+    plan["confirm"] = True
+    plan["sites"][0].update(contract="non-cli-probe", purpose="New query")
+    args.review.write_text(json.dumps(plan))
+    head = "later"
+    with pytest.raises(ValueError, match="differs"):
+        run()
+    head = "tip"
+    args.write = False
+    diff = run()
+    assert "folder-old.json" in diff and "/dev/null" in diff
+    assert launch_catalogue.load(directory) == data
+    args.write = True
+    assert run() == diff
+    assert not (directory / "folder-old.json").exists()
+    result = launch_catalogue.load(directory)
+    unchanged = {path: data["sources"][path] for path in retained}
+    assert result["sources"] == {**unchanged, **plan["sources"]}
+    assert result["sites"] == data["sites"][2:] + plan["sites"]
+    for index, folder in enumerate(("z", "a", "new")):
+        shard = json.loads((directory / f"folder-{folder}.json").read_text())
+        assert [row["index"] for row in shard["sites"]] == [index]
+
+
+def test_retired_shard_restored_on_install_failure(tmp_path):
+    old = tmp_path / "folder-old.json"
+    old.write_bytes(b"old")
+    collision = tmp_path / "folder-new.json"
+    updates = {old.name: (b"old", None), collision.name: (None, b"new")}
+    with pytest.raises(FileExistsError):
+        launch_refresh._apply(tmp_path, updates, lambda: collision.write_bytes(b"private"))
+    assert old.read_bytes() == b"old"
+    assert collision.read_bytes() == b"private"
+
+
+def test_changed_count_reopens_only_the_affected_group(tmp_path):
+    path = "test_example.py"
+    original = dict(path=path, scope="version", signature="a" * 64, count=2,
+                    contract="non-cli-probe", purpose="Query twice")
+    same = dict(original, scope="other", count=1)
+    data = dict(sites=[same, original], sources={path: "b" * 64})
+    inventory = SimpleNamespace(inventory=lambda *_: [same, original],
+                                source_witnesses=lambda *_: {path: "c" * 64})
+    plan, kept, _ = launch_add._changes(data, inventory, tmp_path, [path], {path})
+    assert kept == [same]
+    assert plan["retire_sites"] == [original]
+    assert plan["sites"] == [dict(original, count=1, contract="", purpose="")]
+    with pytest.raises(ValueError, match="affected paths"):
+        launch_add._changes(data, inventory, tmp_path, [path], set())
+
+
+def test_recreated_shard_does_not_interrupt_rollback(tmp_path, monkeypatch):
+    first = tmp_path / "metadata.json"
+    retired = tmp_path / "folder-old.json"
+    last = tmp_path / "folder-new.json"
+    first.write_bytes(b"original")
+    retired.write_bytes(b"old")
+    updates = {first.name: (b"original", b"changed"), retired.name: (b"old", None),
+               last.name: (None, b"new")}
+    link = os.link
+
+    def fail(source, destination):
+        if destination == last:
+            assert not retired.exists()
+            retired.write_bytes(b"private")
+            raise OSError("installation interrupted")
+        link(source, destination)
+
+    patch_module_attribute(monkeypatch, launch_refresh, "os", "link", fail)
+    with pytest.raises(OSError) as exc:
+        launch_refresh._apply(tmp_path, updates, lambda: None)
+    assert first.read_bytes() == b"original"
+    assert retired.read_bytes() == b"private"
+    assert not last.exists()
+    assert "installation interrupted" in str(exc.value)
+    assert retired.name in str(exc.value)

@@ -73,6 +73,25 @@ def _snapshot(root, entries, selected, git, destination=None, *, additions=()) -
     return changes
 
 
+def _restore(destination, backup, before, after, installed):
+    if after is None:
+        # Never overwrite a file created after retirement.
+        os.link(backup, destination)
+        return
+    try:
+        current = destination.lstat()
+    except FileNotFoundError:
+        if before is None:
+            return
+        raise
+    if not os.path.samestat(current, installed) or destination.read_bytes() != after:
+        raise OSError("file changed after installation")
+    if before is None:
+        destination.unlink()
+    else:
+        os.replace(backup, destination)
+
+
 def _apply(directory, updates, recheck):
     """Stage both versions on the same filesystem and roll back failed replacements."""
     with tempfile.TemporaryDirectory() as temp:
@@ -80,30 +99,37 @@ def _apply(directory, updates, recheck):
         if staging.stat().st_dev != directory.stat().st_dev:
             raise ValueError("Set TMPDIR to a directory on the catalogue filesystem")
         for name, (before, after) in updates.items():
-            (staging / name).write_bytes(after)
+            if after is not None:
+                (staging / name).write_bytes(after)
             if before is not None:
                 (staging / ("old-" + name)).write_bytes(before)
         recheck()
         applied = []
         try:
             for name in updates:
-                if updates[name][0] is None:
+                before, after = updates[name]
+                destination = directory / name
+                if before is not None and (destination.is_symlink() or destination.read_bytes() != before):
+                    raise ValueError(f"Catalogue changed during installation: {name}")
+                installed = (staging / name).stat() if after is not None else None
+                if after is None:
+                    destination.unlink()
+                elif before is None:
                     # Atomic create-only installation, even after the final check.
                     os.link(staging / name, directory / name)
                 else:
                     os.replace(staging / name, directory / name)
-                applied.append(name)
-        except BaseException:
-            for name in reversed(applied):
-                if updates[name][0] is None:
-                    try:
-                        current = (directory / name).lstat()
-                    except FileNotFoundError:
-                        continue
-                    if os.path.samestat(current, (staging / name).stat()):
-                        (directory / name).unlink()
-                else:
-                    os.replace(staging / ("old-" + name), directory / name)
+                applied.append((name, installed))
+        except BaseException as error:
+            conflicts = []
+            for name, installed in reversed(applied):
+                try:
+                    _restore(directory / name, staging / ("old-" + name), *updates[name], installed)
+                except OSError as conflict:
+                    conflicts.append(f"{name} ({conflict})")
+            if conflicts:
+                raise OSError(f"Installation failed: {error}. Rollback incomplete: "
+                              + ", ".join(conflicts)) from error
             raise
 
 

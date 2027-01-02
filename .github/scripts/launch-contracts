@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview new launch witnesses or refresh reviewed source hashes."""
+"""Preview or apply reviewed launch catalogue changes."""
 
 import argparse
 import os
@@ -23,7 +23,7 @@ def git(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["refresh-hashes", "add-witnesses"])
+    parser.add_argument("command", choices=["refresh-hashes", "add-witnesses", "reconcile"])
     parser.add_argument("--base", required=True, help="trusted reviewed commit")
     parser.add_argument("--review", type=Path, help="completed preview JSON outside the checkout")
     parser.add_argument("--write", action="store_true", help="apply the checked diff")
@@ -33,12 +33,15 @@ def main():
     catalogue = SimpleNamespace(**runpy.run_path(str(ROOT / "core/testing/launch_catalogue.py")))
     checker = SimpleNamespace(**runpy.run_path(str(ROOT / ".github/scripts/check_launch_contracts.py")))
     try:
-        if args.command == "add-witnesses":
+        if args.command == "reconcile":
+            reconcile = runpy.run_path(str(ROOT / "core/testing/launch_add.py"))["reconcile"]
+            diff = reconcile(ROOT, args, git, refresh, catalogue, checker)
+        elif args.command == "add-witnesses":
             add = runpy.run_path(str(ROOT / "core/testing/launch_add.py"))["add"]
             diff = add(ROOT, args, git, refresh, catalogue, checker)
         else:
             if args.review:
-                parser.error("--review only applies to add-witnesses")
+                parser.error("--review requires add-witnesses or reconcile")
             diff = refresh.refresh(ROOT, args.base, args.paths, args.write, git, catalogue,
                                    checker.closure_failures)
     except (OSError, ValueError, SyntaxError, tokenize.TokenError, subprocess.SubprocessError) as exc:
