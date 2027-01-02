@@ -191,7 +191,7 @@ jobs:
 
       - name: Run replay-determinism suites
         env:
-          PYTEST_ADDOPTS: "-o faulthandler_timeout=120"
+          PYTEST_ADDOPTS: &replay_pytest_addopts "-o faulthandler_timeout=120"
           RAPTOR_MAX_TEST_SECONDS: "30"
         run: >
           python -m pytest
@@ -267,7 +267,7 @@ jobs:
 
       - name: Run private-case replay-eval lane
         env:
-          PYTEST_ADDOPTS: "-o faulthandler_timeout=120"
+          PYTEST_ADDOPTS: *replay_pytest_addopts
           RAPTOR_MAX_TEST_SECONDS: "30"
         run: >
           python -m pytest -rs
