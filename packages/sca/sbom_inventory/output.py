@@ -39,17 +39,26 @@ def csv_inventory(records):
 def record_chunks(inventory, records, *, jsonl=False):
     """Selected records only: an explicit export, never a full audit snapshot."""
     import json
-    from dataclasses import asdict
+    from dataclasses import fields, is_dataclass
+
+    def project(obj):
+        return {f.name: getattr(obj, f.name) for f in fields(obj)}
+
+    def fallback(obj):
+        if is_dataclass(obj) and not isinstance(obj, type):
+            return project(obj)
+        return json.JSONEncoder().default(obj)
+
     if not jsonl:
         yield '{"format":"raptor-sbom-selected-records","schema_version":1,"source_sha256":' + json.dumps(inventory.source_sha256) + ',"selection_only":true,"records":['
     for index, row in enumerate(records):
-        value = asdict(row)
+        value = project(row)
         if jsonl:
             value = {"format": "raptor-sbom-selected-record", "schema_version": 1,
                      "source_sha256": inventory.source_sha256, "selection_only": True, "record": value}
         elif index:
             yield ','
-        yield json.dumps(value, ensure_ascii=True, allow_nan=False)
+        yield json.dumps(value, ensure_ascii=True, allow_nan=False, default=fallback)
         if jsonl:
             yield '\n'
     if not jsonl:
