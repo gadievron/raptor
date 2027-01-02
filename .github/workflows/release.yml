@@ -90,14 +90,12 @@ jobs:
           fi
 
       - name: Generate changelog
-        id: changelog
         env:
           TAG: ${{ steps.tag.outputs.name }}
           REPO: ${{ github.repository }}
         run: |
           python3 .github/scripts/changelog-generator --top 20 --repo "${REPO}" "${TAG}" > /tmp/changelog.md
           cat /tmp/changelog.md
-          echo "file=/tmp/changelog.md" >> "$GITHUB_OUTPUT"
 
       - name: Stamp release version
         env:
