@@ -303,6 +303,8 @@ def refresh_installed_records(records: list[Path], changed: set[Path]) -> None:
             output = io.StringIO(newline="")
             csv.writer(output, lineterminator="\n").writerows(revised)
             atomic_bytes(record, output.getvalue().encode("utf-8"))
+            del output
+        del rows, revised
 
 
 def prune(root: Path, *, check: bool = False) -> list[dict]:

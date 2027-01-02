@@ -368,3 +368,48 @@ def test_installed_record_avoids_path_objects_per_row(tmp_path):
     PRUNE.refresh_installed_records([record], {removed})
     assert record.read_bytes() == b"keep.py,,\n"
     assert not joins
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_installed_record_releases_previous_rows(tmp_path, monkeypatch, dirty):
+    import gc
+    import weakref
+
+    class Row(list):
+        pass
+
+    first_rows = []
+    buffers = []
+
+    def reader(stream):
+        for index, fields in enumerate(csv.reader(stream)):
+            row = Row(fields)
+            if index == 0:
+                first_rows.append(weakref.ref(row))
+            yield row
+
+    def buffer(*args, **kwargs):
+        if args and first_rows:
+            gc.collect()
+            assert first_rows[-1]() is None
+            assert all(ref() is None for ref in buffers)
+        stream = io.StringIO(*args, **kwargs)
+        if not args:
+            buffers.append(weakref.ref(stream))
+        return stream
+
+    patch_module_attribute(monkeypatch, PRUNE, "csv", "reader", reader)
+    patch_module_attribute(monkeypatch, PRUNE, "io", "StringIO", buffer)
+    records = []
+    for name in ("one", "two"):
+        folder = tmp_path / f"{name}.dist-info"
+        folder.mkdir()
+        record = folder / "RECORD"
+        record.write_bytes(b"keep.py,,\nremoved.py,,\n")
+        records.append(record)
+    changed = tmp_path / ("removed.py" if dirty else "unrelated.py")
+    PRUNE.refresh_installed_records(records, {changed})
+    expected = b"keep.py,,\n" if dirty else b"keep.py,,\nremoved.py,,\n"
+    assert [record.read_bytes() for record in records] == [expected, expected]
+    assert len(first_rows) == 2
+    assert len(buffers) == (2 if dirty else 0)
