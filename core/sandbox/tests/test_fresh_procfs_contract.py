@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from .capability import requires_landlock
+from core.sandbox.tests.capability import requires_landlock
 
 pytestmark = pytest.mark.fresh_process(whole_file=True)
 

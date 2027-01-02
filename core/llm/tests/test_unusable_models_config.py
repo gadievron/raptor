@@ -102,6 +102,7 @@ def test_a_missing_or_empty_list_still_allows_a_key(models_json, content):
     assert config._get_default_primary_model().provider == "anthropic"
 
 
+@pytest.mark.fresh_process
 @pytest.mark.parametrize("content, reason", [
     (_BROKEN, "line 3, column"), ('{"models": null}', '"models" is not a list.')])
 def test_a_step_that_can_do_without_a_model_says_it_in_one_line(

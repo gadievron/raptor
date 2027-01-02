@@ -29,6 +29,7 @@ _NAMES = [name for name in SETTINGS if name.startswith("SAGE_")]
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)  # Would be reported, too.
     for name in _NAMES:
         monkeypatch.setenv(name, "")  # Restored afterwards, also if begin() set it.
         monkeypatch.delenv(name)

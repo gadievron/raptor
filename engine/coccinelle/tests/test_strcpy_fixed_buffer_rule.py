@@ -1,10 +1,17 @@
 """Tests for the strcpy_fixed_buffer Coccinelle rule."""
 
+import shutil
 from pathlib import Path
+
+import pytest
 
 from engine.coccinelle.tests._rule_runner import run_rule
 
 RULE = Path(__file__).resolve().parents[1] / "rules" / "strcpy_fixed_buffer.cocci"
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("spatch") is None, reason="coccinelle not installed",
+)
 
 
 class TestStrcpyFixedBuffer:

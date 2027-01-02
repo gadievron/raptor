@@ -59,7 +59,7 @@
     "engine/coccinelle/tests/test_snprintf_truncation_boundary_rule.py": "2106ef1e12e5dfe24154ed38db2bc5f21790883a0cee8fe91be41597a6e6eb39",
     "engine/coccinelle/tests/test_socket_no_cloexec_rule.py": "a773e91835ac7f16031972c4d5af7ab2ed8e9b8f3e3d8524021a51e200dd06dc",
     "engine/coccinelle/tests/test_stack_addr_escape_rule.py": "43873d9ae59f1991d741c993f1214c3a39b78d1807b891c6f4ccc722842bc67d",
-    "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py": "c6836d44c290f81e4211d769f41d9c22aaf458525924c9276c21b17ede460139",
+    "engine/coccinelle/tests/test_strcpy_fixed_buffer_rule.py": "09b056789534dfef18232e7be6f606cf4b7218d2ef7af3ae69b61c86f9b05106",
     "engine/coccinelle/tests/test_strncpy_no_nul_rule.py": "49b5d201dcc7c64292577c73d294f6c71c81f23b0d93a25f79904da25505d839",
     "engine/coccinelle/tests/test_teardown_lifetime_rule.py": "e5b819dd4f13cf20d7016955773b1cc86c5f5b7fe3900b3ad699b61bbb079aac",
     "engine/coccinelle/tests/test_toctou_check_use_rule.py": "c0c8ff5569ed77b44d4cef36ae11a216a7d2b3dc930e43db0def70ae7e24c6f1",

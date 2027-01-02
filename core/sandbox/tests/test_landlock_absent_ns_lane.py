@@ -36,7 +36,7 @@ import pytest
 from core.sandbox.errors import SandboxFloorError, SandboxSetupError
 from core.sandbox.tiers import ContainmentTier
 
-from .capability import requires_userns
+from core.sandbox.tests.capability import requires_userns
 
 pytestmark = [pytest.mark.skipif(
     sys.platform != "linux", reason="Linux namespace lanes"),
