@@ -54,14 +54,15 @@ def _read(path):
         if any(len(rows) > 1 and not all(_failed(row) for row in rows)
                for rows in groups.values()):
             raise ValueError("ambiguous duplicate testcase identity")
-        for name, count in _counts(cases).items():
+        counts = _counts(cases)
+        for name, count in counts.items():
             if int(suite.get(name, "-1")) != count:
                 raise ValueError(f"inconsistent {name} counter")
         reported = int(suite.get("tests", "-1"))
         # Successful call + teardown error can increment pytest's count
         # twice without creating a second node. Double-failure phases can
         # instead create two XML rows for one counted test.
-        if not len(groups) <= reported <= len(cases) + _counts(cases)["errors"]:
+        if not len(groups) <= reported <= len(cases) + counts["errors"]:
             raise ValueError("inconsistent tests counter")
         duration = float(suite.get("time", "0"))
         if not math.isfinite(duration) or duration < 0:
