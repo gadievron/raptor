@@ -142,7 +142,13 @@ def test_actual_original_panel_report_is_historical_after_real_retirement(
         assert seen['before']==(outcome.status,outcome.body,result.reviewed,result.total_cost_usd,
             bundle.client.reported_spend_usd)
     else:
-        assert actual['records']==[] and len(actual['unadopted'])==2
+        # The refused write selects nothing. The signed commit of the review
+        # still proves both members, with the text that was returned.
+        assert actual['selection_snapshot_available'] is (fault=='material-after-capture')
+        assert actual.get('selected_generations',[])==[] and actual['publication_bindings']==[]
+        assert len(actual['records'])==2 and actual['unadopted']==[]
+        assert {row['body'] for row in actual['records']}=={
+            'Actual returned panel concern for historical reporting.'}
     from core.audit.report import generate_report
     from core.audit.report_document import build_audit_document
     from core.reporting.renderers import get_renderer
