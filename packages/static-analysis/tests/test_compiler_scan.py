@@ -257,12 +257,13 @@ def test_cwe_mapping_reuses_family_map():
     assert _cs._cwe_for_diag_id("-Wstringop-overflow=") is not None
     # clang checker-group prefix matching.
     assert _cs._cwe_for_diag_id("unix.Malloc") is None
-    assert _cs._cwe_for_diag_id("-Wanalyzer-file-leak") is None
+    assert _cs._cwe_for_diag_id("-Wanalyzer-file-leak") == "CWE-772"
+    assert _cs._cwe_for_diag_id("-Wanalyzer-va-list-leak") is None
 
 
 def test_keep_diag_id_filter():
     assert _cs._keep_diag_id("-Wanalyzer-use-after-free") is True
-    assert _cs._keep_diag_id("-Wanalyzer-file-leak") is True   # analyzer, unmapped
+    assert _cs._keep_diag_id("-Wanalyzer-va-list-leak") is True  # analyzer, unmapped
     assert _cs._keep_diag_id("core.NullDereference") is True   # clang checker
     assert _cs._keep_diag_id("-Wunused-variable") is False     # style noise
     assert _cs._keep_diag_id("") is False

@@ -298,7 +298,7 @@
     "packages/static-analysis/tests/test_cleanup_commit.py": "0849ce8a87e9dc639f85d17c61dc00d1c0f89c6bbedeac4eadb8c56173d4ebe3",
     "packages/static-analysis/tests/test_coccinelle_missing.py": "9f9113b6d526b08fc3c9928ab69b9238a21b9fdc1ccd491ba1ce9c77264582c3",
     "packages/static-analysis/tests/test_compiler_overlap.py": "405cbedb3cab01ec4881bcca25962bb201fa5e89d7325c9600294cd53f094d62",
-    "packages/static-analysis/tests/test_compiler_scan.py": "de26b31e9c99fef33c5a340771d30ce3bbfe91427b1b4248e3141e47d4e0941c",
+    "packages/static-analysis/tests/test_compiler_scan.py": "70918e6ee36b28f11c1588f7da2a344a8e81739df0246d69062e486615c18a2e",
     "packages/static-analysis/tests/test_compiler_stack_return.py": "6c5293f704d1194510790757eba679a9cdeb671924f495ec9bb0229707d25202",
     "packages/static-analysis/tests/test_lifetime_e2e.py": "4fe903fe312aaedd509d06ac03dd0c71163f06e57467c083bfbd75246e53c4c9",
     "packages/static-analysis/tests/test_pack_applicability.py": "f3ab9f5ac6fff7132d925ea4436e2dc584e603b59c2aab5d01cf94e41a977a28",
