@@ -450,6 +450,18 @@ def _session(directory, wall, costs):
     (directory / "results.xml").write_text(f'<testsuite time="{wall}">{cases}</testsuite>')
 
 
+def test_read_run_averages_directory_totals_for_the_same_group(tmp_path, selected):
+    one = str(selected[0])
+    first = tmp_path / "pytest-key-fresh-1"
+    _session(first, 2, {"test_one": 1})
+    (first / "results.xml").rename(first / "earlier.xml")
+    _session(first, 4, {"test_one": 1})
+    _session(tmp_path / "pytest-key-fresh-2", 10, {"test_one": 1})
+
+    costs = timings._read_run(tmp_path, {one}, main=True)
+    assert costs.groups == {(one,): ((2 + 4) + 10) / 2}
+
+
 @pytest.mark.parametrize("main", [True, False])
 def test_read_run_parses_each_report_once(tmp_path, selected, main):
     one, two = map(str, selected)
