@@ -1484,11 +1484,14 @@ class CrossFamilyCheckTask(AnalysisTask):
             r = prior_results.get(fid, {})
             if "error" in r:
                 continue
-            quality = r.get("_quality", 1.0)
-            nonce_leaked = r.get("_nonce_leaked", False)
-            if quality < self.QUALITY_THRESHOLD or nonce_leaked:
+            if self.is_doubtful(r):
                 selected.append(f)
         return selected
+
+    @classmethod
+    def is_doubtful(cls, result: dict[str, Any]) -> bool:
+        """Whether an answer needs a second opinion by a model of another maker."""
+        return bool(result.get("_quality", 1.0) < cls.QUALITY_THRESHOLD or result.get("_nonce_leaked"))
 
     def finalize(self, results, prior_results):
         from core.security.llm_family import family_of, same_family

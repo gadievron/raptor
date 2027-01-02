@@ -68,6 +68,14 @@ def test_what_the_user_leaves_out_is_a_note_unless_nothing_remains():
     assert left_out(rows[3:]) == ([], [])
 
 
+def test_a_missing_second_opinion_is_a_note_beside_what_was_left_out():
+    rows = [{"file_path": "vendor/a.py"}, {"is_true_positive": True, "second_opinion_missing": True}]
+    mark_left_out(rows, ["vendor/*"])
+    gaps, notes = left_out(rows)
+    assert gaps == [] and [note.split(",")[0] for note in notes] == [
+        "1 finding was not analysed", "1 doubtful answer of the model was not checked by a model of another maker"]
+
+
 @pytest.mark.parametrize("refusal", [None, Gap("no usable model is set up.")])
 def test_dependency_findings_without_analysis_are_counted_and_listed(refusal):
     dependency = {"rule_id": "sca:vulnerable_dependency", "status": SKIPPED_OVER_BUDGET}

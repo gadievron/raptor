@@ -1663,6 +1663,7 @@ def orchestrate(
 
     # Cross-family re-check: suspicious responses (low quality / nonce leaked)
     # re-dispatched through a model from a different training lineage.
+    no_checker = False
     if dispatch_mode == "external_llm" and analysis_model:
         checker_model = _resolve_cross_family_checker(
             analysis_model, role_resolution, llm_config,
@@ -1680,17 +1681,7 @@ def orchestrate(
                 results_by_id, cost_tracker, max_parallel,
             ))
         else:
-            # No cross-family checker could be resolved — commonly an
-            # all-same-lineage roster (e.g. every model served through
-            # one local provider). Say so rather than skipping silently:
-            # the cross-family re-check is simply not running this pass.
-            logger.warning(
-                "Cross-family re-check skipped for primary %s — no "
-                "different-lineage checker available among configured "
-                "models or auto-detect. Suspicious responses will not get "
-                "an independent-lineage second opinion this run.",
-                analysis_model.model_name,
-            )
+            no_checker = True
 
     # Snapshot verdicts before Stage F so the self-contradiction
     # producer can detect flips (RetryTask overwrites in place).
@@ -1701,6 +1692,12 @@ def orchestrate(
         RetryTask(results_by_id=results_by_id, profile=profile), findings,
         dispatch_fn, role_resolution, results_by_id, cost_tracker, max_parallel,
     ))
+    if no_checker:
+        # Commonly all models come from one maker, for example through one
+        # local server. The findings say so, and with them the report.
+        for result in results_by_id.values():
+            if "error" not in result and CrossFamilyCheckTask.is_doubtful(result):
+                result["second_opinion_missing"] = True
 
     # Snapshot original primary verdicts BEFORE the consensus
     # stage runs. ConsensusTask.finalize() mutates

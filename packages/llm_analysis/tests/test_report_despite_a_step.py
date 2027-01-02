@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
+from core.reporting.outcome import left_out
 from core.reporting.steps import RunSteps
 from core.sandbox.errors import SandboxSetupError
 from packages.llm_analysis.orchestrator import orchestrate
@@ -120,3 +121,17 @@ def test_a_caller_without_a_list_is_told_after_the_report(tmp_path):
     with pytest.raises(SandboxSetupError):
         _orchestrate(tmp_path, steps=None, validation=REFUSED)
     assert len(_written(tmp_path)["results"]) == 2
+
+
+@pytest.mark.parametrize("doubtful", [True, False])
+def test_a_missing_second_opinion_is_in_the_report(tmp_path, monkeypatch, doubtful):
+    """With models of one maker nobody else checks a doubtful answer."""
+    monkeypatch.setattr("packages.llm_analysis.orchestrator._resolve_cross_family_checker", lambda *_a, **_k: None)
+    monkeypatch.setattr("core.llm.response_validation.validate_structured_response",
+                        lambda data, _schema: SimpleNamespace(data=data, quality=0.5 if doubtful else 1.0))
+    _orchestrate(tmp_path, steps=RunSteps())
+    rows = _written(tmp_path)["results"]
+    assert [row.get("second_opinion_missing", False) for row in rows] == [doubtful] * 2
+    gaps, notes = left_out(rows)
+    assert gaps == [] and len(notes) == doubtful
+    assert all(note.startswith("2 doubtful answers of the model were not checked") for note in notes)

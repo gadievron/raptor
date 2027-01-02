@@ -275,10 +275,11 @@ def mark_left_out(findings: list[dict[str, Any]], patterns: list[str] | None) ->
 
 
 def left_out(findings: list[dict[str, Any]]) -> tuple[list[Gap], list[str]]:
-    """The gap if --exclude-dir left nothing to analyse, or else a note on what it left out."""
+    """The gap if --exclude-dir left nothing to analyse, or else notes on what was left out."""
+    notes = _without_second_opinion(findings)
     by = Counter(str(row.get("left_out_by") or "unknown") for row in findings if finding_state(row) == LEFT_OUT)
     if not by:
-        return [], []
+        return [], notes
     number = by.total()
     values = ", ".join(f"{sanitise_for_terminal(pattern, max_len=100)} ({count})" for pattern, count in by.most_common(10))
     if len(by) > 10:
@@ -288,7 +289,17 @@ def left_out(findings: list[dict[str, Any]]) -> tuple[list[Gap], list[str]]:
                     f"{'it' if number == 1 else 'all of them'}, so nothing was analysed: {values}.",
                     "Check the value of --exclude-dir; a narrower one leaves findings to analyse.")], []
     return [], [f"{number} finding{' was' if number == 1 else 's were'} not analysed, because --exclude-dir leaves "
-                f"{'it' if number == 1 else 'them'} out: {values}."]
+                f"{'it' if number == 1 else 'them'} out: {values}.", *notes]
+
+
+def _without_second_opinion(findings: list[dict[str, Any]]) -> list[str]:
+    """A note on doubtful answers that no model of another maker has checked."""
+    number = sum(row.get("second_opinion_missing") is True for row in findings)
+    if not number:
+        return []
+    return [f"{number} doubtful answer{' of the model was' if number == 1 else 's of the model were'} not checked by "
+            "a model of another maker, because none is configured. Check "
+            f"{'this finding' if number == 1 else 'these findings'} yourself, or add such a model."]
 
 
 def analysis_gaps(findings: list[dict[str, Any]], *, refusal: Gap | None = None, limit: int | None = None,
