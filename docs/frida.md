@@ -183,7 +183,7 @@ raptor frida --target <target> --template <name> --duration <seconds>
 | `--duration <seconds>` | Seconds to run before detaching. Default 60. |
 | `--stdin <file>` | Feed a file to the spawned target on stdin (PoC delivery; spawn mode). |
 | `--spawn` | Force spawn-and-attach. Implied when `--target` is an existing file path. |
-| `--unsafe-attach` | Required for templates/modes needing `PTRACE_ATTACH` or `task_for_pid`. Logged in metadata. |
+| `--unsafe-attach` | Required for templates/modes needing `PTRACE_ATTACH` or `task_for_pid`. Runs Frida without the sandbox. Refused [inside an agent session](sandbox.md#inside-an-agent-session): run it in your own terminal. Logged in metadata. |
 | `--follow-children` | Trace fork()/exec() children too (Frida child gating); children get the same hook script, events land in the same `events.jsonl`. |
 | `--module <name>` | Restrict memory-scan to a named module (shared library) instead of anonymous RW memory. Only meaningful with `--template memory-scan`. |
 | `--list-templates` | Print bundled template names and exit. |

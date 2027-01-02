@@ -4159,6 +4159,12 @@ def main():
         by_policy = full_sandbox_message("--allow-unsandboxed-chromium")
         if by_policy:
             parser.error(by_policy)
+        from core.sandbox.errors import SessionChoiceRefused
+        from core.sandbox.session_choice import check_open_browser
+        try:
+            check_open_browser(agent=args.agent_session is not None)
+        except SessionChoiceRefused as refusal:
+            parser.error(str(refusal))
     if args.ca_file is not None and (args.insecure or args.browser):
         parser.error(_ONE_OF_BOTH if args.insecure else NO_BROWSER)
     from core.security.operator_folders import in_agent_session

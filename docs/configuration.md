@@ -84,7 +84,7 @@ protect_install = true
 
 | Name | Effect |
 |---|---|
-| `minimum_sandbox = "full"` | Code from a scanned project runs in the [full sandbox](sandbox.md#containment-floor) or not at all. Refused are `--no-sandbox`, `--sandbox` with anything but `full` or `strict`, a weaker `--sandbox-floor`, `--audit`, and `--allow-unsandboxed-chromium`. `RAPTOR_ALLOW_DEGRADED_UNTRUSTED`, `RAPTOR_ALLOW_UNSANDBOXED_TOOLS`, a weaker project setting `sandbox-floor` and a saved WSL consent are ignored. |
+| `minimum_sandbox = "full"` | Code from a scanned project runs in the [full sandbox](sandbox.md#containment-floor) or not at all. Refused are `--no-sandbox`, `--sandbox` with anything but `full` or `strict`, a weaker `--sandbox-floor`, `--audit`, `--allow-unsandboxed-chromium`, and `--unsafe-attach` of `/frida` and `/binary`. `RAPTOR_ALLOW_DEGRADED_UNTRUSTED`, `RAPTOR_ALLOW_UNSANDBOXED_TOOLS`, a weaker project setting `sandbox-floor` and a saved WSL consent are ignored. |
 | `protect_install = true` | `raptor` starts every session with [`--protect-install`](installation-protection.md) (Linux). |
 
 `raptor-sandbox-observe`, which runs a program to record what it does, keeps its

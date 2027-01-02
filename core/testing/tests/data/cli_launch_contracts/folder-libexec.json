@@ -3,7 +3,7 @@
   "shell_routers": {
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
     "libexec/raptor-cc-trust-check": "61e4620b92ff05d116ea4443fbbeb76bf5ec0b5710bfeed7eccfd46914e0e1cd",
-    "libexec/raptor-frida": "2e7fc0ef3f1da060c893464792b15d6111585648bbf27ac0b65c6db93d7dfa3d",
+    "libexec/raptor-frida": "54fbfc02e17013908104697c74a76de00daa11a8434b558c206473bfa724da89",
     "libexec/raptor-frida-patch-verify": "5cd603414b7abe670d8fb05f14d909a861cdfdd3bc60dd545ee777f8c9a66e70",
     "libexec/raptor-llm-scorecard": "31fa177428a230218aac659d42287f99b013892d452adda65fed7914099b7c2c",
     "libexec/raptor-openant": "1525462ff2fde4ec188decf449b3ec3aac0f58175a52099fae285390f88cff32",

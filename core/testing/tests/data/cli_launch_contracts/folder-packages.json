@@ -6345,7 +6345,7 @@
       "purpose": "Give GCC 30 seconds to build the local program used by the command tests."
     },
     {
-      "index": 7675,
+      "index": 7676,
       "path": "packages/frida/tests/test_e2e_live.py",
       "scope": "TestWrapperLiveE2E.test_refused_attach_says_why_and_what_to_do",
       "signature": "3736e1eec03f7f23cedad6f81a3499e8237e52705179615f5eecd187c0bf11d2",
@@ -6354,7 +6354,7 @@
       "purpose": "Run the Frida command on a process outside its sandbox and check that the refusal gives the reason and the command to use."
     },
     {
-      "index": 7676,
+      "index": 7677,
       "path": "packages/frida/tests/test_e2e_live.py",
       "scope": "TestWrapperLiveE2E.test_refused_attach_says_why_and_what_to_do",
       "signature": "ec4fb562f303786b03a7dfe034e0e5c5926b532ad12f21a803fe26bdd8d48d22",

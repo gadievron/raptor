@@ -1536,7 +1536,16 @@ def _complete_map_report(args, payload, result, out_dir, status, *, active_phase
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
-    args = parser.parse_args(_normalise_argv(sys.argv[1:] if argv is None else argv))
+    typed = _normalise_argv(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(typed)
+    if getattr(args, "unsafe_attach", False):
+        from core.sandbox.errors import SessionChoiceRefused
+        from core.sandbox.session_choice import check_unsafe_attach
+        try:
+            check_unsafe_attach("binary", *typed)
+        except SessionChoiceRefused as refusal:
+            print(f"raptor-binary: {refusal}", file=sys.stderr)
+            return 3
     if args.command == "help":
         parser.print_help()
         return 0

@@ -116,7 +116,7 @@ Frida-instrumented targets are **untrusted** - that's the whole point. The runne
 
 - **Spawn mode** (`--target ./binary`): `block_network=True` — the target can't reach out.
 - **Attach mode** (`--target <pid|name>`): network untouched — the process is already running with whatever connectivity it needs.
-- **`--unsafe-attach`**: sandbox bypassed entirely (system processes, SIP targets). Logged in `metadata.json`.
+- **`--unsafe-attach`**: sandbox bypassed entirely (system processes, SIP targets). Refused in an agent session: give the user the command that the refusal prints, for their own terminal. Logged in `metadata.json`.
 
 ## Pipeline integration
 

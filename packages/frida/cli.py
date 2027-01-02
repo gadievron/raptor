@@ -29,6 +29,8 @@ from .runner import (
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        # The wrapper reads whole option names only, so a short form must not count here.
+        allow_abbrev=False,
         prog="raptor frida",
         description=("Dynamic instrumentation via Frida. Attach to or spawn "
                      "a target, load a hook script, capture events."),
@@ -109,6 +111,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     from core.reporting.options import options_from_args
     args._report_options = options_from_args(args, parser)
+
+    if args.unsafe_attach:
+        from .attach_choice import refused
+        if refused(argv):
+            return 3
 
     try:
         target = parse_target(args.target)

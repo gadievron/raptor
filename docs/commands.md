@@ -1072,7 +1072,7 @@ Dynamic instrumentation via Frida.  Skill-dispatched.
 | `--duration <secs>` | Instrumentation duration |
 | `--stdin <file>` | Feed a file to the spawned target on stdin (PoC delivery; spawn mode) |
 | `--spawn` | Spawn the target (rather than attach) |
-| `--unsafe-attach` | Attach without safety checks |
+| `--unsafe-attach` | Attach without the sandbox; refused inside an agent session |
 | `--follow-children` | Trace fork()/exec() children too (child gating) |
 | `--list-templates` | List available bundled templates |
 

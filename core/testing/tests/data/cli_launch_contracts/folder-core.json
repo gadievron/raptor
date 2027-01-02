@@ -557,7 +557,7 @@
     "core/sandbox/tests/test_seatbelt_shim_drift.py": "56fce5f864fe4c919af425f7c02ac56ad9e38750c8f7887a1ab2815a235aa7c6",
     "core/sandbox/tests/test_seatbelt_shim_env_strip.py": "4848a267c713c01cd9e7e03b10d96b0a0e9b8483ad907f0a6e52b0e4c4596f7b",
     "core/sandbox/tests/test_seccomp_child_no_postfork_imports.py": "360fbacb13911144ce0f31015512c2dba2a38a7c62c815988261f00767bb2f06",
-    "core/sandbox/tests/test_session_choice.py": "e82bfbd1b1ea1251c136940847db3bf88925c25e7be5a5efdea769c1f839933e",
+    "core/sandbox/tests/test_session_choice.py": "a2b37b232c897fb0bff198cd080e954a8d57c179b05a23df43fb1a9cb69385bb",
     "core/sandbox/tests/test_session_start_folders.py": "2d9fdcb80fcc985b25e85174d3947b45e761ce42476fdbd43edd3c11902847b4",
     "core/sandbox/tests/test_settings.py": "9f261e84d614d4d0628ce8a7b8ccfd43f86d595c49f28a0aa7634e555762ef72",
     "core/sandbox/tests/test_signal_broadcast_deny.py": "3eada19c195f2f19dc7435b5ef8ced142748af2690d0b2df1b64869cd8b98dc4",
@@ -28865,6 +28865,15 @@
     {
       "index": 7670,
       "path": "core/sandbox/tests/test_session_choice.py",
+      "scope": "test_only_the_user_runs_frida_without_a_sandbox",
+      "signature": "bd89a66de7025e0e4403d59c170d12ea1a4fafd4939e9e91a36c8ace501dd17a",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the Frida command with --unsafe-attach below a stand-in for an agent's front end and below a plain terminal and check that only the terminal may start it."
+    },
+    {
+      "index": 7671,
+      "path": "core/sandbox/tests/test_session_choice.py",
       "scope": "test_raptors_own_code_keeps_its_profiles_in_a_session",
       "signature": "930c6fce59fb2ee09774e7ebfeb4eb50c6bab8fff76df4754c15bc8e09f1477f",
       "count": 1,
@@ -33102,7 +33111,7 @@
       "purpose": "Uses the helper start to check that the Python that sets up the protection also verifies it, and that the frontend does not start when that check fails."
     },
     {
-      "index": 7671,
+      "index": 7672,
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_the_launcher_follows_the_policy_file",
       "signature": "0447891780fad9d729ad4305e7038c03357d0349d97ea5346f82c113e79a72c0",
@@ -33111,7 +33120,7 @@
       "purpose": "Start a copy of the launcher with a policy file in the home folder. Check within 60 seconds that the file is followed and that a mistake in it stops the start."
     },
     {
-      "index": 7672,
+      "index": 7673,
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_the_launcher_follows_the_policy_file",
       "signature": "54b92874b8f405f0299da87085eac4408876f3668e4f00bf406266418f077289",
@@ -33120,7 +33129,7 @@
       "purpose": "Start a copy of the launcher with a policy file in the home folder. Check within 60 seconds that the file is followed and that a mistake in it stops the start."
     },
     {
-      "index": 7673,
+      "index": 7674,
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_the_launcher_follows_the_policy_file",
       "signature": "9258384992bf86d3478b1ef46c4bb75c50a7522e7474399f307260f46889ec38",
@@ -33732,7 +33741,7 @@
       "signature": "d5e9b7e3b0896aeebdca0753525e045463c28415b131cff9e476238a7c29ef5d"
     },
     {
-      "index": 7674,
+      "index": 7675,
       "path": "core/startup/tests/test_policy_file.py",
       "scope": "test_what_the_launcher_learns",
       "signature": "208cae14534260050462010a10d69c4a9cde36c390955607d8163e9a59f69f48",

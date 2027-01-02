@@ -199,6 +199,11 @@ for a in "${PASS_ARGS[@]}"; do
         --usb)           IS_REMOTE=1 ;;
     esac
 done
+# Only the user leaves out the sandbox, not an agent. Ask before the run
+# gets a folder.
+if [ "$UNSAFE_ATTACH" -eq 1 ]; then
+    python3 -P -m packages.frida.attach_choice "$@" || exit 3
+fi
 # Binary-path target implies spawn even without --spawn. TARGET is
 # already absolutized for existing relative files (abs_if_file), so
 # this check now agrees with the CLI's parse_target classification —

@@ -49,12 +49,15 @@ def _typed_command() -> str:
     return shlex.join(command)
 
 
-def _refuse(what: str, typed: list[str] | None = None) -> None:
-    """*typed* is the command for the user's terminal if it is not this one."""
+def _refuse(what: str, typed: list[str] | None = None, *, here: bool = False) -> None:
+    """*typed* is the command for the user's terminal if it is not this one.
+
+    *here* says that it works only in the current folder.
+    """
     from core.security.log_sanitisation import sanitise_for_terminal
     command = sanitise_for_terminal(shlex.join(typed) if typed else _typed_command(), max_len=8000)
-    # A given command names its program in full and works in any folder.
-    folder = "" if typed else f"cd {sanitise_for_terminal(shlex.quote(os.getcwd()))}\n    "
+    # A given command names its program in full, so most work in any folder.
+    folder = "" if typed and not here else f"cd {sanitise_for_terminal(shlex.quote(os.getcwd()))}\n    "
     from core.security.operator_folders import agent_session_found
     unclear = "" if sys.platform != "linux" or agent_session_found() is not None else (
         " RAPTOR cannot see which programs started it, so it takes this for a session. If this is "
@@ -90,6 +93,28 @@ def check_consent(what: str) -> None:
         _refuse(f"{what} agrees to less protection.")
 
 
+def check_open_browser(*, agent: bool = False) -> None:
+    """Refuse ``--allow-unsandboxed-chromium``. *agent*: RAPTOR's start saw a session."""
+    from .disable_consent import session_without_sandbox
+    if in_session() or agent and not session_without_sandbox():
+        _refuse("--allow-unsandboxed-chromium lets the browser run without its own sandbox.")
+
+
+def check_unsafe_attach(*command: str) -> None:
+    """Refuse to run Frida without a sandbox.
+
+    *command* is the RAPTOR command with its arguments.
+    """
+    from core.startup.policy_file import full_sandbox_message
+    by_policy = full_sandbox_message("--unsafe-attach")
+    if by_policy:
+        raise SessionChoiceRefused(by_policy, "")
+    if in_session():
+        _refuse("--unsafe-attach runs Frida without a sandbox. Frida and the hook script "
+                "can then use your files, keys and network.",
+                _raptor_command(*command), here=True)
+
+
 def check_project_floor(name: str, before: str | None, after: str | None) -> None:
     """Refuse a change of the level of project *name* from *before* to a lower one.
 
@@ -122,7 +147,15 @@ def check_project_removal(name: str, floor: str | None, *command: str) -> None:
 
 
 def _project_command(*arguments: str) -> list[str]:
-    return [str(Path(__file__).resolve().parents[2] / "bin" / "raptor"), "project", *arguments]
+    return _raptor_command("project", *arguments)
+
+
+def _raptor_command(*arguments: str) -> list[str]:
+    root = Path(__file__).resolve().parents[2]
+    # The launcher runs these itself. With another one it would start a session.
+    if arguments[0] in ("frida", "project"):
+        return [str(root / "bin" / "raptor"), *arguments]
+    return ["python3", str(root / "raptor.py"), *arguments]
 
 
 def _refuse_lower(label: str, now: _tiers.ContainmentTier, what: str,

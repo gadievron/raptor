@@ -114,6 +114,6 @@ Read `metadata.json` first. Common patterns:
 
 Alpha. Bundled templates: see the table above (authoritative list via `--list-templates`). Integration into `/validate` is automatic (Stage B collects runtime evidence via the validation bridge; sink/exec/load evidence is target-attributed). `/crash-analysis` integration on macOS is planned; richer template set in progress (collab with @Splinters-io after his abandoned PR #57).
 
-The runner wraps frida in `core/sandbox/` by default (spawn-mode runs execute inside the sandbox envelope). `--unsafe-attach` opts out with a "running WITHOUT sandbox" warning — required for templates and attach modes that need `PTRACE_ATTACH` / `task_for_pid`.
+The runner wraps frida in `core/sandbox/` by default (spawn-mode runs execute inside the sandbox envelope). `--unsafe-attach` opts out with a "running WITHOUT sandbox" warning — required for templates and attach modes that need `PTRACE_ATTACH` / `task_for_pid`. An agent session refuses it: give the user the command that the refusal prints, for their own terminal.
 
 ---

@@ -317,3 +317,87 @@ def test_a_session_records_no_consent(tmp_path, script, name):
     assert "because only you can choose less protection" in done.stdout
     assert "outside the session" in done.stdout
     assert [path for path in home.rglob("*") if path.is_file()] == []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.parametrize("name", ["claude", "codex", "terminal"])
+def test_only_the_user_runs_frida_without_a_sandbox(tmp_path, name):
+    from core.testing.stand_in_account import stand_in_interpreter
+    tools, home = tmp_path / "tools", tmp_path / "home"
+    tools.mkdir()
+    home.mkdir()
+    # The capture itself is replaced: nothing is attached to.
+    (tools / "python3").write_text(
+        '#!/bin/sh\ncase "$*" in *packages.frida.cli*) echo "started: $*"; exit 0;; esac\n'
+        f'exec {shlex.quote(str(stand_in_interpreter(tmp_path, home)))} "$@"\n')
+    (tools / "python3").chmod(0o755)
+    output = tmp_path / "run folder"
+    done = subprocess.run(
+        [sys.executable, str(_ROOT / "core/testing/front_end.py"), "--name", name, "--",
+         str(_ROOT / "libexec/raptor-frida"), "--target", "999999999", "--template", "api-trace",
+         "--unsafe-attach", "--out", str(output)],
+        env={"PATH": f"{tools}:{os.environ['PATH']}", "HOME": str(home),
+             "TMPDIR": str(tmp_path), "_RAPTOR_TRUSTED": "1"}, cwd=_ROOT,
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    if name == "terminal":
+        assert done.returncode == 0, done.stderr
+        assert "started: " in done.stdout and "--unsafe-attach" in done.stdout
+        return
+    assert done.returncode == 3, done.stderr
+    assert "started: " not in done.stdout and not output.exists()
+    assert "because only you can choose less protection" in done.stderr
+    assert (f"    cd {_ROOT}\n    {_ROOT}/bin/raptor frida --target 999999999 "
+            f"--template api-trace --unsafe-attach --out '{output}'") in done.stderr
+
+
+@pytest.mark.parametrize("command", ["frida", "binary"])
+def test_a_direct_unsafe_attach_is_refused(session, monkeypatch, capsys, tmp_path, command):
+    monkeypatch.chdir(tmp_path)
+    if command == "frida":
+        from packages.frida import cli as frida
+        monkeypatch.setattr(frida, "run", lambda *_a, **_k: pytest.fail("started"))
+        main, options = frida.main, ["--target", "999999999", "--template", "api-trace", "--out", "o"]
+    else:
+        from packages.binary_analysis import cli as binary
+        monkeypatch.setattr(binary, "_run_runtime", lambda _args: pytest.fail("started"))
+        main, options = binary.main, ["runtime", "999999999"]
+    assert main([*options, "--unsafe-attach"]) == 3
+    # "raptor binary" would start a session where Claude Code is installed.
+    start = f"{_ROOT}/bin/raptor frida" if command == "frida" else f"python3 {_ROOT}/raptor.py binary"
+    assert f"{start} {' '.join(options)} --unsafe-attach" in capsys.readouterr().err
+
+
+@pytest.mark.linux_native  # The simulated Mac has no module for its proxy settings.
+@pytest.mark.parametrize("seen_by", ["scanner", "its parent"])
+def test_the_browser_keeps_its_sandbox_in_a_session(monkeypatch, capsys, seen_by):
+    from packages.web import scanner
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: seen_by == "scanner")
+    monkeypatch.setattr(sys, "argv", ["scanner.py", "--url", "https://target.invalid", "--browser",
+                                      "--allow-unsandboxed-chromium",
+                                      *(["--agent-session", "yes"] if seen_by == "its parent" else [])])
+    with pytest.raises(SystemExit) as stopped:
+        scanner.main()
+    assert stopped.value.code == 2
+    assert "--allow-unsandboxed-chromium lets the browser run without its own sandbox" in capsys.readouterr().err
+
+
+def test_a_terminal_that_cannot_be_told_from_a_session_says_why(monkeypatch):
+    from core.security import operator_folders
+    for name in operator_folders._SESSION_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    def hidden(_pid):
+        raise FileNotFoundError
+    monkeypatch.setattr(operator_folders, "_process_above", hidden)
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert operator_folders.agent_session_found() is None
+    monkeypatch.setattr(operator_folders, "in_agent_session", lambda: True)  # As without the fixture.
+    with pytest.raises(SessionChoiceRefused, match="ask the administrator .*hidepid"):
+        session_choice.check_consent("This")
+
+
+def test_frida_accepts_no_shortened_option(tmp_path):
+    """The wrapper would not see it, and the record would name a bypass that never was."""
+    from packages.frida import cli as frida
+    with pytest.raises(SystemExit):
+        frida.main(["--target", "999999999", "--template", "api-trace", "--out", str(tmp_path / "o"),
+                    "--unsafe-att"])
