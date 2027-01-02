@@ -44,7 +44,7 @@ def tree(tmp_path, monkeypatch):
     return tmp_path, registry
 
 
-def selected(tree, changed):
+def _selected(tree, changed):
     root, registry = tree
     matrix = scope.select(root, registry, changed)['include']
     if not matrix:
@@ -59,19 +59,19 @@ def selected(tree, changed):
 
 @pytest.mark.parametrize('changed', ['core/one/wrapper.py', 'core/shared/helper.py', 'core/one/tests/test_wrapper.py'])
 def test_specific_wrapper_and_shared_dependency_select_only_affected_cases(tree, changed):
-    contracts, families = selected(tree, [changed])
+    contracts, families = _selected(tree, [changed])
     assert contracts == {'core/one/tests/test_wrapper.py::test_contract'}
     assert families == {'one'}
 
 
 def test_shared_dependency_selects_both(tree):
-    contracts, families = selected(tree, ['core/shared/common.py'])
+    contracts, families = _selected(tree, ['core/shared/common.py'])
     assert len(contracts) == 2 and families == {'one', 'two'}
 
 
 @pytest.mark.parametrize('changed', ['.github/workflows/tests.yml', 'docs/guide.md', 'core/unrelated/module.py'])
 def test_unrelated_changes_do_not_start_platform_runners(tree, changed):
-    assert selected(tree, [changed]) == (set(), set())
+    assert _selected(tree, [changed]) == (set(), set())
 
 
 @pytest.mark.parametrize('changed', ['core/one/tests/fixtures/probe.json', 'core/one/tests/fixtures/probe.py'])
@@ -80,7 +80,7 @@ def test_fixture_resources_select_their_owner(tree, changed):
     path = root / changed
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('fixture')
-    contracts, families = selected(tree, [changed])
+    contracts, families = _selected(tree, [changed])
     assert len(contracts) == 1 and families == {'one'}
 
 
@@ -89,26 +89,26 @@ def test_parent_initializer_and_conftest_dependencies(tree):
     (root / 'core/one/__init__.py').write_text('VALUE = 1\n')
     (root / 'core/one/tests/conftest.py').write_text('from core.shared import helper\n')
     for changed in ['core/one/__init__.py', 'core/one/tests/conftest.py']:
-        contracts, families = selected(tree, [changed])
+        contracts, families = _selected(tree, [changed])
         assert len(contracts) == 1 and families == {'one'}
 
 
 @pytest.mark.parametrize('changed', [None, ['core/sandbox/context.py'], ['uv.lock'], ['pyproject.toml'], ['conftest.py'], ['libexec/new-wrapper']])
 def test_full_coverage_inputs_keep_both_platforms_and_every_case(tree, changed):
-    contracts, families = selected(tree, changed)
+    contracts, families = _selected(tree, changed)
     assert len(contracts) == 2 and families == {'one', 'two'}
 
 
 def test_deleted_module_falls_back_to_full(tree):
     root, _ = tree
     (root / 'core/shared/helper.py').unlink()
-    assert selected(tree, ['core/shared/helper.py'])[1] == {'one', 'two'}
+    assert _selected(tree, ['core/shared/helper.py'])[1] == {'one', 'two'}
 
 
 def test_unparseable_dependency_falls_back_to_full(tree):
     root, _ = tree
     (root / 'core/shared/helper.py').write_text('def broken(')
-    assert selected(tree, ['core/one/wrapper.py'])[1] == {'one', 'two'}
+    assert _selected(tree, ['core/one/wrapper.py'])[1] == {'one', 'two'}
 
 
 @pytest.mark.parametrize('code', [
@@ -120,7 +120,7 @@ def test_opaque_dynamic_import_broadens_runtime_changes(tree, code):
     root, _ = tree
     path = root / 'core/one/wrapper.py'
     path.write_text(path.read_text() + code)
-    assert selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
+    assert _selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
 
 
 @pytest.mark.parametrize(('arguments', 'opaque'), [
@@ -145,7 +145,7 @@ def test_literal_dynamic_import_with_module_alias_is_followed(tree):
     root, _ = tree
     path = root / 'core/one/wrapper.py'
     path.write_text(path.read_text().replace('from core.shared import helper', 'import importlib as loader\nloader.import_module("core.shared.helper")'))
-    assert selected(tree, ['core/shared/helper.py'])[1] == {'one'}
+    assert _selected(tree, ['core/shared/helper.py'])[1] == {'one'}
 
 
 @pytest.mark.parametrize('cell', [
@@ -189,20 +189,20 @@ def __getattr__(name):
 def test_lazy_reexport_tracks_requested_target_without_importing_unused_exports(tree):
     root, _ = tree
     _lazy_package(root)
-    assert selected(tree, ['core/shared/helper.py'])[1] == {'one'}
-    assert selected(tree, ['core/unrelated/module.py'])[1] == set()
+    assert _selected(tree, ['core/shared/helper.py'])[1] == {'one'}
+    assert _selected(tree, ['core/unrelated/module.py'])[1] == set()
 
 
 def test_mutable_lazy_table_is_opaque_and_cannot_justify_skipping(tree):
     root, _ = tree
     _lazy_package(root, mutate=True)
-    assert selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
+    assert _selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
 
 
 def test_shared_opaque_fixture_forces_full_runtime_coverage(tree):
     root, _ = tree
     (root / 'conftest.py').write_text('import importlib\ndef fixture():\n    importlib.import_module(unknown)\n')
-    contracts, families = selected(tree, ['core/one/wrapper.py'])
+    contracts, families = _selected(tree, ['core/one/wrapper.py'])
     assert len(contracts) == 2 and families == {'one', 'two'}
 
 
@@ -214,8 +214,8 @@ def test_lazy_submodule_export_remains_finite_and_keeps_unrelated_runners_idle(t
     text = text.replace('value = getattr(importlib.import_module(module_name), attribute)',
                         'module = importlib.import_module(module_name)\n    value = module if attribute is None else getattr(module, attribute)')
     path.write_text(text)
-    assert selected(tree, ['core/shared/helper.py'])[1] == {'one'}
-    assert selected(tree, ['core/unrelated/module.py']) == (set(), set())
+    assert _selected(tree, ['core/shared/helper.py'])[1] == {'one'}
+    assert _selected(tree, ['core/unrelated/module.py']) == (set(), set())
 
 
 @pytest.mark.parametrize('invalid', ['(None, "VALUE")', '("core.shared.helper", 1)', '("core.shared.helper", "VALUE", "extra")'],
@@ -225,7 +225,7 @@ def test_invalid_lazy_submodule_maps_still_broaden_conservatively(tree, invalid)
     _lazy_package(root)
     path = root / 'core/lazy/__init__.py'
     path.write_text(path.read_text().replace('("core.shared.helper", "VALUE")', invalid))
-    assert selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
+    assert _selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
 
 
 @pytest.mark.parametrize('changed,reason', [
@@ -362,7 +362,7 @@ def test_attribute_resolution_retains_non_name_expression_prefixes(tree, express
 def test_importing_a_runtime_module_does_not_load_its_conftest(tree, changed):
     root, _ = tree
     (root / 'core/shared/conftest.py').write_text('from core.unrelated import module\n')
-    assert selected(tree, [changed]) == (set(), set())
+    assert _selected(tree, [changed]) == (set(), set())
 
 
 def test_opaque_fixture_broadens_only_its_collected_consumers(tree):
@@ -370,7 +370,7 @@ def test_opaque_fixture_broadens_only_its_collected_consumers(tree):
     wrapper = root / 'core/two/wrapper.py'
     wrapper.write_text(wrapper.read_text() + 'from core.one import wrapper\n')
     (root / 'core/one/conftest.py').write_text('import importlib\nimportlib.import_module(unknown)\n')
-    assert selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
+    assert _selected(tree, ['core/unrelated/module.py'])[1] == {'one'}
 
 
 @pytest.mark.parametrize('explicit', [False, True], ids=['ordinary-helper', 'explicit-conftest-import'])
@@ -381,9 +381,9 @@ def test_imported_test_support_keeps_python_dependencies_without_inheriting_fixt
     helper.write_text('from .conftest import TOKEN\n' if explicit else 'TOKEN = 1\n')
     target = root / 'core/two/tests/test_wrapper.py'
     target.write_text(target.read_text() + 'from core.one.tests import support\n')
-    assert selected(tree, ['core/one/tests/conftest.py'])[1] == ({'one', 'two'} if explicit else {'one'})
+    assert _selected(tree, ['core/one/tests/conftest.py'])[1] == ({'one', 'two'} if explicit else {'one'})
     (root / 'core/one/conftest.py').write_text('PARENT = 1\n')
-    assert selected(tree, ['core/one/conftest.py'])[1] == {'one'}
+    assert _selected(tree, ['core/one/conftest.py'])[1] == {'one'}
 
 
 def _external_cases(tree, *, kind):
