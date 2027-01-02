@@ -338,8 +338,14 @@
         "_sandboxed_program"
       ],
       "contracts": [
-        "core/startup/tests/test_air_gap.py::test_doctor_tries_the_protection"
-      ]
+        "core/startup/tests/test_air_gap.py::test_doctor_tries_the_protection",
+        "core/startup/tests/test_air_gap.py::test_the_sandbox_counts_as_cut_off_only_when_a_program_was_refused"
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "core/startup/tests/test_air_gap.py::test_the_sandbox_counts_as_cut_off_only_when_a_program_was_refused"
+        ]
+      }
     },
     {
       "source": "core/symbolic/_isolate.py",

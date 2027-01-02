@@ -807,6 +807,7 @@ def test_a_mistyped_proxy_address_stops_model_requests(monkeypatch, address, nam
 
 def test_a_provider_made_directly_checks_the_proxy_address(monkeypatch):
     from core.llm.providers import create_provider
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)  # It may name a model on this machine.
     monkeypatch.setenv("HTTPS_PROXY", "http://ann%3Ax:cret@proxy.corp.example:3128")
     with pytest.raises(egress.LLMProxyAddressError, match="no model request is sent"):
         create_provider(_model(provider="openai"))

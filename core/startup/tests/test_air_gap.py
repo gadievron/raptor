@@ -226,6 +226,31 @@ def test_only_a_model_on_this_computer_is_asked(on, monkeypatch, provider, addre
     assert (config.fallback_models, config.specialized_models.get("x")) == (([model], model) if kept else ([], None))
 
 
+def test_the_sandbox_counts_as_cut_off_only_when_a_program_was_refused(monkeypatch):
+    from core import sandbox
+    from core.startup import air_gap_check
+    asked: list[dict] = []
+    answer: dict[str, subprocess.CompletedProcess | None] = {}
+
+    def run(command, **options):
+        asked.append(options)
+        if answer["now"] is None:
+            raise SandboxSetupError("no sandbox")
+        return answer["now"]
+
+    monkeypatch.setattr(sandbox, "run", run)
+    for code, out, err, holds in ((1, "", "Network is unreachable", True), (1, "", "Operation not permitted", True),
+                                  (0, "connected\n", "", False), (1, "", "bash: not found", False)):
+        answer["now"] = subprocess.CompletedProcess([], code, out, err)
+        assert air_gap_check._sandboxed_program()[0] is holds
+    answer["now"] = None
+    assert air_gap_check._sandboxed_program() == (
+        False, "The sandbox does not work here. In air gap mode RAPTOR then starts no program.")
+    # The network is off unless a caller opens it.
+    assert all(options["restrict_reads"] and not {"block_network", "use_egress_proxy", "allowed_tcp_ports"} & set(options)
+               for options in asked)
+
+
 @pytest.mark.linux_native
 def test_doctor_tries_the_protection(tmp_path):
     done = subprocess.run([sys.executable, str(ROOT / "raptor.py"), "--airgap", "doctor"], capture_output=True,
