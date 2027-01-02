@@ -319,7 +319,7 @@ def test_a_session_records_no_consent(tmp_path, script, name):
     assert [path for path in home.rglob("*") if path.is_file()] == []
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason="needs process names")
 @pytest.mark.parametrize("name", ["claude", "codex", "terminal"])
 def test_only_the_user_runs_frida_without_a_sandbox(tmp_path, name):
     from core.testing.stand_in_account import stand_in_interpreter
@@ -403,7 +403,7 @@ def test_frida_accepts_no_shortened_option(tmp_path):
                     "--unsafe-att"])
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason="needs process names")
 @pytest.mark.parametrize("name", ["claude", "codex", "terminal"])
 def test_a_direct_start_of_frida_beside_the_sandbox(tmp_path, name):
     """Nothing that an agent can set makes the program believe it is in the sandbox."""

@@ -557,7 +557,7 @@
     "core/sandbox/tests/test_seatbelt_shim_drift.py": "56fce5f864fe4c919af425f7c02ac56ad9e38750c8f7887a1ab2815a235aa7c6",
     "core/sandbox/tests/test_seatbelt_shim_env_strip.py": "4848a267c713c01cd9e7e03b10d96b0a0e9b8483ad907f0a6e52b0e4c4596f7b",
     "core/sandbox/tests/test_seccomp_child_no_postfork_imports.py": "360fbacb13911144ce0f31015512c2dba2a38a7c62c815988261f00767bb2f06",
-    "core/sandbox/tests/test_session_choice.py": "061d7a9103a8e1f4fab46ad12577ff4bbd6e10419096f1f35a991d662e9ed100",
+    "core/sandbox/tests/test_session_choice.py": "c7f849d468245cdaf0e32ad9889551ec8c333ce549f1d884120fd174eecb269a",
     "core/sandbox/tests/test_session_start_folders.py": "2d9fdcb80fcc985b25e85174d3947b45e761ce42476fdbd43edd3c11902847b4",
     "core/sandbox/tests/test_settings.py": "9f261e84d614d4d0628ce8a7b8ccfd43f86d595c49f28a0aa7634e555762ef72",
     "core/sandbox/tests/test_signal_broadcast_deny.py": "3eada19c195f2f19dc7435b5ef8ced142748af2690d0b2df1b64869cd8b98dc4",
