@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+from functools import lru_cache
 import sys
 from unittest.mock import patch as _import_path_patch
 from pathlib import Path
@@ -26,6 +28,16 @@ if (_WORKFLOW_SOURCE.__file__ is None
     raise ImportError('workflow source reader belongs to a different checkout')
 
 
+@lru_cache(maxsize=64)
+def _parsed_workflow(text: str):
+    """Keep the repeated directory scans bounded and sensitive to source changes."""
+    return _WORKFLOW_SOURCE.load_mapping(text)
+
+
+def _workflow(text: str):
+    return deepcopy(_parsed_workflow(text))
+
+
 def _workflow_files(directory: Path) -> list[Path]:
     """One flat workflow universe for every policy in this module."""
     return sorted(path for path in directory.iterdir()
@@ -48,7 +60,7 @@ def _job_run_scripts(jobs) -> dict[str, str]:
 
 
 def _workflow_job_scripts(path: Path) -> dict[str, str]:
-    return _job_run_scripts(_WORKFLOW_SOURCE.load_mapping(path.read_text(encoding='utf-8')).get('jobs'))
+    return _job_run_scripts(_workflow(path.read_text(encoding='utf-8')).get('jobs'))
 
 
 def _read(relative: str) -> str:
@@ -64,7 +76,7 @@ def test_ruff_rules_live_in_root_pyproject() -> None:
 
 
 def test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags() -> None:
-    jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml'))['jobs']
+    jobs = _workflow(_read('.github/workflows/lint.yml'))['jobs']
     import re
 
     for name,body in _job_run_scripts({name: jobs[name] for name in ('ruff-pr', 'ruff-tree')}).items():
@@ -75,7 +87,7 @@ def test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags() -> None:
 
 
 def test_ruff_tree_owns_main_pushes_and_pr_lint_owns_proposals() -> None:
-    jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml'))['jobs']
+    jobs = _workflow(_read('.github/workflows/lint.yml'))['jobs']
     tree = jobs['ruff-tree']
     assert "github.event_name == 'push'" in tree.get('if', '')
     assert tree.get('needs') == ['command-metadata']
@@ -95,7 +107,7 @@ def test_workflows_do_not_substitute_prior_runs_for_current_validation() -> None
 
 
 def test_image_access_output_stays_with_scope_and_keeps_fork_fallback() -> None:
-    jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/tests.yml'))['jobs']
+    jobs = _workflow(_read('.github/workflows/tests.yml'))['jobs']
     assert jobs['changes'].get('outputs', {}).get('pkg_access') == (
         "${{ github.event_name != 'pull_request' || "
         "github.event.pull_request.head.repo.full_name == github.repository }}"
@@ -1594,9 +1606,9 @@ def test_manual_sweep_covers_every_repo_invariant_detector() -> None:
             scripts.update(re.findall(r'python3 (\.github/scripts/check_\w+\.py)', body))
         return scripts
 
-    lint_jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml'))['jobs']
+    lint_jobs = _workflow(_read('.github/workflows/lint.yml'))['jobs']
     lint_scripts = _live_detector_scripts({'repo-invariants': lint_jobs['repo-invariants']})
-    sweep_jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/miswiring-scan.yml'))['jobs']
+    sweep_jobs = _workflow(_read('.github/workflows/miswiring-scan.yml'))['jobs']
     sweep_scripts = _live_detector_scripts(sweep_jobs)
     # Per-run artifact checks cannot be replayed against the repository
     # in an on-demand source sweep. Their report wiring has its own tests.
@@ -1668,7 +1680,7 @@ def test_scheduled_workflows_keep_a_cadence_documented_reference() -> None:
     offenders: list[str] = []
     checked = 0
     for wf in _workflow_files(REPO / ".github/workflows"):
-        events = _WORKFLOW_SOURCE.load_mapping(wf.read_text(encoding="utf-8")).get('on', {})
+        events = _workflow(wf.read_text(encoding="utf-8")).get('on', {})
         if not isinstance(events, dict) or 'schedule' not in events:
             continue
         assert isinstance(events['schedule'], list) and events['schedule'], wf.name
@@ -1741,7 +1753,7 @@ def test_ci_lint_job_installs_its_test_subject_tools() -> None:
     # Keep one bounded file-grouped invocation, with its original complete
     # selection and report. Later census and release owners stay separate.
     import shlex
-    parsed = _WORKFLOW_SOURCE.load_mapping(text)["jobs"]["ci-lint-tests"]
+    parsed = _workflow(text)["jobs"]["ci-lint-tests"]
     assert parsed["timeout-minutes"] == "5"
     owners = [step for step in parsed["steps"] if step.get("id") == "ci_tests"]
     assert len(owners) == 1
@@ -1755,9 +1767,9 @@ def test_ci_lint_job_installs_its_test_subject_tools() -> None:
 
 
 def test_source_invariant_sweep_is_manual_with_per_change_coverage() -> None:
-    sweep = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/miswiring-scan.yml')).get('on')
+    sweep = _workflow(_read('.github/workflows/miswiring-scan.yml')).get('on')
     assert isinstance(sweep, dict) and set(sweep) == {'workflow_dispatch'}
-    lint = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml')).get('on')
+    lint = _workflow(_read('.github/workflows/lint.yml')).get('on')
     assert isinstance(lint, dict)
     assert {'pull_request', 'push', 'merge_group', 'workflow_dispatch'} <= set(lint)
     for options in lint.values():
