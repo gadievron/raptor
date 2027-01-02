@@ -9,11 +9,11 @@ from packages.joern import heap_ledger
 from packages.joern.tests import conftest as owners
 import packages.joern.tests.test_cpg_cache_concurrency as native
 
-def cells(function):
+def _cells(function):
     return dict(zip(function.__code__.co_freevars, (cell.cell_contents for cell in function.__closure__)))
 
 @contextmanager
-def exercise(phase, tmp_path):
+def _exercise(phase, tmp_path):
     real = threading.Thread
     gate = threading.Event()
     threads = []
@@ -33,9 +33,9 @@ def exercise(phase, tmp_path):
             def __init__(self, *args, **kwargs):
                 target = kwargs["target"]
                 self.native_target = target
-                state = cells(target)
+                state = _cells(target)
                 self.results = state["results"]
-                self.barrier = cells(state["fake_runner"])["both_building"]
+                self.barrier = _cells(state["fake_runner"])["both_building"]
                 self.barrier_errors = []
                 self.completed = False
                 def running(*args, **kwargs):
@@ -95,7 +95,7 @@ def test_distinct_target_workers_cancel_before_owner_teardown(phase, tmp_path):
     original_build = native.build_cpg_cached
     borrowed_paths = scratch._keepalive_paths
     borrowed_ledger = heap_ledger._LEDGER_PATH
-    with exercise(phase, tmp_path) as (invoke, threads):
+    with _exercise(phase, tmp_path) as (invoke, threads):
         if phase == "normal":
             invoke()
         else:
