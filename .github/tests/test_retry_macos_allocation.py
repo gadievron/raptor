@@ -108,7 +108,7 @@ def api():
     return API()
 
 
-def decide(api):
+def _decide(api):
     return recovery.recover(api, deepcopy(api.run), apply=True)
 
 
@@ -119,7 +119,7 @@ def test_confirmed_allocation_failure_requeues_only_expected_job(api, workflow):
     # A separate failed Linux job remains untouched, as do successful jobs.
     api.jobs += [dict(api.jobs[0], id=201, labels=['ubuntu-latest'], name='linux', steps=[{'name': 'tests'}]),
                  dict(api.jobs[0], id=202, conclusion='success')]
-    result = decide(api)
+    result = _decide(api)
     assert result['retried'] is True
     assert result['job_id'] == 200
     assert api.posts == ['actions/jobs/200/rerun']
@@ -136,7 +136,7 @@ def test_confirmed_allocation_failure_requeues_only_expected_job(api, workflow):
 ])
 def test_ineligible_sources_do_not_even_read_the_api(api, key, value):
     api.run[key] = value
-    assert decide(api)['retried'] is False
+    assert _decide(api)['retried'] is False
     assert api.calls == []
 
 
@@ -150,14 +150,14 @@ def test_ineligible_sources_do_not_even_read_the_api(api, key, value):
 ])
 def test_executed_or_unexpected_jobs_cannot_be_retried(api, key, value):
     api.jobs[0][key] = value
-    assert decide(api)['retried'] is False
+    assert _decide(api)['retried'] is False
     assert not api.posts
 
 
 @pytest.mark.parametrize('missing', ['steps', 'runner_id', 'runner_name', 'run_attempt'])
 def test_missing_allocation_evidence_is_not_assumed(api, missing):
     del api.jobs[0][missing]
-    assert decide(api)['retried'] is False
+    assert _decide(api)['retried'] is False
     assert not api.posts
 
 
@@ -168,13 +168,13 @@ def test_missing_allocation_evidence_is_not_assumed(api, missing):
 ])
 def test_cancellation_or_capacity_notice_alone_is_not_enough(api, annotations):
     api.annotations = annotations
-    assert decide(api)['reason'] == 'no confirmed runner allocation failure'
+    assert _decide(api)['reason'] == 'no confirmed runner allocation failure'
     assert not api.posts
 
 
 def test_ambiguous_duplicate_jobs_are_not_retried(api):
     api.jobs.append(dict(api.jobs[0], id=201))
-    assert decide(api)['retried'] is False
+    assert _decide(api)['retried'] is False
     assert not api.posts
 
 
@@ -190,13 +190,13 @@ def test_stale_pull_request_work_is_not_revived(api, change):
         api.pulls[0]['head']['sha'] = 'b' * 40
     else:
         api.pulls[0]['head']['repo']['id'] = 21
-    assert decide(api)['reason'] == 'source run is stale'
+    assert _decide(api)['reason'] == 'source run is stale'
     assert not api.posts
 
 
 def test_unrelated_fork_with_same_branch_does_not_supersede_run(api):
     api.recent.append(dict(api.run, id=101, head_repository={'id': 21}))
-    assert decide(api)['retried'] is True
+    assert _decide(api)['retried'] is True
 
 
 @pytest.mark.parametrize('event', ['push', 'merge_group'])
@@ -210,7 +210,7 @@ def test_branch_and_queue_refs_must_still_identify_the_tested_commit(api, event,
         api.refs = []
     elif ref_state == 'prefix-collision':
         api.refs[0]['ref'] += '-other'
-    assert decide(api)['retried'] is (ref_state == 'current')
+    assert _decide(api)['retried'] is (ref_state == 'current')
     assert bool(api.posts) is (ref_state == 'current')
 
 
@@ -220,7 +220,7 @@ def test_scheduled_and_manual_snapshots_remain_useful_until_superseded(api, even
     api.recent = [deepcopy(api.run)]
     api.refs = []
     api.pulls = []
-    assert decide(api)['retried'] is True
+    assert _decide(api)['retried'] is True
 
 
 @pytest.mark.parametrize('race', ['manual-retry', 'newer-run', 'pr-update', 'metadata-change'])
@@ -236,7 +236,7 @@ def test_recheck_before_write_refuses_races(api, race):
             api.run['updated_at'] = 'changed'
 
     api.before_final_read = mutate
-    assert decide(api)['retried'] is False
+    assert _decide(api)['retried'] is False
     assert not api.posts
 
 
@@ -253,7 +253,7 @@ def test_api_failure_before_write_cannot_requeue_work(api, monkeypatch):
 
     monkeypatch.setattr(api, 'rows', fail)
     with pytest.raises(RuntimeError, match='owned API outage'):
-        decide(api)
+        _decide(api)
     assert not api.posts
 
 
@@ -354,13 +354,13 @@ def test_inspection_is_read_only_by_default(api):
 ])
 def test_check_evidence_must_belong_to_this_repository(api, url):
     api.jobs[0]['check_run_url'] = url
-    assert decide(api)['retried'] is False
+    assert _decide(api)['retried'] is False
     assert not api.posts
 
 
 def test_deleted_unrelated_fork_metadata_does_not_break_freshness_check(api):
     api.recent.append(dict(api.run, id=101, head_repository=None))
-    assert decide(api)['retried'] is True
+    assert _decide(api)['retried'] is True
 
 
 
