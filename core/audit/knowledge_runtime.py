@@ -1323,6 +1323,10 @@ class AuditKnowledgeRuntime:
                 owned_references)
             if reference_manifest is not None:
                 history["reference_inputs"] = reference_manifest
+                from .reference_foundation import SELECTION_FIELD, delivered_selection
+                selection = delivered_selection(owned_references, reference_manifest)
+                if selection is not None:
+                    history[SELECTION_FIELD] = selection
                 # Reference-only assessments still bind their original target,
                 # and use root-qualified source records under the ctx3 contract.
                 primary_manifest = context_inputs_from_sources(

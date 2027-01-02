@@ -109,6 +109,10 @@ def record_intake(value: object, revisions: list[ClaimRevision]) -> dict[str, An
         from .reference_inputs import merge_reference_inputs
         history["reference_inputs"] = merge_reference_inputs(
             value["reference_inputs"] if value["reference_inputs"] is not None else {})
+    from .reference_foundation import SELECTION_FIELD, merged_selection
+    selection = merged_selection(value)
+    if selection is not None:
+        history[SELECTION_FIELD] = selection
     if isinstance(value, dict) and "binary_inputs" in value:
         from .binary_context_inputs import merge_binary_context_inputs
         history["binary_inputs"] = merge_binary_context_inputs(
@@ -181,6 +185,10 @@ def merge_history(prior: object, fresh: object) -> dict[str, Any] | None:
                                           if isinstance(value, dict) and "reference_inputs" in value))
     if references is not None:
         result["reference_inputs"] = references
+    from .reference_foundation import SELECTION_FIELD, merged_selection
+    selection = merged_selection(prior, fresh)
+    if selection is not None:
+        result[SELECTION_FIELD] = selection
     from .binary_context_inputs import merge_binary_context_inputs
     binary = merge_binary_context_inputs(*(value["binary_inputs"] if value["binary_inputs"] is not None else {}
                                           for value in (prior, fresh)
@@ -235,6 +243,10 @@ def panel_context_history(primary_history: object, member_results: list[dict]) -
             retained[field] = merger(previous, merged)
     from .source_review_only import limited, retain
     contributors = [member.get("review_claims") for member in member_results if isinstance(member, dict)]
+    from .reference_foundation import SELECTION_FIELD, merged_selection
+    selection = merged_selection(primary_history, *contributors)
+    if selection is not None:
+        retained[SELECTION_FIELD] = selection
     if not retained and not any(limited(value) for value in (primary_history, *contributors)):
         return None
     history = read_history(primary_history)

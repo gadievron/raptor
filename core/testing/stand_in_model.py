@@ -8,6 +8,8 @@ reason), ``key`` (rejected API key), ``junk``
 reviews of that function. ``clean`` names functions that it judges clean; they
 state that they rely on ``callee``. ``reviews`` lists the reviewed functions,
 ``groups`` those of each request that reviews several short functions at once.
+``follow_ups`` is the reading list of every review; without it the answers
+contain requests for information that RAPTOR cannot use.
 """
 from __future__ import annotations
 
@@ -24,13 +26,15 @@ import threading
 REPO = Path(__file__).resolve().parents[2]
 
 
-def answer(schema, name="", root=None, *, clean=False, callee=""):
+def answer(schema, name="", root=None, *, clean=False, callee="", follow_ups=None):
     """A minimal value for *schema*."""
     root = root or schema
 
     def part(value, key):
-        return answer(value, key, root, clean=clean, callee=callee)
+        return answer(value, key, root, clean=clean, callee=callee, follow_ups=follow_ups)
 
+    if follow_ups is not None and name in ("reading_list", "language_reference_requests"):
+        return list(follow_ups) if name == "reading_list" else []
     if "$ref" in schema:
         kind, key = schema["$ref"].split("/")[1:]
         schema = root[kind][key]
@@ -70,11 +74,12 @@ def _group_entries(text: str) -> list[tuple[str, str, str]]:
 class StandInModel:
     """Serve on a loopback port for as long as the context is open."""
 
-    def __init__(self, mode="ok", *, clean=(), callee=""):
+    def __init__(self, mode="ok", *, clean=(), callee="", follow_ups=None):
         self.mode, self.requests = mode, 0
         self.clean, self.callee, self.reviews = frozenset(clean), callee, []
         self.groups: list[list[str]] = []
         self.texts: list[str] = []
+        self.follow_ups = follow_ups
         self.on_request = lambda: None
         owner = self
 
@@ -125,7 +130,8 @@ class StandInModel:
                         "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}})
                 if mode.startswith("junk:"):
                     mode = "junk" if mode[5:] == function else "ok"
-                style = {"clean": function in owner.clean, "callee": owner.callee}
+                style = {"clean": function in owner.clean, "callee": owner.callee,
+                         "follow_ups": owner.follow_ups}
                 schema = ((request.get("response_format") or {}).get("json_schema") or {}).get("schema")
                 # After an unusable answer the client asks in plain text, schema included.
                 asked = text.rpartition("Respond with JSON matching this schema:\n```json\n")
@@ -156,8 +162,10 @@ class StandInModel:
         self._server.server_close()
 
 
-def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900, without=(), settings=None):
-    """Run the real ``raptor-audit`` with private data, only this model, and no model CLI.
+def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900, without=(), settings=None,
+                  command="raptor-audit"):
+    """Run the real ``raptor-audit``, or another *command* of ``libexec``, with
+    private data, only this model, and no model CLI.
 
     *without* names Python packages that the command finds not installed, and
     *settings* gives further environment variables.
@@ -176,7 +184,7 @@ def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900,
     python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
     python.chmod(0o700)
     return subprocess.run(
-        [sys.executable, str(REPO / "libexec" / "raptor-audit"), *arguments],
+        [sys.executable, str(REPO / "libexec" / command), *arguments],
         env={"PATH": f"{python.parent}:/usr/bin:/bin", "HOME": str(root / "home"),
              "XDG_DATA_HOME": str(root / "data"), "RAPTOR_DIR": str(REPO),
              "RAPTOR_CONFIG": str(config), "OLLAMA_HOST": "http://127.0.0.1:9",

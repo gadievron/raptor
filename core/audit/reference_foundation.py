@@ -7,6 +7,7 @@ policy. Returning a bundle does not schedule a model call or grant evidence.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass, replace
 
 from core.language_reference import ReferenceAnswer, ReferenceContext, ReferenceEntry, lookup
@@ -15,6 +16,15 @@ _FOUNDATION_IDS = ("c.integer-promotion", "c.integer-conversion")
 _MAX_ENTRIES = 32
 _MAX_PACK_ENTRIES = 256
 _UNAVAILABLE = "initial_reference_foundation_unavailable"
+SELECTION_FIELD = "reference_selection"
+#: Why the constructs of a C function could not all be read, as recorded with its
+#: review and as shown to the model.
+_INCOMPLETE = {
+    "source_limit": "Initial construct selection unavailable: source limit reached; fixed foundation only.",
+    "parser_unavailable": "Initial construct selection unavailable: parser unavailable; fixed foundation only.",
+    "parse_errors": "Initial construct selection unavailable: source has parse errors; fixed foundation only.",
+    "traversal_limit": "Initial construct selection incomplete: traversal limit reached; fixed foundation only.",
+}
 
 
 @dataclass(frozen=True)
@@ -35,15 +45,15 @@ def _initial_selection(source: object, file: object) -> _Selection:
             or not foundation_required_for_file(file)):
         return _Selection(_FOUNDATION_IDS, "Initial construct selection unavailable: no supported source supplied; fixed foundation only.", False)
     if len(source) > 256 * 1024:
-        return _Selection(_FOUNDATION_IDS, "Initial construct selection unavailable: source limit reached; fixed foundation only.", False)
+        return _Selection(_FOUNDATION_IDS, _INCOMPLETE["source_limit"], False)
     from .ts_extract import _parse_file
 
     parsed = _parse_file(file, source)
     if parsed is None:
-        return _Selection(_FOUNDATION_IDS, "Initial construct selection unavailable: parser unavailable; fixed foundation only.", False)
+        return _Selection(_FOUNDATION_IDS, _INCOMPLETE["parser_unavailable"], False)
     tree, language, raw = parsed
     if language != "c" or tree.root_node.has_error:
-        return _Selection(_FOUNDATION_IDS, "Initial construct selection unavailable: source has parse errors; fixed foundation only.", False)
+        return _Selection(_FOUNDATION_IDS, _INCOMPLETE["parse_errors"], False)
     arithmetic = False
     comparison = False
     shift = False
@@ -59,7 +69,7 @@ def _initial_selection(source: object, file: object) -> _Selection:
         node = stack.pop()
         visited += 1
         if visited > 4096:
-            return _Selection(_FOUNDATION_IDS, "Initial construct selection incomplete: traversal limit reached; fixed foundation only.", False)
+            return _Selection(_FOUNDATION_IDS, _INCOMPLETE["traversal_limit"], False)
         if node.type == "binary_expression":
             operator = node.child_by_field_name("operator")
             if operator is not None:
@@ -244,6 +254,37 @@ def _selection_answers(request_id: str, selection: _Selection) -> tuple[Referenc
                             ("language edition",), pack, selection_origin="initial"),)
 
 
+def _selection_record(selection: _Selection) -> dict | None:
+    for name, text in _INCOMPLETE.items():
+        if not selection.complete and selection.reason == text:
+            return {"version": 1, "reason": name}
+    return None
+
+
+def delivered_selection(answers: tuple[ReferenceAnswer, ...], snapshot: object) -> dict | None:
+    """Why the delivered C reading is only the fixed foundation, if it is."""
+    from .reference_inputs import reference_answer_already_delivered
+
+    for answer in answers:
+        for name, text in _INCOMPLETE.items():
+            if (answer.selection_origin == "initial" and answer.reason.endswith(text)
+                    and reference_answer_already_delivered(answer, snapshot)):
+                return {"version": 1, "reason": name}
+    return None
+
+
+def merged_selection(*histories: object) -> dict | None:
+    """One record for merged reviews; reviews that differ match no source."""
+    records = [history.get(SELECTION_FIELD) for history in histories
+               if isinstance(history, dict)
+               and (SELECTION_FIELD in history or "reference_inputs" in history)]
+    if not any(record is not None for record in records):
+        return None
+    if all(record == records[0] for record in records):
+        return deepcopy(records[0])
+    return {"version": 1, "reason": "mixed"}
+
+
 def foundation_required_for_file(file: object) -> bool:
     """Select ordinary C and JS/TS reading, not ambiguous headers/binaries.
 
@@ -258,8 +299,9 @@ def review_has_current_foundation(
 ) -> bool:
     """Require actual current cores and complete source selection for reuse.
 
-    Missing extraction can still supply fallback reading to a fresh review,
-    but cannot shrink the required reading set for source-aware cache credit.
+    A function that could not be fully parsed needs a review that was given the
+    same reading for the same recorded reason. Without that record the smaller
+    reading set earns no source-aware cache credit.
     Omitting both source arguments retains the base-only delivery query.
     """
     from .reference_inputs import reference_answer_already_delivered
@@ -271,8 +313,10 @@ def review_has_current_foundation(
         required = _dom_answers("current-foundation-policy", language)
     else:
         selection = _initial_selection(source, file)
-        if (source is not None or file is not None) and not selection.complete:
-            return False
+        if source is not None or file is not None:
+            current = _selection_record(selection)
+            if (not selection.complete and current is None) or history.get(SELECTION_FIELD) != current:
+                return False
         required = _selection_answers("current-foundation-policy", selection)
     return bool(required) and all(reference_answer_already_delivered(answer, history["reference_inputs"])
                                   for answer in required)

@@ -131,6 +131,7 @@
     "core/audit/tests/test_record_legacy_checklist_keys.py": "29ca70d1d8a445ce073583046a62c905a21ff64cc09439ede2da0a4e4bc2802f",
     "core/audit/tests/test_record_namespaced_evidence_tool.py": "ed74d235238e9ea0bdb296f916be060293b1751ec1873e3d149645b27e1f64c9",
     "core/audit/tests/test_record_retraction_gate.py": "43026e138e1f0be420302f4b59bf203159173145c4e20d5696fd69aee7e4273c",
+    "core/audit/tests/test_repeated_audit.py": "a09d8ea56c23d45dadcc1e18d02989dcb3e4ffe21c5c35e061e2923d6449aef4",
     "core/audit/tests/test_report_completeness.py": "45dd5173aeec65dbf81d4edef4a5a3d26eaa851456c50bc036edaf5c1b846003",
     "core/audit/tests/test_resume_after_an_update.py": "58416b7ff00189b398125cf4a1c76815065fc0ee2e67cd028634508ba37fc338",
     "core/audit/tests/test_resume_binary_target.py": "b6c2a719a7bc7ba47c6b052f4dbaa66201aee006f1a9a6577bda0360586bbd04",
@@ -712,7 +713,7 @@
     "core/testing/sockets.py": "3c2866121070de8d5a7d469401ca8b4961faf1da7164613bbae3e47d56164c77",
     "core/testing/spawn_kwargs.py": "016f9282bb9a81cde38e7b5eb1d57bf832ad2ec6f00627d746d36a1b330fe451",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
-    "core/testing/stand_in_model.py": "39b867ef2211158337f4156e0ee66d4373bfa5105022e851525ed1b641b88a68",
+    "core/testing/stand_in_model.py": "df51bf642e4f283c63aefeeeea5f67a1eb320ae5c6f9f6bcedbae8a8c872d6e5",
     "core/testing/standalone_cli.py": "a00ff0c938adac88d0d0f2402abc7a121963ab69006b0a032efdcc503448c6c3",
     "core/testing/state_isolation.py": "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493",
     "core/testing/streams.py": "19b6db0179c7f81141e53626e5f0a825277f032aad8827498bcf9615281de03e",
@@ -7458,6 +7459,42 @@
       "purpose": "Record the initial suspicious verdict in a separate process after reading the function context. Require a successful exit."
     },
     {
+      "index": 7660,
+      "path": "core/audit/tests/test_repeated_audit.py",
+      "scope": "test_a_second_audit_of_unchanged_files_asks_for_no_review_again",
+      "signature": "1dbe5ac7278b6324efaea50766838bf8693869c4b009c97c9786a723a3eed68a",
+      "count": 2,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the same small audit twice with unchanged files and a local stand-in for the model. Check that only the first one asks for reviews."
+    },
+    {
+      "index": 7661,
+      "path": "core/audit/tests/test_repeated_audit.py",
+      "scope": "test_a_second_audit_of_unchanged_files_asks_for_no_review_again",
+      "signature": "a9204d1edfca6115216a29c428aa263d12c9c3695196c1dc88f0e52f3d81a15b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Create a small project for the two audits, with its results in a temporary folder."
+    },
+    {
+      "index": 7662,
+      "path": "core/audit/tests/test_repeated_audit.py",
+      "scope": "test_a_second_audit_of_unchanged_files_asks_for_no_review_again.audit",
+      "signature": "2f4eade13fe6b0326f81a892190a546fc37fe742c92ed99aa44b9a20c0c2689d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run one audit of two small files with a local stand-in for the model and note which functions it asks about."
+    },
+    {
+      "index": 7663,
+      "path": "core/audit/tests/test_repeated_audit.py",
+      "scope": "test_a_second_audit_of_unchanged_files_asks_for_no_review_again.run",
+      "signature": "d0d4a507d9cf9c93b22c05d28bce7e99b226b5952756fa8636c793698e31eec8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run one RAPTOR command with private data and a local stand-in for the model, and require that it succeeds."
+    },
+    {
       "index": 7174,
       "path": "core/audit/tests/test_resume_after_an_update.py",
       "scope": "test_a_limit_given_on_a_resume_is_for_that_resume_only",
@@ -7584,7 +7621,7 @@
       "purpose": "Resume with a spending limit that allows no more reviews, after one file was edited and the other deleted, and then without that limit. Require an interrupted audit first and a completed one afterwards."
     },
     {
-      "index": 7660,
+      "index": 7664,
       "path": "core/audit/tests/test_resume_after_an_update.py",
       "scope": "test_a_folder_that_is_away_for_one_resume",
       "signature": "03a0e81a954b8b54589e927453d3baace9261b754ff9302e3d51bd19d026973e",
@@ -7593,7 +7630,7 @@
       "purpose": "Start an audit of two small files with a local stand-in for the model that gives no usable answer, so that the audit stays open."
     },
     {
-      "index": 7661,
+      "index": 7665,
       "path": "core/audit/tests/test_resume_after_an_update.py",
       "scope": "test_a_folder_that_is_away_for_one_resume",
       "signature": "0e31b9d8c9619d7dc95e0611d6570695d21bc88242755d61870fb8068a11ef5e",
@@ -7602,7 +7639,7 @@
       "purpose": "Resume the audit while its target folder is empty. Require status 1 and the advice to mount it."
     },
     {
-      "index": 7662,
+      "index": 7666,
       "path": "core/audit/tests/test_resume_after_an_update.py",
       "scope": "test_a_folder_that_is_away_for_one_resume",
       "signature": "0aa14da5ccd8adffd35a0d09af80391aa46dc32f358c914a3a1dbbd36e9a8fbf",
@@ -35316,7 +35353,7 @@
       "index": 7556,
       "path": "core/testing/stand_in_model.py",
       "scope": "audit_command",
-      "signature": "da9f8252c97a1b56b08754c5864f9141e2b7bb4524d490a80d259264c3ee1d1e",
+      "signature": "c44473645af0e4fb9a75715003264fb71281c3fce071ec3d75a8bd1b8226551f",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "This helper runs the real audit command for a test. The command gets a temporary home folder, a temporary data folder and a dummy key. The only model it can reach is a small web server on this machine that belongs to the test, and the search path holds no model command. A test may add environment variables, for example to switch off stored model answers. The command is stopped after 900 seconds unless the test sets another limit."
