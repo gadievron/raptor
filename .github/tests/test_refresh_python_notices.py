@@ -174,6 +174,22 @@ class RefreshTests(unittest.TestCase):
         self.assertIsNone(updated["sha256"])
         self.assertEqual(self.notice.read_bytes(), b"old notice")
 
+    def test_release_does_not_cache_visited_members(self):
+        data = source_archive({"README": b"text", "LICENSE": b"notice"})
+        opened = []
+
+        def track(*args, **kwargs):
+            archive = tarfile.open(*args, **kwargs)
+            opened.append(archive)
+            return archive
+
+        with patch.object(REFRESH, "tarfile", wraps=tarfile) as reader:
+            reader.open.side_effect = track
+            result = REFRESH.tar_files(data, {"LICENSE"})
+        self.assertEqual(result, {"LICENSE": b"notice"})
+        self.assertEqual(len(opened), 1)
+        self.assertFalse(opened[0].members)
+
     def test_source_layout_change_requires_review(self):
         with self.assertRaisesRegex(ValueError, "source layout changed"):
             REFRESH.tar_files(self.source, {"example-2.0/COPYING"})

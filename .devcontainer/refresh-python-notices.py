@@ -77,7 +77,7 @@ class MissingArchivePath(ValueError):
 
 def tar_files(data, wanted):
     result = {}
-    with tarfile.open(fileobj=LimitedSource(data), mode="r|") as archive:
+    with tarfile.open(fileobj=LimitedSource(data), mode="r|", stream=True) as archive:
         for number, member in enumerate(archive):
             if number >= 50000:
                 raise ValueError("source archive has too many entries")
