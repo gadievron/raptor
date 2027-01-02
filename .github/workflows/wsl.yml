@@ -3,7 +3,8 @@ name: Nightly (WSL2 live leg)
 # Real-WSL2 verification of the WSL compatibility program: the
 # environment claims the WSL series could only pin with mocked probes
 # run here against an actual WSL kernel, drvfs/9p automount, and the
-# Windows interop plumbing. Four jobs behind one availability probe:
+# Windows interop plumbing. Three jobs use the WSL2 probe. WSL1 checks
+# availability independently.
 #
 #   verify-live   — the [verify-live] checklist (facts recorded,
 #                   expectations asserted) via
@@ -132,10 +133,9 @@ jobs:
           {
             echo "## WSL2 live leg skipped"
             echo ""
-            echo "The windows-2025 runner image did not provide a"
-            echo "working WSL2 environment on this run (see the probe"
-            echo "job summary). All WSL2 jobs were skipped by the"
-            echo "availability gate."
+            echo "The probe could not confirm WSL2 availability. Jobs that"
+            echo "require WSL2 were skipped. Check the setup outcome and"
+            echo "kernel version in the probe job summary."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Alarm on persistent unavailability
@@ -568,10 +568,8 @@ jobs:
           {
             echo "## WSL1 capture skipped"
             echo ""
-            echo "The windows-2025 runner image did not provide a"
-            echo "working WSL1 environment on this run (see the"
-            echo "wsl1-capture job summary); its capture and refusal"
-            echo "steps were skipped."
+            echo "WSL1 setup did not succeed. The capture and refusal"
+            echo "steps were skipped. Check the setup log in wsl1-capture."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Alarm on persistent unavailability
