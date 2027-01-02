@@ -81,6 +81,7 @@ COMPILER_CWE_MAP: dict[str, FamilySpec] = {
         gcc_ids=(
             "-Wanalyzer-null-dereference",
             "-Wanalyzer-possible-null-dereference",
+            "-Wanalyzer-deref-before-check",
         ),
         gcc_flags=(),
         clang_engine="analyze",
@@ -147,6 +148,29 @@ COMPILER_CWE_MAP: dict[str, FamilySpec] = {
         clang_message_re="",
         reliable=False,
     ),
+    "CWE-190": FamilySpec(
+        gcc_ids=(
+            "-Wanalyzer-shift-count-overflow",
+        ),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("core.BitwiseShift",),
+        clang_flags=(),
+        clang_message_re=r"shift",
+        reliable=False,
+    ),
+    "CWE-682": FamilySpec(
+        gcc_ids=(
+            "-Wanalyzer-shift-count-negative",
+            "-Wanalyzer-shift-count-overflow",
+        ),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("core.BitwiseShift",),
+        clang_flags=(),
+        clang_message_re=r"shift",
+        reliable=False,
+    ),
     "CWE-457": FamilySpec(
         gcc_ids=("-Wanalyzer-use-of-uninitialized-value",),
         gcc_flags=(),
@@ -168,6 +192,136 @@ COMPILER_CWE_MAP: dict[str, FamilySpec] = {
         clang_message_re="",
         # Fires only for warn_unused_result-attributed callees visible
         # in this TU; silence proves nothing — confirm-only.
+        reliable=False,
+    ),
+    # Free of memory not on the heap: both compilers detect freeing
+    # stack/global/static addresses reliably.
+    "CWE-590": FamilySpec(
+        gcc_ids=("-Wanalyzer-free-of-non-heap",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("unix.Malloc",),
+        clang_flags=(),
+        clang_message_re=r"not on the heap|stack memory|local variable",
+        reliable=False,
+    ),
+    # Mismatched memory management routines: malloc/delete, new/free.
+    "CWE-762": FamilySpec(
+        gcc_ids=("-Wanalyzer-mismatching-deallocation",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("unix.MismatchedDeallocator",),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Return of stack variable address / use of pointer to stale frame.
+    "CWE-562": FamilySpec(
+        gcc_ids=("-Wanalyzer-use-of-pointer-in-stale-stack-frame",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("core.StackAddressEscape",),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # putenv of automatic (stack) variable — dangling env pointer.
+    "CWE-761": FamilySpec(
+        gcc_ids=("-Wanalyzer-putenv-of-auto-var",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("security.PutenvStackArray",),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Duplicate operations on resource: double fclose.
+    "CWE-675": FamilySpec(
+        gcc_ids=("-Wanalyzer-double-fclose",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("unix.Stream",),
+        clang_flags=(),
+        clang_message_re=r"already closed|double",
+        reliable=False,
+    ),
+    # Missing release of resource after effective lifetime: file leak.
+    "CWE-772": FamilySpec(
+        gcc_ids=("-Wanalyzer-file-leak",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("unix.Stream",),
+        clang_flags=(),
+        clang_message_re=r"leak|never closed",
+        reliable=False,
+    ),
+    # Incorrect pointer scaling / undefined behaviour from ptrdiff on
+    # pointers to different objects.
+    "CWE-468": FamilySpec(
+        gcc_ids=("-Wanalyzer-undefined-behavior-ptrdiff",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("security.PointerSub",),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Operation on resource after expiration: fd use-after-close.
+    # GCC only — Clang has no raw POSIX fd lifecycle checker.
+    "CWE-672": FamilySpec(
+        gcc_ids=("-Wanalyzer-fd-use-after-close",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=(),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Missing release of file descriptor after effective lifetime.
+    # GCC only — full POSIX fd tracking.
+    "CWE-775": FamilySpec(
+        gcc_ids=("-Wanalyzer-fd-leak",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=(),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Signal handler use of non-reentrant function.
+    # GCC only — fires reliably on async-signal-unsafe calls
+    # (printf, malloc, etc.) inside signal handlers.
+    "CWE-479": FamilySpec(
+        gcc_ids=("-Wanalyzer-unsafe-call-within-signal-handler",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=(),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Incorrect calculation of buffer size: allocation size mismatch
+    # (e.g. malloc(3) cast to int* where sizeof(int)==4).
+    # GCC only — Clang's alpha.core.CastSize is not production-ready.
+    "CWE-131": FamilySpec(
+        gcc_ids=("-Wanalyzer-allocation-size",),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=(),
+        clang_flags=(),
+        clang_message_re="",
+        reliable=False,
+    ),
+    # Divide by zero: Clang's path-sensitive checker fires on provable
+    # zero divisors.  GCC's -Wdiv-by-zero is constant-only (not
+    # -fanalyzer) and already caught at the warning level.
+    "CWE-369": FamilySpec(
+        gcc_ids=(),
+        gcc_flags=(),
+        clang_engine="analyze",
+        clang_ids=("core.DivideZero",),
+        clang_flags=(),
+        clang_message_re="",
         reliable=False,
     ),
 }
@@ -236,10 +390,23 @@ _DIAGNOSTIC_REPORTING_CWES = {
     "-Wstringop-overread": "CWE-125",
     "-Wanalyzer-infinite-loop": "CWE-835",
     "-Wloop-analysis": "CWE-834",
+    "-Wanalyzer-free-of-non-heap": "CWE-590",
+    "-Wanalyzer-mismatching-deallocation": "CWE-762",
+    "-Wanalyzer-use-of-pointer-in-stale-stack-frame": "CWE-562",
+    "-Wanalyzer-putenv-of-auto-var": "CWE-761",
+    "-Wanalyzer-double-fclose": "CWE-675",
+    "-Wanalyzer-file-leak": "CWE-772",
+    "-Wanalyzer-undefined-behavior-ptrdiff": "CWE-468",
+    "-Wanalyzer-fd-use-after-close": "CWE-672",
+    "-Wanalyzer-fd-leak": "CWE-775",
+    "-Wanalyzer-unsafe-call-within-signal-handler": "CWE-479",
+    "-Wanalyzer-allocation-size": "CWE-131",
+    "-Wanalyzer-shift-count-negative": "CWE-682",
+    "-Wanalyzer-shift-count-overflow": "CWE-190",
 }
 
 
-def _reported_cwe(value) -> str | None:
+def _reported_cwe(value: object) -> str | None:
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         return None
     from core.cve.cwe import canonicalize_cwe, format_cwe
@@ -252,7 +419,7 @@ def _reported_cwe(value) -> str | None:
     return format_cwe(value)
 
 
-def compiler_reported_cwe(diagnostic: dict, run: dict | None = None) -> str | None:
+def compiler_reported_cwe(diagnostic: dict[str, object], run: dict[str, object] | None = None) -> str | None:
     """Read GCC JSON metadata or an explicitly identified SARIF CWE taxonomy.
 
     Several different taxonomy entries remain ambiguous: never choose one by
@@ -314,7 +481,7 @@ def compiler_reported_cwe(diagnostic: dict, run: dict | None = None) -> str | No
     return next(iter(found)) if len(found) == 1 else None
 
 
-def diagnostic_cwe(diag_id: str, message: str = "", reported=None) -> str | None:
+def diagnostic_cwe(diag_id: str, message: str = "", reported: object = None) -> str | None:
     """A reporting hint, independent of positive/negative evidence policy."""
     native = _reported_cwe(reported)
     if native:

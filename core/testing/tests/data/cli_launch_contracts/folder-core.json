@@ -251,9 +251,11 @@
     "core/dataflow/tests/test_sanitizer_cut_parity.py": "620995a93b300c89e48f0bc11859e8e551a797dc6817fdffa25edf2336a1aeb4",
     "core/dataflow/tests/test_sourceless_module_origin.py": "a7cea00b8910ca29aab985473744c7546d7f031cb49635940861f0562446a0b7",
     "core/detectors/tests/test_compiler.py": "e0d87fffcbd4ad7675401b58eb401a61eb24c72060d0e8b2bbf517d3581cf56e",
+    "core/detectors/tests/test_compiler_families_integration.py": "3d2b0d317a2f6e636f2a3a5ef3f5bba55831d32654b405bec459b4b570c4e359",
     "core/detectors/tests/test_lifetime_analyzer_integration.py": "7877d79bd7d30719b815317537e2cfda116bb91b1ca85186d930a0896a4709a3",
     "core/detectors/tests/test_python_sql.py": "cde1c0de282f646f13e543286a0477013d255aa9d752ee48e4cf6b210984df70",
     "core/detectors/tests/test_scalar_aliasing.py": "356ca1d489b6f90256bf866ccd505384dfbd3c609e6c1ab2af9d702eac1a04a9",
+    "core/detectors/tests/test_shift_analyzer_integration.py": "b172de1f633122b7a6eb712cc8fe68fc86ef5d48be5e139edea4699fddb61c38",
     "core/detectors/tests/test_uninit_analyzer_integration.py": "5e9b1a8ea3716902b52c5ce9ac2c23d3545b8682c99d4f39421a9cce0f335e53",
     "core/domains/tests/test_public_suffix.py": "45474cd026bbb20da7130c56b9178384039aeb02d7225b70b45358456998cb83",
     "core/engagement/tests/conftest.py": "00f05b606aa4c3b2a652cad6f98cfef14022c5056395a38750c296012985ed9d",
@@ -13439,6 +13441,114 @@
       "purpose": "Give a Python child 60 seconds to check that the compiler can create temporary files when the parent's scratch directory is private."
     },
     {
+      "index": 7690,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "",
+      "signature": "51a0b42919e131e40556260f13a74c8dab0555e016a1b05f2933d807d3a533ba",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Probe whether the installed GCC supports the -fanalyzer flag. Skip every test in this module when it does not."
+    },
+    {
+      "index": 7691,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestAllocationSize.test_wrong_alloc_size",
+      "signature": "e5f9ab8eca1cdf8d9f502b1dc65627314d0eeaeb456d060620215b8744648be6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that allocates three bytes for an int. Confirm that GCC emits the -Wanalyzer-allocation-size diagnostic."
+    },
+    {
+      "index": 7692,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestDerefBeforeCheck.test_deref_then_check",
+      "signature": "bde9bf4cefd96949e9ca6b32a687c735703bbaa5b1dc936cdd099867e7b868b8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that dereferences a pointer then checks it for null. Confirm that GCC emits the -Wanalyzer-deref-before-check diagnostic."
+    },
+    {
+      "index": 7693,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestDoubleFclose.test_double_fclose",
+      "signature": "4a151dfc427db1e19752a236eb596dc0edff24b690e1738b33d43ec5740b7526",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that closes the same file handle twice. Confirm that GCC emits the -Wanalyzer-double-fclose diagnostic."
+    },
+    {
+      "index": 7694,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestFdLifecycle.test_fd_leak",
+      "signature": "845bbe18ccf35da897135d44e7fef0f523bb6b9a03e2a0238bd5d308ba074ff6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that opens a file descriptor without closing it. Confirm that GCC emits the -Wanalyzer-fd-leak diagnostic."
+    },
+    {
+      "index": 7695,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestFdLifecycle.test_fd_use_after_close",
+      "signature": "6d870f59fb2b45cc8f09030e56db119c03ffbe0f969149fa870c972b94da0e02",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that reads from a closed file descriptor. Confirm that GCC emits the -Wanalyzer-fd-use-after-close diagnostic."
+    },
+    {
+      "index": 7696,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestFileLeak.test_file_leak",
+      "signature": "6beb36255e0496a0b862160b067a86143dd604ca6213c97eb3086ed510903675",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that opens a file handle without closing it. Confirm that GCC emits the -Wanalyzer-file-leak diagnostic."
+    },
+    {
+      "index": 7697,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestFreeOfNonHeap.test_free_stack",
+      "signature": "4e6120ee54a9aec1d79ee73f95d299f22e9ba2aa6eea3e8ff0924a726d1f8e4a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that frees a stack variable. Confirm that GCC emits the -Wanalyzer-free-of-non-heap diagnostic."
+    },
+    {
+      "index": 7698,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestMismatchedDealloc.test_malloc_delete",
+      "signature": "ac43000027d1dbda34a491229efb972c38b35b0aa62b091464ece98b46837bef",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that frees an fopen handle with free instead of fclose. Confirm that GCC emits the -Wanalyzer-mismatching-deallocation diagnostic."
+    },
+    {
+      "index": 7699,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestStackAddressEscape.test_return_local_addr",
+      "signature": "db53e77b453d74653c14a4b505a303ec906cfa62597a583726c214182087a16c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that returns the address of a local variable. Confirm that GCC warns about the escaping stack address."
+    },
+    {
+      "index": 7700,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "TestUnsafeSignalHandler.test_printf_in_handler",
+      "signature": "6a9240bf358bd3a2837ddb20e3147f1d66d4fda15caf47c2ed1b87c1497b780b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file that calls printf inside a signal handler. Confirm that GCC emits the -Wanalyzer-unsafe-call-within-signal-handler diagnostic."
+    },
+    {
+      "index": 7701,
+      "path": "core/detectors/tests/test_compiler_families_integration.py",
+      "scope": "_run_analyzer",
+      "signature": "5006bf4f32741fe8220d7043a87eebd3483b7ac6ea13e4289450acd499936db3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run GCC with -fanalyzer and JSON diagnostics on the test source file. Parse the diagnostic output for assertion checks."
+    },
+    {
       "index": 7604,
       "path": "core/detectors/tests/test_lifetime_analyzer_integration.py",
       "scope": "",
@@ -13563,6 +13673,87 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give Clang 60 seconds to read the sample source and return its syntax tree as JSON without building a program."
+    },
+    {
+      "index": 7702,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "",
+      "signature": "51a0b42919e131e40556260f13a74c8dab0555e016a1b05f2933d807d3a533ba",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Probe whether the installed GCC supports the -fanalyzer flag. Skip every test in this module when it does not."
+    },
+    {
+      "index": 7703,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_negative_selected_as_cwe_682",
+      "signature": "0a42eb638d396c3397437cd1ed18bd5b4dbdaba44a2fe8a73f3e0fc245cc3359",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a negative shift count via constant propagation. Feed the real GCC output through candidate selection and confirm it maps to CWE-682."
+    },
+    {
+      "index": 7704,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_overflow_selected_as_cwe_190",
+      "signature": "ae3603bc790996760a5324b009b30a95ae9693be74b6e129be52d5e532f0e202",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a shift count exceeding the type width via constant propagation. Feed the real GCC output through candidate selection and confirm it maps to CWE-190."
+    },
+    {
+      "index": 7705,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestCandidateSelectionWithRealDiagnostics.test_safe_shift_skipped",
+      "signature": "b3761183a813724ae760f995af67a53a0ba52de9266ad0c6281d40568937e39c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a valid shift. Confirm that GCC emits no shift-count diagnostics and candidate selection returns nothing."
+    },
+    {
+      "index": 7706,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_right_shift_overflow_constant_prop",
+      "signature": "02aca752f1e20077f2333ed908e7768df199cd1730f56851ea6a513af5325fbb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a right shift exceeding the type width via constant propagation. Confirm that GCC emits the -Wanalyzer-shift-count-overflow diagnostic."
+    },
+    {
+      "index": 7707,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_safe_shift_no_warnings",
+      "signature": "b3761183a813724ae760f995af67a53a0ba52de9266ad0c6281d40568937e39c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a valid shift. Confirm that GCC emits no shift-count diagnostics and candidate selection returns nothing."
+    },
+    {
+      "index": 7708,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_shift_count_negative_constant_prop",
+      "signature": "0a42eb638d396c3397437cd1ed18bd5b4dbdaba44a2fe8a73f3e0fc245cc3359",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a negative shift count via constant propagation. Confirm that GCC emits the -Wanalyzer-shift-count-negative diagnostic."
+    },
+    {
+      "index": 7709,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "TestGccAnalyzerFires.test_shift_count_overflow_constant_prop",
+      "signature": "ae3603bc790996760a5324b009b30a95ae9693be74b6e129be52d5e532f0e202",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a small C file with a shift count exceeding the type width via constant propagation. Confirm that GCC emits the -Wanalyzer-shift-count-overflow diagnostic."
+    },
+    {
+      "index": 7710,
+      "path": "core/detectors/tests/test_shift_analyzer_integration.py",
+      "scope": "_run_analyzer",
+      "signature": "5006bf4f32741fe8220d7043a87eebd3483b7ac6ea13e4289450acd499936db3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run GCC with -fanalyzer and JSON diagnostics on the test source file. Parse the diagnostic output for assertion checks."
     },
     {
       "index": 7616,

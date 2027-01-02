@@ -144,7 +144,8 @@ CWE_TO_TOOL_DISPATCH: dict[str, dict[str, Any]] = {
         # round-up wraps before the allocator sees the size.
         "cocci": ["integer_overflow_alloc.cocci",
                   "alloc_narrow_count.cocci",
-                  "unchecked_strtol.cocci"],
+                  "unchecked_strtol.cocci",
+                  "shift_overflow.cocci"],
         "joern": False,
         # cpp-queries carries no bare integer-overflow @id; the CWE-190
         # security query for overflow from untrusted input is
@@ -1741,7 +1742,7 @@ def sinks_for_cwe(cwe: str) -> list[str]:
     entry = lookup(cwe)
     if entry is None:
         return []
-    return entry.get("sinks", [])
+    return list(entry.get("sinks", []))
 
 
 def smt_verb_for_cwe(cwe: str) -> str | None:
@@ -2002,7 +2003,7 @@ def dark_verify_applicable(cwe: str) -> bool:
     return bool(entry.get("dark_verify"))
 
 
-def dark_verify_statuses(cwe: str):
+def dark_verify_statuses(cwe: str) -> frozenset[str] | None:
     """Optional outcome-status filter for dark-verify eligibility.
 
     Returns a frozenset of eligible review statuses when the entry
@@ -2044,7 +2045,7 @@ class RoutingResult:
 
 
 
-_ROUTE_SCHEMA: dict = {
+_ROUTE_SCHEMA: dict[str, object] = {
     "type": "object",
     "properties": {
         "dominated": {
@@ -2094,9 +2095,9 @@ def _routing_cache_key(
 def route_hypothesis_to_checkers(
     cwe: str,
     hypothesis: str,
-    llm_client,
+    llm_client: object,
     *,
-    library_candidates: list | None = None,
+    library_candidates: list[str] | None = None,
 ) -> RoutingResult:
     """Ask the LLM whether the standing checkers cover *hypothesis*.
 

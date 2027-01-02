@@ -104,6 +104,12 @@ from core.detectors.lifetime_analyzer import (
 from core.detectors.uninit_analyzer import (
     CANDIDATE_IDS as UNINIT_IDS, run_uninit_analysis,
 )
+from core.detectors.shift_analyzer import (
+    CANDIDATE_IDS as SHIFT_IDS, run_shift_analysis,
+)
+from core.detectors.resource_analyzer import (
+    CANDIDATE_IDS as RESOURCE_IDS, run_resource_analysis,
+)
 from core.sarif import emit
 from core.source import read_text_capped
 
@@ -228,6 +234,8 @@ class TuDiagnostics:
     stack_return_candidates: list[dict[str, Any]] = field(default_factory=list)
     lifetime_candidates: list[dict[str, Any]] = field(default_factory=list)
     uninit_candidates: list[dict[str, Any]] = field(default_factory=list)
+    shift_candidates: list[dict[str, Any]] = field(default_factory=list)
+    resource_candidates: list[dict[str, Any]] = field(default_factory=list)
     review_candidates: list[dict[str, Any]] = field(default_factory=list)
     output_cut: bool = False  # the diagnostics kept here are not all of them
 
@@ -439,6 +447,12 @@ def analyze_tu(
             uninit_candidates=[d for d in record["diags"]
                                if compiler_name == "gcc" and d.get("id") in UNINIT_IDS
                                and d.get("kind") == "warning" and valid_diagnostic_location(d)],
+            shift_candidates=[d for d in record["diags"]
+                              if compiler_name == "gcc" and d.get("id") in SHIFT_IDS
+                              and d.get("kind") == "warning" and valid_diagnostic_location(d)],
+            resource_candidates=[d for d in record["diags"]
+                                 if compiler_name == "gcc" and d.get("id") in RESOURCE_IDS
+                                 and d.get("kind") == "warning" and valid_diagnostic_location(d)],
             review_candidates=_scan_diagnostics(record["diags"], target_path, full_path,
                                                  compiler_name, rel_path, review_candidates=True),
             output_cut=bool(record.get("output_cut")),
@@ -960,6 +974,193 @@ def scan_target(
         result.detector_limitations.append({
             "tu": "", "reason": "uninit detector skipped: budget exhausted",
             "detector": "uninit",
+        })
+
+    # Shift analyser: corroborate GCC shift-count diagnostics with
+    # Clang's BitwiseShift checker.  Unreliable family: silence does not
+    # refute, corroboration upgrades confidence only.
+    shift_seeds = {rel: item.shift_candidates for rel, item in per_tu.items()
+                   if item.ok and item.compiler == "gcc" and item.shift_candidates}
+    _sh_clang = _clang_path()
+    _sh_gcc = _gcc_analyzer()
+    if shift_seeds and budget.remaining() > 0 and _sh_clang and _sh_gcc:
+        from core.audit.preprocessor_view import expand_translation_unit as _expand_tu_shift
+
+        @lru_cache(maxsize=512)
+        def shift_file(name: str, tu: str) -> str | None:
+            if not name or name.startswith("<") or len(name) > 4096:
+                return None
+            path = Path(name)
+            if not path.is_absolute():
+                path = (target_path / tu).parent / path
+            try:
+                rel = _resolve_bounded(path).relative_to(_resolve_bounded(target_path))
+            except (OSError, ValueError, RuntimeError, _VetLimitExceeded):
+                return None
+            return rel.as_posix() if rel != Path(".") else None
+
+        def locate_shift(diagnostic: dict, tu: str):
+            line, name = diagnostic.get("line", 0), diagnostic.get("file", "")
+            if (not isinstance(line, int) or isinstance(line, bool) or line <= 0
+                    or not isinstance(name, str)):
+                return None
+            rel = shift_file(name, tu)
+            return (rel, line) if rel is not None else None
+
+        def prepare_shift(tu: str, scratch: Path):
+            assert _sh_gcc is not None
+            return _expand_tu_shift(
+                target_path=target_path, file_path=tu, out_dir=scratch,
+                preprocessor=(_sh_gcc[0], "-fanalyzer", *_union_flags("gcc_flags"), "-E", "-x", "c"),
+                include_dirs_memo=include_dirs_memo, setup=setup,
+                timeout=budget.remaining(),
+            )
+
+        def shift_request(tu: str, source: Path):
+            assert _sh_clang is not None
+            return CompilerRequest(
+                command=(_sh_clang, "--analyze", "--analyzer-output", "text", "-x", "c", str(source)),
+                target=source.parent, timeout=_COMPILE_TIMEOUT_S,
+                caller_label="compiler-scan", scratch_prefix="shift_clang_",
+                scratch_root=str(source.parent),
+                parse=lambda workdir, stderr: _parse_analyzer_output(
+                    workdir, stderr, compiler_name="clang", mode="analyze", full_path=source,
+                ),
+            )
+
+        try:
+            extra_shift = run_shift_analysis(
+                target_path, shift_seeds,
+                request_for=shift_request,
+                sandbox_run=sandbox_run, locate=locate_shift,
+                prepare_view=prepare_shift,
+                scratch_root=scratch_root, max_workers=workers, budget=budget,
+            ).value
+            result.detector_limitations.extend({
+                "tu": item["tu"], "reason": _relativise(item["reason"], target_path),
+                "detector": "shift",
+            } for item in extra_shift.limitations)
+            for rel, raw in extra_shift.diagnostics.items():
+                clang_shift_hits: dict[str, set[int]] = {}
+                for diagnostic in _scan_diagnostics(raw, target_path, target_path / rel, "clang", rel):
+                    clang_shift_hits.setdefault(diagnostic.get("file", ""), set()).add(
+                        diagnostic.get("line", 0))
+                if rel in per_tu:
+                    for existing in per_tu[rel].diagnostics:
+                        if existing.get("rule_id", "") not in SHIFT_IDS:
+                            continue
+                        ef = existing.get("file", "")
+                        el = existing.get("line", 0)
+                        if ef in clang_shift_hits and any(
+                                abs(el - cl) <= 3 for cl in clang_shift_hits[ef]):
+                            existing["corroborated_by"] = ["gcc", "clang"]
+                            existing["preprocessed_by"] = "gcc"
+                            existing["reliability"] = "unreliable"
+        except Exception as exc:
+            result.detector_limitations.append({
+                "tu": "", "reason": f"shift detector failed: {type(exc).__name__}",
+                "detector": "shift",
+            })
+
+    elif shift_seeds and _sh_clang and _sh_gcc:
+        budget.mark_exhausted()
+        result.detector_limitations.append({
+            "tu": "", "reason": "shift detector skipped: budget exhausted",
+            "detector": "shift",
+        })
+
+    # Resource lifecycle analyser: corroborate GCC resource diagnostics
+    # (free-of-non-heap, mismatched dealloc, stale stack frame, double
+    # fclose, file leak, ptrdiff UB, putenv of auto var) with Clang's
+    # matching checkers.  Unreliable: silence does not refute.
+    resource_seeds = {rel: item.resource_candidates for rel, item in per_tu.items()
+                      if item.ok and item.compiler == "gcc" and item.resource_candidates}
+    _rs_clang = _clang_path()
+    _rs_gcc = _gcc_analyzer()
+    if resource_seeds and budget.remaining() > 0 and _rs_clang and _rs_gcc:
+        from core.audit.preprocessor_view import expand_translation_unit as _expand_tu_resource
+
+        @lru_cache(maxsize=512)
+        def resource_file(name: str, tu: str) -> str | None:
+            if not name or name.startswith("<") or len(name) > 4096:
+                return None
+            path = Path(name)
+            if not path.is_absolute():
+                path = (target_path / tu).parent / path
+            try:
+                rel = _resolve_bounded(path).relative_to(_resolve_bounded(target_path))
+            except (OSError, ValueError, RuntimeError, _VetLimitExceeded):
+                return None
+            return rel.as_posix() if rel != Path(".") else None
+
+        def locate_resource(diagnostic: dict, tu: str):
+            line, name = diagnostic.get("line", 0), diagnostic.get("file", "")
+            if (not isinstance(line, int) or isinstance(line, bool) or line <= 0
+                    or not isinstance(name, str)):
+                return None
+            rel = resource_file(name, tu)
+            return (rel, line) if rel is not None else None
+
+        def prepare_resource(tu: str, scratch: Path):
+            assert _rs_gcc is not None
+            return _expand_tu_resource(
+                target_path=target_path, file_path=tu, out_dir=scratch,
+                preprocessor=(_rs_gcc[0], "-fanalyzer", *_union_flags("gcc_flags"), "-E", "-x", "c"),
+                include_dirs_memo=include_dirs_memo, setup=setup,
+                timeout=budget.remaining(),
+            )
+
+        def resource_request(tu: str, source: Path):
+            assert _rs_clang is not None
+            return CompilerRequest(
+                command=(_rs_clang, "--analyze", "--analyzer-output", "text", "-x", "c", str(source)),
+                target=source.parent, timeout=_COMPILE_TIMEOUT_S,
+                caller_label="compiler-scan", scratch_prefix="resource_clang_",
+                scratch_root=str(source.parent),
+                parse=lambda workdir, stderr: _parse_analyzer_output(
+                    workdir, stderr, compiler_name="clang", mode="analyze", full_path=source,
+                ),
+            )
+
+        try:
+            extra_resource = run_resource_analysis(
+                target_path, resource_seeds,
+                request_for=resource_request,
+                sandbox_run=sandbox_run, locate=locate_resource,
+                prepare_view=prepare_resource,
+                scratch_root=scratch_root, max_workers=workers, budget=budget,
+            ).value
+            result.detector_limitations.extend({
+                "tu": item["tu"], "reason": _relativise(item["reason"], target_path),
+                "detector": "resource",
+            } for item in extra_resource.limitations)
+            for rel, raw in extra_resource.diagnostics.items():
+                clang_resource_hits: dict[str, set[int]] = {}
+                for diagnostic in _scan_diagnostics(raw, target_path, target_path / rel, "clang", rel):
+                    clang_resource_hits.setdefault(diagnostic.get("file", ""), set()).add(
+                        diagnostic.get("line", 0))
+                if rel in per_tu:
+                    for existing in per_tu[rel].diagnostics:
+                        if existing.get("rule_id", "") not in RESOURCE_IDS:
+                            continue
+                        ef = existing.get("file", "")
+                        el = existing.get("line", 0)
+                        if ef in clang_resource_hits and any(
+                                abs(el - cl) <= 3 for cl in clang_resource_hits[ef]):
+                            existing["corroborated_by"] = ["gcc", "clang"]
+                            existing["preprocessed_by"] = "gcc"
+                            existing["reliability"] = "unreliable"
+        except Exception as exc:
+            result.detector_limitations.append({
+                "tu": "", "reason": f"resource detector failed: {type(exc).__name__}",
+                "detector": "resource",
+            })
+
+    elif resource_seeds and _rs_clang and _rs_gcc:
+        budget.mark_exhausted()
+        result.detector_limitations.append({
+            "tu": "", "reason": "resource detector skipped: budget exhausted",
+            "detector": "resource",
         })
 
     # Raw warnings remain candidates unless the shared scalar-access proof
