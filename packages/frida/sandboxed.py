@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
 
 import os
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -137,7 +139,7 @@ def main() -> int:
     cmd = argv[cmd_start:]
 
     try:
-        from core.sandbox import run as sandbox_run
+        from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, run as sandbox_run
     except ImportError as exc:
         print(f"Fatal: core.sandbox not importable: {exc}", file=sys.stderr)
         print("Refusing to run frida unsandboxed. Fix the installation "
@@ -216,15 +218,72 @@ def main() -> int:
                *(f"{name}={env[name]}" for name in ("RAPTOR_DIR", "PYTHONPATH")
                  if name in env),
                *cmd]
+    local_attach = not (spawn_mode or remote or "--usb" in cmd)
     streams, relays = _relay_terminal_output()
     try:
         result = _launch(sandbox_run, cmd, view, spawn_mode, out_dir, env,
                          tool_paths, streams)
+    except SandboxSetupError as exc:
+        from core.security.log_sanitisation import escape_nonprintable
+        print("raptor-frida: The sandbox did not start: "
+              + escape_nonprintable(str(exc), preserve_newlines=True), file=sys.stderr)
+        if local_attach and "isolated process view" in str(exc):
+            print("  Attaching needs a view of all your processes. RAPTOR does not give that to "
+                  "a sandboxed program while you have a models config or signing key.\n"
+                  + _attach_advice(cmd), file=sys.stderr)
+        return SANDBOX_ENGAGE_EXIT_CODE
     finally:
         for relay in relays:
             relay.stdin.close()
             relay.wait()
+    if result.returncode and out_dir and local_attach and _sandbox_kept_from_attaching(out_dir):
+        print("raptor-frida: Frida runs in a sandbox and may not attach to a process outside "
+              "it.\n" + _attach_advice(cmd), file=sys.stderr)
     return result.returncode
+
+
+def _sandbox_kept_from_attaching(out_dir: str) -> bool:
+    """Whether the record of the run says that Frida had no right to attach."""
+    from core.json import load_json
+    run = load_json(Path(out_dir) / "metadata.json", max_bytes=1024 * 1024)
+    error = str(run.get("error")) if isinstance(run, dict) else ""
+    # The record has the process only after an attach, but the refusal names it.
+    refused = re.match(r"PermissionDeniedError\b.*\bpid (\d+)", error)
+    if sys.platform != "linux" or refused is None:
+        return False
+    try:  # For another user's process the sandbox is not the reason.
+        return os.stat(f"/proc/{refused[1]}").st_uid == os.geteuid()
+    except OSError:
+        return False
+
+
+def _attach_advice(cmd: list[str]) -> str:
+    """What the user can do instead of a local attach in the sandbox."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    from core.security.operator_folders import in_agent_session
+    from .platform import _linux_ptrace_scope
+    options = cmd[cmd.index("packages.frida.cli") + 1:]
+    if "--out" in options:  # Added by the wrapper. A new run gets a folder of its own.
+        at = options.index("--out")
+        del options[at:at + 2]
+    command = shlex.join([str(Path(__file__).resolve().parents[2] / "bin" / "raptor"),
+                          "frida", "--unsafe-attach", *options])
+    where = ("run this in your own terminal, outside the agent session" if in_agent_session()
+             else "run")
+    lines = [
+        "  To keep the sandbox, let RAPTOR start the program: --target /path/to/program",
+        "  --unsafe-attach attaches without a sandbox. Frida and the hook script can then "
+        "use your files, keys and network as you can.",
+        f"  To do that, {where}:",
+        f"    {sanitise_for_terminal(command, max_len=8000)}"]
+    scope = _linux_ptrace_scope()
+    if scope in (1, 2):
+        lines.append(
+            f"  This computer also limits attaching for all programs (kernel.yama.ptrace_scope "
+            f"is {scope}). See \"Linux\" in docs/frida.md.")
+    elif scope == 3:
+        lines.append("  It will not work either while kernel.yama.ptrace_scope is 3.")
+    return "\n".join(lines)
 
 
 def _relay_terminal_output():

@@ -544,3 +544,23 @@ class TestWrapperLiveE2E:
 
         assert meta["ok"] is True
         assert meta["events_captured"] > 0
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
+    def test_refused_attach_says_why_and_what_to_do(self, tmp_path):
+        target = subprocess.Popen(["/usr/bin/sleep", "60"])
+        try:
+            result = run_standalone_cli(
+                [str(RAPTOR_DIR / "libexec" / "raptor-frida"), "--target", str(target.pid),
+                 "--template", "api-trace", "--duration", "3", "--out", str(tmp_path / "run")],
+                cwd=str(tmp_path), capture_output=True, text=True, timeout=90,
+                env={**os.environ, "CLAUDECODE": "1"})
+        finally:
+            target.kill()
+            target.wait()
+        assert result.returncode, result.stderr[-2000:]
+        assert "Traceback" not in result.stderr
+        assert ("may not attach to a process outside it" in result.stderr
+                or "Attaching needs a view of all your processes" in result.stderr)
+        assert "in your own terminal, outside the agent session" in result.stderr
+        assert (f"{RAPTOR_DIR}/bin/raptor frida --unsafe-attach --target {target.pid} "
+                "--template api-trace --duration 3\n") in result.stderr

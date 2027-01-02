@@ -6,6 +6,7 @@ from __future__ import annotations
 from core.testing.module_registry import mock_module_registry
 
 import json
+import os
 import struct
 import sys
 from pathlib import Path
@@ -287,6 +288,39 @@ def test_drcov_comma_in_module_path(tmp_path: Path):
 # ── sandboxed wrapper ─────────────────────────────────────────────────
 
 class TestSandboxedMain:
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
+    @pytest.mark.parametrize("error, pid, told", [
+        ("PermissionDeniedError: unable to access process with pid {pid}", None, True),
+        ("PermissionDeniedError: unable to access something else", None, False),
+        ("ProcessNotFoundError: no such process", None, False),
+        ("PermissionDeniedError: unable to access process with pid {pid}", 1, False),  # another user's process
+    ])
+    def test_a_refused_attach_is_explained_where_the_sandbox_is_the_reason(
+            self, tmp_path, monkeypatch, capsys, error, pid, told):
+        from packages.frida import sandboxed
+        if pid and not os.geteuid():
+            pytest.skip("process 1 is not another user's process for root")
+        (tmp_path / "metadata.json").write_text(
+            json.dumps({"error": error.format(pid=pid or os.getpid()), "resolved_pid": None}))
+        launch = SimpleNamespace(answer=lambda *_a: SimpleNamespace(returncode=1))
+        monkeypatch.setattr(sandboxed, "_launch", lambda *a: launch.answer(*a))
+        monkeypatch.setattr(sandboxed, "_find_frida_site", lambda: None)
+        monkeypatch.setenv("RAPTOR_DIR", str(Path(sandboxed.__file__).resolve().parents[2]))
+        monkeypatch.setattr(sys, "argv", [
+            "sandboxed", "--out", str(tmp_path), "--", "python3", "-m", "packages.frida.cli",
+            "--target", "my app", "--out", str(tmp_path), "--", "--out"])
+        command = "frida --unsafe-attach --target 'my app' -- --out\n"
+        assert sandboxed.main() == 1
+        assert (command in capsys.readouterr().err) is told
+
+        def refused(*_a):
+            from core.sandbox import SandboxSetupError
+            raise SandboxSetupError("live keys require an isolated process view")
+        launch.answer = refused
+        assert sandboxed.main() != 0
+        said = capsys.readouterr().err
+        assert "models config or signing key" in said and command in said
 
     def test_python_runtime_prefixes_are_allowlisted(self, tmp_path):
         """Framework/venv Python roots must be readable for inner re-exec."""
