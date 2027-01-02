@@ -27,18 +27,18 @@ def finding(**values):
     return {"vuln_type": VULNERABLE_DEPENDENCY, "finding_id": "one-finding", "sca": sca}
 
 
-def load(tmp_path, rows):
+def _load(tmp_path, rows):
     path = tmp_path / "findings.json"
     path.write_text(json.dumps(rows))
     return read_findings(path)
 
 
 def plan(tmp_path, rows=None, inv=None, **options):
-    compact, sha = load(tmp_path, rows if rows is not None else [finding()])
+    compact, sha = _load(tmp_path, rows if rows is not None else [finding()])
     return build_plan(inv or inventory(), compact, sha, **options)
 
 
-def client(tmp_path, http=None, *, offline=False):
+def _client(tmp_path, http=None, *, offline=False):
     return OsvClient(http or StubHttp({"1.0": ["GHSA-old"], "2.0": ["GHSA-new"], "3.0": []},
                                     {"GHSA-old": _VULN_OLD, "GHSA-new": _VULN_NEW}),
                      JsonCache(root=tmp_path / "cache"), offline=offline)
@@ -57,7 +57,7 @@ def test_saved_plan_is_a_proposal_and_preserves_occurrences(tmp_path):
 
 
 def test_candidate_checks_reject_regression_and_choose_clear_option(tmp_path):
-    report = plan(tmp_path, osv=client(tmp_path))
+    report = plan(tmp_path, osv=_client(tmp_path))
     package = report["packages"][0]
     assert package["proposed_version"] == "3.0"
     assert package["status"] == "candidate_available_for_review"
@@ -70,14 +70,14 @@ def test_candidate_checks_reject_regression_and_choose_clear_option(tmp_path):
 
 
 def test_no_candidate_clears_known_advisories_returns_one(tmp_path):
-    report = plan(tmp_path, osv=client(tmp_path), max_candidates=1)
+    report = plan(tmp_path, osv=_client(tmp_path), max_candidates=1)
     assert report["exit_code"] == 1
     assert report["packages"][0]["status"] == "no_candidate_clears_known_advisories"
     assert report["packages"][0]["proposed_version"] is None
 
 
 def test_missing_offline_cache_never_means_clear(tmp_path):
-    report = plan(tmp_path, osv=client(tmp_path, offline=True))
+    report = plan(tmp_path, osv=_client(tmp_path, offline=True))
     assert report["exit_code"] == 2
     assert report["packages"][0]["proposed_version"] is None
     assert all(row["status"] == "lookup_unavailable" for row in report["packages"][0]["candidates"])
@@ -87,9 +87,9 @@ def test_failed_query_and_query_budget_are_unavailable(tmp_path):
     class FailedHttp(StubHttp):
         def post_json(self, *args, **kwargs):
             raise HttpError("unavailable")
-    report = plan(tmp_path, osv=client(tmp_path, FailedHttp({}, {})))
+    report = plan(tmp_path, osv=_client(tmp_path, FailedHttp({}, {})))
     assert report["exit_code"] == 2
-    report = plan(tmp_path, osv=client(tmp_path), max_queries=1)
+    report = plan(tmp_path, osv=_client(tmp_path), max_queries=1)
     assert report["exit_code"] == 2
     assert "budget" in report["packages"][0]["candidates"][0]["gaps"][0]
 
@@ -103,7 +103,7 @@ def test_missing_invalid_or_nonforward_fixes_remain_explicit(tmp_path):
 
 
 def test_wrong_snapshot_is_unmatched_instead_of_applied(tmp_path):
-    report = plan(tmp_path, [finding(purl="pkg:npm/other@1.0")], osv=client(tmp_path))
+    report = plan(tmp_path, [finding(purl="pkg:npm/other@1.0")], osv=_client(tmp_path))
     assert report["summary"]["unmatched_findings"] == 1 and report["exit_code"] == 2
     assert report["packages"][0]["proposed_version"] is None
 
@@ -120,7 +120,7 @@ def test_suppressed_findings_remain_visible_without_proposals(tmp_path):
 def test_scan_health_and_unsupported_inventory_are_not_coverage_claims(tmp_path):
     inv = inventory(Record("unknown", "unknown", "1", "library"))
     health = {"vuln_type": "sca:scan_health:advisory_lookup_unavailable", "description": "query failed"}
-    report = plan(tmp_path, [health], inv=inv, osv=client(tmp_path))
+    report = plan(tmp_path, [health], inv=inv, osv=_client(tmp_path))
     assert report["exit_code"] == 2 and report["scan_gaps"][0]["reason"] == "query failed"
     assert report["packages"][0]["status"] == "no_reported_vulnerabilities"
     assert report["packages"][1]["status"] == "inventory_coordinates_unavailable"
@@ -129,7 +129,7 @@ def test_scan_health_and_unsupported_inventory_are_not_coverage_claims(tmp_path)
 def test_findings_projection_discards_large_descriptions_and_fingerprints_original(tmp_path):
     row = finding()
     row["description"] = "large description " * 10000
-    rows, sha = load(tmp_path, [row, {"vuln_type": "sca:license:unknown", "description": row["description"]}])
+    rows, sha = _load(tmp_path, [row, {"vuln_type": "sca:license:unknown", "description": row["description"]}])
     assert len(rows) == 1 and "description" not in rows[0]
     assert sha == hashlib.sha256((tmp_path / "findings.json").read_bytes()).hexdigest()
 
@@ -150,7 +150,7 @@ def test_cli_saved_plan_writes_reports_and_never_changes_inputs(cdx, write_json,
     monkeypatch.setattr(sca, "default_client", unexpected_network)
     cdx["components"][0].update(name="x", version="1.0", purl="pkg:npm/x@1.0")
     source = write_json(cdx)
-    load(tmp_path, [finding()])
+    _load(tmp_path, [finding()])
     findings = tmp_path / "findings.json"
     before = (source.read_bytes(), findings.read_bytes())
     out = tmp_path / "plan"
@@ -174,7 +174,7 @@ def test_distro_proposals_use_source_versions_not_binary_versions(tmp_path):
     assert package["query"]["name"] == "sample" and package["query"]["version"] == "1.0-1"
     assert package["installed_version"] == "1.0-9" and package["proposed_version"] == "1.0-2"
     http = StubHttp({}, {})
-    report = plan(tmp_path, [raw], inv=inv, osv=client(tmp_path, http))
+    report = plan(tmp_path, [raw], inv=inv, osv=_client(tmp_path, http))
     assert report["exit_code"] == 0
     queries = http.posts[0][1]["queries"]
     assert {q["version"] for q in queries} == {"1.0-1", "1.0-2"}
@@ -185,7 +185,7 @@ def test_unscoped_distro_candidates_remain_unavailable(tmp_path):
     purl = "pkg:deb/debian/x@1.0"
     raw = finding(ecosystem="Debian", purl=purl)
     http = StubHttp({}, {})
-    report = plan(tmp_path, [raw], inv=inventory(purl=purl), osv=client(tmp_path, http))
+    report = plan(tmp_path, [raw], inv=inventory(purl=purl), osv=_client(tmp_path, http))
     assert report["exit_code"] == 2 and not http.posts
     assert report["packages"][0]["candidates"][0]["status"] == "lookup_unavailable"
 
@@ -200,7 +200,7 @@ def test_candidate_limit_keeps_the_recorded_combined_proposal(tmp_path):
 def test_conflicting_advisory_coordinates_block_candidate_recommendations(tmp_path):
     raw = finding(advisory_package={"ecosystem": "npm", "name": "other", "version": "1.0"})
     http = StubHttp({}, {})
-    report = plan(tmp_path, [raw], osv=client(tmp_path, http))
+    report = plan(tmp_path, [raw], osv=_client(tmp_path, http))
     assert report["exit_code"] == 2 and not http.posts
     assert report["packages"][0]["proposed_version"] is None
 
@@ -212,7 +212,7 @@ def test_plan_help_has_examples_and_offline_missing_data_is_reported(cdx, write_
     assert error.value.code == 0 and capsys.readouterr().out.count("raptor-sca sbom plan") >= 3
     cdx["components"][0].update(name="x", version="1.0", purl="pkg:npm/x@1.0")
     source = write_json(cdx)
-    load(tmp_path, [finding()])
+    _load(tmp_path, [finding()])
     assert main(["plan", str(source), "--findings", str(tmp_path / "findings.json"), "--check-candidates",
                  "--offline", "--cache-root", str(tmp_path / "cache"), "--format", "json"]) == 2
     report = json.loads(capsys.readouterr().out)
