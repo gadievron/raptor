@@ -140,25 +140,26 @@ def check_families(
                 )
                 continue
             prefixes.append(_module_prefix(test_file))
-        matched = [
-            (classname, name, reason)
-            for classname, name, reason in cases
+        matched_count = 0
+        skipped = []
+        for case in cases:
+            classname, name, reason = case
             if any(classname == p or classname.startswith(p + ".")
                    or (not classname and reason is not None and name == p)
-                   for p in prefixes)
-        ]
-        if not matched:
+                   for p in prefixes):
+                matched_count += 1
+                if reason is not None:
+                    skipped.append(case)
+        if not matched_count:
             notices.append(
                 f"{family}: not collected by this lane (path-filtered "
                 "subset) — file presence verified, execution enforced "
                 "on runs that collect it"
             )
             continue
-        executed = [c for c in matched if c[2] is None]
-        skipped = [c for c in matched if c[2] is not None]
-        if not executed:
+        if len(skipped) == matched_count:
             violations.append(
-                f"{family}: all {len(matched)} collected test(s) were "
+                f"{family}: all {matched_count} collected test(s) were "
                 "SKIPPED — the lane this family proves ran unexercised. "
                 f"First skip reason: {skipped[0][2]!r}"
             )
