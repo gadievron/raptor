@@ -1,6 +1,7 @@
 """Replay jobs keep their coverage while absent private cases stay lightweight."""
 from pathlib import Path
 import re
+import shlex
 import sys
 from unittest.mock import patch
 
@@ -64,7 +65,6 @@ def test_confirmed_absence_is_the_only_lightweight_install_arm(workflow):
     minimal = step(workflow, 'Install pytest for the absent-case check')
     assert minimal['if'] == "steps.cases.outputs.present == 'false'"
     assert 'python -m pip install --disable-pip-version-check' in minimal['run']
-    import shlex
     assert shlex.split(minimal['run']) == [
         'python', '-m', 'pip', 'install', '--disable-pip-version-check',
         '$(python3 .github/scripts/ci_tool_requirement.py pytest)',
@@ -89,6 +89,30 @@ def test_real_private_collection_and_skip_budget_remain_unconditional(workflow):
     install = next(item for item in public if item.get('name') == 'Install deps')
     assert 'if' not in install
     assert 'uv export --locked --no-hashes' in install['run']
+
+
+@pytest.mark.parametrize('job,lane', [
+    ('replay-determinism', 'replay-public'),
+    ('replay-eval-private', 'replay-eval'),
+])
+def test_replay_budget_follows_its_report(workflow, job, lane):
+    steps = workflow_steps(workflow, job)
+
+    def command(*prefix):
+        matches = [item for item in steps if item.get('run', '').split()[:len(prefix)] == list(prefix)]
+        assert len(matches) == 1, f'expected one command: {prefix}'
+        return matches[0]
+
+    run = command('python', '-m', 'pytest')
+    budget = command('python3', '.github/scripts/check_skip_budget.py')
+    assert steps.index(run) < steps.index(budget)
+    assert 'if' not in run and 'if' not in budget
+    report = f'$RUNNER_TEMP/{lane}.xml'
+    outputs = [arg for arg in shlex.split(run['run']) if arg.startswith(('--junitxml', '--junit-xml'))]
+    assert outputs == [f'--junitxml={report}']
+    assert shlex.split(budget['run'].replace('\\\n', '')) == [
+        'python3', '.github/scripts/check_skip_budget.py', '--lane', lane, '--full', '--junit-xml', report,
+    ]
 
 
 def _with_replay_path_layout(workflow, alias):
