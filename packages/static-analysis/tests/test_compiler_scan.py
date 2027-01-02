@@ -38,6 +38,7 @@ _MODULE_PATH = Path(_REPO_ROOT) / "packages/static-analysis/compiler_scan.py"
 _spec = importlib.util.spec_from_file_location(
     "static_analysis_compiler_scan", _MODULE_PATH,
 )
+assert _spec is not None and _spec.loader is not None
 with module_registry_scope(_spec.name) as modules:
     _cs = importlib.util.module_from_spec(_spec)
     modules[_spec.name] = _cs
