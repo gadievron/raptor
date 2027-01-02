@@ -23,7 +23,7 @@ def _write_report() -> None:
     report.main()
 
 
-def generate(tmp_path, monkeypatch, *, applied=True, patch=None, excluded=''):
+def _generate(tmp_path, monkeypatch, *, applied=True, patch=None, excluded=''):
     hardening = tmp_path / 'hardening report.md'
     hardening.write_text('## Promoted (applied)\n- python:capstone 5.0.6 -> 5.0.8\n')
     (tmp_path / 'bump-proposals.md').write_text(
@@ -44,7 +44,7 @@ def generate(tmp_path, monkeypatch, *, applied=True, patch=None, excluded=''):
 
 
 def test_applied_hardening_is_distinct_from_blocked_proposals(tmp_path, monkeypatch):
-    text = generate(tmp_path, monkeypatch)
+    text = _generate(tmp_path, monkeypatch)
     assert 'The Phase 1 hardening patch was applied' in text
     assert 'capstone==5.0.6\n+capstone==5.0.8' in text
     assert text.index('## Manifest hardening (Phase 1)') < text.index('## Non-manifest proposals (Phase 2)')
@@ -60,13 +60,13 @@ def test_applied_hardening_is_distinct_from_blocked_proposals(tmp_path, monkeypa
 def test_report_does_not_reinterpret_a_range_in_the_actual_diff(tmp_path, monkeypatch):
     # Historical PR1064 shape: report literal edits, even when posture was wrong.
     patch = '-capstone==5.0.6\n+capstone>=5.0.8\n'
-    text = generate(tmp_path, monkeypatch, patch=patch)
+    text = _generate(tmp_path, monkeypatch, patch=patch)
     assert patch.rstrip() in text
     assert '+capstone==5.0.8' not in text
 
 
 def test_no_applied_patch_is_not_reported_as_an_upgrade(tmp_path, monkeypatch):
-    text = generate(tmp_path, monkeypatch, applied=False, patch='')
+    text = _generate(tmp_path, monkeypatch, applied=False, patch='')
     assert 'No Phase 1 hardening patch was applied' in text
     assert 'following is analysis only' in text
     assert 'No changes remain after exclusions.' in text
@@ -74,7 +74,7 @@ def test_no_applied_patch_is_not_reported_as_an_upgrade(tmp_path, monkeypatch):
 
 
 def test_workflow_exclusions_and_lookup_gaps_stay_visible(tmp_path, monkeypatch):
-    text = generate(tmp_path, monkeypatch, excluded='.github/workflows/example.yml\n')
+    text = _generate(tmp_path, monkeypatch, excluded='.github/workflows/example.yml\n')
     assert 'Workflow-file edits reverted before publication' in text
     assert '.github/workflows/example.yml' in text
     assert 'registry lookup unavailable' in text
@@ -86,14 +86,14 @@ def test_workflow_exclusions_and_lookup_gaps_stay_visible(tmp_path, monkeypatch)
 
 def test_diff_backticks_cannot_close_the_literal_patch_block(tmp_path, monkeypatch):
     patch = '--- a/owned\n+++ b/owned\n+```\n+<details>not a report section</details>\n'
-    text = generate(tmp_path, monkeypatch, patch=patch)
+    text = _generate(tmp_path, monkeypatch, patch=patch)
     assert '````\n' + patch.rstrip() + '\n````' in text
 
 
 @pytest.mark.parametrize('missing', ['hardening report.md', 'bump-proposals.md',
                                    'sca-applied.patch', 'excluded-workflows.txt'])
 def test_missing_phase_artifact_refuses_to_publish_partial_report(tmp_path, monkeypatch, missing):
-    generate(tmp_path, monkeypatch)
+    _generate(tmp_path, monkeypatch)
     (tmp_path / 'pr-body.md').unlink()
     (tmp_path / missing).unlink()
     with pytest.raises(FileNotFoundError):
