@@ -509,3 +509,37 @@ def test_anchored_walk_casts_each_row_once(tmp_path, monkeypatch):
     assert not usage.incomplete
     assert len(usage.entries) == 5
     assert rows == [str(tmp_path), str(tmp_path / 'empty')]
+
+
+@pytest.mark.parametrize('portable', BACKENDS)
+@pytest.mark.parametrize('budget', [6, 7, 10, 11])
+def test_disk_status_preserves_link_charges_without_full_entries(
+        tmp_path, monkeypatch, capsys, portable, budget):
+    root = tmp_path / 'project'
+    child = root / 'child'
+    child.mkdir(parents=True)
+    data = child / 'data'
+    data.write_bytes(b'x' * 8193)
+    os.link(data, child / 'alias')
+    os.link(data, tmp_path / 'retained')
+    if portable:
+        patch_module_attribute(monkeypatch, disk, 'os', 'fwalk', None, raising=False)
+    monkeypatch.setattr(disk, '_MAX_USAGE_RECORDS', budget)
+
+    # Root and child cost three records each, revisiting the child one,
+    # and the two names for the same file cost three and one.
+    total = allocated(root) + allocated(child)
+    if budget >= 10:
+        total += allocated(data)
+    partial = budget < 11
+    usage = disk.scan_usage(root)
+    assert (usage.allocated_bytes, usage.incomplete) == (total, partial)
+
+    def unexpected_entry(*args, **kwargs):
+        pytest.fail('disk status constructed a full inventory entry')
+
+    monkeypatch.setattr(disk, 'Entry', unexpected_entry)
+    cli._print_disk_usage(Project(name='demo', target='', output_dir=str(root)))
+    assert disk._status_totals(root) == (total, partial)
+    note = 'partial estimate' if partial else 'estimate'
+    assert f'({note})' in capsys.readouterr().out

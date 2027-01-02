@@ -2835,17 +2835,16 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> int:
 
 
 def _print_disk_usage(project):
-    from .disk_usage import scan_usage
+    from .disk_usage import _status_totals
     try:
         root = Path(project.output_dir).resolve()
     except (OSError, RuntimeError, ValueError):
         print('\nDisk usage: unavailable')
         return
-    usage = scan_usage(root)
-    total = usage.allocated_bytes
+    total, incomplete = _status_totals(root)
     amount = (f'{total / 1024 / 1024:.1f}MB' if total >= 1024 * 1024
               else f'{total / 1024:.1f}KB' if total >= 1024 else f'{total}B')
-    note = 'partial estimate' if usage.incomplete else 'estimate'
+    note = 'partial estimate' if incomplete else 'estimate'
     print(f'\nDisk usage: {amount} ({note})')
 
 

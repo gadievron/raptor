@@ -42,7 +42,7 @@ class Entry:
 
 
 @dataclass(slots=True)
-class Usage:
+class _Inventory:
     entries: dict = field(default_factory=dict)
     incomplete: bool = False
     truncated: bool = False
@@ -54,6 +54,13 @@ class Usage:
             raise _InventoryLimit
         self._records += count
 
+    @property
+    def allocated_bytes(self):
+        return sum(entry.size for entry in self.entries.values())
+
+
+@dataclass(slots=True)
+class Usage(_Inventory):
     def add(self, info, path, link, root):
         key = _key(info, path)
         if not info.st_ino:
@@ -87,10 +94,6 @@ class Usage:
             entry.links.update(links)
             entry.roots.update(roots)
         self.truncated |= other.truncated
-
-    @property
-    def allocated_bytes(self):
-        return sum(entry.size for entry in self.entries.values())
 
     @property
     def reclaimable_bytes(self):
@@ -152,15 +155,50 @@ def scan_usage(root: Path) -> Usage:
     back to logical sizes. Inaccessible metadata or an exhausted metadata
     budget makes the estimate partial; inventories never grow without a bound.
     """
-    root = Path(root)
     usage = Usage()
+    _walk_usage(root, usage)
+    return usage
+
+
+@dataclass(slots=True)
+class _SizeEntry:
+    size: int
+    links: set = field(default_factory=set)
+
+
+class _StatusUsage(_Inventory):
+    __slots__ = ()
+
+    def add(self, info, path, link, root):
+        key = _key(info, path)
+        if not info.st_ino:
+            self.incomplete = True
+        entry = self.entries.get(key)
+        # One key, one link and one implicit root for each new inode.
+        if entry is None:
+            self._reserve(3)
+            entry = self.entries[key] = _SizeEntry(_allocated(info))
+        else:
+            self._reserve(int(link not in entry.links))
+            entry.size = max(entry.size, _allocated(info))
+        entry.links.add(link)
+
+
+def _status_totals(root: Path) -> tuple[int, bool]:
+    usage = _StatusUsage()
+    _walk_usage(root, usage)
+    return usage.allocated_bytes, usage.incomplete
+
+
+def _walk_usage(root: Path, usage: Usage | _StatusUsage) -> None:
+    root = Path(root)
     try:
         initial = root.lstat()
     except FileNotFoundError:
-        return usage
+        return
     except (OSError, ValueError):
         usage.incomplete = True
-        return usage
+        return
     link = ('root', _key(initial, root))
     if not stat.S_ISDIR(initial.st_mode):
         # Use the same directory-entry identity as a containing tree scan.
@@ -169,17 +207,17 @@ def scan_usage(root: Path) -> Usage:
             parent = root.parent.stat()
         except OSError:
             usage.incomplete = True
-            return usage
+            return
         if not stat.S_ISDIR(parent.st_mode) or not parent.st_ino:
             usage.incomplete = True
-            return usage
+            return
         link = (_key(parent, root.parent), root.name)
     try:
         usage.add(initial, root, link, root)
     except _InventoryLimit:
-        return usage
+        return
     if not stat.S_ISDIR(initial.st_mode):
-        return usage
+        return
     expected = _PendingDirectories(root, _key(initial, root))
     def failed(_error):
         usage.incomplete = True
@@ -190,7 +228,7 @@ def scan_usage(root: Path) -> Usage:
                       else os.walk(root, followlinks=False, onerror=failed))
     except OSError:
         usage.incomplete = True
-        return usage
+        return
     interrupted = False
     try:
         try:
@@ -241,7 +279,6 @@ def scan_usage(root: Path) -> Usage:
                     usage.incomplete = True
                 else:
                     raise
-    return usage
 
 
 def estimate_removals(paths):
