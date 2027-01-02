@@ -4361,8 +4361,10 @@ def main() -> None:
             logging.getLogger("raptor").removeFilter(_stage_tag)
 
         try:
+            semgrep_sarifs: list[str] = []
+            semgrep_failed: list[str] = []
             if semgrep_missing:
-                semgrep_sarifs, semgrep_failed = [], []
+                pass
             elif args.sequential:
                 # Fallback to sequential for debugging
                 logger.warning("Sequential scanning enabled (slower)")
@@ -4886,8 +4888,8 @@ def main() -> None:
             # Derive file totals only from this invocation's coverage facts.
             # Reusing --out must not import old top-level or nested records.
             from core.paths import to_repo_relative
-            by_coccinelle = set()
-            by_others = set()
+            by_coccinelle: set[str] = set()
+            by_others: set[str] = set()
             has_file_coverage = False
             for rec in current_coverage_records:
                 examined = rec.get("files_examined")

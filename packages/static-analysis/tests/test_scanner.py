@@ -18,6 +18,7 @@ from core.testing.module_bindings import mock_module_attribute
 
 _SCANNER_PATH = Path(__file__).parent.parent / "scanner.py"
 _spec = importlib.util.spec_from_file_location("static_analysis_scanner", _SCANNER_PATH)
+assert _spec is not None and _spec.loader is not None
 _scanner_mod = importlib.util.module_from_spec(_spec)
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
