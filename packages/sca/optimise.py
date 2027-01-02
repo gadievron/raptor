@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
 from core.json import load_json, save_json
+from core.startup import air_gap
 
 from .naming import pep503_name
 from .kinds import (
@@ -1196,7 +1197,7 @@ def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
                         "deliberately-old pins are test assertions. "
                         "Scanning is unaffected — findings in excluded "
                         "trees stay reported.")
-    p.add_argument("--offline", action="store_true",
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on(),
                    help="skip all network calls; use cache only")
     p.add_argument("--no-llm", action="store_true",
                    help="skip LLM impact analysis on major-bump CVEs "

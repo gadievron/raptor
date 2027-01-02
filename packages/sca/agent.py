@@ -39,6 +39,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from core.startup import air_gap
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -270,7 +272,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="RAPTOR SCA agent")
     ap.add_argument("--repo", required=True, help="Target project root")
     ap.add_argument("--out", required=True, help="Output directory")
-    ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--offline", action="store_true", default=air_gap.is_on())
     ap.add_argument("--no-cache", action="store_true")
     ap.add_argument("--sarif-dirs", nargs="*",
                     help="Sibling SARIF directories for cross-tool linking")

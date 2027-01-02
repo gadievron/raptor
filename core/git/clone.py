@@ -47,6 +47,7 @@ from core.logging import log_security_event as _log_security_event
 from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.security.redaction import redact_url_secrets_only
+from core.startup import air_gap as _air_gap
 
 # Backwards-compat re-export — historical callers + tests reference
 # ``core.git.clone._PROXY_HOSTS`` directly. Kept as the static-default
@@ -751,6 +752,8 @@ def clone_repository(
     if mirror and depth is not None:
         msg = "mirror clones are full history; pass depth=None"
         raise ValueError(msg)
+    if refused := _air_gap.refusal("Fetching a repository from another computer is"):
+        raise ValueError(refused)
     if not validate_repo_url(url):
         # Security-event stream (restored from the pre-restructure
         # core/git.py emitter, commit c1af3314): record the rejection
@@ -911,6 +914,8 @@ def fetch_commit(
         RuntimeError: any of ``git init``, ``git remote``, or
             ``git fetch`` exited non-zero.
     """
+    if refused := _air_gap.refusal("Fetching a repository from another computer is"):
+        raise ValueError(refused)
     if not validate_repo_url(url):
         # Same restored emitter as clone_repository — see the comment
         # there. Redact before logging; never raises.

@@ -33,6 +33,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from core.startup.air_gap import refusal
+
 _KNOWN_PYTHON_PREFIXES = ("/usr/", "/opt/", "/home/", "/nix/", "/Users/", "/Library/")
 
 
@@ -211,7 +213,11 @@ def main() -> int:
     # models config accepts. Its environment filter drops the names below, so
     # bind them on the command line. Local attach needs the host's pids.
     view: dict[str, bool] = {"skip_pid_ns": True, "skip_mount_ns": True}
-    remote = _flag_value(cmd, "--host") is not None
+    remote_host = _flag_value(cmd, "--host")
+    remote = remote_host is not None
+    if remote_host is not None and (refused := refusal("--host: a Frida server cannot be reached, so it is")):
+        print(f"raptor-frida: {refused}", file=sys.stderr)
+        return SANDBOX_ENGAGE_EXIT_CODE
     if (spawn_mode or remote) and _isolated_view_available():
         view = {"require_fresh_procfs": True}
         cmd = ["/usr/bin/env",

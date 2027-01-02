@@ -169,3 +169,62 @@ def test_the_programs_own_connections_are_refused_and_recorded(tmp_path):
     record = collect(run)
     assert record["connected"] == 0 and record["refused"] >= 6
     assert {"192.0.2.7", "192.0.2.8", "example.invalid", "curl"} <= {row["host"] for row in record["hosts"]}
+
+
+def test_work_that_needs_the_internet_is_refused_first(on):
+    assert "downloads and builds" in air_gap.only_online("raptor-cve-env")
+    assert air_gap.only_online("raptor_openant.py") and not air_gap.only_online("raptor-audit")
+    assert "192.0.2.7 on another computer is refused" in air_gap.refuse_host("192.0.2.7")
+    assert air_gap.refuse_host("127.0.0.1") == ""
+    from core.git.clone import clone_repository
+    with pytest.raises(ValueError, match="air gap mode"):
+        clone_repository("https://github.com/gadievron/raptor", Path("/tmp/x/y"))
+
+
+@pytest.mark.parametrize("arguments,says", [
+    (["openant", "--repo", "."], "asks a Claude model"),
+    (["web", "--url", "https://example.com/"], "example.com on another computer"),
+    (["frida", "--target", "1", "--template", "api-trace", "--host", "192.0.2.7"], "192.0.2.7 on another computer")])
+def test_commands_say_so_before_they_start(arguments, says, tmp_path):
+    done = subprocess.run([sys.executable, str(ROOT / "raptor.py"), *arguments], capture_output=True, text=True,
+                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "RAPTOR_AIRGAP": "1",
+                               "RAPTOR_OUT_DIR": str(tmp_path / "out")}, timeout=90, check=False)
+    assert done.returncode not in (0, None) and says in done.stdout + done.stderr, done.stdout + done.stderr
+
+
+def test_sca_is_offline(on):
+    from packages.sca import default_client
+    from packages.sca.verify import _parse_args
+    assert _parse_args(["x", "--proposed", "y"]).offline is True
+    with pytest.raises(Exception, match="network call refused"):
+        default_client(offline=True).get_json("https://example.com/")
+
+
+@pytest.mark.parametrize("provider,address,name,kept", [
+    ("openai", "http://127.0.0.1:8000/v1", "m", True), ("openai", "http://10.0.0.5:8000/v1", "m", False),
+    ("anthropic", None, "claude-x", False), ("claudecode", None, "claude-x", False),
+    ("ollama", "http://localhost:11434", "llama3", True), ("ollama", "http://10.0.0.5:11434", "llama3", False),
+    ("ollama", "http://localhost:11434", "big:cloud", False)])
+def test_only_a_model_on_this_computer_is_asked(on, monkeypatch, provider, address, name, kept):
+    from core.llm import egress
+    from core.llm.config import LLMConfig, ModelConfig
+    from core.llm.providers import create_provider
+    for variable in ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"):
+        monkeypatch.delenv(variable, raising=False)
+    model = ModelConfig(provider=provider, model_name=name, api_key="dummy", api_base=address)
+    assert egress.leaves_this_computer(model) is not kept
+    if not kept:
+        with pytest.raises(egress.LLMAirGapError, match="Configure a model server on this computer"):
+            create_provider(model)
+    main = ModelConfig(provider="openai", model_name="main", api_key="dummy", api_base="http://127.0.0.1:8000/v1")
+    config = LLMConfig(primary_model=main, fallback_models=[model], specialized_models={"x": model})
+    assert (config.fallback_models, config.specialized_models.get("x")) == (([model], model) if kept else ([], None))
+
+
+@pytest.mark.linux_native
+def test_the_web_listener_hears_only_this_computer(on):
+    from packages.web.scanner import _parse_oob_listen
+    assert _parse_oob_listen("8000") == ("127.0.0.1", 8000)
+    assert _parse_oob_listen("127.0.0.1:8000") == ("127.0.0.1", 8000)
+    with pytest.raises(ValueError, match="air gap mode is on"):
+        _parse_oob_listen("0.0.0.0:8000")

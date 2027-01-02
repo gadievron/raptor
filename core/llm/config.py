@@ -19,6 +19,7 @@ from typing import Any, Optional
 
 from core.logging import get_logger
 from core.paths import raptor_dir
+from core.startup import air_gap
 
 from .detection import (
     _sdk_available,
@@ -2004,6 +2005,15 @@ class LLMConfig:
         """
         from .task_types import FAST_TIER_TASKS
 
+        if air_gap.is_on():
+            from .egress import leaves_this_computer
+            kept = [model for model in self.fallback_models if not leaves_this_computer(model)]
+            if len(kept) != len(self.fallback_models):
+                logger.warning("Air gap mode: %d model(s) on other computers left out.",
+                               len(self.fallback_models) - len(kept))
+            self.fallback_models = kept
+            self.specialized_models = {task: model for task, model in self.specialized_models.items()
+                                       if not leaves_this_computer(model)}
         if self.primary_model is None:
             return
         fast_config = _build_fast_model_for(self.primary_model)

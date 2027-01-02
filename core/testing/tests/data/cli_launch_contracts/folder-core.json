@@ -643,7 +643,7 @@
     "core/startup/process_init.py": "56dfa5a022877022d1da16cef5a8d76d9121c54e9a8dec4d9a710c0f2e4caf95",
     "core/startup/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/startup/tests/conftest.py": "0843ce576a93d826b2dea17ab7ee6a9ee18ccfa4c94425bb643600d79dad42e2",
-    "core/startup/tests/test_air_gap.py": "f9410942fb62326e72532fd52a24eaee75608a78cee598cd53a8ca44cf12205f",
+    "core/startup/tests/test_air_gap.py": "8b63e279dacb42bcc4ee0d34a98cc2e4797d49f4476bee1ea19d92f43a639ad9",
     "core/startup/tests/test_cleanup_approval.py": "0681d97e819335d7fc86c4a44197ed80e64c1a5d329b704e58127bda7b912a96",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
@@ -32539,6 +32539,15 @@
     {
       "index": 7681,
       "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_commands_say_so_before_they_start",
+      "signature": "487863ecd47ca610a7993ccbbaa725166c40375169a5947ba359489070942532",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start raptor.py with the air gap mode on and with work that needs another computer. Check that each command refuses it at once and names the reason."
+    },
+    {
+      "index": 7682,
+      "path": "core/startup/tests/test_air_gap.py",
       "scope": "test_raptor_py_refuses_in_an_agent_session",
       "signature": "e52d5cc1617ef44ddf4809a7171dce00ec8c6fe25468ec3308a3034c3adcb9b6",
       "count": 1,
@@ -32546,7 +32555,7 @@
       "purpose": "Start raptor.py with --airgap and --version, with and without the variable of an agent session. Check that only the session is refused."
     },
     {
-      "index": 7682,
+      "index": 7683,
       "path": "core/startup/tests/test_air_gap.py",
       "scope": "test_the_launcher_starts_no_session",
       "signature": "ef8f502f18fbd89e7e6a309f3a5e4bf1b577f3cc69d53394017559a1129a5004",
@@ -32555,7 +32564,7 @@
       "purpose": "Start the policy check of the launcher with the air gap mode on and a temporary home. Check that it refuses to start a session and says why."
     },
     {
-      "index": 7683,
+      "index": 7684,
       "path": "core/startup/tests/test_air_gap.py",
       "scope": "test_the_programs_own_connections_are_refused_and_recorded",
       "signature": "c90f870a389b8956aedcc620443f192a801390d851981a4451138b395b4648bc",

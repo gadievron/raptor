@@ -57,6 +57,7 @@ from core.json import JsonCache, load_json, save_json
 from core.run.output import unique_run_suffix
 from core.run.scratch import scratch_dir
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.startup import air_gap
 
 # findings.json byte budgets (single owner + rationale: kinds.py) —
 # steered-path budget for the operator-supplied --findings read,
@@ -113,7 +114,7 @@ def main(
     if cache is None:
         cache = JsonCache(root=Path(args.cache_root) if args.cache_root else sca_cache_root())
     if http is None:
-        http = default_client()
+        http = default_client(offline=args.offline)
 
     out_dir = _resolve_out(args.out).resolve()
     # Validate before allocating output or replacing any reserved artifacts.
@@ -284,7 +285,7 @@ def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
                    choices=("info", "low", "medium", "high", "critical"),
                    help="severity threshold for the regression check "
                         "(default: high)")
-    p.add_argument("--offline", action="store_true")
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on())
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--no-kev", action="store_true")
     p.add_argument("--no-epss", action="store_true")

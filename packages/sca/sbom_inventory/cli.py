@@ -11,6 +11,7 @@ from core.tar import TarOpenError
 from core.json import dumps_artifact, save_json
 from core.logging import configure_cli_logging
 from core.security.log_sanitisation import sanitise_for_terminal, escape_nonprintable
+from core.startup import air_gap
 from .compare import compare
 from .inventory import read_inventory
 from .model import selected
@@ -82,7 +83,7 @@ def parser():
     plan.add_argument("input", type=Path, help="SBOM, inventory snapshot or evidence bundle used for the scan")
     plan.add_argument("--findings", type=Path, required=True, help="RAPTOR findings.json from that SBOM scan")
     plan.add_argument("--check-candidates", action="store_true", help="recheck installed and candidate versions with the advisory client (default: saved findings only)")
-    plan.add_argument("--offline", action="store_true", help="candidate checks use cached advisories only; missing entries remain unknown")
+    plan.add_argument("--offline", action="store_true", default=air_gap.is_on(), help="candidate checks use cached advisories only; missing entries remain unknown")
     plan.add_argument("--cache-root", type=Path, help="advisory cache directory (default: normal SCA cache)")
     plan.add_argument("--max-candidates", type=int, default=5, help="candidates per package (default: 5, maximum: 20)")
     plan.add_argument("--max-queries", type=int, default=1000, help="total unique installed/candidate coordinates (default: 1000, maximum: 10000)")

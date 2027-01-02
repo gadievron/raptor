@@ -31,6 +31,7 @@ import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from core.startup import air_gap
 from core.json import load_json, save_json
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -172,6 +173,8 @@ def preflight_configured_bedrock(
     if not models:
         return warnings
 
+    if air_gap.is_on():
+        return warnings
     cache = _read_cache()
     now = time.time()
     seen: set[str] = set()

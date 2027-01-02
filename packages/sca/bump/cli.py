@@ -29,6 +29,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from core.startup import air_gap
+
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -116,7 +118,7 @@ def main(argv: Sequence[str]) -> int:
              "trust marker (explicit negative wins).",
     )
     parser.add_argument(
-        "--offline", action="store_true",
+        "--offline", action="store_true", default=air_gap.is_on(),
         help="No network: the HttpClient is replaced by the no-op "
              "client (every request raises immediately), so every "
              "upstream-latest / registry / OSV / KEV / EPSS lookup "

@@ -95,6 +95,9 @@ import threading
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
+from core.security.log_sanitisation import sanitise_for_terminal
+from core.startup import air_gap
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -202,6 +205,10 @@ class LLMEgressBringupError(RuntimeError):
 
 class LLMProxyAddressError(LLMEgressBringupError):
     """The address of the user's proxy is mistyped: no model request is sent."""
+
+
+class LLMAirGapError(LLMProxyAddressError):
+    """The model is on another computer, and the air gap mode is on."""
 
 
 def operator_proxy_env() -> dict[str, str]:
@@ -636,6 +643,26 @@ def _union_no_proxy(existing: str, additions: tuple[str, ...]) -> str:
     return ",".join(parts)
 
 
+def leaves_this_computer(model: ModelConfig) -> bool:
+    """Whether requests to *model* go to another computer, or may end there."""
+    if (model.provider or "").lower() == "ollama":
+        from core.config import RaptorConfig
+        address = model.api_base or RaptorConfig.OLLAMA_HOST or ""
+        if not is_local_model(model):
+            return True  # Ollama passes requests for hosted models on.
+    else:
+        address, _where = configured_address(model)
+    host = _hostname_of(address if "://" in address else f"//{address}") or ""
+    return not air_gap.is_this_computer(host)
+
+
+def require_model_on_this_computer(model: ModelConfig) -> None:
+    """In the air gap mode, raise :class:`LLMAirGapError` for any other model."""
+    if air_gap.is_on() and leaves_this_computer(model):
+        raise LLMAirGapError(air_gap.refusal(f"The model {sanitise_for_terminal(model.model_name, max_len=100)} is")
+                             + " Configure a model server on this computer as the main model.")
+
+
 def require_valid_proxy_address(model: ModelConfig) -> None:
     """Raise :class:`LLMProxyAddressError` if *model* is reached over the network
     and the address of the user's proxy is mistyped.
@@ -751,6 +778,8 @@ def _enable_llm_egress_locked(config: LLMConfig) -> None:
     # tunnel before the model responds.
     from core.sandbox.proxy import get_proxy
     _require_valid_proxy_address()
+    if config.primary_model is not None:
+        require_model_on_this_computer(config.primary_model)
     max_model_timeout = _max_model_timeout(config)
     proxy = get_proxy(list(remote_hosts), idle_timeout=max_model_timeout)
 

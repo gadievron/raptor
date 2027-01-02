@@ -43,6 +43,7 @@ from core.atomic_fs import write_text_atomically
 from core.json import JsonCache
 from core.security.log_sanitisation import escape_nonprintable
 from core.security.prompt_output_sanitise import sanitise_string
+from core.startup import air_gap
 
 from . import sca_cache_root, default_client
 from ._md import neutralize_inline
@@ -233,7 +234,7 @@ def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
         "--target", metavar="PATH",
         help="project root for --explain call-site grep (required with --explain)",
     )
-    p.add_argument("--offline", action="store_true")
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on())
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--no-kev", action="store_true")
     p.add_argument("--no-epss", action="store_true")

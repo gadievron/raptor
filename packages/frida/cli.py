@@ -112,6 +112,12 @@ def main(argv: list[str] | None = None) -> int:
     from core.reporting.options import options_from_args
     args._report_options = options_from_args(args, parser)
 
+    if args.host:
+        from core.startup.air_gap import refusal
+        if message := refusal("--host: a Frida server cannot be reached, so it is"):
+            print(f"frida: {message}", file=sys.stderr)
+            return 2
+
     if args.unsafe_attach:
         from .attach_choice import refused
         if refused(argv):

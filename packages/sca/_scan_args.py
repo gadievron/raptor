@@ -35,6 +35,7 @@ import logging
 from pathlib import Path
 
 from .pipeline import RunOptions
+from core.startup import air_gap
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +112,7 @@ def add_scan_args(parser: argparse.ArgumentParser) -> None:
         ),
     )
     parser.add_argument(
-        "--offline", action="store_true",
+        "--offline", action="store_true", default=air_gap.is_on(),
         help="skip all network calls; use cache only",
     )
     parser.add_argument(

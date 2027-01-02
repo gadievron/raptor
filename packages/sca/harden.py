@@ -66,6 +66,7 @@ from core.json import JsonCache, save_json
 from core.logging import configure_cli_logging
 from core.schema_constants import severity_rank
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.startup import air_gap
 
 from . import sca_cache_root, default_client
 from .discovery import find_manifests
@@ -1932,7 +1933,7 @@ def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
                         "(--exclude '**/tests/**' --exclude "
                         "'**/fixtures/**'). Scanning is unaffected — "
                         "findings in excluded trees stay reported.")
-    p.add_argument("--offline", action="store_true",
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on(),
                    help="don't call registries / OSV; cache only")
     p.add_argument("--no-cache", action="store_true",
                    help="bypass disk cache")

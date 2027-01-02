@@ -49,6 +49,7 @@ from .versions import VersionError
 from .versions import compare as version_compare
 
 from core.json import load_json, save_json
+from core.startup import air_gap
 
 # Self-produced findings budget for the findings.json the in-process
 # analyse prepass (run_sca) just wrote (rationale in kinds.py).
@@ -627,7 +628,7 @@ def _build_parser() -> argparse.ArgumentParser:
                         "``pr-comment`` emits GitHub-flavoured Markdown "
                         "with collapsible sections, suitable for posting "
                         "as a comment on a Dependabot PR.")
-    p.add_argument("--offline", action="store_true",
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on(),
                    help="when --target is used, run analyse with --offline")
     p.add_argument("--cache-root", help="cache root for analyse pre-pass")
     p.add_argument("--no-llm", action="store_true",

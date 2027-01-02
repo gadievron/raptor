@@ -333,9 +333,12 @@ def _unchecked_connection_notes(report: dict[str, Any]) -> list[str]:
 
 def _parse_oob_listen(spec: str) -> tuple[str, int]:
     """'PORT' or 'HOST:PORT' -> (bind_host, port); raises ValueError."""
+    from core.startup import air_gap
     host, _, port_text = spec.rpartition(":")
     if not host:
-        host = "0.0.0.0"  # noqa: S104 - callback listener binds wide by design
+        host = "127.0.0.1" if air_gap.is_on() else "0.0.0.0"  # noqa: S104 - callback listener binds wide by design
+    elif air_gap.is_on() and host.strip("[]") not in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError("--oob-listen: " + air_gap.refusal("Listening for other computers is"))
     try:
         port = int(port_text)
     except ValueError:
@@ -4152,6 +4155,11 @@ def main():
 
     parser = build_arg_parser()
     args = parser.parse_args()
+    from core.startup.air_gap import refusal, refuse_host
+    if refused := refuse_host(urlparse(args.url).hostname or ""):
+        parser.error(refused)
+    if args.browser and (refused := refusal("--browser: the browser in the sandbox cannot reach the target, so it is")):
+        parser.error(refused)
     if args.allow_unsandboxed_chromium and not args.browser:
         parser.error("--allow-unsandboxed-chromium requires --browser")
     if args.allow_unsandboxed_chromium:

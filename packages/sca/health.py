@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from core.json import JsonCache
 from core.logging import configure_cli_logging
+from core.startup import air_gap
 
 from . import default_client
 from .registries.crates import CratesClient
@@ -266,7 +267,7 @@ def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
                     "report reachability + latency. Returns non-zero if "
                     "any registry fails.",
     )
-    p.add_argument("--offline", action="store_true",
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on(),
                    help="refused: health is a live reachability "
                         "check and probes deliberately bypass the "
                         "shared cache, so offline mode would fail "

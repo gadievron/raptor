@@ -39,6 +39,7 @@ from pathlib import Path
 from core.cve import EpssClient, KevClient
 from core.json import JsonCache
 from core.security.prompt_output_sanitise import sanitise_string
+from core.startup import air_gap
 
 from ._md import inline_code, neutralize_inline
 
@@ -278,7 +279,7 @@ def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
     p.add_argument("version", help="exact version to evaluate")
     p.add_argument("--out", help="write the markdown report to this path "
                                   "(stdout still receives a copy)")
-    p.add_argument("--offline", action="store_true",
+    p.add_argument("--offline", action="store_true", default=air_gap.is_on(),
                    help="skip network; cache only")
     p.add_argument("--no-cache", action="store_true",
                    help="bypass disk cache for this run")
