@@ -161,7 +161,16 @@ def _file_level_tools(records: Iterable[Any], *, repo_root: Path | None = None) 
     """Fold derived records only; optional target confinement is lexical."""
     from core.paths import to_repo_relative
 
+    from .record import files_not_fully_analysed
+
     root = Path(repo_root).resolve() if repo_root is not None else None
+
+    def normal(file: str) -> str | None:
+        if root is None:
+            return file
+        relative = to_repo_relative(file, root, outside_root="relative")
+        return to_repo_relative(relative, root) if relative is not None else None
+
     tools: dict[str, dict[str, Any]] = {}
     for rec in records:
         if not isinstance(rec, dict):
@@ -170,15 +179,11 @@ def _file_level_tools(records: Iterable[Any], *, repo_root: Path | None = None) 
         if not isinstance(tool, str) or not tool:
             continue
         t = tools.setdefault(
-            tool, {"files": set(), "versions": set(), "rules": set(), "newest": None}
+            tool, {"files": set(), "unfinished": set(), "versions": set(), "rules": set(), "newest": None}
         )
-        for file in _str_members(rec.get("files_examined")):
-            normal: str | None = file
-            if root is not None:
-                relative = to_repo_relative(file, root, outside_root="relative")
-                normal = to_repo_relative(relative, root) if relative is not None else None
-            if normal is not None:
-                t["files"].add(normal)
+        for key, files in (("files", _str_members(rec.get("files_examined"))),
+                           ("unfinished", files_not_fully_analysed(rec))):
+            t[key].update(path for path in map(normal, files) if path is not None)
         version = rec.get("version")
         if isinstance(version, str) and version:
             t["versions"].add(version)
@@ -188,7 +193,8 @@ def _file_level_tools(records: Iterable[Any], *, repo_root: Path | None = None) 
         if isinstance(ts, str) and (t["newest"] is None or ts > t["newest"]):
             t["newest"] = ts
     return {
-        tool: {"files": sorted(info["files"]), "versions": sorted(info["versions"]),
+        tool: {"files": sorted(info["files"]), "not_fully_analysed": sorted(info["unfinished"]),
+               "versions": sorted(info["versions"]),
                "rules": sorted(info["rules"]), "newest": info["newest"]}
         for tool, info in sorted(tools.items())
     }
@@ -575,6 +581,9 @@ def format_file_level_view(view: dict[str, Any], max_files: int = 20, *,
         lines.extend(f"    {f}" for f in info["files"][:max_files])
         if len(info["files"]) > max_files:
             lines.append(f"    … (+{len(info['files']) - max_files} more)")
+        if info.get("not_fully_analysed"):
+            from .summary import about_unfinished
+            lines.append(f"    {about_unfinished(info['not_fully_analysed'])}")
     return "\n".join(lines)
 
 

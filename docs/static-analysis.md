@@ -723,7 +723,8 @@ scanners have read. The closing summary, `scan-report.md`, `summary.md` and
 `/project status` say how many files were not scanned, why, and name the first
 few. The full list is in `files-not-scanned.txt` in the output folder (for
 `/agentic` in its `scan` folder), and the numbers are in `scan_metrics.json`
-under `not_scanned`.
+under `not_scanned`. `/project coverage` names the files that a scanner read but did
+not fully analyse.
 
 | Reason | The scan counts as |
 |---|---|

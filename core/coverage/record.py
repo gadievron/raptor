@@ -6,7 +6,7 @@ Semgrep JSON output, CodeQL SARIF, and findings.json.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -332,6 +332,13 @@ def limits_for_one_function(data: dict[str, Any]) -> Iterator[tuple[str, set[str
         said = _LIMIT_NOTE.search(str(note.get("message")))
         # Only the first rule is named; "" stands for the others.
         yield file, ({said[2]} | ({""} if said[1] != "1" else set())) if said else {""}
+
+
+def files_not_fully_analysed(record: Mapping[str, Any]) -> list[str]:
+    """The files of a coverage record that its tool read without a complete result."""
+    rows = record.get("files_failed")
+    paths = (row.get("path") if isinstance(row, dict) else row for row in (rows if isinstance(rows, list) else ()))
+    return sorted({path for path in paths if isinstance(path, str) and path})
 
 
 def read_semgrep_outputs(json_paths: list[Path], rules_applied: list[str] | None = None,

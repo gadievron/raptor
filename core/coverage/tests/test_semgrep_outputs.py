@@ -149,3 +149,35 @@ def test_a_semgrep_without_these_figures_claims_nothing_false(tmp_path, figures)
     summary = coverage.read_semgrep_outputs([_write(tmp_path, 'pack.json', {
         'version': '1.60.0', 'paths': {'scanned': ['a.py']}, 'errors': [], **figures})])
     assert summary.unfinished == {} and summary.input_errors == 0 and 'files_failed' not in summary.record
+
+
+def test_a_file_that_reached_a_limit_is_named_in_every_coverage_view(tmp_path):
+    from core.coverage.store_summary import render_coverage, render_run_coverage
+
+    target = tmp_path / 'src'
+    big = str(target / 'big.py')
+    note = {**_LIMIT_NOTE, 'location': {'path': big}}
+    pack = _write(tmp_path, 'pack.json', {
+        'version': '1.177.0', 'paths': {'scanned': [big, str(target / 'small.py')]}, 'errors': [],
+        'time': {'fixpoint_timeouts': [note]}})
+    run = tmp_path / 'run'
+    run.mkdir()
+    record = coverage.read_semgrep_outputs([pack]).record
+    coverage.write_record(run, record, tool_name='semgrep')
+    checklist = {'target_path': str(target), 'files': [
+        {'path': name, 'lines': 9, 'items': [{'name': 'f', 'kind': 'function', 'line_start': 1, 'line_end': 9}]}
+        for name in ('big.py', 'small.py')]}
+
+    for text, file in (
+            (render_run_coverage(run, current_records=[record], repo_root=target), 'big.py'),
+            (render_coverage([run], None, None), big),
+            (render_coverage([run], checklist, tmp_path / 'coverage.json'), 'big.py')):
+        assert f'Not fully analysed: {file}. Findings may be missing there. Read such files yourself' in text
+        assert 'small.py. Findings' not in text
+
+
+def test_a_record_without_a_limit_names_no_file():
+    from core.coverage.store_summary import render_run_coverage
+
+    record = {'tool': 'semgrep', 'files_examined': ['small.py'], 'files_failed': 'damaged'}
+    assert 'Not fully analysed' not in render_run_coverage('unused', current_records=[record])

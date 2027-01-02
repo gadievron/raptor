@@ -13,7 +13,7 @@ folded into it (run-scoped diagnostics, not durable coverage). Also home to
 from pathlib import Path
 from typing import Any
 
-from .record import load_records
+from .record import files_not_fully_analysed, load_records
 from .schema import iter_file_entries
 
 
@@ -57,7 +57,7 @@ def execution_detail(run_dirs, checklist: dict[str, Any]) -> dict[str, Any]:
                 continue
             t = tools.setdefault(tool, {
                 "examined": set(), "rules_applied": set(), "packs": set(),
-                "files_failed": [], "version": None,
+                "files_failed": [], "not_fully_analysed": set(), "version": None,
             })
             for p in _strs(rec.get("files_examined")):
                 t["examined"].add(_match_to_inventory(p, inv_paths, inv_index) or p)
@@ -69,6 +69,9 @@ def execution_detail(run_dirs, checklist: dict[str, Any]) -> dict[str, Any]:
             ff = rec.get("files_failed")
             if isinstance(ff, list):
                 t["files_failed"].extend(ff)
+            t["not_fully_analysed"].update(
+                _match_to_inventory(p, inv_paths, inv_index) or p
+                for p in files_not_fully_analysed(rec))
             if rec.get("version"):
                 t["version"] = rec["version"]
 
@@ -81,6 +84,7 @@ def execution_detail(run_dirs, checklist: dict[str, Any]) -> dict[str, Any]:
             "rules_applied": sorted(t["rules_applied"]),
             "packs": sorted(t["packs"]),
             "files_failed": t["files_failed"],
+            "not_fully_analysed": sorted(t["not_fully_analysed"]),
             "version": t["version"],
         }
     return {"tools": out_tools, "missing_groups": _missing_semgrep_groups(out_tools)}
@@ -105,6 +109,15 @@ def _missing_semgrep_groups(tools: dict[str, Any]) -> list:
         return []
 
 
+def about_unfinished(files: list[str]) -> str:
+    """Names the files that a tool read without a complete result, and says what to do."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    shown = ", ".join(sanitise_for_terminal(file, max_len=200) for file in files[:5])
+    more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+    return (f"Not fully analysed: {shown}{more}. Findings may be missing there. "
+            "Read such files yourself, or scan them with another tool as well.")
+
+
 def format_execution_detail(detail: dict[str, Any]) -> str:
     """Render :func:`execution_detail` as an operator-facing section ('' if none)."""
     tools = detail.get("tools") or {}
@@ -122,18 +135,19 @@ def format_execution_detail(detail: dict[str, Any]) -> str:
             bits.append("packs: " + ", ".join(
                 sanitise_for_terminal(str(p), max_len=80)
                 for p in info["packs"]))
-        if info.get("files_failed"):
-            # Files with a parse error, or with rules that ran out of
-            # time; not failed PACKS, which the ``Coverage:`` block names.
-            incomplete = len({str(row.get("path")) if isinstance(row, dict) else str(row)
-                              for row in info["files_failed"]})
-            bits.append(f"{incomplete} file{'s' if incomplete != 1 else ''} not fully analysed")
+        # Files with a parse error, or with rules that ran out of time;
+        # not failed PACKS, which the ``Coverage:`` block names.
+        unfinished = info.get("not_fully_analysed") or files_not_fully_analysed(info)
+        if unfinished:
+            bits.append(f"{len(unfinished)} file{'s' if len(unfinished) != 1 else ''} not fully analysed")
         from core.security.log_sanitisation import sanitise_for_terminal
         ver = (f" {sanitise_for_terminal(str(info['version']), max_len=40)}"
                if info.get("version") else "")
         lines.append(
             f"    {sanitise_for_terminal(str(tool), max_len=40)}{ver}: "
             f"{', '.join(bits)}")
+        if unfinished:
+            lines.append(f"      {about_unfinished(unfinished)}")
     missing = detail.get("missing_groups") or []
     if missing:
         lines.append(
