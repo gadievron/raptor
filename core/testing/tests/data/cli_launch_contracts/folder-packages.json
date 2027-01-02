@@ -307,6 +307,7 @@
     "packages/static-analysis/tests/test_resolve_rules_applied.py": "8660fc965fcc2acb8a555f14ab846c59d1d74d21862e6e95bd1bdf39c3041f3d",
     "packages/static-analysis/tests/test_sarif_golden.py": "4558e0e76aa2998e109aacf1c8fc54201e22132bf8140a2bf213487287c67557",
     "packages/static-analysis/tests/test_scanner.py": "223d22472d79e11dda9510f0e6179e186093e3c2003352de2eabb4f5cc2bb51d",
+    "packages/static-analysis/tests/test_scanner_annotations.py": "4ad8d5c565bdcbff71575186e1ea266d7dc5227e373bffa8113b1e01fd70703d",
     "packages/static-analysis/tests/test_scanner_cleanup.py": "cad8a14b2880eeabf713687fb287215b1b6da5e02ef504a9a75271545981d15f",
     "packages/static-analysis/tests/test_scanner_cocci.py": "474abf63754a19a04924fc699c08eea3c85f833432eda9c1658394bc760d1b92",
     "packages/static-analysis/tests/test_scanner_compiler_scan.py": "2f815927edf9c92d6f0a3bf7e08ffdb9056074361a0d432e54f5a25d6bc1e7e7",
@@ -12632,6 +12633,33 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start a one-minute sleeper to check how cancellation stops an already registered process group."
+    },
+    {
+      "index": 7601,
+      "path": "packages/static-analysis/tests/test_scanner_annotations.py",
+      "scope": "_load_scanner",
+      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the scanner in this process to read its annotations."
+    },
+    {
+      "index": 7602,
+      "path": "packages/static-analysis/tests/test_scanner_annotations.py",
+      "scope": "test_not_scanned_annotation_is_string",
+      "signature": "7969a0b5905b64380161f54abba855cbaff6d00507364383abd003c02699d673",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the scanner in this process to check that one annotation is kept as text."
+    },
+    {
+      "index": 7603,
+      "path": "packages/static-analysis/tests/test_scanner_annotations.py",
+      "scope": "test_scanner_imports_without_nameerror",
+      "signature": "7969a0b5905b64380161f54abba855cbaff6d00507364383abd003c02699d673",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the scanner in this process to check that its annotations need no import that only type checks make."
     },
     {
       "index": 6284,
