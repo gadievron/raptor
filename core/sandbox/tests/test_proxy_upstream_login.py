@@ -13,6 +13,7 @@ import pytest
 
 from core.sandbox import proxy as proxy_mod
 from core.sandbox import run
+from core.sandbox.errors import PrivateViewRefused
 from core.sandbox.tests.socket_server import SocketServer
 from core.testing.proxy_scope import isolated_proxy_scope
 
@@ -109,6 +110,8 @@ def test_a_direct_connection_gets_no_login(upstream, start, monkeypatch):
     assert upstream[1] == []
 
 
+@pytest.mark.linux_native  # A real launch: both markers leave out simulated platforms only.
+@pytest.mark.darwin_native
 @pytest.mark.fresh_process
 @pytest.mark.parametrize("network", [
     {"use_egress_proxy": True, "proxy_hosts": ["site.invalid"]}, {"block_network": True}],
@@ -130,10 +133,14 @@ def test_a_sandboxed_program_never_sees_the_login(
     environment = {"PATH": "/usr/bin:/bin", "ALL_PROXY": url, "all_proxy": url,
                    "HTTPS_PROXY": url, "http_proxy": url,
                    "PIP_PROXY": url, "npm_config_https_proxy": url}
-    result = run([sys.executable, "-I", "-c", "import os; print(dict(os.environ))"],
-                 env=environment, **network,
-                 target=str(work), output=str(work), restrict_reads=True,
-                 readable_paths=[sys.prefix, sys.base_prefix], capture_output=True, text=True, timeout=60)
+    try:
+        result = run(
+            [sys.executable, "-I", "-c", "import os; print(dict(os.environ))"],
+            env=environment, **network, target=str(work), output=str(work), restrict_reads=True,
+            readable_paths=[sys.prefix, sys.base_prefix], capture_output=True, text=True, timeout=60)
+    except PrivateViewRefused:
+        assert models_config  # This machine cannot hide the config, so nothing started.
+        return
     assert result.returncode == 0 and "PATH" in result.stdout, result.stderr
     assert ("127.0.0.1" in result.stdout) is ("proxy_hosts" in network)
     for secret in (PASSWORD, WRITTEN, LOGIN, "ann:"):
