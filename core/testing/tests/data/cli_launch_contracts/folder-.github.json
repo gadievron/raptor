@@ -61,7 +61,7 @@
     ".github/tests/test_collect_native_notices.py": "dc79dfe5d5c4cc7b3342191e10dbfdc94a506e5b3c316b100ac4c8ea57096c15",
     ".github/tests/test_contact_gate_tiers.py": "89eba1b50a8b53615adfe30a425e8e9a3388a281e5434c446bd2c34228830e49",
     ".github/tests/test_container_npm_notices.py": "dad9da7d4aa5fcec062274e72e3455e8886baaedab7864622b69fad2d582e612",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "94614a0eab2ec16fa49ab90a83cf418c9b31f869132af06b92269d90d590335a",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_image_retention.py": "3022dbd24558776ff0d4258047ff1b123675c069d1884460f9fb2facc4c64c14",
     ".github/tests/test_interpreter_isolation.py": "d5132820f6286535bd8badc4320a2a8c2483ef165a927e309f142b4dad4ea9a7",

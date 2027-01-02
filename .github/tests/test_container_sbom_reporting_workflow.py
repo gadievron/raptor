@@ -1,4 +1,5 @@
 """Publication cannot bypass verification or switch images after the audit."""
+from functools import lru_cache
 from pathlib import Path
 import json
 import subprocess
@@ -56,8 +57,12 @@ finally:
     sys.path = _original_sys_path
 
 
+def _workflow_text():
+    return (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
+
+
 def workflow():
-    return _source.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
+    return _source.load_mapping(_workflow_text())
 
 
 def steps(job):
@@ -129,7 +134,13 @@ def test_workflow_shell_blocks_parse_without_executing_them():
 
 
 def publication_script():
-    return command(owner(steps(workflow()['jobs']['build-push']), 'publish')[1])
+    return _publication_script(_workflow_text())
+
+
+@lru_cache(maxsize=1)
+def _publication_script(text):
+    source = _source.load_mapping(text)
+    return command(owner(steps(source['jobs']['build-push']), 'publish')[1])
 
 
 @pytest.mark.parametrize("input_tag,scope_status", [("", 0), ("v1.2.3", 2), ("", 1), ("", 2)])
