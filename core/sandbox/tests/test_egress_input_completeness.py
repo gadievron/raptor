@@ -117,10 +117,10 @@ def test_clean_separators_and_degraded_parser_marker_are_not_record_loss(tmp_pat
     assert not result.get('input_issues', [])
 
 
-def test_all_unusable_input_still_produces_no_summary(tmp_path):
+def test_all_unusable_input_is_no_zero(tmp_path):
     _write_lines(tmp_path, [b'{', b'[]', encode(event(bytes_c2u=-1))])
-    assert egress.finalize_egress_summary(tmp_path) is None
-    assert not (tmp_path / egress.EGRESS_SUMMARY_FILE).exists()
+    assert egress.finalize_egress_summary(tmp_path)["input_incomplete"] is True
+    assert (tmp_path / egress.EGRESS_SUMMARY_FILE).exists()
 
 
 def test_multiple_loss_causes_are_stable_and_deduplicated(tmp_path):

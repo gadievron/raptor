@@ -86,6 +86,7 @@ from core.run.output import (
     resolve_default_target,
 )
 from core.run.safe_io import UnsafeRunDirError, cannot_write, safe_run_mkdir
+from core.sandbox.own_connections import RUN_FOLDER_VARIABLE
 
 
 def _extract_target(args: list) -> str | None:
@@ -1346,6 +1347,8 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
                 )
             if script_path.parent.name == "web":
                 _pass_on_web_settings(worker_env)
+            if out_dir is not None:
+                worker_env[RUN_FOLDER_VARIABLE] = str(out_dir)
             proc = spawn_worker(
                 dispatcher,
                 cmd=cmd,
@@ -1364,6 +1367,8 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
         fallback_env = RaptorConfig.get_llm_env(include_python_user_base=True)
         if script_path.parent.name == "web":
             _pass_on_web_settings(fallback_env)
+        if out_dir is not None:
+            fallback_env[RUN_FOLDER_VARIABLE] = str(out_dir)
         result = subprocess.run(
             cmd,
             env=fallback_env,

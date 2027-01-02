@@ -50,10 +50,10 @@ def test_damaged_record_does_not_change_counts_or_hide_neighbors(tmp_path, separ
     assert json.loads((tmp_path / summary.EGRESS_SUMMARY_FILE).read_text()) == result
 
 
-def test_all_damaged_records_produce_no_summary(tmp_path):
+def test_all_damaged_records_are_no_zero(tmp_path):
     (tmp_path / PROXY_EVENTS_FILENAME).write_bytes(_encoded(_event()).replace(b'example', b'\xff'))
-    assert summary.finalize_egress_summary(tmp_path) is None
-    assert not (tmp_path / summary.EGRESS_SUMMARY_FILE).exists()
+    assert summary.finalize_egress_summary(tmp_path)["input_incomplete"] is True
+    assert (tmp_path / summary.EGRESS_SUMMARY_FILE).exists()
 
 
 @pytest.mark.parametrize('name', ['snowman \u2603', 'replacement \ufffd',

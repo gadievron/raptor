@@ -927,6 +927,22 @@ connection that an `http://` proxy address stands for). Sandboxed programs that
 use RAPTOR's proxy or have no network do not get it. Proxies that ask for
 Kerberos or NTLM need a local helper proxy.
 
+### Connections of a run
+
+Every run folder has an `egress-summary.json`:
+
+- The counts at the top and `hosts` are connections that sandboxed programs
+  asked for.
+- `raptor` holds the connections of RAPTOR itself, such as model requests and
+  downloads, by host: `connected`, `refused` and `failed`, and the bytes in both
+  directions. `maybe_sandboxed` counts those that a sandboxed program could have
+  made, because on macOS both use the same entry of the proxy.
+
+If a record is damaged or was cut, `input_incomplete`, `unreadable_records` or
+`not_listed` says so. Connections without RAPTOR's proxy are not in the summary:
+a model on your own computer, hosts in `NO_PROXY`, and the requests of the
+Claude Code or Codex session that you work in.
+
 ### Proxy events
 
 Every CONNECT attempt is recorded and persisted to

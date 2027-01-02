@@ -941,11 +941,11 @@ the two transports with real failure modes need a deliberate one:
 
 ### Verifying the transport behaviour
 
-- **Connection reuse:** count tunnels per call. Every CONNECT through
-  the egress chokepoint is one record in the run's
-  `proxy-events.jsonl`; a healthy pooled transport opens one tunnel
-  per provider host per run (plus one STS tunnel on SigV4 routes),
-  not one per call.
+- **Connection reuse:** compare the connections with the calls.
+  `egress-summary.json` in the run folder lists under `raptor` how
+  often RAPTOR itself connected to each host. A healthy pooled
+  transport opens one connection per provider host per run (plus one
+  for STS on SigV4 routes), not one per call.
 - **TCP keepalive:** `ss -tno` during a run shows
   `timer:(keepalive,…)` on the established legs toward the upstream
   proxy.

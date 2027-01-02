@@ -46,10 +46,12 @@ def test_malformed_record_does_not_hide_valid_neighbors(tmp_path, field, value):
     assert saved == result
 
 
-def test_only_malformed_records_produce_no_summary(tmp_path):
+def test_only_malformed_records_are_no_clean_summary(tmp_path):
     _write_events(tmp_path, [{}, _good(host=[]), _good(bytes_c2u=-5)])
-    assert summary.finalize_egress_summary(tmp_path) is None
-    assert not (tmp_path / summary.EGRESS_SUMMARY_FILE).exists()
+    assert summary.summarise_egress(tmp_path) is None
+    summary.finalize_egress_summary(tmp_path)
+    saved = json.loads((tmp_path / summary.EGRESS_SUMMARY_FILE).read_text())
+    assert (saved["total_connections"], saved["input_incomplete"]) == (0, True)
 
 
 def test_nullable_fields_and_refused_port_diagnostics_are_retained(tmp_path):

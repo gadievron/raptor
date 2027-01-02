@@ -17,6 +17,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from core.sandbox import own_connections
 from core.sandbox.proxy import PROXY_EVENTS_FILENAME
 from core.sandbox.evidence import _unique_evidence_object
 from core.security.capped_read import read_capped
@@ -252,6 +253,30 @@ def _format_bytes(n: int) -> str:
     return f"{tenths // 10}.{tenths % 10} {suffix}"
 
 
+#: What a run without connections of sandboxed programs records.
+_NONE = {**dict.fromkeys((
+    "total_connections", "allowed", "denied", "would_deny", "failed", "unvetted", "unique_hosts",
+    "total_bytes_in", "total_bytes_out"), 0), "hosts": []}
+
+
+def _damaged(run_dir: Path) -> bool:
+    """Whether the record holds something that cannot be read."""
+    issues: set[str] = set()
+    events = _read_proxy_events(run_dir, issues=issues)
+    return bool(issues) or not all(map(_valid_proxy_event, events))
+
+
+def _log_own(own: dict[str, Any]) -> None:
+    if own["hosts"]:
+        names = list(dict.fromkeys(row["host"] for row in own["hosts"]))
+        log.info("egress of RAPTOR itself: %d connection(s), %s in / %s out, to %s",
+                 own["connected"], _format_bytes(own["bytes_in"]), _format_bytes(own["bytes_out"]),
+                 sanitise_for_terminal(", ".join(names), max_len=500))
+    if own["unreadable_records"] or own["not_listed"]:
+        log.warning("egress of RAPTOR itself: the record is not complete (%d unreadable file(s), "
+                    "%d connection(s) not listed)", own["unreadable_records"], own["not_listed"])
+
+
 def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
     """Summarise, persist, and log egress activity for a completed run.
 
@@ -260,15 +285,22 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
     """
     output_dir = Path(output_dir)
     try:
-        summary = summarise_egress(output_dir)
-        if summary is None:
-            return None
+        own_connections.write(output_dir)
+        own = own_connections.collect(output_dir)
+        sandboxed = summarise_egress(output_dir)
+        summary = {**(sandboxed or _NONE), "raptor": own}
+
+        if sandboxed is None and _damaged(output_dir):
+            summary["input_incomplete"] = True  # A record without one usable connection is not a zero.
 
         from core.json import save_json
         out_path = output_dir / EGRESS_SUMMARY_FILE
         # save_json's encoder stringifies non-JSON types, matching the
         # previous explicit default=str.
         save_json(out_path, summary)
+        _log_own(own)
+        if sandboxed is None:
+            return summary
 
         if summary.get("input_incomplete"):
             log.warning(

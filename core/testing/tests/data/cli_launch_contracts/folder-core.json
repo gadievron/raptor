@@ -513,6 +513,7 @@
     "core/sandbox/tests/test_network_probe_exec_path.py": "e7b092736c7271443ba92b948c1777a8140604598505b2cdb2b53759eb8ced71",
     "core/sandbox/tests/test_observe_cli.py": "602d58bf162c77b1ab46fcdd7be50d0ed1eea1259ade8d8f9ad6c5bbb018869e",
     "core/sandbox/tests/test_other_processes.py": "2763217b453e297fbb0455bf5be8131c1d47facd64765bdc84d670e935512067",
+    "core/sandbox/tests/test_own_connections.py": "2ba7e8c0adbeb9a588dbb33b6c82ef873f449f244d8fd645d7055d4891a3de8d",
     "core/sandbox/tests/test_parser_jail.py": "662142212191cc71e567b0582490f9bf5996092a3ede4800a65fec3f8511e859",
     "core/sandbox/tests/test_parser_jail_io_reliability.py": "5392b12399b48928b95f59e24c23aa3eb635e10876b4739d1445dc07746bdbaa",
     "core/sandbox/tests/test_parser_jail_teardown.py": "8b95e6a5adbc3090ba16c914b9c1eab0415cd8d574dcb0ee6e570a1822fb9130",
@@ -26368,6 +26369,15 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Runs the test program with the rules, which must refuse changes of the stand-in process only."
+    },
+    {
+      "index": 7680,
+      "path": "core/sandbox/tests/test_own_connections.py",
+      "scope": "test_a_process_of_the_run_writes_its_connections_at_exit",
+      "signature": "8d6b05700362df5f33111ed353c1431d418d09a90f332fd6c5d406a1e9019c0f",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a short Python program that connects to a listener on this computer, with a temporary folder as the folder of its run. Check that it leaves a record of that connection when it ends."
     },
     {
       "index": 3122,

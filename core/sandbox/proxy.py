@@ -120,7 +120,7 @@ from urllib.parse import SplitResult, unquote_to_bytes, urlsplit
 
 from core.security.log_sanitisation import sanitise_for_terminal
 
-from . import audit_budget, escalation_signatures, parser_jail
+from . import audit_budget, escalation_signatures, own_connections, parser_jail
 from ._request_head import CENSUS_CONNECT, CENSUS_NON_CONNECT, ParseRefusal
 from ._upstream_connect import UpstreamConnectError, negotiate_connect
 
@@ -3003,6 +3003,9 @@ class EgressProxy:
             for tok, buf, sub in self._sandbox_buffers_snapshot:
                 if sub is None or (lane_id is not None and sub == lane_id):
                     self._append_bounded_locked(tok, buf, event)
+            shared = any(sub is None for _tok, _buf, sub in self._sandbox_buffers_snapshot)
+        if lane_id is None:
+            own_connections.note(event, shared=shared)
         self._live_escalate(event)
 
     def _append_bounded_locked(self, token: int, buf: list,

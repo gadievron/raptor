@@ -219,12 +219,13 @@ class TestFinalizeEgressSummary(unittest.TestCase):
             self.assertEqual(data["total_connections"], 1)
             self.assertEqual(data["failed"], 0)
 
-    def test_no_events_no_file(self):
+    def test_no_events_are_written_as_zero(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             result = finalize_egress_summary(td)
-            self.assertIsNone(result)
-            self.assertFalse((td / EGRESS_SUMMARY_FILE).exists())
+            self.assertEqual(result["total_connections"], 0)
+            self.assertNotIn("input_incomplete", result)
+            self.assertTrue((td / EGRESS_SUMMARY_FILE).exists())
 
     def test_never_raises(self):
         with tempfile.TemporaryDirectory() as td:
