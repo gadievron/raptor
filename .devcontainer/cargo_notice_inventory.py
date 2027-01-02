@@ -75,7 +75,7 @@ def _archive(raw, header_reader=None):
         raise ValueError("Cargo archive exceeds compressed budget")
     notices, manifests, vcs = {}, {}, None
     seen, total, prefix = set(), 0, None
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz") as archive:
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz", stream=True) as archive:
         for index, member in enumerate(archive):
             total += member.size
             if index >= 30000 or total > 512 * 1024 * 1024:
@@ -135,7 +135,7 @@ def _archive(raw, header_reader=None):
                            if isinstance(m.get("package", {}).get("license"), str))
     if requested or expressions:
         identifiers = _notice_identifiers(expressions)
-        with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz") as archive:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz", stream=True) as archive:
             for member in archive:
                 path = _path(member.name.rstrip("/"))
                 relative = PurePosixPath(*path.parts[1:])

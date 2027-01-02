@@ -289,3 +289,25 @@ def test_notice_budget_counts_new_and_replaced_texts(monkeypatch):
     monkeypatch.setattr(tool, "MAX_NOTICE_TOTAL", 5)
     with pytest.raises(ValueError, match="aggregate"):
         tool.collect_cargo_notices(lock, None)
+
+
+def test_archive_does_not_cache_visited_members(monkeypatch):
+    from core.testing.module_bindings import patch_module_attribute
+
+    raw = _source({
+        "Cargo.toml": b'[package]\nlicense="MIT"\n',
+        "src/lib.rs": b"// example",
+        "MIT.txt": b"original",
+    })
+    opened = []
+
+    def track(*args, **kwargs):
+        archive = tarfile.open(*args, **kwargs)
+        opened.append(archive)
+        return archive
+
+    patch_module_attribute(monkeypatch, tool, "tarfile", "open", track)
+    _, _, notices = tool._archive(raw)
+    assert notices["MIT.txt"][0] == b"original"
+    assert len(opened) == 2
+    assert all(not archive.members for archive in opened)
