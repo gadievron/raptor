@@ -14,18 +14,19 @@ import pytest
 from core.audit import discovery
 from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.listed_source import (
-    SOURCE_CHANGED, listed_source_current, name_changed_source, require_listed_source)
+    SOURCE_CHANGED, edited_files, listed_source_current, missing_files, name_changed_source, remember_missing_files,
+    require_listed_source, returned_files)
 from core.audit.report import generate_report
 from core.audit.review_availability import review_deferral_reason
 from core.audit.review_failures import (
-    MAX_NAMED, conclude_reviews, load_review_failures, name_failures, note_refused_review)
+    MAX_NAMED, _Listing, conclude_reviews, load_review_failures, name_failures, note_refused_review)
 from core.audit.source_anchor import hash_source_spans, parse_source_anchor
 from core.audit.triage import TriageBucket, classify_all
 from core.coverage.journal import ReviewJournalEntry, append_entry
 from core.inventory import save_checklist
 from core.inventory.builder import build_inventory
 from core.inventory.perlasm import NOT_GENERATED
-from core.json import load_json
+from core.json import load_json, save_json
 from core.testing.stand_in_model import REPO, StandInModel, audit_command
 
 # They get the finished request from a caller that built it with ``_build_context``.
@@ -282,6 +283,46 @@ def test_functions_of_one_name_are_told_apart_after_an_edit(
     for line in open_ones:
         review("unit.py", line)
     assert conclude(True) == []
+
+
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+@pytest.mark.parametrize("deleted", [True, False])
+def test_a_failure_ends_with_its_file(tmp_path, deleted):
+    target = tmp_path / "target"
+    target.mkdir()
+    for name in ("unit.py", "other.py"):
+        (target / name).write_text(CODE)
+    result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+    note_refused_review(result, {"file": "unit.py", "name": "two", "line_start": 5}, "api_error")
+    conclude_reviews(tmp_path, result, resumed=False)
+    (target / "unit.py").unlink()
+    save_checklist(tmp_path, build_inventory(str(target), str(tmp_path / "list")))
+    if not deleted:
+        (target / "unit.py").write_text(CODE)  # It is there, but the list does not have it.
+    result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+    conclude_reviews(tmp_path, result, resumed=True)
+    assert (load_review_failures(tmp_path) is None) is deleted
+
+
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+def test_a_review_of_the_old_lines_does_not_settle_a_refusal(tmp_path):
+    """The refused function has new lines; its review and the list name the old ones."""
+    from core.audit.source_anchor import make_source_anchor
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "unit.py").write_text(CODE)
+    listed = build_inventory(str(target), str(tmp_path / "list"))
+    save_checklist(tmp_path, listed)
+    record = listed["files"][0]
+    two = next(item for item in record["items"] if item["name"] == "two")
+    append_entry(tmp_path, ReviewJournalEntry(
+        ts="2026-01-01T00:00:00Z", source_hash=make_source_anchor(record["sha256"], two["span_hash"]),
+        file="unit.py", function="two", line_start=two["line_start"], line_end=two["line_end"],
+        verdict="clean", model="m", run_id="r", body="checked"))
+    result = SimpleNamespace(terminated_by="complete", outcomes=[], failed_reviews={}, _lock=threading.Lock())
+    note_refused_review(result, {**two, "file": "unit.py"}, SOURCE_CHANGED)
+    conclude_reviews(tmp_path, result, resumed=True)
+    assert result.terminated_by == "reviews_missing"
 
 
 @pytest.mark.usefixtures("_owned_audit_key_metadata")
@@ -989,3 +1030,43 @@ def test_a_real_audit_reviews_generated_assembly(tmp_path):
         texts = [text for text in model.texts if f"## {GENERATED}:demo_kernel" in text]
         assert texts and all(instruction in text for text in texts)
         assert "demo_kernel" in _listed_and_recorded(out, GENERATED)[1]
+
+
+def test_a_file_without_source_now_holds_no_review_up(tmp_path):
+    target, out = tmp_path / "src", tmp_path / "out"
+    for folder in (target / "folder.py", out):
+        folder.mkdir(parents=True)
+    (target / "empty.py").write_text("")
+    (target / "full.py").write_text("def f(): pass\n")
+    save_json(out / "checklist.json", {"target_path": str(target), "files": [{"path": "other.py"}]})
+    listing = _Listing(out)
+    assert [listing.is_gone(name) for name in (
+        "folder.py", "empty.py", "deleted.py", "other.py/inside.py", "full.py")] == [True] * 4 + [False]
+
+
+def test_which_files_are_missing(tmp_path):
+    """Programs, rows without a hash and generated assembly do not show that the folder is there."""
+    row = {"sha256": "0" * 64}
+    checklist = {"files": [{**row, "path": "a.c"}, {**row, "path": "b.c"}, {**row, "path": GENERATED},
+                           {"path": "no-hash.c"}, {**row, "path": "binary:/bin/x", "language": "binary"}]}
+    assert missing_files(checklist, edited_files(checklist, tmp_path)) == (["a.c", "b.c"], True)
+    assert missing_files(checklist, {"a.c": None, "b.c": "1" * 64}) == (["a.c"], False)
+    assert missing_files(checklist, {GENERATED: None}) == ([], False)
+
+
+def test_files_that_left_the_list_are_found_when_they_are_back(tmp_path):
+    target, out = tmp_path / "src", tmp_path / "out"
+    target.mkdir()
+    out.mkdir()
+    assert returned_files(out, target) == []
+    remember_missing_files(out, ["a.py", "b.py"])
+    remember_missing_files(out, ["c.py"])
+    assert returned_files(out, target) == []
+    (target / "b.py").write_text("def f(): pass\n")
+    (target / "c.py").write_text("def f(): pass\n")
+    assert returned_files(out, target) == ["b.py", "c.py"]
+    assert returned_files(out, target, {"files": [{"path": "b.py"}]}) == ["c.py"]
+    (target / "b.py").write_text("")
+    assert returned_files(out, target) == ["c.py"]  # The list leaves out empty files.
+    save_json(out / "files-missing-from-list.json", ["/etc/passwd", "../src/b.py", 7])
+    assert returned_files(out, target) == []

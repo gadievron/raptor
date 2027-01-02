@@ -1,6 +1,7 @@
 """Functions that the quick check leaves out are never shown as reviewed."""
 from dataclasses import replace
 
+import os
 import pytest
 
 from core.audit._util import _format_progress_line
@@ -108,3 +109,20 @@ def test_a_twice_reused_review_without_a_model_name():
 def test_nothing_is_said_when_nothing_was_left_out():
     assert left_out_lines([]) == left_out_lines({}) == []
     assert left_out_lines(["generated code"])[0].startswith("1 function left out")
+
+
+def test_after_a_resume_only_its_own_reviews_settle_the_queue(tmp_path):
+    append_entry(tmp_path, _row("asked", model="m", body="Looks fine."))
+    save_json(tmp_path / "gaps.json", {"count": 2, "gaps": [
+        {"file": "a.c", "name": "asked", "line_start": 1}, {"file": "a.c", "name": "open", "line_start": 30}]})
+    assert run_scope_coverage(tmp_path, due_only=True) == (1, 2)
+    # The queue was planned anew, so the older row is about other source.
+    save_json(tmp_path / ".raptor-run.json", {"extra": {"resumes": [
+        {"ts": now_iso().replace("Z", "+00:00"), "segment": 2}]}})
+    # Until the new queue is written, the old figures stay.
+    os.utime(tmp_path / "gaps.json", (1, 1))
+    assert run_scope_coverage(tmp_path, due_only=True) == (1, 2)
+    os.utime(tmp_path / "gaps.json")
+    assert run_scope_coverage(tmp_path, due_only=True) == (0, 2)
+    append_entry(tmp_path, _row("open", model="m", body="Looks fine.", line=30))
+    assert run_scope_coverage(tmp_path, due_only=True) == (1, 2)

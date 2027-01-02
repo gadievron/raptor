@@ -96,10 +96,10 @@
     "core/audit/tests/test_journal_key_before_codeql_build.py": "6841b327ce2508f1aa2830256069eaee700c470c6ffbbb1502579346e2f6c4ed",
     "core/audit/tests/test_knowledge_finalization_console.py": "be7ec269d483c40da1ac1f38481333704749b32ce7909b1813851b392ee2b4c5",
     "core/audit/tests/test_knowledge_reporting.py": "e251e13ae8f47bd201cbd4962c7ee6c2246883b08c895491b9647e1b4b4b5dea",
-    "core/audit/tests/test_left_out_functions.py": "4057909a1849b870f186614361949717f101d2de759a7364448e021aff83089e",
+    "core/audit/tests/test_left_out_functions.py": "62122c4b59b526c4e8e9e7898384f372247b47f0708f8ed4e4c426338d3b107b",
     "core/audit/tests/test_legacy_smt_query_contracts.py": "815e9ac4aee146e80fb3d02e1c5d4acfa67c075145ced5dc6a84dd90e0e1d3a8",
     "core/audit/tests/test_lifecycle_call_timeouts.py": "78e6822a199bde5aecc5d9441ddfbf6655231cd480d62060a9cefa03c5a19c3a",
-    "core/audit/tests/test_listed_source.py": "24e68ddbd3a7c2a9cdeb80c798fb85125550df6c9f794f8e6c178b92e7e95bc4",
+    "core/audit/tests/test_listed_source.py": "a504516ec1850ace8560e586784d479a581b5c9d248278ee45347331a2eff170",
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "76cb8f3ea8814f0771c01bd20c61a4498d2513715084b1f4cc441aed38dd80cd",
     "core/audit/tests/test_model_body_markers.py": "cf72ee0fa123ffe5dc93fc8e3f2fe34160b03678c648960be2e9d535def835af",
@@ -132,7 +132,7 @@
     "core/audit/tests/test_record_namespaced_evidence_tool.py": "ed74d235238e9ea0bdb296f916be060293b1751ec1873e3d149645b27e1f64c9",
     "core/audit/tests/test_record_retraction_gate.py": "43026e138e1f0be420302f4b59bf203159173145c4e20d5696fd69aee7e4273c",
     "core/audit/tests/test_report_completeness.py": "45dd5173aeec65dbf81d4edef4a5a3d26eaa851456c50bc036edaf5c1b846003",
-    "core/audit/tests/test_resume_after_an_update.py": "b1b8438018e4cb2910454c4b806d313128c6029d60b37e4b2d26454dbf43e4a2",
+    "core/audit/tests/test_resume_after_an_update.py": "58416b7ff00189b398125cf4a1c76815065fc0ee2e67cd028634508ba37fc338",
     "core/audit/tests/test_resume_binary_target.py": "b6c2a719a7bc7ba47c6b052f4dbaa66201aee006f1a9a6577bda0360586bbd04",
     "core/audit/tests/test_resume_checklist_gate.py": "5eb35d16666a8184319d0dc22e510ae3d7386c71858f5a39c7d64da4f9e2374a",
     "core/audit/tests/test_resume_e2e.py": "8a6c70d1d498234ec47bfa15887af9ddbccdb4c2b199eaca34be6538aab5bba1",
@@ -7555,6 +7555,60 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Try to resume after editing a reviewed function. Require status 1 and a message naming the change before any further model requests."
+    },
+    {
+      "index": 7657,
+      "path": "core/audit/tests/test_resume_after_an_update.py",
+      "scope": "test_a_file_changed_before_its_first_review",
+      "signature": "1dcfeaa999470759f180969a4e1598b3a9e86c6d309a61d2e10e78e14c69d4d9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume after an edit to a file that had no review yet. Check that the function list is made again, the audit finishes and the model gets the new lines only."
+    },
+    {
+      "index": 7658,
+      "path": "core/audit/tests/test_resume_after_an_update.py",
+      "scope": "test_a_limit_before_a_changed_function_is_reviewed",
+      "signature": "03a0e81a954b8b54589e927453d3baace9261b754ff9302e3d51bd19d026973e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start an audit of two small files with a local stand-in for the model that refuses one of them. Check that the function of that file is named as missing its review."
+    },
+    {
+      "index": 7659,
+      "path": "core/audit/tests/test_resume_after_an_update.py",
+      "scope": "test_a_limit_before_a_changed_function_is_reviewed",
+      "signature": "f9c5bcf544f82e82c5603759e1b8e5b35b10a341f2dae4582ecd80e52962f188",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume with a spending limit that allows no more reviews, after one file was edited and the other deleted, and then without that limit. Require an interrupted audit first and a completed one afterwards."
+    },
+    {
+      "index": 7660,
+      "path": "core/audit/tests/test_resume_after_an_update.py",
+      "scope": "test_a_folder_that_is_away_for_one_resume",
+      "signature": "03a0e81a954b8b54589e927453d3baace9261b754ff9302e3d51bd19d026973e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start an audit of two small files with a local stand-in for the model that gives no usable answer, so that the audit stays open."
+    },
+    {
+      "index": 7661,
+      "path": "core/audit/tests/test_resume_after_an_update.py",
+      "scope": "test_a_folder_that_is_away_for_one_resume",
+      "signature": "0e31b9d8c9619d7dc95e0611d6570695d21bc88242755d61870fb8068a11ef5e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume the audit while its target folder is empty. Require status 1 and the advice to mount it."
+    },
+    {
+      "index": 7662,
+      "path": "core/audit/tests/test_resume_after_an_update.py",
+      "scope": "test_a_folder_that_is_away_for_one_resume",
+      "signature": "0aa14da5ccd8adffd35a0d09af80391aa46dc32f358c914a3a1dbbd36e9a8fbf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume the audit while one of its folders is away, and again when it is back. Check that the missing file is named and then reviewed."
     },
     {
       "index": 1360,

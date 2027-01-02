@@ -12,7 +12,7 @@ import pytest
 
 from core.audit.record import load_verified_audit_log
 from core.audit.tests.test_interrupted_audit_continues import (  # noqa: F401 -- fixture
-    REPO, _ended, _Model, _json, _start_command, _stop_during_a_call, audit, pytestmark as _real_audit)
+    REPO, _ended, _exit_code, _Model, _json, _start_command, _stop_during_a_call, audit, pytestmark as _real_audit)
 
 pytestmark = _real_audit
 
@@ -68,7 +68,8 @@ def test_the_target_folder(audit, tmp_path, monkeypatch, replaced, changed):  # 
     if changed:
         number = model.first[-1]
         unit = target / "unit.py"
-        unit.write_text(unit.read_text().replace(f'"/srv/{number}/" + name', f'"/tmp/{number}/" + name'))
+        lines = unit.read_text().replace(f'"/srv/{number}/" + name', f'"/tmp/{number}/" + name')
+        unit.write_text("# One more line.\n" + lines if replaced else lines)
         text = _ended(start, 1, "target tree drifted", out, "--no-supervisor-bound")
         assert model.first in text and len(model.prompts) == asked
         _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound", "--allow-drift")
@@ -77,6 +78,89 @@ def test_the_target_folder(audit, tmp_path, monkeypatch, replaced, changed):  # 
         text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
         assert model.first not in model.prompts[asked:]
         assert "RAPTOR itself changed" not in text and len(_versions(out)) == 1
+
+
+@pytest.mark.fresh_process
+def test_a_file_changed_before_its_first_review(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    later = target / "zz_later.py"
+    later.write_text((target / "unit.py").read_text().replace("handle_", "later_"))
+    texts: list[str] = []
+    model.fields = lambda unit, text: texts.append(text) or {}
+    _interrupted(audit)
+    assert not any("zz_later.py:later_0" in text for text in texts)
+    later.write_text("# One more line.\n" + later.read_text().replace("/srv/", "/tmp/"))
+    text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert "made again: zz_later.py" in text
+    assert any("## zz_later.py:later_0" in text and "/tmp/0/" in text for text in texts)
+    assert not any("## zz_later.py" in text and "/srv/" in text for text in texts)
+
+
+@pytest.mark.fresh_process
+def test_a_limit_before_a_changed_function_is_reviewed(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    function = ("import subprocess\n\n\ndef {0}_fn(name):\n"
+                "    return subprocess.check_output('cat /srv/{0}/' + name, shell=True)\n")
+    (target / "unit.py").unlink()
+    for name in "ab":
+        (target / f"{name}.py").write_text(function.format(name))
+    model.hold = False
+    # An answer that cannot be used, so that no call keeps an amount reserved.
+    model.fields = lambda unit, text: (
+        {"status": "unknown", "body": None, "verdict": 7} if "## b.py:b_fn" in text else {})
+    child, log = start(*_start_command(target, out))
+    _exit_code(child, log)
+    assert "Missing: model review of b.py:b_fn" in log.read_text(), log.read_text()[-4000:]
+    (target / "a.py").write_text(function.format("a").replace("/srv/", "/tmp/"))
+    (target / "b.py").unlink()
+    asked = len(model.prompts)
+    options = (out, "--no-supervisor-bound", "--allow-drift")
+    _ended(start, 0, "Terminated: llm_budget_exceeded", *options, "--max-cost", "0.0001")
+    assert len(model.prompts) == asked
+    assert _json(out / ".raptor-run.json")["status"] == "interrupted"
+    _ended(start, 0, "Terminated: complete", *options)  # The deleted file does not hold it up.
+    assert len(model.prompts) > asked
+    assert _json(out / ".raptor-run.json")["status"] == "completed"
+
+
+@pytest.mark.fresh_process
+def test_a_folder_that_is_away_for_one_resume(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    source = (target / "unit.py").read_text()
+    (target / "unit.py").unlink()
+    (target / "sub").mkdir()
+    (target / "sub" / "b.py").write_text(source.replace("handle_", "b_"))
+    (target / "a.py").write_text(source.replace("handle_", "a_"))
+    model.hold, allowed = False, False
+    texts: list[str] = []
+
+    def answer(unit, text):
+        texts.append(text)
+        return {} if allowed else {"status": "unknown", "body": None, "verdict": 7}
+    model.fields = answer
+    child, log = start(*_start_command(target, out))
+    _exit_code(child, log)
+    assert _json(out / ".raptor-run.json")["status"] != "completed", log.read_text()[-4000:]
+    options = (out, "--no-supervisor-bound")
+    target.rename(tmp_path / "away")
+    target.mkdir()
+    _ended(start, 1, "mount it. Then resume again", *options)
+    target.rmdir()
+    (tmp_path / "away").rename(target)
+    (target / "sub").rename(tmp_path / "sub")
+    asked = len(texts)
+    # Status 1 says that no review succeeded. The audit stays open.
+    text = _ended(start, 1, "the audit goes on without them: sub/b.py", *options)
+    assert not any("## sub/b.py" in text for text in texts[asked:])
+    assert _json(out / ".raptor-run.json")["status"] != "completed"
+    allowed = True
+    (tmp_path / "sub").rename(target / "sub")
+    text = _ended(start, 0, "Terminated: complete", *options)
+    assert "These files are back: sub/b.py" in text
+    assert any("## sub/b.py:b_0" in text for text in texts[asked:])
 
 
 @pytest.mark.fresh_process

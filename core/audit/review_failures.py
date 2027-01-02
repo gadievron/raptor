@@ -10,8 +10,10 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 import re
+import stat
 from typing import Any
 
+from core.inventory.binary_builder import BINARY_PATH_PREFIX
 from core.inventory.perlasm import is_generated
 from core.json import load_json, save_json
 from core.schema_constants import AuditStatus, READY_STATUSES
@@ -205,7 +207,7 @@ class _Listing:
         key = _key(row["file"], row["function"], row.get("line"))
         record = self.files.get(key[0])
         if record is None:
-            return [key], True
+            return ([], True) if self.is_gone(key[0]) else ([key], True)
         items = self.items(*key[:2])
         if self.at(key) is not None and (
                 len(items) == 1 or row.get("sha256") and row["sha256"] == record.get("sha256")):
@@ -215,6 +217,19 @@ class _Listing:
             same = [item for item in same if item.get("span_hash") == row["span_hash"]] or same
         return ([(*key[:2], item.get("line_start") or 0) for item in same or items],
                 len(same) == 1 or len(items) == 1)
+
+    def is_gone(self, file: str) -> bool:
+        """Whether *file* is no source file now: not in the list, and deleted, empty or a folder."""
+        if (not self.files or not isinstance(self.target, str) or not Path(self.target).is_dir()
+                or is_generated(file) or file.startswith(BINARY_PATH_PREFIX)):
+            return False
+        try:
+            found = (Path(self.target) / file).lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            return True
+        except (OSError, ValueError):
+            return False  # It cannot be looked at, which does not settle a review.
+        return stat.S_ISDIR(found.st_mode) or stat.S_ISREG(found.st_mode) and not found.st_size
 
     def is_about_present_lines(self, entry: Any) -> bool:
         """Whether *entry* was made from the lines that are listed at its place now."""
@@ -279,7 +294,11 @@ def conclude_reviews(out_dir: Path, result: Any, *, resumed: bool) -> None:
     current = [entry for entry in reviews if listing.is_about_present_lines(entry)]
     settled = {_key(entry.file, entry.function, entry.line_start) for entry in current}
     by_model = {_key(entry.file, entry.function, entry.line_start) for entry in current if _by_model(entry)}
-    failed = {key: reason for key, reason in failed.items() if key not in by_model}
+    # A review that was refused now because the lines changed is not done by an
+    # earlier review of the lines that the old list names.
+    refused = {key for key, reason in getattr(result, "failed_reviews", {}).items()
+               if reason == "source_changed_since_listing"}
+    failed = {key: reason for key, reason in failed.items() if key not in by_model or key in refused}
     for key, reason in possible.items():
         if key not in settled:
             failed.setdefault(key, reason)

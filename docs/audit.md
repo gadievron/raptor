@@ -528,7 +528,8 @@ still counts against the original cost cap. Use `resume --help` for per-segment
 budget overrides.
 
 Changed source blocks resume by default. `--allow-drift` permits continuation
-and re-reviews affected functions. Completed runs require a new audit rather
+and re-reviews affected functions. The function list is made again first if
+listed files changed. Completed runs require a new audit rather
 than resume; prior eligible verdicts can be reused there.
 
 With changed source, earlier CodeQL and Semgrep results of a changed file are not

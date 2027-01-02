@@ -7,11 +7,13 @@ would record a verdict for a function that the model never saw.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 import re
 from typing import Any
 
 from core.inventory.binary_builder import BINARY_PATH_PREFIX
+from core.json import load_json, save_json
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.staleness import hash_spans_text
 
@@ -29,6 +31,9 @@ SOURCE_UNREADABLE = "source_lines_unreadable"
 CHANGED_DURING_AUDIT = "source_changed"
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _NUMBERED = re.compile(r"^ *[0-9]+  ")
+#: In the run folder: files that left the list because they could not be read.
+UNLISTED = "files-missing-from-list.json"
+_MAX_UNLISTED_BYTES = 64 * 1024 * 1024
 #: Run folder -> listed files with their hash and items.
 _LISTINGS: dict[str, dict[str, tuple[str | None, list[dict[str, Any]]]]] = {}
 
@@ -192,18 +197,59 @@ def files_changed_since_review(result: Any, target_path: Path) -> list[str]:
     return changed
 
 
+def _files_by_hash(checklist: Any) -> dict[str, str]:
+    """The listed files that can be compared with the target, and their hashes."""
+    return {row["path"]: row["sha256"]
+            for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ()
+            if isinstance(row, dict) and isinstance(row.get("path"), str) and not _is_program(row)
+            and _digest(row.get("sha256"))}
+
+
 def edited_files(checklist: Any, target_path: Path) -> dict[str, str | None]:
     """Listed files with other content now: the new SHA-256, None if unreadable or gone."""
     edited = {}
-    for row in (checklist.get("files") if isinstance(checklist, dict) else None) or ():
-        if (not isinstance(row, dict) or not isinstance(row.get("path"), str)
-                or _is_program(row)
-                or not isinstance(row.get("sha256"), str) or not _DIGEST.match(row["sha256"])):
-            continue
-        identity = capture_source_identity(target_path, row["path"])
-        if identity is None or identity.sha256 != row["sha256"]:
-            edited[row["path"]] = identity.sha256 if identity is not None else None
+    for path, digest in _files_by_hash(checklist).items():
+        identity = capture_source_identity(target_path, path)
+        if identity is None or identity.sha256 != digest:
+            edited[path] = identity.sha256 if identity is not None else None
     return edited
+
+
+def missing_files(checklist: Any, edited: dict[str, str | None]) -> tuple[list[str], bool]:
+    """Names of *edited* that cannot be read, and whether no listed file can be.
+
+    Generated assembly does not count: it is made again together with the list.
+    """
+    from core.inventory.perlasm import is_generated
+
+    missing = sorted(file for file, digest in edited.items() if digest is None and not is_generated(file))
+    return missing, bool(missing) and len(missing) == sum(
+        not is_generated(file) for file in _files_by_hash(checklist))
+
+
+def returned_files(out_dir: Path, target_path: Path, checklist: Any = None) -> list[str]:
+    """Files that were missing when *checklist* was made, and are there now."""
+    files = checklist.get("files") if isinstance(checklist, dict) else None
+    listed = {row.get("path") for row in files or () if isinstance(row, dict)}
+    remembered = load_json(out_dir / UNLISTED, max_bytes=_MAX_UNLISTED_BYTES)
+    return sorted(
+        file for file in (remembered if isinstance(remembered, list) else [])
+        if isinstance(file, str) and file not in listed and "\0" not in file and not Path(file).is_absolute()
+        and ".." not in Path(file).parts
+        and (target_path / file).is_file() and os.access(target_path / file, os.R_OK)
+        and (target_path / file).stat().st_size)  # The list leaves out empty files.
+
+
+def remember_missing_files(out_dir: Path, missing: list[str]) -> None:
+    """Keep the names of files that leave the list because they cannot be read.
+
+    Their folder can be away for a while, for example on another disk. Without
+    the names, a later resume could not tell that they are due again.
+    """
+    remembered = load_json(out_dir / UNLISTED, max_bytes=_MAX_UNLISTED_BYTES)
+    known = {file for file in remembered if isinstance(file, str)} if isinstance(remembered, list) else set()
+    if not known.issuperset(missing):
+        save_json(out_dir / UNLISTED, sorted(known | set(missing)))
 
 
 def advise_on_refusals(checklist: Any, failures: dict[str, Any]) -> str:

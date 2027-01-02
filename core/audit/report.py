@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -921,6 +922,7 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
     ``hash`` fields — matches the pre-migration record schema.
     """
     try:
+        from core.coverage.journal import _ts_order_key
         from .journal import load_entries
     except Exception:  # noqa: BLE001
         return {"functions_analysed": []}
@@ -986,6 +988,7 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
             "line_end": getattr(entry, "line_end", None),
             "status": entry.verdict,
             "hash": entry.source_hash or None,
+            "written": _ts_order_key(entry.ts),
             # Machine-readable failure class on error rows — carried
             # so the report's per-item errored list can state WHY a
             # review failed without re-reading the journal.
@@ -1310,6 +1313,13 @@ def run_scope_coverage(out_dir: Path, *, due_only: bool = False) -> tuple[int, i
     if total <= 0:
         return None
     state = _load_review_state(out_dir)
+    # A resume plans its queue anew: a function in it is due although an
+    # earlier part of the run has a row for it, for example of older source.
+    # Until the new queue is written, the old one and the old rows belong together.
+    since = _last_resume(out_dir)
+    if since and _written_at(out_dir / "gaps.json") >= since:
+        state = {**state, "functions_analysed": [
+            rec for rec in state.get("functions_analysed", []) if rec.get("written", "") >= since]}
     asked = {**state, "functions_analysed": [
         rec for rec in state.get("functions_analysed", []) if not rec.get("left_out")]}
     unreviewed = min(max(0, _count_remaining_gaps(normalised, asked)), total)
@@ -1318,6 +1328,26 @@ def run_scope_coverage(out_dir: Path, *, due_only: bool = False) -> tuple[int, i
         remaining = min(max(0, _count_remaining_gaps(normalised, state)), unreviewed)
         return reviewed, reviewed + remaining
     return reviewed, total
+
+
+def _last_resume(out_dir: Path) -> str:
+    """When the run was last resumed, comparable with ``written`` of a review."""
+    from core.coverage.journal import _ts_order_key
+    from core.run.metadata import load_run_metadata
+    extra = (load_run_metadata(out_dir) or {}).get("extra")
+    resumes = extra.get("resumes") if isinstance(extra, dict) else None
+    last = resumes[-1] if isinstance(resumes, list) and resumes else None
+    started = last.get("ts") if isinstance(last, dict) else None
+    return _ts_order_key(started.replace("+00:00", "Z")) if isinstance(started, str) else ""
+
+
+def _written_at(path: Path) -> str:
+    """When *path* was last written, comparable with :func:`_last_resume`."""
+    try:
+        written = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    except OSError:
+        return ""
+    return written.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def _normalised_gap_count_view(gaps_data: Any) -> dict[str, Any]:

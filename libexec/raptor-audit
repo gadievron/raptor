@@ -4039,17 +4039,48 @@ def cmd_resume(args: argparse.Namespace) -> int:
     if drifted:
         print(
             f"--allow-drift: {len(drifted)} of {checked} verdicts "
-            "drifted — each is re-verified by the journal hash checks "
-            "and will RE-REVIEW (not reuse):",
+            "drifted — each is checked again, and its function is "
+            "reviewed again if its own lines changed:",
             flush=True,
         )
         for d in drifted:
             cur = d.current_hash or "missing"
             print(
                 f"  drift: {d.file}:{d.function} "
-                f"(hash {d.stored_hash} → {cur}) — re-reviewing",
+                f"(hash {d.stored_hash} → {cur})",
                 flush=True,
             )
+    # The old list names functions by lines that now hold other code. Without a
+    # new one, every changed function would be left out of this segment.
+    if target_path.is_dir():
+        from core.audit.listed_source import (
+            edited_files, missing_files, name_files, remember_missing_files, returned_files)
+        from core.inventory import read_checklist as _read_listed
+        listed = _read_listed(out_dir)
+        edited = edited_files(listed, target_path)
+        missing, none_left = missing_files(listed, edited)
+        if none_left:
+            print("error: none of the files that this audit is about can be read in "
+                  f"{sanitise_for_terminal(str(target_path), max_len=500)} . If that folder is on "
+                  "another disk, mount it. Then resume again.", file=sys.stderr)
+            return 1
+        returned = returned_files(out_dir, target_path, listed)
+        if edited or returned:
+            # Before the new list is made, so that a stop in between loses no name.
+            remember_missing_files(out_dir, missing)
+            if missing:
+                print("These files are gone or cannot be read, and the audit goes on without "
+                      f"them: {name_files(missing, 20)} . If they come back before the audit is "
+                      "complete, resume it again. Afterwards start a new audit, which takes over "
+                      "the reviews that still fit.",
+                      flush=True)
+            if returned:
+                print(f"These files are back: {name_files(returned, 20)} .", flush=True)
+            if _refresh_checklist(target_path, out_dir):
+                print("error: the function list does not fit the present source and could not "
+                      f"be made again. Try: {_checklist_command(out_dir)} . Then resume again.",
+                      file=sys.stderr)
+                return 1
 
     # --- remaining budget: original cap minus booked spend ---
     # resolve_prior_spend is the single source of truth: reconciled
@@ -4126,7 +4157,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         if args.unit_model_call_limit < highest:
             print(f"error: not resumed: this audit already allowed {highest} model calls for each "
                   "function, and a resume can only raise that. Give --unit-model-call-limit "
-                  f"{highest} or more; the run is unchanged.", file=sys.stderr)
+                  f"{highest} or more; no review was started.", file=sys.stderr)
             return 1
         call_limit = args.unit_model_call_limit
         print(f"--unit-model-call-limit for THIS segment: {call_limit} model calls for each function. "
@@ -4148,7 +4179,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
                 f"error: not resumed: of the ${remaining:.2f} left, ${held:.4f} is reserved "
                 "for interrupted model calls, which leaves too little for another review. "
                 f"Resume with a limit above ${booked + held + RESUME_MINIMUM_USD:.2f} "
-                "(--max-cost); the run is unchanged.",
+                "(--max-cost); no review was started.",
                 file=sys.stderr,
             )
             return 1
@@ -5054,7 +5085,8 @@ def _resume_checklist_gate(out_dir: Path, target_path: Path) -> str | None:
 
     Returns an error message when the resume must not proceed, else
     ``None`` (the slot — possibly just made run-local — is the run's
-    own inventory). Matching inherited checklists keep the
+    own inventory). If listed source files changed, the resume brings that
+    inventory up to date afterwards (see ``cmd_resume``). Matching inherited checklists keep the
     historical inheritance, exactly like the launch gate.
     """
     checklist_path = out_dir / "checklist.json"
