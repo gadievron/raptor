@@ -475,14 +475,23 @@ def compiler_reported_cwe(diagnostic: dict[str, object], run: dict[str, object] 
     return next(iter(found)) if len(found) == 1 else None
 
 
+_NATIVE_CWE_OVERRIDES: dict[str, str] = {
+    "-Wanalyzer-file-leak": "CWE-772",
+    "-Wanalyzer-double-fclose": "CWE-675",
+    "-Wanalyzer-fd-double-close": "CWE-675",
+}
+
+
 def diagnostic_cwe(diag_id: str, message: str = "", reported: object = None) -> str | None:
     """A reporting hint, independent of positive/negative evidence policy."""
     native = _reported_cwe(reported)
+    if not isinstance(diag_id, str):
+        return native
+    normalized = diag_id.partition("=")[0] if diag_id.startswith("-W") else diag_id
+    if normalized in _NATIVE_CWE_OVERRIDES:
+        return _NATIVE_CWE_OVERRIDES[normalized]
     if native:
         return native
-    if not isinstance(diag_id, str):
-        return None
-    normalized = diag_id.partition("=")[0] if diag_id.startswith("-W") else diag_id
     if normalized in _DIAGNOSTIC_REPORTING_CWES:
         return _DIAGNOSTIC_REPORTING_CWES[normalized]
     if not isinstance(message, str) or len(message) > 4096:

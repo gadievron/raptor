@@ -152,6 +152,27 @@ class TestDiagnosticReportingCwes:
         assert result == expected_cwe
 
 
+class TestNativeCweOverrides:
+
+    def test_file_leak_uses_772_not_775(self) -> None:
+        assert diagnostic_cwe("-Wanalyzer-file-leak", reported="775") == "CWE-772"
+
+    def test_double_fclose_uses_675_not_1341(self) -> None:
+        assert diagnostic_cwe("-Wanalyzer-double-fclose", reported="1341") == "CWE-675"
+
+    def test_fd_double_close_uses_675_not_1341(self) -> None:
+        assert diagnostic_cwe("-Wanalyzer-fd-double-close", reported="1341") == "CWE-675"
+
+    def test_specific_native_cwe_still_wins(self) -> None:
+        assert diagnostic_cwe("-Wanalyzer-out-of-bounds", reported="126") == "CWE-126"
+
+    def test_unmapped_id_falls_back_to_native(self) -> None:
+        assert diagnostic_cwe("-Wanalyzer-unknown-thing", reported="999") == "CWE-999"
+
+    def test_no_native_no_map_returns_none(self) -> None:
+        assert diagnostic_cwe("-Wanalyzer-unknown-thing") is None
+
+
 class TestIdMatches:
 
     def test_exact_match(self) -> None:
