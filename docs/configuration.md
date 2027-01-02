@@ -86,6 +86,7 @@ protect_install = true
 |---|---|
 | `minimum_sandbox = "full"` | Code from a scanned project runs in the [full sandbox](sandbox.md#containment-floor) or not at all. Refused are `--no-sandbox`, `--sandbox` with anything but `full` or `strict`, a weaker `--sandbox-floor`, `--audit`, `--allow-unsandboxed-chromium`, and `--unsafe-attach` of `/frida` and `/binary`. `RAPTOR_ALLOW_DEGRADED_UNTRUSTED`, `RAPTOR_ALLOW_UNSANDBOXED_TOOLS`, a weaker project setting `sandbox-floor` and a saved WSL consent are ignored. |
 | `protect_install = true` | `raptor` starts every session with [`--protect-install`](installation-protection.md) (Linux). |
+| `air_gap = true` | RAPTOR makes no connection that leaves the computer, and starts no Claude Code or Codex session: [air gap mode](air-gap.md). |
 
 `raptor-sandbox-observe`, which runs a program to record what it does, keeps its
 own limits under `minimum_sandbox`.

@@ -406,6 +406,12 @@ def _gather() -> tuple[
         advisories = _imported_annotation_advisories()
         from .policy_file import describe
         advisories = [*describe(), *advisories]
+        from . import air_gap
+        if air_gap.is_on():
+            from .air_gap_check import check
+            in_order, missing = check()
+            advisories = [*in_order, *advisories]
+            env_warnings += missing
     finally:
         logging.disable(logging.NOTSET)
 

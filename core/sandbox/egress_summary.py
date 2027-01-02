@@ -15,9 +15,11 @@ import io
 import json
 import logging
 from pathlib import Path
+import sys
 from typing import Any
 
 from core.sandbox import own_connections
+from core.startup import air_gap
 from core.sandbox.proxy import PROXY_EVENTS_FILENAME
 from core.sandbox.evidence import _unique_evidence_object
 from core.security.capped_read import read_capped
@@ -266,6 +268,41 @@ def _damaged(run_dir: Path) -> bool:
     return bool(issues) or not all(map(_valid_proxy_event, events))
 
 
+def _in_subfolders(run_dir: Path) -> dict[str, dict[str, Any]]:
+    """What sandboxed programs did whose records are in a folder of their own in the run."""
+    found = {}
+    for folder in sorted(run_dir.iterdir()):
+        if folder.is_symlink() or not (folder / PROXY_EVENTS_FILENAME).is_file():
+            continue
+        part = summarise_egress(folder)
+        if part is None and _damaged(folder):
+            part = {**_NONE, "input_incomplete": True}
+        if part is not None:
+            found[folder.name] = part
+    return found
+
+
+def _air_gap(summary: dict[str, Any]) -> dict[str, Any]:
+    """What the run may say about the air gap mode. Never more than was recorded."""
+    own = summary["raptor"]
+    parts = [summary, *summary.get("subfolders", {}).values()]
+    elsewhere = [row for part in (*parts, own) for row in part["hosts"]
+                 if (row.get("connected") or row.get("allowed"))
+                 and not air_gap.is_this_computer(str(row.get("host")))]
+    refused = sum(part["denied"] for part in parts) + own["refused"]
+    if elsewhere:
+        names = ", ".join(sorted({str(row.get("host")) for row in elsewhere}))
+        statement = f"Air gap mode did not hold: there were connections to {names}."
+    elif any(part.get("input_incomplete") for part in parts) or own["unreadable_records"] or own["not_listed"]:
+        statement = "Air gap mode: not proven for this run, because the record of connections has gaps."
+    else:
+        statement = (f"Air gap mode: RAPTOR recorded no connection to another computer, and {refused} refused "
+                     f"attempt{'' if refused == 1 else 's'}. Not covered: containers, compiled "
+                     "libraries, and what your model server does.")
+    return {"set_by": air_gap.source(), "refused": refused, "other_computers_reached": bool(elsewhere),
+            "statement": sanitise_for_terminal(statement, max_len=1000)}
+
+
 def _log_own(own: dict[str, Any]) -> None:
     if own["hosts"]:
         names = list(dict.fromkeys(row["host"] for row in own["hosts"]))
@@ -292,6 +329,13 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
 
         if sandboxed is None and _damaged(output_dir):
             summary["input_incomplete"] = True  # A record without one usable connection is not a zero.
+
+        if subfolders := _in_subfolders(output_dir):
+            summary["subfolders"] = subfolders
+
+        if air_gap.is_on():
+            summary["air_gap"] = _air_gap(summary)
+            print(f"RAPTOR: {summary['air_gap']['statement']}", file=sys.stderr)
 
         from core.json import save_json
         out_path = output_dir / EGRESS_SUMMARY_FILE

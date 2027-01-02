@@ -333,6 +333,15 @@
       "discovery": "self-confining or dependency-probe worker"
     },
     {
+      "source": "core/startup/air_gap_check.py",
+      "entrypoints": [
+        "_sandboxed_program"
+      ],
+      "contracts": [
+        "core/startup/tests/test_air_gap.py::test_doctor_tries_the_protection"
+      ]
+    },
+    {
       "source": "core/symbolic/_isolate.py",
       "entrypoints": [
         "_run_confined"

@@ -1,8 +1,11 @@
 """The air gap mode: how it is turned on, and that nothing turns it off."""
 
+import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -43,10 +46,12 @@ def test_no_variable_turns_off_what_the_file_says(on, monkeypatch):
 
 
 def test_what_it_implies_reaches_every_program(on):
-    environment = {"RAPTOR_SEMGREP_OFFLINE": "0", "RAPTOR_ALLOW_DEGRADED_UNTRUSTED": "1"}
+    environment = {"RAPTOR_SEMGREP_OFFLINE": "0", "RAPTOR_ALLOW_DEGRADED_UNTRUSTED": "1",
+                   "HTTPS_PROXY": "http://127.0.0.1:3128", "all_proxy": "http://127.0.0.1:3128"}
     assert "air gap mode" in policy_file.at_start(environment)
     air_gap.switch_on(environment)
-    assert environment == dict.fromkeys(("RAPTOR_AIRGAP", *air_gap.IMPLIED), "1")
+    assert environment == {**dict.fromkeys(("RAPTOR_AIRGAP", *air_gap.IMPLIED), "1"),
+                           "NO_PROXY": "localhost,127.0.0.1,::1"}
     from core.config import RaptorConfig
     os.environ["RAPTOR_AIRGAP"] = "1"
     try:
@@ -184,7 +189,7 @@ def test_work_that_needs_the_internet_is_refused_first(on):
 @pytest.mark.parametrize("arguments,says", [
     (["openant", "--repo", "."], "asks a Claude model"),
     (["web", "--url", "https://example.com/"], "example.com on another computer"),
-    (["frida", "--target", "1", "--template", "api-trace", "--host", "192.0.2.7"], "192.0.2.7 on another computer")])
+    (["frida", "--target", "1", "--template", "api-trace", "--host", "127.0.0.1"], "--host: a Frida server cannot be reached")])
 def test_commands_say_so_before_they_start(arguments, says, tmp_path):
     done = subprocess.run([sys.executable, str(ROOT / "raptor.py"), *arguments], capture_output=True, text=True,
                           env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "RAPTOR_AIRGAP": "1",
@@ -222,9 +227,149 @@ def test_only_a_model_on_this_computer_is_asked(on, monkeypatch, provider, addre
 
 
 @pytest.mark.linux_native
+def test_doctor_tries_the_protection(tmp_path):
+    done = subprocess.run([sys.executable, str(ROOT / "raptor.py"), "--airgap", "doctor"], capture_output=True,
+                          text=True, env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)}, timeout=120, check=False)
+    shown = " ".join(done.stdout.split())
+    assert "A direct connection of RAPTOR's own Python code is refused." in shown, done.stdout + done.stderr
+    assert ("Sandboxed programs have no network." if context.check_net_available()
+            else "The sandbox does not work here.") in shown
+    assert "(KEV) is not stored" in shown
+
+
+@pytest.mark.parametrize("connected,incomplete,says", [
+    (0, False, "recorded no connection to another computer, and 2 refused attempts"),
+    (1, False, "did not hold: there were connections to 192.0.2.7"), (0, True, "not proven")])
+def test_the_closing_line_says_only_what_was_recorded(on, connected, incomplete, says):
+    from core.sandbox import egress_summary
+    row = {"host": "192.0.2.7", "port": 443, "connected": connected, "refused": 2}
+    here = {"host": "127.0.0.1", "port": 80, "connected": 3, "refused": 0}
+    own = {"hosts": [row, here], "refused": 2, "unreadable_records": 0, "not_listed": 0}
+    summary = {**egress_summary._NONE, "raptor": own, **({"input_incomplete": True} if incomplete else {})}
+    found = egress_summary._air_gap(summary)
+    assert says in found["statement"] and found["set_by"] == str(on)
+
+
+@pytest.mark.linux_native
 def test_the_web_listener_hears_only_this_computer(on):
     from packages.web.scanner import _parse_oob_listen
     assert _parse_oob_listen("8000") == ("127.0.0.1", 8000)
     assert _parse_oob_listen("127.0.0.1:8000") == ("127.0.0.1", 8000)
     with pytest.raises(ValueError, match="air gap mode is on"):
         _parse_oob_listen("0.0.0.0:8000")
+
+
+def _refuse_one():
+    with pytest.raises(air_gap.AirGapRefusedError):
+        air_gap._refuse("192.0.2.9", 443, "A connection to 192.0.2.9 is")
+
+
+@pytest.mark.fresh_process
+def test_the_end_of_a_run_counts_what_its_own_process_refused(on, monkeypatch, tmp_path, capsys):
+    """In the order of a real run: the sandbox summary has already let go of the run folder."""
+    from core.run.metadata import complete_run, start_run
+    monkeypatch.setattr(air_gap, "_refused", [])
+    monkeypatch.setattr(air_gap.atexit, "register", lambda *_: None)
+    run = tmp_path / "scan_20270102_000000_pid1_0000"
+    run.mkdir()
+    start_run(run, "scan", target=str(tmp_path))
+    _refuse_one()
+    complete_run(run)
+    assert json.loads((run / "egress-summary.json").read_text())["air_gap"]["refused"] == 1
+    assert "1 refused attempt." in capsys.readouterr().err
+
+
+def test_programs_with_a_folder_of_their_own_count_for_the_run(on, monkeypatch, tmp_path):
+    from core.sandbox import own_connections
+    monkeypatch.setattr(air_gap, "_refused", [])
+    monkeypatch.setattr(air_gap.atexit, "register", lambda *_: None)
+    monkeypatch.setattr(own_connections, "_run_folder", lambda: "")
+    (tmp_path / "scan").mkdir()
+    _refuse_one()
+    own_connections.write(tmp_path / "scan")
+    assert own_connections.collect(tmp_path)["refused"] == 1
+
+
+def test_more_refusals_than_are_kept_are_counted(on, monkeypatch):
+    monkeypatch.setattr(air_gap, "_refused", [{"host": "x", "port": 0}])
+    monkeypatch.setattr(air_gap, "_MAX_REFUSED", 1)
+    _refuse_one()
+    _refuse_one()
+    assert air_gap.take_refused()[1] == 2 and air_gap.take_refused() == ([], 0)
+
+
+_NAMED_LIKE_CURL = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from core.startup import air_gap
+air_gap.at_start()
+from core.sandbox import run_untrusted
+folder = sys.argv[2]
+with open(folder + "/curl", "w") as script:
+    script.write("#!/bin/sh\\necho started\\n")
+os.chmod(folder + "/curl", 0o755)
+done = run_untrusted([folder + "/curl"], target=folder, output=folder, capture_output=True, text=True)
+print(done.stdout.strip(), done.stderr)
+"""
+
+
+@pytest.mark.linux_native
+def test_a_program_in_the_sandbox_may_have_any_name(tmp_path):
+    if not context.check_mount_available():
+        pytest.skip("needs the full sandbox")
+    (tmp_path / "home").mkdir()
+    (tmp_path / "work").mkdir()
+    done = subprocess.run([sys.executable, "-c", _NAMED_LIKE_CURL, str(ROOT), str(tmp_path / "work")], capture_output=True,
+                          text=True, timeout=90, check=False,
+                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home"), "RAPTOR_AIRGAP": "1"})
+    assert done.stdout.strip() == "started", done.stderr
+
+
+@pytest.mark.parametrize("program", [
+    "engine/semgrep/tools/cache-packs.py", "engine/codeql/tools/offline.py", "core/dataflow/ghsa_harvester.py",
+    "core/dataflow/cvefix_walk.py", "packages/sca/refresh_typosquat_lists.py",
+    "packages/sca/supply_chain/typosquat_audit.py", "core/sage/scripts/register_agents.py",
+    "core/sage/scripts/seed_sage_knowledge.py"])
+def test_programs_with_a_start_of_their_own_keep_to_it(program):
+    last = (ROOT / program).read_text().partition("if __name__ == ")[2]
+    assert "air_gap.at_start()" in last or "_keep_to_air_gap()" in last
+
+
+@pytest.mark.parametrize("alone", [False, True])
+def test_the_rule_packs_can_be_fetched_with_and_without_the_rest_of_raptor(alone, tmp_path, request):
+    program = ROOT / "engine/semgrep/tools/cache-packs.py"
+    if alone:
+        # As near to the root folder as a copy in a home folder.
+        folder = tempfile.mkdtemp(dir="/tmp", prefix="raptor-packs-")
+        request.addfinalizer(lambda: shutil.rmtree(folder))
+        program = Path(shutil.copy(program, folder))
+    done = subprocess.run([sys.executable, str(program), "--help"], capture_output=True, text=True, cwd=tmp_path,
+                          env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)}, timeout=60, check=False)
+    assert done.returncode == 0 and "fetch" in done.stdout, done.stderr
+
+
+def test_the_set_up_of_sage_downloads_nothing(tmp_path):
+    done = subprocess.run([sys.executable, "-I", "-S", "-B", str(ROOT / "core/startup/policy_file.py"), "--downloads"],
+                          env={"RAPTOR_AIRGAP": "1", "HOME": str(tmp_path)}, capture_output=True, text=True,
+                          timeout=30, check=False)
+    assert done.returncode == 1 and "needs downloads" in done.stderr
+    assert 'policy_file.py" --downloads || exit 1' in (ROOT / "libexec/raptor-sage-setup").read_text()
+
+
+def test_no_request_goes_through_a_proxy_on_this_computer(tmp_path):
+    asks = ("import os, sys, urllib.request; sys.path.insert(0, sys.argv[1]); from core.startup import air_gap; "
+            "air_gap.at_start(); print(urllib.request.getproxies().get('https'))")
+    done = subprocess.run([sys.executable, "-c", asks, str(ROOT)], capture_output=True, text=True, timeout=60,
+                          check=False, env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "RAPTOR_AIRGAP": "1",
+                                            "HTTPS_PROXY": "http://127.0.0.1:3128"})
+    assert done.stdout.strip() == "None", done.stderr
+
+
+def test_refusals_of_sandboxed_programs_with_a_folder_of_their_own_count(on, tmp_path):
+    from core.sandbox import egress_summary
+    (tmp_path / "scan").mkdir()
+    (tmp_path / "scan/proxy-events.jsonl").write_text(
+        json.dumps({"host": "192.0.2.5", "port": 443, "result": "denied_host"}) + "\n")
+    assert egress_summary.finalize_egress_summary(tmp_path)["air_gap"]["refused"] == 1
+    (tmp_path / "scan/proxy-events.jsonl").write_text("{")
+    assert "not proven" in egress_summary.finalize_egress_summary(tmp_path)["air_gap"]["statement"]

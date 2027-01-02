@@ -643,7 +643,7 @@
     "core/startup/process_init.py": "56dfa5a022877022d1da16cef5a8d76d9121c54e9a8dec4d9a710c0f2e4caf95",
     "core/startup/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/startup/tests/conftest.py": "0843ce576a93d826b2dea17ab7ee6a9ee18ccfa4c94425bb643600d79dad42e2",
-    "core/startup/tests/test_air_gap.py": "8b63e279dacb42bcc4ee0d34a98cc2e4797d49f4476bee1ea19d92f43a639ad9",
+    "core/startup/tests/test_air_gap.py": "2242cd21778d3a4f3326db6f114a36761174c92a1cfba62fd889945c01b7dadc",
     "core/startup/tests/test_cleanup_approval.py": "0681d97e819335d7fc86c4a44197ed80e64c1a5d329b704e58127bda7b912a96",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
@@ -32548,6 +32548,15 @@
     {
       "index": 7682,
       "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_doctor_tries_the_protection",
+      "signature": "d44f0d85c6780b2a2be0e431c940f489061a5fb0861f54b7656217c2ed1529d3",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start doctor with the air gap mode on and an empty temporary home. Check that it tries the protection and names the data that is missing."
+    },
+    {
+      "index": 7683,
+      "path": "core/startup/tests/test_air_gap.py",
       "scope": "test_raptor_py_refuses_in_an_agent_session",
       "signature": "e52d5cc1617ef44ddf4809a7171dce00ec8c6fe25468ec3308a3034c3adcb9b6",
       "count": 1,
@@ -32555,7 +32564,7 @@
       "purpose": "Start raptor.py with --airgap and --version, with and without the variable of an agent session. Check that only the session is refused."
     },
     {
-      "index": 7683,
+      "index": 7684,
       "path": "core/startup/tests/test_air_gap.py",
       "scope": "test_the_launcher_starts_no_session",
       "signature": "ef8f502f18fbd89e7e6a309f3a5e4bf1b577f3cc69d53394017559a1129a5004",
@@ -32564,13 +32573,49 @@
       "purpose": "Start the policy check of the launcher with the air gap mode on and a temporary home. Check that it refuses to start a session and says why."
     },
     {
-      "index": 7684,
+      "index": 7685,
       "path": "core/startup/tests/test_air_gap.py",
       "scope": "test_the_programs_own_connections_are_refused_and_recorded",
       "signature": "c90f870a389b8956aedcc620443f192a801390d851981a4451138b395b4648bc",
       "count": 1,
       "contract": "standalone",
       "purpose": "Start a short Python program with the air gap mode on that tries to reach addresses kept for documentation. Check that every attempt is refused before it leaves the computer and is recorded, and that connections to this computer still work."
+    },
+    {
+      "index": 7686,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_a_program_in_the_sandbox_may_have_any_name",
+      "signature": "8e4571d546402212acac7c6feb4f4c210e0813b0f3a972f9f5c9adaa4d6298ac",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a short Python program with the air gap mode on that runs a harmless script named curl in the sandbox. Check that the name alone does not stop it there."
+    },
+    {
+      "index": 7687,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_no_request_goes_through_a_proxy_on_this_computer",
+      "signature": "d4fa320e5e663bf11016a211e6bf102e2d1f6a4b0c787eddc8f169b3019bccf1",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a short Python program with the air gap mode on and a proxy address in its environment. Check that Python no longer finds the proxy."
+    },
+    {
+      "index": 7688,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_the_set_up_of_sage_downloads_nothing",
+      "signature": "bedf75268d7619bc39be3ae56dd47544fb9765620ac9742379cf1dfb818d623c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start the policy check that the set-up of SAGE asks, with the air gap mode on and a temporary home. Check that it refuses downloads and says why."
+    },
+    {
+      "index": 7689,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_the_rule_packs_can_be_fetched_with_and_without_the_rest_of_raptor",
+      "signature": "4cd41925cf55ab10a1c299f1fdc39ccb8ca2f5eb8e446c77a70d7666c0331b3b",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start the program that fetches the Semgrep rule packs with --help, once in RAPTOR and once as a copy on its own, with an empty temporary home. Check that both start."
     },
     {
       "index": 3533,

@@ -95,6 +95,8 @@ _DIR_PREFIXES = (
     "raptor-codeql-import-",
     # Corpus receipt-replay temporary target/output trees.
     "receipt-replay-",
+    # Empty output folder of the doctor's air gap check.
+    "raptor-air-gap-",
     "raptor-web-browser-",
     "raptor-rr-replay-",
     "raptor-rr-verify-",

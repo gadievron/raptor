@@ -937,6 +937,8 @@ Every run folder has an `egress-summary.json`:
   downloads, by host: `connected`, `refused` and `failed`, and the bytes in both
   directions. `maybe_sandboxed` counts those that a sandboxed program could have
   made, because on macOS both use the same entry of the proxy.
+- `subfolders` names the folders in the run folder that have records of their
+  own. The counts at the top leave those out.
 
 If a record is damaged or was cut, `input_incomplete`, `unreadable_records` or
 `not_listed` says so. Connections without RAPTOR's proxy are not in the summary:

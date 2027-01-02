@@ -132,7 +132,7 @@ their query checks. Target build dependencies and LLM services need separate
 offline provisioning.
 For a fully airgapped workflow, configure local-only model providers and enforce
 host or container egress denial as well. The CodeQL flag controls CLI and pack
-acquisition; it is not a framework-wide no-egress mode.
+acquisition. For all of RAPTOR there is the [air gap mode](air-gap.md).
 
 To install only an already downloaded official bundle:
 
