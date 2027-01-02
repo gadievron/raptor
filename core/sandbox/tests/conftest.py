@@ -352,7 +352,7 @@ def _sandbox_state_guard(_process_pin_state):
         # leak the mocked value into sibling tests on Linux hosts
         # (where the cache otherwise stays at None and the function
         # short-circuits to False on platform check).
-        "_seatbelt_available_cache",
+        "_seatbelt_available_cache", "_inside_another_seatbelt",
         # raptor-gidmap-allow helper probe result + warn-once flag.
         # test_spawn_mount_ns.py::TestGidmapAllowProbe resets the cache
         # to exercise the probe; without snapshot the poisoned value

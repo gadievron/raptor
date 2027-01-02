@@ -66,6 +66,27 @@ def test_check_env_macos_seatbelt_unavailable(reset_seatbelt_cache):
     )
 
 
+@pytest.mark.parametrize("stderr, nested", [
+    (b"sandbox-exec: sandbox_apply: Operation not permitted\n", True),
+    (b"sandbox-exec: invalid profile\n", False)])
+def test_another_sandbox_is_named_as_the_reason(reset_seatbelt_cache, monkeypatch, stderr, nested):
+    import subprocess
+    from core.sandbox import probes, state
+    monkeypatch.setattr(state, "_inside_another_seatbelt", False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(probes.Path, "exists", lambda _path: True)
+    monkeypatch.setattr(probes.subprocess, "run", lambda command, **_options:
+                        subprocess.CompletedProcess(command, 71, b"", stderr))
+    assert not probes.check_seatbelt_available()
+    assert ("your own terminal" in probes.seatbelt_advice()) is nested
+    monkeypatch.undo()
+    monkeypatch.setattr(state, "_inside_another_seatbelt", nested)
+    with mock_module_attribute(_host_platform_consumer, 'sys', "platform", "darwin"), \
+         mock.patch("core.sandbox.check_seatbelt_available", return_value=False):
+        _parts, warnings = startup_init.check_env(set())
+    assert any("another sandbox" in line for line in warnings) is nested
+
+
 def test_check_env_linux_unchanged(reset_seatbelt_cache):
     """Linux branch must remain its existing behaviour — never
     invoke check_seatbelt_available, only the Linux-layer probes.

@@ -1015,13 +1015,16 @@ def check_env(unavailable_features: set) -> tuple[list, list]:
     # actually available rather than an all-or-nothing flag.
     try:
         if sys.platform == "darwin":
-            from core.sandbox import check_seatbelt_available
+            from core.sandbox import check_seatbelt_available, probes
+            from core.sandbox import state as sandbox_state
             seatbelt_ok = check_seatbelt_available()
             if seatbelt_ok:
                 parts.append("sandbox ✓ (seatbelt)")
             else:
                 parts.append("sandbox ✗")
                 warnings.append(
+                    f"Sandbox: {probes.SEATBELT_NESTED_INSTRUCTIONS}"
+                    if sandbox_state._inside_another_seatbelt else
                     "Subprocess sandboxing unavailable — sandbox-exec "
                     "smoke test failed. Verify Command Line Tools are "
                     "installed and "

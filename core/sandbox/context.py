@@ -3367,12 +3367,12 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # strict defers to its own gate below so that one abort
             # names EVERY unmet strict requirement, this one included.
             if sys.platform == "darwin":
-                from .probes import SEATBELT_FAIL_INSTRUCTIONS
+                from .probes import seatbelt_advice
                 _no_layer_reason = (
                     "seatbelt (sandbox-exec) is unavailable on this "
                     "host and macOS has no fallback network-deny layer"
                 )
-                _no_layer_fix = SEATBELT_FAIL_INSTRUCTIONS
+                _no_layer_fix = seatbelt_advice()
                 _ports_clause = (
                     " The supplied allowed_tcp_ports allowlist is "
                     "equally unenforceable (the SBPL port rules need "
@@ -6825,11 +6825,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 _mac_status = getattr(result, "_setup_status", None)
                 if _mac_status is not None and _mac_status[0] == "E":
                     from .errors import SandboxSetupError
-                    from .probes import SEATBELT_FAIL_INSTRUCTIONS
+                    from .probes import seatbelt_advice
                     msg_0 = f"sandbox seatbelt setup failed: {_mac_status[1]}"
                     _e_exc = SandboxSetupError(
                         msg_0,
-                        SEATBELT_FAIL_INSTRUCTIONS,
+                        seatbelt_advice(),
                         setup_category=_mac_status[0],
                     )
                     if _floor > _tiers.ContainmentTier.BARE:

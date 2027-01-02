@@ -135,6 +135,19 @@ Every other category means isolation itself could not engage: RAPTOR
 does not auto-degrade — if you can't fix the underlying cause,
 downgrade explicitly: `--sandbox network-only` or `--sandbox none`.
 
+### macOS: another sandbox is already running
+
+macOS cannot start RAPTOR's sandbox inside another one. If Claude Code's own
+sandbox is on, scans stop with a message that says so. Run the command in your
+own terminal:
+
+```sh
+python3 raptor.py scan --repo <path>
+```
+
+Or switch Claude Code's sandbox off with `/sandbox` and keep RAPTOR's. If your
+organisation manages that setting, use the terminal.
+
 ### Mount namespace on Ubuntu 24.04+
 
 AppArmor blocks unprivileged user namespaces by default. Both are required:

@@ -162,6 +162,18 @@ SEATBELT_FAIL_INSTRUCTIONS = (
     "(resource limits only — last resort). RAPTOR will not silently "
     "downgrade for you."
 )
+SEATBELT_NESTED_INSTRUCTIONS = (
+    "another sandbox, such as Claude Code's own, is already around this "
+    "program, and macOS cannot start RAPTOR's sandbox inside it. Run the "
+    "command in your own terminal, or switch the other sandbox off "
+    "(in Claude Code: /sandbox)."
+)
+
+
+def seatbelt_advice() -> str:
+    """Why the macOS sandbox cannot start here, and what to do."""
+    return (SEATBELT_NESTED_INSTRUCTIONS if state._inside_another_seatbelt
+            else SEATBELT_FAIL_INSTRUCTIONS)
 
 
 @functools.lru_cache(maxsize=1)
@@ -1252,10 +1264,17 @@ def check_seatbelt_available() -> bool:
                 env=RaptorConfig.get_safe_env(),
             )
             ok = (r.returncode == 0)
+            # A process that is already confined may not apply a profile.
+            state._inside_another_seatbelt = (
+                not ok and b"sandbox_apply: Operation not permitted" in (r.stderr or b""))
         except (subprocess.TimeoutExpired, OSError):
             ok = False
         state._seatbelt_available_cache = ok
-        if not ok and state.warn_once("_sandbox_unavailable_warned"):
+        if ok or not state.warn_once("_sandbox_unavailable_warned"):
+            pass
+        elif state._inside_another_seatbelt:
+            logger.warning("Sandbox: %s", SEATBELT_NESTED_INSTRUCTIONS)
+        else:
             logger.warning(
                 "Sandbox: macOS sandbox-exec smoke test FAILED — "
                 "subprocesses will run without isolation. Verify "

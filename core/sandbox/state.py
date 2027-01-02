@@ -76,6 +76,8 @@ _ptrace_available_cache = None
 # under (allow default) baseline succeeds. Set by check_seatbelt_
 # available() in probes.py. Linux hosts always cache False.
 _seatbelt_available_cache = None
+# Whether that failed because another sandbox is already around this process.
+_inside_another_seatbelt = False
 # raptor-gidmap-allow helper: None = unchecked, False = not available,
 # str = resolved absolute path to the binary (with CAP_SETGID confirmed).
 _gidmap_allow_cache = None

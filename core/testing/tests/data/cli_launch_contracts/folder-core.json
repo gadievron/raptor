@@ -436,7 +436,7 @@
     "core/sage/tests/test_understand_recall_gate.py": "ab0b39762813bac1110962f03a8385dab9ad9c46103861ea716ea701bfef02d6",
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
     "core/sandbox/tests/capability.py": "9a0459671d486de971f49a2c63b9ddb39820acb2ce9bfd7ad11432fd7edf5b9a",
-    "core/sandbox/tests/conftest.py": "fd5066ad4097dfadbb9e865a60d2ae0feb851caa8dfb71ded76edee7c1b5f39c",
+    "core/sandbox/tests/conftest.py": "06dd6335db2e587659e8277935e1faf0b99435b85d5d4829cadb8a70fcc5aebb",
     "core/sandbox/tests/direct_storage.py": "148326cf62ebc85ca943c43d9aa828e07ff82fdb34d9e1a380696b330120258a",
     "core/sandbox/tests/pipe_host.py": "b11e01696e4167a02dfe78f1b036da61af62f9614f3e71f8d3f07c2c5aff74fe",
     "core/sandbox/tests/socket_server.py": "ea1f08384fd16cb00f2a05002b4e5a0899ed867359cf10470ee7df20875130d6",
