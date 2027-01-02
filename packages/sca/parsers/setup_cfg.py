@@ -96,14 +96,51 @@ def parse(path: Path) -> list[Dependency]:
 
 
 def _split_requirement_list(value: str) -> list[str]:
-    """Split a setuptools dangling-list value into requirement lines.
+    """Split single-line lists only when each item is a separate requirement."""
+    lines = [line.strip() for line in value.splitlines() if line.strip()]
+    if "\n" in value or ";" not in value or "@" in value or "#" in value:
+        return lines
 
-    setuptools accepts newline-separated entries (the common shape)
-    and semicolon-joined single-line lists are NOT split — ``;``
-    introduces a PEP 508 environment marker, which belongs to the
-    requirement.
-    """
-    return [ln.strip() for ln in value.splitlines() if ln.strip()]
+    from .requirements import _MAX_SPEC_LEN
+
+    # Bounding the complete value also bounds each candidate below.
+    if len(value) > _MAX_SPEC_LEN:
+        return lines
+
+    from packaging.requirements import InvalidRequirement, Requirement
+
+    # A complete marker takes precedence over list syntax.
+    try:
+        Requirement(value)
+    except InvalidRequirement:
+        pass
+    except ValueError:
+        return lines
+    else:
+        return lines
+
+    parts = [part.strip() for part in value.split(";")]
+    try:
+        for index, part in enumerate(parts):
+            requirement = Requirement(part)
+            # A malformed marker such as python_version<3.11 can also
+            # parse as a package. Keep the original line for rejection.
+            if index and requirement.name in _MARKER_NAMES:
+                return lines
+    except (InvalidRequirement, ValueError):
+        return lines
+    return parts
+
+
+_MARKER_NAMES = frozenset({
+    "python_version", "python_full_version", "os_name", "os.name",
+    "sys_platform", "sys.platform", "platform_release", "platform_system",
+    "platform_version", "platform.version", "platform_machine",
+    "platform.machine", "platform_python_implementation",
+    "platform.python_implementation", "python_implementation",
+    "implementation_name", "implementation_version", "extra", "extras",
+    "dependency_groups",
+})
 
 
 __all__ = ["parse"]
