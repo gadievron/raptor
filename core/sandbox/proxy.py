@@ -100,6 +100,7 @@ Error responses:
 
 import asyncio
 import atexit
+import base64
 import contextlib
 import errno
 import ipaddress
@@ -115,6 +116,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Optional, Protocol, TypedDict, cast
+from urllib.parse import SplitResult, unquote_to_bytes, urlsplit
 
 from core.security.log_sanitisation import sanitise_for_terminal
 
@@ -1386,6 +1388,48 @@ def _ip_is_blocked(ip_str: str) -> bool:
     return False
 
 
+def _split_proxy_url(url: str) -> SplitResult:
+    """Check and split a proxy URL. No message repeats the URL or a part of its
+    login: the value may hold a password, also where a typing error hides it."""
+    try:
+        parsed = urlsplit(url)
+        # An unescaped / ? or # in the login ends the address too early: what
+        # follows, and the real host with it, would be taken for a path.
+        cut_short = "@" in parsed.path + parsed.query + parsed.fragment
+        port_is_valid = parsed.port is None or parsed.port >= 0
+    except ValueError:
+        cut_short, port_is_valid = "@" in url, False
+    if cut_short:
+        msg = (
+            "egress proxy: the proxy URL is not valid. Special characters in the "
+            "login must be percent-encoded (for example / as %2F, ? as %3F, # as "
+            "%23, @ as %40), and the port must be a number up to 65535. Correct "
+            "HTTPS_PROXY/ALL_PROXY/HTTP_PROXY."
+        )
+        raise ValueError(msg)
+    if not port_is_valid:
+        raise ValueError("egress proxy: the host or port in the proxy URL is not valid")
+    if parsed.scheme == "https":
+        msg = (
+            "egress proxy: an https:// upstream proxy URL is not "
+            "supported — the upstream leg is opened in plaintext, so "
+            "honouring it would silently downgrade the TLS you asked "
+            "for. Point HTTPS_PROXY/ALL_PROXY at an http:// CONNECT "
+            "proxy (the tunnelled traffic itself stays end-to-end "
+            "TLS), or unset the variable for direct egress."
+        )
+        raise ValueError(msg)
+    if parsed.scheme != "http":
+        msg = (
+            "egress proxy: unsupported scheme in the upstream proxy URL — "
+            "only http:// is honoured"
+        )
+        raise ValueError(msg)
+    if not parsed.hostname:
+        raise ValueError("egress proxy: no host in the upstream proxy URL")
+    return parsed
+
+
 def _parse_proxy_url(url: str | None) -> tuple | None:
     """Parse a proxy URL like `http://corp-proxy:3128` into (host, port).
 
@@ -1395,49 +1439,57 @@ def _parse_proxy_url(url: str | None) -> tuple | None:
     network where DIRECT egress is blocked but a bypass via the
     our-proxy-direct path would route around the corp proxy).
 
-    Only http:// is accepted. https:// used to be accepted here and
-    then silently DISCARDED — the upstream leg is opened with plain
-    asyncio.open_connection (no ssl=), so an operator who configured a
-    TLS proxy got their CONNECT metadata sent in plaintext to it. We
-    do not attempt TLS wrapping; the honest behaviour is to refuse at
-    parse time with an actionable message (mirroring the userinfo
-    rejection below).
+    Only http:// is accepted. The upstream leg is opened with plain
+    asyncio.open_connection (no ssl=), so a TLS proxy would get the CONNECT
+    metadata in plaintext. The honest behaviour is to refuse at parse time
+    with an actionable message.
+
+    The result never holds a login: see :func:`_parse_proxy_login`.
     """
     if not url:
         return None
-    from urllib.parse import urlparse
-    parsed = urlparse(url)
-    if parsed.scheme == "https":
-        msg = (
-            f"egress proxy: https:// upstream proxy URL {url!r} is not "
-            f"supported — the upstream leg is opened in plaintext, so "
-            f"honouring it would silently downgrade the TLS you asked "
-            f"for. Point HTTPS_PROXY/ALL_PROXY at an http:// CONNECT "
-            f"proxy (the tunnelled traffic itself stays end-to-end "
-            f"TLS), or unset the variable for direct egress."
-        )
-        raise ValueError(msg)
-    if parsed.scheme != "http":
-        msg = (
-            f"egress proxy: unsupported upstream scheme in {url!r} — "
-            f"only http:// is honoured"
-        )
-        raise ValueError(msg)
-    if not parsed.hostname:
-        msg = f"egress proxy: no host in upstream URL {url!r}"
-        raise ValueError(msg)
-    port = parsed.port or 80
-    # Userinfo (auth) not supported yet — most corporate proxies that
-    # require auth use Kerberos/SPNEGO or NTLM which need more than an
-    # env-var password anyway. If this becomes a real need, add a
-    # Proxy-Authorization header here.
-    if parsed.username or parsed.password:
-        msg = (
-            "egress proxy: auth in upstream URL not supported; "
-            "configure proxy-side auth or file a feature request"
-        )
-        raise ValueError(msg)
-    return (parsed.hostname, port)
+    parsed = _split_proxy_url(url)
+    return (parsed.hostname, parsed.port or 80)
+
+
+def _parse_proxy_login(url: str | None) -> bytes | None:
+    """The Proxy-Authorization value for a login in the proxy URL, or None.
+
+    Basic is the only scheme that a URL can express. Kerberos and NTLM proxies
+    need a local helper proxy.
+    """
+    if not url:
+        return None
+    parsed = _split_proxy_url(url)
+    if not parsed.username and not parsed.password:
+        return None
+    user = unquote_to_bytes(os.fsencode(parsed.username or ""))
+    password = unquote_to_bytes(os.fsencode(parsed.password or ""))
+    if b":" in user:
+        raise ValueError("egress proxy: the user name in the proxy URL contains a colon")
+    return b"Basic " + base64.b64encode(user + b":" + password)
+
+
+def _operator_proxy_url() -> str | None:
+    """The user's own proxy, from the first variable that is set."""
+    from core.security.env_sanitisation import normalise_proxy_url
+    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy",
+                 "HTTP_PROXY", "http_proxy"):
+        if os.environ.get(name):
+            return normalise_proxy_url(os.environ[name]) or None
+    return None
+
+
+def operator_proxy_for(host: str) -> tuple | None:
+    """(host, port) of the user's proxy on the way to ``host``, None without one.
+
+    Raises ValueError for an address that the egress proxy would refuse. The
+    message is safe to print.
+    """
+    no_proxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy")
+    if _host_in_no_proxy(host, _parse_no_proxy(no_proxy)):
+        return None
+    return _parse_proxy_url(_operator_proxy_url())
 
 
 def _parse_no_proxy(value: str | None) -> list:
@@ -1900,6 +1952,9 @@ class EgressProxy:
         # upstream host is trusted to resolve to any IP (private
         # corporate addresses are expected), unlike target hostnames.
         self._upstream: tuple | None = _parse_proxy_url(upstream_proxy)
+        # Only for the request to the upstream itself. Never log it, never add
+        # it to an event and never hand it to a child.
+        self._upstream_login: bytes | None = _parse_proxy_login(upstream_proxy)
         # Budget for the upstream-proxy leg: TCP connect to the
         # corporate proxy plus the CONNECT negotiation round-trip.
         # Slow, authenticated, or loaded corporate proxies can
@@ -4352,13 +4407,20 @@ class EgressProxy:
 
             try:
                 up_reader, up_writer = await negotiate_connect(
-                    connect, host, port, self._upstream_handshake_timeout)
+                    connect, host, port, self._upstream_handshake_timeout,
+                    login=self._upstream_login)
             except (OSError, asyncio.TimeoutError) as exc:
                 # Stable failure classes/reasons; raw upstream response
                 # text never reaches the terminal or the event payload.
                 reason = str(exc) if isinstance(exc, UpstreamConnectError) else type(exc).__name__
                 logger.warning(
                     "egress proxy: upstream CONNECT negotiation failed (%s)", reason)
+                if getattr(exc, "status", None) == 407:
+                    logger.warning(
+                        "egress proxy: your network's proxy did not accept the login in "
+                        "the proxy URL. Check HTTPS_PROXY/ALL_PROXY/HTTP_PROXY." if self._upstream_login else
+                        "egress proxy: your network's proxy asks for a login. Add it to "
+                        "HTTPS_PROXY as http://user:password@host:port.")
                 event.update(
                     result="upstream_failed",
                     reason=f"upstream CONNECT handshake: {reason}",
@@ -5042,17 +5104,7 @@ def get_proxy(
             # HTTP_PROXY-only or ALL_PROXY-only host is still a
             # mandatory-proxy host, and every value here is an HTTP
             # CONNECT-capable proxy URL usable for our tunnels.
-            upstream = (_os.environ.get("HTTPS_PROXY")
-                        or _os.environ.get("https_proxy")
-                        or _os.environ.get("ALL_PROXY")
-                        or _os.environ.get("all_proxy")
-                        or _os.environ.get("HTTP_PROXY")
-                        or _os.environ.get("http_proxy"))
-            if upstream:
-                from core.security.env_sanitisation import (
-                    normalise_proxy_url,
-                )
-                upstream = normalise_proxy_url(upstream) or None
+            upstream = _operator_proxy_url()
             no_proxy = (_os.environ.get("NO_PROXY")
                         or _os.environ.get("no_proxy"))
             # bool(env_var) treats any non-empty string as truthy,
@@ -5085,8 +5137,10 @@ def get_proxy(
                 if upstream:
                     with contextlib.suppress(OSError, ValueError):
                         logger.info(
-                            "egress proxy: tunnelling via upstream %s (no_proxy=%s)",
-                            upstream, no_proxy or 'none')
+                            "egress proxy: tunnelling via upstream %s:%s%s (no_proxy=%s)",
+                            *(candidate._upstream or ("?", "?")),
+                            " with a login" if candidate._upstream_login else "",
+                            no_proxy or 'none')
                 if candidate._stopping or not candidate.is_alive():
                     raise RuntimeError(
                         'egress proxy stopped during activation; retry acquisition')

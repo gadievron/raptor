@@ -877,6 +877,18 @@ otherwise working. A complete HTTP/1.0 or HTTP/1.1 200 response head is
 required before the client receives success. Incomplete, malformed or
 over-budget responses produce a 502 and an `upstream_failed` event.
 
+If the proxy needs a login, put it in the address:
+
+```sh
+export HTTPS_PROXY=http://user:password@proxy.example:3128
+```
+
+Write special characters percent-encoded, for example `/` as `%2F` and `@` as
+`%40`. RAPTOR sends the login to that proxy only (`Basic`, over the unencrypted
+connection that an `http://` proxy address stands for). Sandboxed programs that
+use RAPTOR's proxy or have no network do not get it. Proxies that ask for
+Kerberos or NTLM need a local helper proxy.
+
 ### Proxy events
 
 Every CONNECT attempt is recorded and persisted to

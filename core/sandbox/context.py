@@ -5471,8 +5471,18 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # injection). Applied whether the caller supplied env= or not;
         # if they did, we still override the proxy vars so proxy mode
         # stays coherent.
+        # ALL_PROXY goes altogether: the overrides do not replace it. Other
+        # names (PIP_PROXY, npm_config_proxy) go if they hold a login.
         if proxy_env_overrides:
-            kwargs["env"] = {**kwargs["env"], **proxy_env_overrides}
+            kwargs["env"] = {
+                name: value for name, value in kwargs["env"].items()
+                if name.upper() != "ALL_PROXY"
+                and not (name.upper().endswith("_PROXY") and "@" in str(value))
+            } | proxy_env_overrides
+        elif block_network and not allowed_tcp_ports and not effectively_disabled:
+            # Without a network the login of a proxy has no use.
+            kwargs["env"] = {name: value for name, value in kwargs["env"].items()
+                             if not (name.upper().endswith("_PROXY") and "@" in str(value))}
 
         # Fake-HOME env injection — overrides HOME/XDG_*_HOME to point
         # at the per-sandbox empty dir. Same precedence rule as proxy:

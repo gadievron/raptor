@@ -17,6 +17,8 @@ _FIELD_TOKEN = frozenset(b"!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZab
 class UpstreamConnectError(OSError):
     """An incomplete, malformed, rejected or over-budget response head."""
 
+    status: int | None = None
+
 
 def _text_bytes_valid(value: bytes) -> bool:
     return all(byte == 9 or byte >= 32 and byte != 127 for byte in value)
@@ -42,7 +44,9 @@ def _check_status(line: bytes) -> None:
         raise UpstreamConnectError("malformed upstream status line")
     status = int(parts[1])
     if status != 200:
-        raise UpstreamConnectError(f"upstream returned HTTP status {status}")
+        error = UpstreamConnectError(f"upstream returned HTTP status {status}")
+        error.status = status
+        raise error
 
 
 def _check_header(line: bytes) -> None:
@@ -52,16 +56,23 @@ def _check_header(line: bytes) -> None:
         raise UpstreamConnectError("malformed upstream response header")
 
 
-async def negotiate_connect(connect, host: str, port: int, timeout: float):
+async def negotiate_connect(connect, host: str, port: int, timeout: float, *,
+                            login: bytes | None = None):
     """Connect, write and read one bounded response under one deadline.
 
     ``connect`` must register returned streams with the enclosing tunnel's
     owner before returning. Cancellation and every failure retain that
     caller-owned cleanup path. Ignore CONNECT response body-framing fields;
     bytes after the empty header line belong to the tunnel unchanged.
+
+    ``login`` is the Proxy-Authorization value for this upstream. It goes into
+    the request and into nothing else.
     """
     authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-    request = (f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n").encode("latin-1")
+    request = (f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n").encode("latin-1")
+    if login is not None:
+        request += b"Proxy-Authorization: " + login + b"\r\n"
+    request += b"\r\n"
     phase = "proxy connect"
     try:
         async with asyncio.timeout(timeout):

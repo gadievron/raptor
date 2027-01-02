@@ -134,9 +134,7 @@ def test_the_login_of_the_users_proxy_is_kept(with_model, serve, names, user_env
     port, target = serve()
     proxy_port, proxy = serve()
     user_env.setenv("HTTP_PROXY", f"http://ann:pass@127.0.0.1:{proxy_port}")
-    # RAPTOR sends no model requests through a proxy with a login.
-    with pytest.raises(ValueError, match="auth in upstream URL not supported"):
-        with_model()
+    assert "ann" not in with_model()
     assert _client(port).get("/page").status_code == 200
     (path, headers), = proxy
     assert path == f"http://site.example:{port}/page"

@@ -6,14 +6,17 @@ upstream leg is opened with plain asyncio.open_connection (no ssl=),
 so an operator who pointed HTTPS_PROXY at a TLS proxy had their
 CONNECT metadata sent in plaintext to it (silent downgrade of
 operator intent). No TLS wrapping is attempted; refusal is fail-fast
-and actionable, mirroring the existing userinfo rejection.
+and actionable. A login in the URL is parsed apart from the address, and no
+message repeats it.
 """
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 
-from core.sandbox.proxy import _parse_proxy_url
+from core.sandbox.proxy import _parse_proxy_login, _parse_proxy_url
 
 
 class TestHttpsUpstreamRejected:
@@ -61,6 +64,66 @@ class TestHttpUpstreamStillAccepted:
         with pytest.raises(ValueError, match="scheme"):
             _parse_proxy_url("socks5://corp-proxy.example:1080")
 
-    def test_userinfo_still_rejected(self):
-        with pytest.raises(ValueError, match="auth"):
-            _parse_proxy_url("http://user:pw@corp-proxy.example:3128")
+
+def _basic(text: bytes) -> bytes:
+    return b"Basic " + base64.b64encode(text)
+
+
+@pytest.mark.parametrize("login, expected", [
+    ("ann:pass", _basic(b"ann:pass")),
+    ("ann", _basic(b"ann:")),
+    ("ann:", _basic(b"ann:")),
+    (":pass", _basic(b":pass")),
+    ("ann:p%40ss%2Fw%3Ard%25", _basic(b"ann:p@ss/w:rd%")),
+    ("ann:a:b", _basic(b"ann:a:b")),
+    ("ann:p%C3%A4ss", _basic("ann:p\u00e4ss".encode())),
+    ("ann:\udcff", _basic(b"ann:\xff")),
+    ("ann:x%0D%0AX-Other:%20y", _basic(b"ann:x\r\nX-Other: y")),
+])
+def test_login_is_kept_apart_from_the_address(login, expected):
+    url = f"http://{login}@corp-proxy.example:3128"
+    assert _parse_proxy_url(url) == ("corp-proxy.example", 3128)
+    value = _parse_proxy_login(url)
+    assert value == expected and b"\r" not in value and b"\n" not in value
+
+
+@pytest.mark.parametrize("url", [None, "", "http://corp-proxy.example:3128"])
+def test_no_login(url):
+    assert _parse_proxy_login(url) is None
+
+
+@pytest.mark.parametrize("url", [
+    "https://ann:SECRET@corp-proxy.example:3128",
+    "socks5h://ann:SECRET@corp-proxy.example:1080",
+    "ann:SECRET@corp-proxy.example:3128",
+    "http://ann:SECRET@:3128",
+    "http://ann:SECRET@corp-proxy.example:port",
+    "http://ann:SECRET@corp-proxy.example:99999",
+    "http://ann:SECRET@[corp-proxy.example",
+    "http://ann:SECRET/more@corp-proxy.example:3128",
+    "http://ann:12/SECRET@corp-proxy.example:3128",
+    "http://ann:12?SECRET@corp-proxy.example:3128",
+    "http://ann:SECRET#more@corp-proxy.example:3128",
+    "http://an%3An:SECRET@corp-proxy.example:3128",
+])
+def test_no_refusal_shows_the_login(url):
+    with pytest.raises(ValueError, match="egress proxy") as refused:
+        _parse_proxy_login(url)
+    error = refused.value
+    assert error.__cause__ is None and error.__context__ is None
+    assert "SECRET" not in str(error) and "ann" not in str(error)
+
+
+def test_a_character_that_ends_the_address_is_named():
+    with pytest.raises(ValueError, match="percent-encoded"):
+        _parse_proxy_url("http://ann:12/34@corp-proxy.example:3128")
+
+
+def test_a_bad_port_is_named():
+    with pytest.raises(ValueError, match="the port must be a number"):
+        _parse_proxy_url("http://ann:word@corp-proxy.example:99999")
+
+
+@pytest.mark.parametrize("login", ["", ":"])
+def test_an_empty_login_is_none(login):
+    assert _parse_proxy_login(f"http://{login}@corp-proxy.example:3128") is None
