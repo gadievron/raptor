@@ -181,11 +181,11 @@ The launcher preserves the child command's exit code. Code **0** normally
 means successful completion, not an absence of findings. Codes depend on the
 mode: **1** can mean a command failure or an SCA threshold violation; **2**
 can mean invalid arguments or a launcher-internal failure; **3** denotes a
-sandbox-engagement failure; static analysis uses **4** when no Semgrep rule pack
-gave a usable result, or — in offline mode (`RAPTOR_SEMGREP_OFFLINE`) — when any
-rule pack is missing, damaged or fails. In the second case the scan has saved the
-results of the other rules, and `execution_status` in `scan_metrics.json` is
-`partial`, not `error`. Code **130** signals SIGINT (Ctrl-C).
+sandbox-engagement failure; `scan` uses **4** when a planned Semgrep rule pack
+failed, was missing or damaged, or could not be fetched. If other packs finished,
+their results are saved and `execution_status` in `scan_metrics.json` is
+`partial`. If no pack gave a usable result, it is `error`. Code **130** signals
+SIGINT (Ctrl-C).
 
 Consult the mode's reference when interpreting a nonzero code.
 

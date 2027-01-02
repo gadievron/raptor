@@ -830,7 +830,7 @@ def test_scan_metrics_follow_committed_report_or_raw_fallback(
                                      '--no-graduated-rules'])
     with pytest.raises(SystemExit) as exit_info:
         _scanner_mod.main()
-    expected_exit = 4 if failed_count == 2 or (offline and failed_count) else 0
+    expected_exit = 4 if failed_count or dropped else 0
     assert exit_info.value.code == expected_exit
     metrics = json.loads((out / 'scan_metrics.json').read_text())
     # The result files name no files here, unless another tool or a stage does.

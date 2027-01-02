@@ -204,7 +204,8 @@ class Ctx:
 
     def run(self, name: str, argv: list[str], *, env: dict[str, str],
             timeout: int | None = None, cwd: Path | None = None,
-            check: bool = True) -> subprocess.CompletedProcess:
+            check: bool = True, scan_out: Path | None = None) -> subprocess.CompletedProcess:
+        """Run *argv*. *scan_out* is the output folder of a scan, which may lack some rule packs."""
         log = self.logs / f"{name}.log"
         with open(log, "ab") as fh:
             fh.write(("\n$ " + " ".join(argv) + "\n").encode())
@@ -221,7 +222,8 @@ class Ctx:
                     f"timed out after {timeout or self.args.timeout}s "
                     f"(log: {log})"
                 ) from None
-        if check and proc.returncode != 0:
+        if check and proc.returncode != 0 and not (
+                proc.returncode == 4 and scan_out and _scan_has_results(scan_out)):
             tail = _tail(log)
             raise AssertionError(
                 f"exit {proc.returncode} (log: {log})\n{tail}"
@@ -535,6 +537,13 @@ def case_describe(ctx: Ctx) -> None:
     assert proc.returncode == 0
 
 
+def _scan_has_results(out: Path) -> bool:
+    """Whether a scan that ended with 4 lacked only some of its rule packs."""
+    from core.json import load_json
+    metrics = load_json(out / "scan_metrics.json")
+    return isinstance(metrics, dict) and metrics.get("execution_status") == "partial"
+
+
 def case_scan_semgrep(ctx: Ctx) -> None:
     _require("semgrep")
     out = ctx.out_dir("scan")
@@ -545,7 +554,7 @@ def case_scan_semgrep(ctx: Ctx) -> None:
         # fixture; two targeted groups keep wallclock bounded while
         # still proving the semgrep + cocci + SARIF plumbing.
         "--policy-groups", "secrets,injection",
-    ], env=ctx.env_t0(), timeout=900)
+    ], env=ctx.env_t0(), timeout=900, scan_out=out)
     combined = out / "combined.sarif"
     assert combined.is_file(), f"no combined.sarif under {out}"
     data = json.loads(combined.read_text())
@@ -568,7 +577,7 @@ def case_scan_stage_overlap(ctx: Ctx) -> None:
         sys.executable, "raptor.py", "scan",
         "--repo", str(ctx.fixture), "--out", str(out), "--codeql",
         "--policy-groups", "secrets",
-    ], env=ctx.env_t0(), timeout=900)
+    ], env=ctx.env_t0(), timeout=900, scan_out=out)
     log = ctx.log_text("scan-stage-overlap")
     assert "running concurrently" in log, "concurrency banner missing"
     assert "CodeQL stage finished" in log, "stage join line missing"
@@ -593,7 +602,7 @@ def case_scan_policy_groups(ctx: Ctx) -> None:
         "--policy-groups", "secrets",
         "--no-codeql", "--no-cocci", "--show-suppressed",
         "--exclude-dir", "native/*",
-    ], env=ctx.env_t0(), timeout=900)
+    ], env=ctx.env_t0(), timeout=900, scan_out=out)
 
 
 def case_codeql_scan_only(ctx: Ctx) -> None:
@@ -1262,7 +1271,7 @@ def case_scan_extra_config(ctx: Ctx) -> None:
         "--policy-groups", "secrets",
         "--no-codeql", "--no-cocci",
         "--extra-config", str(rule),
-    ], env=ctx.env_t0(), timeout=900)
+    ], env=ctx.env_t0(), timeout=900, scan_out=out)
     combined = out / "combined.sarif"
     assert combined.is_file()
     assert "selftest-extra-system" in combined.read_text(), (
@@ -1745,7 +1754,7 @@ def case_flag_matrix(ctx: Ctx) -> None:
          [sys.executable, "raptor.py", "scan", "--repo", fx,
           "--out", str(base / "scan"), "--policy-groups", "secrets",
           "--no-codeql", "--no-cocci"],
-         (0,), None, base / "scan" / "combined.sarif", False, 600),
+         (0, 4), None, base / "scan" / "combined.sarif", False, 600),
         ("agentic-sequential",
          [*agentic_common, "--out", str(base / "ag-seq"), "--sequential"],
          (0, 1), None, None, False, 600),

@@ -4932,14 +4932,14 @@ def main() -> None:
             logger.debug("Analysis-gap summary failed (non-fatal): %s", e)
 
         # Exit policy is independent of retained findings and coverage. Partial
-        # scans keep the existing exit policy but must not advertise success.
-        # An offline scan exits with 4 also when it has results but lacked rule
-        # packs; execution_status tells the two apart.
+        # scans must not advertise success. A scan that has results but lacked
+        # rule packs exits with 4, as one without any result does;
+        # execution_status tells the two apart. Other gaps do not change the code.
         from core.reporting.scan_coverage import scan_execution_status
         from core.reporting.unscanned import nothing_to_scan
         nothing = nothing_to_scan(metrics)
-        lacked_packs = RaptorConfig.SEMGREP_OFFLINE and (
-            bool(semgrep_failed) or (bool(_offline_packs_left_out) and not nothing))
+        lacked_packs = bool(semgrep_failed) or (
+            bool(_offline_packs_left_out or _dropped_registry_packs) and not nothing)
         exit_code = 4 if all_semgrep_failed or lacked_packs else 0
         metrics["execution_status"] = ("error" if all_semgrep_failed
                                        else NOT_APPLICABLE if nothing and not exit_code else "ok")
@@ -5075,8 +5075,8 @@ def main() -> None:
         except Exception as _e:
             logger.debug("summarize_and_write at end of scanner.py: "
                          "%s", _e, exc_info=True)
-        # ``all_semgrep_failed`` set above when every dispatched
-        # semgrep pack failed (CI-gate signal — exit 4 distinct from
+        # Exit 4 when a planned semgrep pack gave no result (CI-gate
+        # signal, distinct from
         # the sandbox-engagement-failure exit code which is reserved
         # for the SandboxSetupError path at __main__).
         sys.exit(exit_code)

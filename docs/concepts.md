@@ -399,18 +399,17 @@ goes on with the other packs and RAPTOR's own rules. It names the packs that it
 left out, with the commands that add them, on screen and in the report. Such a
 scan is not complete, so no findings does not mean that the project is clean:
 
-- `/scan` saves its results, marks them as partial and exits with code 4. It does
-  the same if a rule pack fails during an offline scan. If no rule pack gave a
-  usable result, the exit code is also 4, but the scan is recorded as failed. To
-  tell the two apart, read `execution_status` in `scan_metrics.json`: `partial`
-  or `error`.
+- `/scan` saves its results, marks them as partial and exits with code 4, as
+  every scan does that lacks a planned rule pack. See
+  [Missing or Failed Rule Packs](static-analysis.md#missing-or-failed-rule-packs).
 - `/agentic` uses the findings, reports NOT COMPLETE and names the gaps.
 
 Local rule scans use
 network denial, with metrics and version checks disabled. Apply this environment
 setting in the shell that launches RAPTOR. It controls Semgrep acquisition and
 execution; it is not a framework-wide airgap switch. Without this setting, the
-existing connected behavior can drop unreachable registry packs with a warning.
+scan goes on without registry packs that it cannot fetch, and also exits with
+code 4.
 
 For CodeQL, use the [offline preparation and import workflow](codeql.md#airgapped-setup)
 to transfer the pinned CLI bundle and dependencies for the selected shipped

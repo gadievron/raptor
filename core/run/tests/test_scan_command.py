@@ -15,9 +15,9 @@ from core.run.tests.test_scanner_failures_end_to_end import _REPO, lab  # noqa: 
 pytestmark = pytest.mark.wall_budget(60)  # A whole real scan takes seconds, and more on a busy runner.
 
 
-def _scan(lab, *options):  # noqa: F811
+def _scan(lab, *options, expected=0):  # noqa: F811
     code, _out, err = lab.run("scan", "--policy_groups", "secrets", *options)
-    assert code == 0, err[-3000:]
+    assert code == expected, err[-3000:]
     results = [row for run in lab.json("combined.sarif")["runs"] for row in run["results"]]
     return {row["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for row in results}, err
 
@@ -26,7 +26,7 @@ def test_a_scan_without_network_names_the_missing_rule_packs(lab):  # noqa: F811
     lab.install("found", None)
     lab.env.update(HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9")
 
-    files, err = _scan(lab)
+    files, err = _scan(lab, expected=4)
 
     assert files == {"app.py"}  # from the rules that RAPTOR brings along
     metrics = lab.json("scan_metrics.json")

@@ -55,6 +55,8 @@ _SEMGREPS = {
     "processor time of the core": "printf 'Error while matching: Semgrep encountered an internal error: no JSON.\\n"
                                   "semgrep-core exit code: -%d\\n--- end semgrep-core stderr ---\\n"
                                   "An error occurred while invoking the Semgrep engine.\\n' >&2\nexit 2" % signal.SIGXCPU,
+    "one pack fails": "case \"$*\" in *trailofbits*) echo 'the rules are damaged' >&2; exit 2;; esac\n"
+                      f"cat <<'X'\n{_FOUND % ('Semgrep OSS', _GOOD, _ROW % 'app.py')}\nX",
     "empty": "exit 0",
     "slow": "touch \"$HOME/started\" 2>/dev/null; sleep 100",
 }
@@ -305,6 +307,44 @@ def test_a_scan_that_cannot_start_semgrep_fails(lab, options):
     assert "rule packs failed" in err
     assert "File exists" in lab.record["extra"]["error"]
     assert lab.json("scan_metrics.json")["execution_status"] == "error"
+
+
+def _expect_partial_scan(lab, code, err, said):
+    assert code == 4, err[-3000:]
+    metrics = lab.json("scan_metrics.json")
+    assert (metrics["execution_status"], metrics["semgrep_all_failed"]) == ("partial", False)
+    assert metrics["total_findings"] > 0
+    last_lines = err.split("The scan ran, but it is NOT COMPLETE (exit code 4).")[1]
+    for text in (last_lines, lab.record["extra"]["missing_coverage"], (lab.out / "scan-report.md").read_text()):
+        assert said in text
+    assert "What to do: " in last_lines and str(lab.out) in last_lines
+    assert "The run failed" not in err
+    assert (lab.record["status"], lab.record["extra"]["execution_status"]) == ("completed", "partial")
+
+
+@pytest.mark.wall_budget(60)  # A whole real scan takes seconds, and more on a busy runner.
+def test_a_scan_in_which_one_rule_pack_fails_is_partial(lab):
+    lab.install("one pack fails", None)
+    code, _out, err = lab.run("scan")
+    _expect_partial_scan(lab, code, err, "1 Semgrep rule pack failed: semgrep_trailofbits")
+
+
+@pytest.mark.slow
+def test_a_scan_that_cannot_fetch_rule_packs_is_partial(lab):
+    lab.install("found", None)
+    lab.env["HTTPS_PROXY"] = lab.env["HTTP_PROXY"] = "http://127.0.0.1:9"
+    code, _out, err = lab.run("scan")
+    _expect_partial_scan(lab, code, err, "semgrep.dev could not be reached")
+
+
+@pytest.mark.slow
+def test_an_agentic_run_uses_the_findings_when_one_rule_pack_fails(lab):
+    lab.install("one pack fails", "found")
+    code, out, err = lab.agentic()
+    assert code == 0, err[-3000:]
+    assert "NOT COMPLETE" in out
+    assert "     Semgrep: at least " in out
+    assert "1 Semgrep rule pack failed: " in lab.record["extra"]["missing_coverage"]
 
 
 def _packs_a_python_scan_lacks():

@@ -413,8 +413,8 @@ def _prepare_file_list(target: Path, out_dir: Path) -> None:
     logger.debug("Inventory checklist built: %s", out_dir / "checklist.json")
 
 
-def _offline_scan_is_partial(rc: int | None, metrics_file: Path) -> bool:
-    """Exit code 4 also stands for an offline scan that lacked rule packs but has results; its record says which."""
+def _scan_has_results(rc: int | None, metrics_file: Path) -> bool:
+    """Exit code 4 also stands for a scan that lacked rule packs but has results; its record says which."""
     metrics = load_json(metrics_file) if rc == 4 else None
     return isinstance(metrics, dict) and metrics.get("execution_status") == "partial"
 
@@ -464,7 +464,7 @@ def _semgrep_failure(rc: int, stderr: str | None, metrics_file: Path) -> tuple[s
     """(one sentence, next step) about a Semgrep scan that gave no result.
 
     The scanner uses exit code 4 when no rule pack gave a usable result. (For
-    an offline scan with usable results, see :func:`_offline_scan_is_partial`.)
+    a scan with usable results, see :func:`_scan_has_results`.)
     Any other code means that the scanner itself broke off.
     """
     if rc == 4:
@@ -4861,7 +4861,7 @@ def main() -> int:
                 "RAPTOR will not silently downgrade.",
             )
 
-        if rc == 0 or _offline_scan_is_partial(rc, out_dir / "scan" / "scan_metrics.json"):
+        if rc == 0 or _scan_has_results(rc, out_dir / "scan" / "scan_metrics.json"):
             # The scanner now writes into the run dir's scan/ subdir (--out
             # above), so its outputs — combined.sarif, scan_metrics.json, and
             # the coverage records — are first-class run artifacts. No transient

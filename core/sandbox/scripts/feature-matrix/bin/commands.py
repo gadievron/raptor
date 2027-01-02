@@ -111,8 +111,12 @@ class Commands:
 
     def scan(self) -> str:
         code, text, out = self.run("scan", "--policy_groups", "secrets")
-        expect(code == 0, f"scan ended with {code}")
+        # The image has no way to the rule packs, and a scan without them says so.
+        due = 4 if self.engine.startswith("image") else 0
+        expect(code == due, f"scan ended with {code}, not {due}")
         metrics = json.loads((out / "scan_metrics.json").read_text())
+        status = metrics["execution_status"]
+        expect(not due or status == "partial", f"scan calls itself {status}, not partial")
         expect(metrics["total_findings"] == 1, f"scan reports {metrics['total_findings']} findings, not 1")
         expect(metrics["semgrep_failed_packs"] == [], f"rule packs failed: {metrics['semgrep_failed_packs']}")
         weaker = "without namespace isolation" in text

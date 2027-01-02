@@ -91,7 +91,9 @@ def assert_ran(done, command=None):
         assert done.returncode == 1, done.stderr
         assert "Interrupted by environment fault (model attempt" in done.stderr
     else:
-        assert done.returncode == 0, done.stderr
+        # Code 4: a complete run that could not fetch its rule packs from semgrep.dev.
+        assert done.returncode == 0 or done.returncode == 4 and "NOT COMPLETE" in (
+            done.stdout + done.stderr), done.stderr
 
 
 @contextmanager

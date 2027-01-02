@@ -823,15 +823,25 @@ Timeouts reduce coverage. Consult execution diagnostics before treating an
 empty report as a completed scan.
 
 
+### Missing or Failed Rule Packs
+
+If a planned Semgrep rule pack fails, is missing or cannot be fetched, `/scan`
+exits with code 4. The results of the other packs are saved, the scan is marked
+as partial, and the summary names the packs and what to do next. If no pack gave
+a usable result, the exit code is also 4, but the scan is recorded as failed. To
+tell the two apart, read `execution_status` in `scan_metrics.json`: `partial` or
+`error`. A scan that is incomplete for another reason, such as a file that was
+not fully analysed, exits with code 0 and is marked as partial, too.
+
+`/agentic` continues with the findings of the packs that finished and reports
+NOT COMPLETE.
+
+
 ### Sandbox Failures
 
 A sandbox setup failure aborts the scan rather than continuing without the
-requested isolation. See [sandbox troubleshooting](sandbox.md#troubleshooting).
-
-If no Semgrep pack gives a usable result, because every one of them failed or
-there was none to run, the command exits with code 4. Sandbox engagement
-failure uses exit code 3. Other incomplete scans can retain the
-existing exit-code behavior; check the saved execution status as well.
+requested isolation, with exit code 3. See
+[sandbox troubleshooting](sandbox.md#troubleshooting).
 
 
 ### Parallel Execution

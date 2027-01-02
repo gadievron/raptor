@@ -29,6 +29,11 @@ You are helping the user run RAPTOR's autonomous security scanning on a code rep
    - Link the full report for detail and suggest `/validate` when appropriate.
    - `--no-report` disables full report files, not the quick summary or SARIF.
 
+   - Exit code 4 means that Semgrep rule packs gave no result. If
+     `execution_status` in `scan_metrics.json` is `partial`, the findings of the
+     other packs are usable: present them, and say which packs are missing and
+     what the summary advises. If it is `error`, the scan failed.
+
 5. **Help fix issues**: Offer to:
    - Apply the generated patches
    - Explain how to fix vulnerabilities manually

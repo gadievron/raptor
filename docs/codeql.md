@@ -497,9 +497,9 @@ Its `execution_status` is `ok`, `partial` or `error`. A scan is `partial`
 when it has no results for one of its languages, or when an enabled IRIS or
 curated query pass failed. `missing_coverage` says what is missing;
 `lost_languages` and `failed_passes` list it. The summary says
-`Outcome: partial`, and `.raptor-run.json` records the status. As with
-`/scan`, a partial scan completes and exits with status 0, so check
-`execution_status` in automation. The other findings are kept.
+`Outcome: partial`, and `.raptor-run.json` records the status. A
+partial scan completes and exits with status 0, so check `execution_status` in
+automation. The other findings are kept.
 
 The summary also names source files that CodeQL has not read, and
 `files-not-scanned.txt` in the output folder lists them all. This does not make
