@@ -208,12 +208,12 @@ def _qualnames(tree, *, functions=None) -> dict:
 # always overrides it. This is not a file/function exclusion.
 NON_REVIEW_LOCAL_ROLES = {
     ("core/audit/knowledge_runtime.py", "_original_caller_close_definition",
-     "f46e17ff23a27bd8", "primary"):
+     "c144d18a06e906aa", "primary"):
         "Factory pass sees only close's primary: None or the directly caught "
         "BaseException, used only for cleanup/traceback/raise precedence. "
         "Whole factory AST is pinned; no review_result lineage exists.",
     ("core/audit/knowledge_runtime.py", "_original_caller_close_definition.<locals>.close",
-     "bdfd984af8d5957b", "primary"):
+     "0ded0c2c255ea300", "primary"):
         "The same exception-only local in the independent nested-function pass. "
         "Later for-error cleanup reuse is not review data; whole close AST is pinned. "
         "Any edit invalidates the role and explicit review lineage overrides it.",

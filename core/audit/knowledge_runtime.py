@@ -4401,7 +4401,7 @@ def _original_caller_close_definition():
                         # The live state is descriptive, never cleanup
                         # authority. Do not overwrite a foreign value/key while
                         # locked: its finalizer/equality could execute here.
-                        if (type(pin[1]) is dict and len(pin[1]) <= 16
+                        if (type(pin[1]) is dict and len(pin[1]) <= 17  # len(_SESSION_KEYS)
                                 and (not [_k for _k in list(dict.keys(pin[1])) if type(_k) is not str])
                                 and type(dict.get(pin[1],'closed')) is bool):
                             dict.__setitem__(pin[1],'closed',True)
