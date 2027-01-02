@@ -26,7 +26,7 @@ TIERS = [
 ]
 
 
-def dependency(ecosystem="PyPI", name="fixture"):
+def _dependency(ecosystem="PyPI", name="fixture"):
     return Dependency(ecosystem=ecosystem, name=name, version="1.0", declared_in=Path("manifest"),
         scope="main", is_lockfile=False, pin_style=PinStyle.EXACT, direct=True,
         purl="pkg:generic/fixture@1.0", parser_confidence=Confidence("high"))
@@ -79,7 +79,7 @@ def owned(tmp_path, monkeypatch, _owned_reachability_keepalive):
 
 def invoke(owned, module, tier, ecosystem, *, inventory=None, verdict="imported", symbols=True):
     mod = importlib.import_module(f"packages.sca.reachability.{module}_function_level")
-    dep = dependency(ecosystem)
+    dep = _dependency(ecosystem)
     original = Reachability(verdict, Confidence("high"), ["module import"])
     output = {dep.key(): original}
     kwargs = {f"{tier}_symbol_map": {dep.key(): ["fixture.call"]} if symbols else {}}
@@ -173,7 +173,7 @@ def test_keepalive_setup_failure_drops_reservation(owned, monkeypatch, module, t
 
 
 def scan_inputs():
-    deps = [dependency("PyPI", "requests"), dependency("npm", "lodash")]
+    deps = [_dependency("PyPI", "requests"), _dependency("npm", "lodash")]
     advisory = Advisory(osv_id="FIXTURE", aliases=[], summary="", details="", affected=[],
         severity=None, fixed_versions=[], references=[],
         ecosystem_specific={"imports": [{"path": "fixture", "symbols": ["call"]}]})
