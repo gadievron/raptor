@@ -288,8 +288,10 @@ def refresh_installed_records(records: list[Path], changed: set[Path]) -> None:
             raise ValueError(f"invalid installed RECORD rows: {record}")
         revised, dirty = [], False
         base = record.parent.parent
+        base_text = str(base) if os.name == "posix" else None
         for row in rows:
-            path = normalized.get(posixpath.normpath(str(base / row[0])))
+            joined = posixpath.join(base_text, row[0]) if base_text is not None else str(base / row[0])
+            path = normalized.get(posixpath.normpath(joined))
             if path is None:
                 revised.append(row)
                 continue

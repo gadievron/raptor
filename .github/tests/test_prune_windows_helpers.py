@@ -348,3 +348,23 @@ def test_installed_record_resolves_base_once(tmp_path):
     PRUNE.refresh_installed_records([record], {tmp_path / "unrelated.py"})
     assert record.read_bytes() == original
     assert lookups == [record]
+
+
+@pytest.mark.skipif(PRUNE.os.name != "posix", reason="POSIX inventory paths only")
+def test_installed_record_avoids_path_objects_per_row(tmp_path):
+    joins = []
+
+    class RecordPath(type(tmp_path)):
+        def __truediv__(self, name):
+            joins.append(name)
+            return super().__truediv__(name)
+
+    metadata = tmp_path / "example.dist-info"
+    metadata.mkdir()
+    record = RecordPath(metadata / "RECORD")
+    removed = tmp_path / "removed.py"
+    with record.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream).writerows([("keep.py", "", ""), ("pkg/../removed.py", "", ""), (str(removed), "", "")])
+    PRUNE.refresh_installed_records([record], {removed})
+    assert record.read_bytes() == b"keep.py,,\n"
+    assert not joins
