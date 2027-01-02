@@ -632,13 +632,13 @@ class UrllibClient:
                 None,
             )
             pool = shared if shared is not None else _new_proxy_manager(purl)
-        except Exception as exc:
-            from core.security.redaction import redact_secrets
+        except Exception:  # noqa: BLE001 - its text can repeat the login
             msg = (
                 f"invalid proxy configuration for scheme "
-                f"{parsed.scheme!r}: {redact_secrets(str(exc))} — fix "
+                f"{parsed.scheme!r} — fix "
                 f"the https_proxy/http_proxy/all_proxy value (must be "
-                f"an http(s):// URL) or add the host to no_proxy"
+                f"an http(s):// URL, with special characters in a login "
+                f"percent-encoded) or add the host to no_proxy"
             )
             self._proxy_pool_errors[purl] = msg
             raise HttpError(msg) from None

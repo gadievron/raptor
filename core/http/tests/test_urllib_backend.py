@@ -1594,6 +1594,17 @@ class TestOperatorProxyEnv:
         assert client._pool_for("http://127.0.0.1:8080/x") is client._http
         assert client._pool_for("https://localhost/x") is client._http
 
+    @pytest.mark.parametrize("login", ["ann:SECRET/more", "ann:SECRET\u2100"])
+    def test_a_malformed_proxy_address_is_not_shown(self, monkeypatch, login):
+        from core.http import HttpError
+        from core.http.urllib_backend import UrllibClient
+        monkeypatch.setenv("https_proxy", f"http://{login}@proxy.corp:3128")
+        monkeypatch.delenv("no_proxy", raising=False)
+        monkeypatch.delenv("NO_PROXY", raising=False)
+        with pytest.raises(HttpError, match="percent-encoded") as refused:
+            UrllibClient()._pool_for("https://api.osv.dev/v1")
+        assert "SECRET" not in str(refused.value) and "ann" not in str(refused.value)
+
     def test_malformed_proxy_env_fails_proxied_request_clearly(
         self, monkeypatch,
     ):
@@ -1669,7 +1680,7 @@ class TestBoundedDrainOnAbort:
         def __init__(self, remainder_bytes: int = 10 * 1024 * 1024):
             self.status = 200
             self.reason = "OK"
-            self.headers = {}
+            self.headers: dict[str, str] = {}
             self._remainder = remainder_bytes
             self.bytes_drained = 0
             self.closed = False

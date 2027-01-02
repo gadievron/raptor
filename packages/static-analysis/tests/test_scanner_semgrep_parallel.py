@@ -713,6 +713,28 @@ class TestDropUnreachableRegistryPacks:
         assert _scanner_mod._dropped_registry_packs == []
         assert "dropped" not in capsys.readouterr().err
 
+    def test_probes_the_users_proxy(self, monkeypatch):
+        probed = []
+        monkeypatch.setattr("socket.create_connection", lambda address, timeout=None: (
+            probed.append(address) or _ProbeSock()))
+        monkeypatch.setenv("HTTPS_PROXY", "http://ann:p%2Fw@proxy.example:3128")
+        for name in ("NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        _scanner_mod._drop_unreachable_registry_packs(list(self.CONFIGS))
+        assert probed == [("proxy.example", 3128)]
+
+    @pytest.mark.parametrize("login", ["ann:SECRET/more", "ann:12/SECRET", "ann:SECRET\u2100"])
+    def test_an_unusable_proxy_address_is_not_shown(self, login, caplog, capfd, monkeypatch):
+        monkeypatch.setattr("socket.create_connection", _failing_probe)
+        monkeypatch.setenv("HTTPS_PROXY", f"http://{login}@proxy.example:3128")
+        for name in ("NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        kept = _scanner_mod._drop_unreachable_registry_packs(list(self.CONFIGS))
+        assert kept == list(self.CONFIGS)
+        shown = caplog.text + "".join(capfd.readouterr())
+        assert "percent-encoded" in shown
+        assert "SECRET" not in shown and "ann:" not in shown
+
     def test_local_only_configs_skip_probe(self, monkeypatch):
         def _boom(*_a, **_k):
             raise AssertionError("probe must not run for local configs")
