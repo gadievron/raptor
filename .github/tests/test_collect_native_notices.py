@@ -126,6 +126,8 @@ def python_sbom(version, url, digest):
 
 def test_python_collects_full_license_document_and_retains_bound_source_sbom(tmp_path, monkeypatch):
     import hashlib
+    from core.testing.module_bindings import patch_module_attribute
+
     binary = tmp_path / "python3"
     binary.write_bytes(b"installed interpreter")
     data = _archive([("Python-3.14.10/LICENSE", b"PSF terms"),
@@ -134,6 +136,16 @@ def test_python_collects_full_license_document_and_retains_bound_source_sbom(tmp
     url = "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tgz"
     sbom = python_sbom("3.14.10", url, hashlib.sha256(data).hexdigest())
     monkeypatch.setattr(tool, "identify", lambda *args: "3.14.10")
+
+    decodes = []
+    original_loads = json.loads
+
+    def counted_loads(payload, **kwargs):
+        if payload is sbom:
+            decodes.append(kwargs.get("object_pairs_hook"))
+        return original_loads(payload, **kwargs)
+
+    patch_module_attribute(monkeypatch, tool, "json", "loads", counted_loads)
     requested = []
 
     def download(location, **kwargs):
@@ -149,6 +161,7 @@ def test_python_collects_full_license_document_and_retains_bound_source_sbom(tmp
     retained = next(row for row in record["files"] if row.get("content_kind") == "source_sbom")
     assert (tmp_path / "out/cpython" / retained["file"]).read_bytes() == sbom
     assert requested[1][1] == {"max_bytes": tool.MAX_SOURCE_SBOM}
+    assert decodes == [tool._unique]
 
 
 @pytest.mark.parametrize("change", ["archive_hash", "version", "url", "identity", "duplicate", "format"])

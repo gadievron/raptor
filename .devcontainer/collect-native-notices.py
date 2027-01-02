@@ -31,7 +31,10 @@ def download(url, *, max_bytes=MAX_ARCHIVE):
 
 def python_notice_sources(sbom, version):
     """Use the release SBOM's ownership and SHA-256, never a version path guess."""
-    document = json.loads(sbom, object_pairs_hook=_unique)
+    return _python_notice_sources(json.loads(sbom, object_pairs_hook=_unique), version)
+
+
+def _python_notice_sources(document, version):
     packages = {row["SPDXID"]: row for row in document["packages"] if row["name"] != "CPython"}
     if len(packages) != sum(row["name"] != "CPython" for row in document["packages"]):
         raise ValueError("duplicate third-party source package identity")
@@ -227,6 +230,16 @@ def _unique(pairs):
 def verify_python_source(sbom, version, archive_url, archive_sha):
     """Bind notices to the exact release archive described by python.org."""
     document = json.loads(sbom, object_pairs_hook=_unique)
+    _verify_python_source(document, version, archive_url, archive_sha)
+
+
+def _verified_python_notice_sources(sbom, version, archive_url, archive_sha):
+    document = json.loads(sbom, object_pairs_hook=_unique)
+    _verify_python_source(document, version, archive_url, archive_sha)
+    return _python_notice_sources(document, version)
+
+
+def _verify_python_source(document, version, archive_url, archive_sha):
     if not isinstance(document, dict) or document.get("spdxVersion") != "SPDX-2.3":
         raise ValueError("unsupported Python source SBOM")
     packages = document.get("packages")
@@ -287,10 +300,12 @@ def collect(name, binary, args, pattern, repository, tag_prefix, output, *, pyth
         if python_source:
             record["source_sbom_url"] = url + ".spdx.json"
             sbom = download(record["source_sbom_url"], max_bytes=MAX_SOURCE_SBOM)
-            verify_python_source(sbom, version, url, record["source_archive_sha256"])
+            members, dependencies = _verified_python_notice_sources(
+                sbom, version, url, record["source_archive_sha256"])
+        else:
+            members, dependencies = {}, []
         definitions = (("Cargo.lock", "rust-toolchain.toml") if cargo_dependencies else ("Makefile",) if name == "git"
                        else ("build.conf",) if name == "subversion" else ())
-        members, dependencies = python_notice_sources(sbom, version) if sbom is not None else ({}, [])
         record["files"], contents = release_notices(archive, definitions if build_inventory or cargo_dependencies else (), members)
         extra_records, extra_contents = upstream_commit_notices(dependencies)
         record["files"].extend(extra_records)
