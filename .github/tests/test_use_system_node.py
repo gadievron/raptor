@@ -46,13 +46,9 @@ finally:
     assert result.stderr == ""
 
 
-@pytest.fixture(autouse=True)
-def linux_image_policy(monkeypatch):
-    monkeypatch.setattr(NODE, "sys", SimpleNamespace(platform="linux"))
-
-
 @pytest.fixture
 def installation(tmp_path, monkeypatch):
+    monkeypatch.setattr(NODE, "sys", SimpleNamespace(platform="linux"))
     executable = tmp_path / "playwright/driver/node"
     executable.parent.mkdir(parents=True)
     payload = b"\x7fELFexample node runtime"
