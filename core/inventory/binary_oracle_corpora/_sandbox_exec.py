@@ -11,10 +11,11 @@ Two helpers, one policy each:
 
 * :func:`run_build_step` — fetched build systems, built test binaries,
   and test runners (ctest). Full sandbox via ``core.sandbox.run``:
-  Landlock read scope + write scope on the build tree, network blocked
-  unless the step is a declared package-manager fetch (cargo),
-  environment reduced to ``RaptorConfig.get_safe_env()`` plus the
-  explicit flags the step needs (CFLAGS/RUSTFLAGS/...).
+  Landlock read scope + write scope on the build tree, no network
+  except, for a package-manager fetch (cargo), RAPTOR's egress proxy to
+  the hosts that the step names, environment reduced to
+  ``RaptorConfig.get_safe_env()`` plus the explicit flags the step needs
+  (CFLAGS/RUSTFLAGS/...).
 * :func:`run_tool` — RAPTOR-chosen host tools (gcov, nm,
   llvm-profdata, llvm-cov, c++filt) over artifacts of those builds.
   The command is trusted but its input is not: a parser bug reached
@@ -42,7 +43,6 @@ from tempfile import TemporaryDirectory
 logger = logging.getLogger(__name__)
 
 _LABEL = "binary-oracle-corpus"
-_RESOLVER_CONFIG = Path("/etc/resolv.conf")
 
 
 def _raise_if_failed(proc, cmd, check: bool):
@@ -63,7 +63,7 @@ def run_build_step(
     cwd: Path,
     timeout: int,
     extra_env: dict | None = None,
-    network: bool = False,
+    proxy_hosts: Sequence[str] = (),
     writable_paths: list | None = None,
     check: bool = True,
     scope: Path | None = None,
@@ -82,25 +82,22 @@ def run_build_step(
     confined to its own working area either way.
 
     ``extra_env`` entries (CFLAGS, RUSTFLAGS, LLVM_PROFILE_FILE, ...)
-    are layered on top of the sanitised base env. ``network=True`` is
-    ONLY for declared package-manager fetch steps (cargo pulling
-    crates); everything else builds with the network namespace removed.
-    Fetch steps keep the operator's proxy vars (same opt-in contract
-    as ``get_safe_git_env(preserve_proxy=True)``): they dial a remote
-    outside the sandbox egress proxy, and on mandatory-egress-proxy
-    hosts the fetch has no route without them.
+    are layered on top of the sanitised base env. ``proxy_hosts`` is ONLY
+    for package-manager fetch steps (cargo pulling crates): the step
+    reaches these hosts through RAPTOR's egress proxy, which looks the
+    names up and goes through the operator's own proxy if there is one.
+    Everything else builds without a network.
     """
     from core.config import RaptorConfig
     from core.sandbox import run as sandbox_run
     from core.sandbox.settings import bind_settings
 
-    env = RaptorConfig.get_safe_env(preserve_proxy=network)
+    env = RaptorConfig.get_safe_env()
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
 
     scope_dir = str(scope) if scope is not None else str(cwd)
     kwargs: dict = {
-        "block_network": not network,
         "restrict_reads": True,
         "target": scope_dir,
         "output": scope_dir,
@@ -112,15 +109,10 @@ def run_build_step(
         "text": True,
         "timeout": timeout,
     }
-    if network and _RESOLVER_CONFIG.is_file():
-        # This helper selects trusted host configuration, never a path
-        # supplied by the fetched repository. /etc may contain a symlink
-        # into /run, which is private after
-        # pivot_root. Bind only the canonical file at its namespace path,
-        # read-only, so the existing /etc symlink remains valid.
-        resolver = str(_RESOLVER_CONFIG.resolve())
-        kwargs["etc_overlay"] = {resolver: resolver}
-
+    if proxy_hosts:
+        kwargs.update(use_egress_proxy=True, proxy_hosts=list(proxy_hosts))
+    else:
+        kwargs["block_network"] = True
     if writable_paths:
         kwargs["writable_paths"] = [str(p) for p in writable_paths]
 

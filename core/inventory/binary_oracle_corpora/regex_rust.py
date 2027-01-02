@@ -128,6 +128,8 @@ def _rust_cov_candidates() -> tuple[str, ...]:
 
 REGEX_URL = "https://github.com/rust-lang/regex.git"
 REGEX_TAG = "1.10.6"
+#: The index of crates.io and the crates themselves.
+CRATE_HOSTS = ("index.crates.io", "static.crates.io")
 CACHE_VERSION = "3"
 
 
@@ -285,9 +287,7 @@ def _build_and_run(tag_dir: Path, target_dir: Path, profdata: Path) -> None:
     }
     # cargo executes the fetched crate's build machinery (build.rs,
     # proc-macros) — sandboxed like every other fetched build system.
-    # network=True: this is the declared package-manager fetch step
-    # (crates.io); run_build_step keeps the operator proxy vars for it
-    # (mandatory-egress-proxy hosts have no other route).
+    # proxy_hosts: this is the package-manager fetch step (crates.io).
     # scope=tag_dir: CARGO_TARGET_DIR is a SIBLING of src/ — under
     # mount-ns isolation it is invisible unless the sandbox root spans
     # both. CARGO_HOME lives under tag_dir for the same reason (the
@@ -297,8 +297,8 @@ def _build_and_run(tag_dir: Path, target_dir: Path, profdata: Path) -> None:
     build_env["CARGO_HOME"] = str(tag_dir / "cargo-home")
     build = run_build_step(
         ["cargo", "build", "--release", "--test", "integration", "--message-format=json"],
-        cwd=src, scope=tag_dir, extra_env=build_env, network=True,
-        timeout=1800,
+        cwd=src, scope=tag_dir, extra_env=build_env,
+        proxy_hosts=CRATE_HOSTS, timeout=1800,
     )
 
     # Integration executables moved out of release/deps in Cargo 1.100.

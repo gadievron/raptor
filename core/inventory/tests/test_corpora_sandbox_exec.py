@@ -43,15 +43,13 @@ class _Recorder:
 
 
 class TestRunBuildStep:
-    @pytest.mark.parametrize("network", [False, True])
+    @pytest.mark.parametrize("hosts", [(), ("index.crates.io", "static.crates.io")])
     @pytest.mark.parametrize("out_of_tree", [False, True])
     def test_build_read_scope_is_enforced_for_offline_and_fetch_steps(
-            self, tmp_path, monkeypatch, network, out_of_tree):
+            self, tmp_path, monkeypatch, hosts, out_of_tree):
         work = tmp_path / "build"
         work.mkdir()
-        resolver = tmp_path / "resolver.conf"
-        resolver.write_text("nameserver 192.0.2.53\n", encoding="utf-8")
-        monkeypatch.setattr(_sandbox_exec, "_RESOLVER_CONFIG", resolver)
+        monkeypatch.setenv("HTTPS_PROXY", "http://proxy.corp.example:3128")
         rec = _Recorder()
         scope = tmp_path if out_of_tree else None
         with scoped_function_imports(
@@ -60,21 +58,27 @@ class TestRunBuildStep:
             getattr(imports, "core.sandbox").run = rec
             _sandbox_exec.run_build_step(
                 ["make", "all"], cwd=work, scope=scope, timeout=10,
-                network=network, extra_env={"CFLAGS": "-O0"},
+                proxy_hosts=hosts, extra_env={"CFLAGS": "-O0"},
             )
         assert len(rec.calls) == 1
         command, kwargs = rec.calls[0]
         assert split_settings(command) == ({"CFLAGS": "-O0"}, ["make", "all"])
         assert kwargs["restrict_reads"] is True
-        assert kwargs["block_network"] is (not network)
+        if hosts:
+            assert kwargs["use_egress_proxy"] is True
+            assert kwargs["proxy_hosts"] == list(hosts)
+            assert "block_network" not in kwargs
+        else:
+            assert kwargs["block_network"] is True
+            assert not {"use_egress_proxy", "proxy_hosts"} & set(kwargs)
+        # Extra mounts are refused beside a models config, and the egress
+        # proxy chains to the operator's own, whose address may hold a login.
+        assert "etc_overlay" not in kwargs
+        assert "HTTPS_PROXY" not in kwargs["env"]
         assert kwargs["target"] == kwargs["output"] == str(scope or work)
         assert kwargs["cwd"] == str(work)
         assert kwargs["env_caller_filtered"] is True
         assert kwargs["env"]["CFLAGS"] == "-O0"
-        if network:
-            assert kwargs["etc_overlay"] == {str(resolver): str(resolver)}
-        else:
-            assert "etc_overlay" not in kwargs
 
     def test_sandboxed_network_blocked_env_sanitised(
             self, tmp_path, monkeypatch):
@@ -99,126 +103,6 @@ class TestRunBuildStep:
         assert "LD_PRELOAD" not in env
         assert "PYTHONSTARTUP" not in env
         assert env["CFLAGS"] == "-O0"
-
-    def test_network_optin_only_for_declared_fetch_steps(
-            self, tmp_path, monkeypatch):
-        rec = _Recorder()
-        monkeypatch.setattr(sandbox_mod, "run", rec)
-        _sandbox_exec.run_build_step(
-            ["cargo", "build"], cwd=tmp_path, timeout=10, network=True,
-        )
-        assert rec.calls[0][1]["block_network"] is False
-
-    @pytest.mark.parametrize("network", [False, True])
-    @pytest.mark.parametrize("kind", ["regular", "symlink", "missing"])
-    def test_resolver_overlay_is_file_scoped_and_fetch_only(
-            self, tmp_path, monkeypatch, network, kind):
-        runtime = tmp_path / "runtime"
-        runtime.mkdir()
-        source = runtime / "resolver.conf"
-        resolver = tmp_path / "resolv.conf"
-        if kind != "missing":
-            source.write_text("nameserver 192.0.2.53\n", encoding="utf-8")
-            if kind == "symlink":
-                resolver.symlink_to(source)
-            else:
-                resolver.write_text(source.read_text(), encoding="utf-8")
-        monkeypatch.setattr(_sandbox_exec, "_RESOLVER_CONFIG", resolver)
-        rec = _Recorder()
-        with scoped_function_imports(
-            _sandbox_exec, ("run_build_step",), {"core.sandbox": sandbox_mod},
-        ) as imports:
-            getattr(imports, "core.sandbox").run = rec
-            _sandbox_exec.run_build_step(
-                ["cargo", "build"], cwd=tmp_path, timeout=10, network=network,
-            )
-        assert len(rec.calls) == 1
-        cmd, kwargs = rec.calls[0]
-        assert cmd == ["cargo", "build"]
-        assert kwargs["block_network"] is (not network)
-        assert kwargs["target"] == str(tmp_path)
-        assert kwargs["output"] == str(tmp_path)
-        if network and kind != "missing":
-            assert kwargs["etc_overlay"] == {str(resolver.resolve()): str(resolver.resolve())}
-        else:
-            assert "etc_overlay" not in kwargs
-
-    @pytest.mark.parametrize("error_type", [OSError, RuntimeError])
-    def test_resolver_resolution_error_never_dispatches(self, tmp_path, monkeypatch, error_type):
-        resolver = tmp_path / "resolv.conf"
-        resolver.write_text("nameserver 192.0.2.53\n", encoding="utf-8")
-        resolved = []
-
-        class Unresolvable(type(tmp_path)):
-            def resolve(self, strict=False):
-                resolved.append(self)
-                raise error_type("owned resolver resolution failure")
-
-        monkeypatch.setattr(_sandbox_exec, "_RESOLVER_CONFIG", Unresolvable(resolver))
-        rec = _Recorder()
-        with scoped_function_imports(
-            _sandbox_exec, ("run_build_step",), {"core.sandbox": sandbox_mod},
-        ) as imports:
-            getattr(imports, "core.sandbox").run = rec
-            with pytest.raises(error_type, match="owned resolver resolution failure"):
-                _sandbox_exec.run_build_step(
-                    ["cargo", "build"], cwd=tmp_path, timeout=10, network=True,
-                )
-        assert resolved == [resolver]
-        assert rec.calls == []
-
-    def test_offline_build_never_probes_resolver(self, tmp_path, monkeypatch):
-        class Unprobed(type(tmp_path)):
-            def is_file(self):
-                pytest.fail("offline build probed resolver")
-
-            def resolve(self, strict=False):
-                pytest.fail("offline build resolved resolver")
-
-        monkeypatch.setattr(_sandbox_exec, "_RESOLVER_CONFIG", Unprobed(tmp_path / "resolv.conf"))
-        rec = _Recorder()
-        with scoped_function_imports(
-            _sandbox_exec, ("run_build_step",), {"core.sandbox": sandbox_mod},
-        ) as imports:
-            getattr(imports, "core.sandbox").run = rec
-            _sandbox_exec.run_build_step(["make"], cwd=tmp_path, timeout=10)
-        assert len(rec.calls) == 1
-        assert rec.calls[0][1]["block_network"] is True
-        assert "etc_overlay" not in rec.calls[0][1]
-
-    @pytest.mark.parametrize("kind", ["broken", "loop", "directory"])
-    @pytest.mark.parametrize("check", [False, True])
-    def test_unusable_resolver_preserves_build_failure(self, tmp_path, monkeypatch, kind, check):
-        resolver = tmp_path / "resolv.conf"
-        if kind == "broken":
-            resolver.symlink_to(tmp_path / "missing")
-        elif kind == "loop":
-            resolver.symlink_to(resolver)
-        else:
-            resolver.mkdir()
-        monkeypatch.setattr(_sandbox_exec, "_RESOLVER_CONFIG", resolver)
-        rec = _Recorder(returncode=7)
-        with scoped_function_imports(
-            _sandbox_exec, ("run_build_step",), {"core.sandbox": sandbox_mod},
-        ) as imports:
-            getattr(imports, "core.sandbox").run = rec
-            if check:
-                with pytest.raises(subprocess.CalledProcessError) as raised:
-                    _sandbox_exec.run_build_step(
-                        ["cargo", "fetch"], cwd=tmp_path, timeout=10, network=True,
-                    )
-                assert raised.value.returncode == 7
-                assert raised.value.output == "out"
-                assert raised.value.stderr == "err"
-            else:
-                result = _sandbox_exec.run_build_step(
-                    ["cargo", "fetch"], cwd=tmp_path, timeout=10, network=True, check=False,
-                )
-                assert result.returncode == 7
-        assert len(rec.calls) == 1
-        assert rec.calls[0][1]["block_network"] is False
-        assert "etc_overlay" not in rec.calls[0][1]
-        assert rec.calls[0][1]["restrict_reads"] is True
 
     def test_nonzero_exit_raises_calledprocesserror(
             self, tmp_path, monkeypatch):
