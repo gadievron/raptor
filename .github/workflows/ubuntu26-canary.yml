@@ -52,6 +52,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # RAPTOR refuses to start a program that could read the folder holding
+      # its models config, so the test files must not lie directly in /tmp.
+      - name: Prepare private Linux test temporary directories
+        uses: ./.github/actions/ci-safe-temp
+
       - name: Probe kernel features (stock image)
         # Same stdlib-only empirical probe the feature matrix runs
         # in-container: Landlock ABI, unshare/clone NEWUSER, mount +
