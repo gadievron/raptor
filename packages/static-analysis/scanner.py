@@ -862,7 +862,7 @@ def _semgrep_dropped_files(json_paths: list) -> dict:
 
 
 def _not_scanned(repo_path: Path, out_dir: Path, examined: set[str], coccinelle: set[str],
-                 semgrep: SemgrepOutputSummary) -> dict:
+                 semgrep: "SemgrepOutputSummary") -> dict:
     """The entry ``not_scanned`` of the metrics; the full list goes into a file of its own."""
     from core.reporting.unscanned import rules_of, survey, write_list
     unfinished = _by_project_path(semgrep.unfinished, repo_path)
