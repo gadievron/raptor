@@ -102,7 +102,8 @@ useful for "why did attach fail" forensics.
 ### macOS
 
 No SIP changes required for processes you own. `task_for_pid` works for
-same-UID processes.
+same-UID processes, and attaching to such a process also works inside
+RAPTOR's sandbox.
 
 **System / Apple-signed processes** are blocked by
 `com.apple.private.disable-task_for_pid` even as root. To attach, SIP
@@ -183,7 +184,7 @@ raptor frida --target <target> --template <name> --duration <seconds>
 | `--duration <seconds>` | Seconds to run before detaching. Default 60. |
 | `--stdin <file>` | Feed a file to the spawned target on stdin (PoC delivery; spawn mode). |
 | `--spawn` | Force spawn-and-attach. Implied when `--target` is an existing file path. |
-| `--unsafe-attach` | Required for templates/modes needing `PTRACE_ATTACH` or `task_for_pid`. Runs Frida without the sandbox. Refused [inside an agent session](sandbox.md#inside-an-agent-session): run it in your own terminal. Logged in metadata. |
+| `--unsafe-attach` | Runs Frida without the sandbox. On Linux, attaching to a local program that already runs needs it. On macOS, try without it first: for a program of your own the sandbox allows it. Refused [inside an agent session](sandbox.md#inside-an-agent-session): run it in your own terminal. Logged in metadata. |
 | `--follow-children` | Trace fork()/exec() children too (Frida child gating); children get the same hook script, events land in the same `events.jsonl`. |
 | `--module <name>` | Restrict memory-scan to a named module (shared library) instead of anonymous RW memory. Only meaningful with `--template memory-scan`. |
 | `--list-templates` | Print bundled template names and exit. |
