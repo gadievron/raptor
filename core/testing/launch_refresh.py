@@ -39,10 +39,10 @@ def _tree(git, commit: str) -> dict:
     return entries
 
 
-def _snapshot(root, entries, selected, git, destination=None) -> dict:
+def _snapshot(root, entries, selected, git, destination=None, *, additions=()) -> dict:
     """Compare actual bytes, including files Git may consider unchanged."""
     paths = git("ls-files", "--cached", "--others", "--exclude-standard", "-z")
-    if sorted(paths.decode().split("\0")[:-1]) != sorted(entries):
+    if sorted(paths.decode().split("\0")[:-1]) != sorted([*entries, *additions]):
         raise ValueError("File set differs from the reviewed commit")
     changes = {}
     for path, (mode, oid) in entries.items():
@@ -81,16 +81,29 @@ def _apply(directory, updates, recheck):
             raise ValueError("Set TMPDIR to a directory on the catalogue filesystem")
         for name, (before, after) in updates.items():
             (staging / name).write_bytes(after)
-            (staging / ("old-" + name)).write_bytes(before)
+            if before is not None:
+                (staging / ("old-" + name)).write_bytes(before)
         recheck()
         applied = []
         try:
             for name in updates:
-                os.replace(staging / name, directory / name)
+                if updates[name][0] is None:
+                    # Atomic create-only installation, even after the final check.
+                    os.link(staging / name, directory / name)
+                else:
+                    os.replace(staging / name, directory / name)
                 applied.append(name)
         except BaseException:
             for name in reversed(applied):
-                os.replace(staging / ("old-" + name), directory / name)
+                if updates[name][0] is None:
+                    try:
+                        current = (directory / name).lstat()
+                    except FileNotFoundError:
+                        continue
+                    if os.path.samestat(current, (staging / name).stat()):
+                        (directory / name).unlink()
+                else:
+                    os.replace(staging / ("old-" + name), directory / name)
             raise
 
 

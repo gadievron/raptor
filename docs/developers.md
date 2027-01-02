@@ -913,3 +913,31 @@ limited whitespace and comment edits that preserve code and its positions.
 It checks both snapshots and prints a diff. Add `--write` before `--` to
 apply it. Use a temporary directory on the checkout filesystem. If either
 check fails, review the changes manually. The command never adds records.
+
+### Adding witnesses for new Python files
+
+Use a clean checkout of a trusted reviewed base containing the tooling.
+Keep only the new files in the working tree and leave submodules
+uninitialised. Include all new derived helpers. Keep the review file outside
+the checkout. Set TMPDIR to a writable directory on the checkout filesystem.
+
+```sh
+tool=.github/scripts/launch-contracts
+review=$(mktemp)
+"$tool" add-witnesses --base HEAD -- path/to/test_new.py > "$review"
+```
+
+Inspect the source and fill in each blank contract and purpose in the JSON.
+Choose a contract from the checker's allowed list and explain why it applies.
+Preserve the paths, signatures, counts, hashes, ordering and base. A helper
+can require a hash even if it has no launch sites of its own.
+
+```sh
+"$tool" add-witnesses --base HEAD --review "$review" -- path/to/test_new.py
+"$tool" add-witnesses --base HEAD --review "$review" --write -- path/to/test_new.py
+```
+
+Inspect the first command's diff before running the second. Submit the new
+files and catalogue diff together for independent review. The JSON records
+proposed classifications and does not constitute approval. Changes to
+existing launches or unrelated edits require separate reconciliation.
