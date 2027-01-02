@@ -195,7 +195,8 @@ _execute_request(int(sys.argv[2]))
 """
 
 _POLICY_STATE = ('_cli_sandbox_profile', '_cli_sandbox_disabled',
-                 '_cli_sandbox_disable_consent', '_cli_sandbox_floor',
+                 '_cli_sandbox_disable_consent', '_cli_sandbox_exploits_bare',
+                 '_cli_sandbox_floor',
                  '_project_sandbox_floor', '_cli_sandbox_readable_paths',
                  '_cli_sandbox_tool_paths', '_cli_sandbox_audit',
                  '_cli_sandbox_audit_verbose', '_cli_sandbox_audit_budget')

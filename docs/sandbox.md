@@ -398,7 +398,8 @@ total order of **containment tiers** per platform:
 If a run on Linux gets less than Full, RAPTOR says so in one line that starts
 with `Sandbox level:`. It names the level, what is given up and who allowed it.
 A lower level is no way out beside a models config or one of RAPTOR's signing
-keys: every sandboxed command then needs Full.
+keys: every sandboxed command then needs Full. Only
+[switching the sandbox off](#disabling-the-sandbox) yourself goes further.
 
 Each call resolves a **floor** once at entry: untrusted work
 (`run_untrusted*` and every caller passing the `require_fresh_procfs`
@@ -407,7 +408,7 @@ default; the consent chain below can move it; trusted calls have no
 floor (`none`) and keep their existing enforceability refusals; the
 operator's explicit `--sandbox none` / `--no-sandbox` /
 `disabled=True` remains globally authoritative (floor `none`) — and
-the CLI spelling of that disable is itself consent-gated (see
+it must be your own choice, and exploits and fuzzing keep their floor (see
 [Disabling the sandbox](#disabling-the-sandbox)).
 Nothing consents untrusted work to a bare run implicitly.
 
@@ -551,100 +552,60 @@ run that simply recorded nothing, even after the fact.
 
 ### Disabling the sandbox
 
-`--no-sandbox` / `--sandbox none` is a **request** for tier `none`,
-honoured only when the invocation carries a consent of matching
-authority. Anything that can compose a command line reaches these
-flags — including an LLM session assembling a `python3 raptor.py ...`
-invocation from injected text — so the flag alone is not evidence an
-operator chose a bare run. The ONLY consent source is the **minted
-nonce**: `RAPTOR_NO_SANDBOX_NONCE` carries a nonce minted by
-`core/sandbox/scripts/mint-no-sandbox-nonce`, backed by a fresh
-(600 s), mode-0600, uid-owned consent file under the invoking user's
-home. The env var alone grants nothing (it is plain composable data);
-the file alone grants nothing (it stores only the nonce's digest).
-Minting is a deliberate, attributable act. A live nonce is multi-use
-within its window by design — one exported consent covers the spine
-children that re-validate it independently — bounded by the TTL and
-the uid-owned mode-0600 file checks. The refusal message points at
-this section rather than quoting the runnable mint path: a refusal
-that hands the refused composer a copy-pasteable mint command would
-be a bypass recipe.
+You can run RAPTOR without its sandbox. Code from the scanned project can then
+read, change or delete anything your account can, including your API keys, and
+use the network. What it changes stays changed after the run. Do this only with
+projects you trust, or in a throwaway container or virtual machine without real
+keys.
 
-The operator lane is one mint per window:
+There are often better ways:
+
+- `--audit` keeps the sandbox on and logs what it would have blocked.
+- `--sandbox-floor` accepts a named weaker level on a machine that cannot
+  provide the full sandbox.
+- `--sandbox-readable-path` and `--sandbox-tool-path` open a single folder.
+
+**One command.** Add `--no-sandbox` (or `--sandbox none`) in your own terminal, a
+script or a CI job:
 
 ```sh
-RAPTOR_NO_SANDBOX_NONCE=$(core/sandbox/scripts/mint-no-sandbox-nonce) \
-    python3 raptor.py scan --repo <path> --no-sandbox
+python3 raptor.py scan --repo <path> --no-sandbox
 ```
 
-There is deliberately **no interactive-terminal consent arm** — and
-this is a behaviour change: a `--no-sandbox` command typed at a real
-terminal (including an interactive session's `!`-passthrough lane)
-now refuses unless a nonce was minted first. Terminal presence on the
-process fds carries no authority because it is manufacturable: a
-pseudo-terminal wrapper (`script -qec …`, Python `pty.spawn`) hands
-any composed child real TTYs on stdin/stderr with no operator
-present, and the signals that might distinguish a laundered pty from
-an operator's terminal (session leadership, ctty coherence, pty age,
-master-holder ancestry) are each either manufacturable by the same
-composer or invalid on real terminal topologies (terminal
-multiplexers and sshd hold the pty master from an ancestor position
-exactly like a wrapper does). Requiring the mint converts the
-cheapest bypass from an innocuous-looking wrapper into an explicit,
-self-describing, artifact-leaving action.
+RAPTOR prints a warning and runs, also when you have a `models.json`. In CI, keep
+the secrets away from such a job, above all for pull requests from others.
 
-Without a consent the run **refuses** — a single-line argparse error
-(exit 2) naming the flag, the reason, and both escape hatches: the
-mint route (by documentation anchor), and `--audit` for debugging
-enforcement without going bare. The disable is never silently
-re-enabled or downgraded; refusal preserves the operator's ability to
-decide.
+**A whole session.** Start it with the option:
 
-There is deliberately **no standing consent**: no project setting can
-disable the sandbox (`/project set sandbox-floor` refuses `none`),
-trust markers grant nothing here, and the nonce var is never part of
-the safe-env allowlist — target-bound environments strip it, so
-scanned code can neither observe nor replay a live consent. The strip
-holds even on the keep-trust dispatch lane that keeps RAPTOR's own
-markers: trust markers and disable-consent are different authorities,
-and a dispatched child never inherits a live nonce.
+```sh
+raptor --no-sandbox <path>
+```
 
-What the gate honestly claims is **guardrail plus attribution**, not
-a security boundary against same-uid code execution: a same-uid
-unsandboxed composer can run the mint script itself. That is accepted
-— with the programmatic `sandbox(disabled=True)` keyword deliberately
-ungated, no userspace consent design stops same-uid arbitrary code
-execution; the mint path is kept off the runtime and `libexec`
-dispatch surfaces, is self-describing in any audit trail, and leaves
-a durable consent artifact. And when a patient composer does present
-a minted nonce it obtained that way, the stamp says `nonce`, which is
-true (a mint happened and is on disk) — attribution stays honest even
-in the abuse case.
+`/scan`, `/codeql`, `/agentic` and `/fuzz` then run without the sandbox until
+the session ends. The next session has it again. A command that is given a sandbox
+option of its own, such as `--sandbox full` or `--audit`, follows that option.
+`--no-sandbox` cannot be combined with `--protect-install`.
 
-An accepted disable is attributable after the fact:
-`sandbox_info["disable_consent"]` on every run result names the
-consent source (`nonce`), and the acceptance is
-logged at WARNING with the same label. RAPTOR's own pipeline parents
-that forward the flag to workers (the `/agentic` sandbox passthrough)
-extend their already-accepted consent across the spawn boundary
-automatically — consent extension is possible only from a process
-that already holds one, never creatable from nothing.
+On macOS this does not work while Claude Code's own sandbox is on: it hides from
+RAPTOR how the session was started, so RAPTOR keeps its sandbox. Run the command
+in your own terminal instead.
 
-The attribution persists past the process too: a run executed with an
-accepted disable writes `sandbox-summary.json` even with zero denials
-(nothing was enforced, so there is nothing else to write), carrying
-`cli_sandbox_disabled: true` plus `disable_consent`, both bound into
-the summary's integrity token — stripping or rewriting either field
-reads as tampering on the verifying triage path. Operator CLIs
-surface the record as a run-context line: `raptor-verified-outcomes`
-prefixes its human summary with the disable and its consent source
-(the `--json` output shape is unchanged — the annotation is
-human-render only), and the scorecard `tool-evidence` join notes when
-the validation run it is grading against executed unsandboxed.
+**Exploits and fuzzing** stay in the sandbox in both cases. Add
+`--no-sandbox-for-exploits` to a command to run these without it too.
 
-The programmatic `sandbox(disabled=True)` keyword is unchanged: it is
-not reachable from argv, and in-process code is already the
-orchestrator.
+**Agents.** In Claude Code and Codex an agent cannot switch the sandbox off by
+itself: in a session that was started normally, `--no-sandbox` is refused. This
+stops an agent that was misled by text in a scanned project. It is no protection
+against a hostile program that already runs freely under your account. Other
+agents are not recognised; do not let them add the option.
+
+No variable, project setting or settings file switches the sandbox off.
+
+Runs without the sandbox are marked. `sandbox-summary.json` has
+`cli_sandbox_disabled: true`, and `disable_consent` says where the choice came
+from: `user` or `session`. `raptor-verified-outcomes` shows it above
+its summary. RAPTOR's signing keys are readable during such a run, so its records
+prove less than those of a sandboxed one.
 
 ---
 
@@ -2109,4 +2070,5 @@ its resident-memory ceiling by consuming unbounded swap. Delegation must support
 both controls. ASAN virtual address reservations remain unrestricted.
 LeakSanitizer's exit-time tracing does not work in the sandbox. Sandboxed
 libFuzzer campaigns and `/audit` harnesses therefore run without leak checks;
-libFuzzer keeps them when the sandbox is switched off with `--no-sandbox`.
+libFuzzer keeps them when fuzzing runs without the sandbox (`--no-sandbox` and
+`--no-sandbox-for-exploits`).

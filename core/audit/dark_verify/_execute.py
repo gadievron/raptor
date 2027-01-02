@@ -1539,6 +1539,8 @@ def _sandbox_run_capped(
             kwargs["timeout"] = _stage_timeout(ceiling)
             deadline_limited = kwargs["timeout"] < ceiling
         try:
+            from core.sandbox import keeps_exploits_contained
+            kwargs.setdefault("keep_limits", keeps_exploits_contained())
             proc = sandbox_run(wrapped, **kwargs)
         except subprocess.TimeoutExpired:
             if deadline_limited:

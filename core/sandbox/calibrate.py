@@ -86,8 +86,7 @@ _MAX_CACHE_BYTES = 64 * 1024 * 1024
 # policy decisions, and $HOME survives get_safe_env() (allowlisted),
 # so a HOME-steered cache dir would let a composed invocation feed
 # attacker-authored profiles to every later run. The passwd entry is
-# kernel-account truth that argv/env composition cannot move (same
-# derivation as disable_consent._consents_dir).
+# kernel-account truth that argv/env composition cannot move.
 _CACHE_DIR = (Path(pwd.getpwuid(os.geteuid()).pw_dir)
               / ".cache" / "raptor" / "sandbox-profiles")
 

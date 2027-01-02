@@ -545,6 +545,7 @@ Options:
   -v, --verbose      Verbose output
   --trust-repo       Trust target repo's config (skip safety checks)
   --protect-install  Opt in to Linux installation protection
+  --no-sandbox       Start a session whose commands run without the sandbox
   --allow-degraded-cleanup
                      Compatibility option; unavailable tracking retains scratch automatically
   -h, --help         Show this help
@@ -796,6 +797,9 @@ TARGET=""
 TRUST_REPO_ARG=""
 unset RAPTOR_INSTALL_PROTECTED
 PROTECT_INSTALL=""
+# For the banner only. The mark that counts is on the supervisor's command line
+# (core/sandbox/disable_consent.py).
+unset _RAPTOR_START_NO_SANDBOX
 INSTALL_GUARD_INSIDE=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -811,6 +815,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --protect-install)
             PROTECT_INSTALL=1
+            shift
+            ;;
+        --no-sandbox)
+            export _RAPTOR_START_NO_SANDBOX=1
             shift
             ;;
         -p|--project)
@@ -866,6 +874,19 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [ -n "${_RAPTOR_START_NO_SANDBOX:-}" ]; then
+    if [ -n "$PROTECT_INSTALL" ]; then
+        echo "raptor: --no-sandbox and --protect-install cannot be used together" >&2
+        exit 1
+    fi
+    # The launcher starts itself again inside its supervisor: say it once.
+    if [ -z "$_scratch_inside" ]; then
+        echo "RAPTOR: this session runs without the sandbox. Code from a scanned project can" >&2
+        echo "  read, change or delete anything your account can, including your API keys," >&2
+        echo "  and use the network. Exploits and fuzzing stay in the sandbox." >&2
+    fi
+fi
+
 # Use the parsed flag, so a model name or passthrough value cannot select
 # protection. A requested protected launch never retries without its boundary.
 if [ -n "$PROTECT_INSTALL" ] && [ -z "$INSTALL_GUARD_INSIDE" ]; then
@@ -879,7 +900,7 @@ fi
 # binds the actual frontend PID; the supervisor never seeds a project row.
 if [ -z "$_scratch_inside" ]; then
     exec python3 -I -B "$RAPTOR_DIR/core/security/scratch_supervisor.py" \
-        --metadata "$_RAPTOR_LAUNCH_METADATA" ${_scratch_approval_arg:+"$_scratch_approval_arg"} -- \
+        ${_RAPTOR_START_NO_SANDBOX:+--without-sandbox} --metadata "$_RAPTOR_LAUNCH_METADATA" ${_scratch_approval_arg:+"$_scratch_approval_arg"} -- \
         /bin/bash "$RAPTOR_DIR/bin/raptor" --_scratch-session-stage ${RAPTOR_ORIGINAL_ARGS[@]+"${RAPTOR_ORIGINAL_ARGS[@]}"}
 fi
 unset _scratch_inside
@@ -1177,7 +1198,7 @@ unset _sessions_dir _startup_out _seed_proj _seed_by
 # The folder this session is started with, and a moved output folder: the
 # operator's permission for commands that agents may run without a prompt.
 # They read it from the environment this process gives the front end, whose
-# process it becomes, and which no later command can change (core/security/operator_folders.py).
+# process it becomes (core/security/operator_folders.py).
 # _RAPTOR_START_PATH is the PATH before the project's tools were left out: only
 # for a program that the user asks the sandbox to run, never for RAPTOR's tools.
 unset _RAPTOR_START_FOLDER _RAPTOR_START_OUTPUT _RAPTOR_START_PATH

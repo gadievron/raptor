@@ -324,7 +324,7 @@ def test_failed_dependency_scan_never_reads_as_clean(
 
     for name in ("_cli_sandbox_profile", "_cli_sandbox_disabled", "_cli_sandbox_disable_consent"):
         monkeypatch.setattr(state, name, getattr(state, name))
-    monkeypatch.setattr("core.sandbox.disable_consent.resolve_disable_consent", lambda: "nonce")
+    monkeypatch.setattr("core.sandbox.disable_consent.resolve_disable_consent", lambda: "user")
     agent = tmp_path / "agent.py"
     agent.write_text("")
     monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: agent)

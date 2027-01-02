@@ -17,7 +17,7 @@ Always refused, whoever asks:
 
 The rules apply beside a models config or a key in use
 (:func:`nothing_to_guard`). Every other folder then needs permission from a
-source that an agent cannot change
+source that an agent's commands do not write
 (:func:`_operator_sources`): RAPTOR's output folder, or a folder the operator
 started the session with. The latter is read from the environment that the
 front end's process was started with, never from a file: other commands write

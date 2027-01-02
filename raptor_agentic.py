@@ -74,10 +74,9 @@ from core.reporting.steps import RunSteps, ends_run
 from core.run.safe_io import safe_run_mkdir
 from core.run.waiting_notice import relay_waiting_notice
 from core.sandbox import PROFILES as SANDBOX_PROFILES
-from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig
-from core.sandbox.disable_consent import (
-    export_disable_consent as _export_disable_consent,
-)
+from core.sandbox import (
+    SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, keeps_exploits_contained, options_for_workers,
+    set_pdeathsig)
 from core.schema_constants import VULN_TYPE_TO_CWE as _CWE_FROM_VULN_TYPE
 from core.security.cc_trust import check_repo_claude_trust, set_trust_override
 # Module-level on purpose: main()'s error/degrade handlers relay
@@ -318,7 +317,7 @@ def _scanner_findings(steps: RunSteps, sarif_files: list) -> list[dict]:
     return rows
 
 
-def _fail_or_warn_missing_analysis(steps: RunSteps, rc: int, stderr: str) -> None:
+def _fail_or_warn_missing_analysis(steps: RunSteps, rc: int | None, stderr: str) -> None:
     """Phase 3 finished without an analysis report.
 
     A nonzero analysis subprocess is a failed phase: nothing more is started
@@ -345,7 +344,7 @@ def _fail_or_warn_missing_analysis(steps: RunSteps, rc: int, stderr: str) -> Non
                    rc, stderr[:200])
 
 
-def _warn_analysis_rc_with_report(rc: int, analysis: dict | None = None) -> None:
+def _warn_analysis_rc_with_report(rc: int | None, analysis: dict | None = None) -> None:
     """Phase 3 wrote its report but the subprocess exited nonzero.
 
     The report existing means the failure hit AFTER the results were
@@ -1742,6 +1741,7 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
                         prefix="raptor-replay-", ignore_cleanup_errors=True) as scratch:
                     proc = _sandbox_run(
                         [str(candidate)],
+                        keep_limits=keeps_exploits_contained(),
                         stdin=crash_fh,
                         **input_grant(candidate, [str(input_path)], started=True),
                         block_network=True,
@@ -4271,23 +4271,10 @@ def main() -> int:
     # Discovered by E2E against /tmp/vulns: the outer process logged
     # "audit engaged" but no sandbox-summary.json appeared in any
     # subprocess's run dir.
-    sandbox_passthrough = []
-    if getattr(args, "sandbox", None) is not None:
-        sandbox_passthrough.extend(["--sandbox", args.sandbox])
-    if getattr(args, "no_sandbox", False):
-        sandbox_passthrough.append("--no-sandbox")
-    if getattr(args, "audit", False):
-        sandbox_passthrough.append("--audit")
-    if getattr(args, "audit_verbose", False):
-        sandbox_passthrough.append("--audit-verbose")
-    # Worker-inherit invariant for the per-run floor consent: the
-    # flag rides the worker COMMAND LINE (never an env var — targets
-    # can then neither observe nor influence sandbox policy; the
-    # project setting is re-read by each worker's own run-pin
-    # bootstrap, and the legacy env var already has its
-    # SAFE_ENV_ALLOWLIST + TARGET_ENV_STRIP_SET entries).
-    if getattr(args, "sandbox_floor", None) is not None:
-        sandbox_passthrough.extend(["--sandbox-floor", args.sandbox_floor])
+    # The choice rides the worker's command line, never a variable: targets can
+    # then neither observe nor influence it. The project setting is read again
+    # by each worker's own run-pin bootstrap.
+    sandbox_passthrough = options_for_workers()
 
     if run_semgrep:
         print("\n[*] Running Semgrep analysis...")
@@ -4349,13 +4336,6 @@ def main() -> int:
         # Our pid as the value lets the scanner detect a parent lost
         # inside the spawn window.
         scanner_env["RAPTOR_PARENT_WATCHDOG"] = str(os.getpid())
-        # Disable-consent extension: the scanner child re-runs the
-        # sandbox CLI gate on the forwarded flags with PIPE stdio and
-        # a scrubbed env, so a disable THIS process already holds an
-        # accepted consent for must ride along as a backed nonce or
-        # the child refuses. No-op unless this process is in the
-        # accepted-disable state (it can never create a grant).
-        _export_disable_consent(scanner_env)
         semgrep_proc = subprocess.Popen(
             semgrep_cmd, stdin=subprocess.DEVNULL,  # See main-Popen comment.
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -4439,9 +4419,6 @@ def main() -> int:
         # The later steps read the databases too, so they are removed here.
         from packages.codeql.run_copies import remove_at_exit
         remove_at_exit()
-        # Disable-consent extension — same contract as the scanner
-        # spawn above.
-        _export_disable_consent(codeql_env)
         codeql_proc = subprocess.Popen(
             codeql_cmd, stdin=subprocess.DEVNULL,  # See main-Popen comment.
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -5877,6 +5854,10 @@ def main() -> int:
             analysis_cmd.append("--execute-exploits")
         if args.no_execute_exploits:
             analysis_cmd.append("--no-execute-exploits")
+        # Only switching the sandbox off applies there; any other choice would
+        # change the limits of the exploits that it runs.
+        if "--no-sandbox" in sandbox_passthrough:
+            analysis_cmd += sandbox_passthrough
         # Verdict-triggered context expansion rides the SEQUENTIAL
         # analysis child only — the orchestrated Phase 4 path has its
         # own per-finding dispatch and does not consume the flag. On
@@ -6058,7 +6039,7 @@ def main() -> int:
             ), effect="Findings without an answer are listed as not analysed.")
 
             # No program starts here, so this also happens when the run has to stop.
-            if orchestration_result:
+            if orchestration_result and autonomous_out is not None:
                 from packages.llm_analysis.generated_code import save_generated_code
                 saved_code = save_generated_code(orchestration_result.get("results") or [], autonomous_out)
                 if saved_code.error is not None:
@@ -6171,10 +6152,11 @@ def main() -> int:
             # Close the Reflexion loop: import the validation verdicts
             # into the audit journal (disproven findings downgrade,
             # corroborated ones get confirmation entries).
-            if audit_dir is not None and audit_postpass.get("completed") \
-                    and postpass_result.validate_dir is not None:
+            validate_dir = postpass_result.validate_dir
+            if (audit_dir is not None and audit_postpass.get("completed")
+                    and validate_dir is not None):
                 steps.run("Handing the validation's answers to the audit",
-                          lambda: _run_audit_feedback(audit_dir, postpass_result.validate_dir))
+                          lambda: _run_audit_feedback(audit_dir, validate_dir))
         else:
             logger.warning("Post-pass skipped: %s", postpass_result.skipped_reason)
             if postpass_result.skipped_reason and not postpass_result.nothing_to_do:

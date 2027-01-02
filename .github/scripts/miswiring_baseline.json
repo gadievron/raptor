@@ -826,6 +826,9 @@
     "kwargs:unknown_kwarg:packages/joern/tests/test_server.py:packages.joern.server:JoernServer.__init__:nonexistent_kwarg": {
       "note": "deliberate bad kwarg: TestTeardownWithoutInit regression test constructs a JoernServer whose __init__ raises TypeError before its body runs, pinning that __del__ -> stop() stays quiet on a never-initialised instance"
     },
+    "plumbing:orphan_cli_flag:core/security/scratch_supervisor.py:--without-sandbox": {
+      "note": "Deliberate mark: core/sandbox/disable_consent.py reads it from the command line of this process, which itself does nothing with it."
+    },
     "plumbing:orphan_config_field:core/audit/fail_open_roles.py:SecurityFlag.safe_when": {
       "note": "pending wiring: safe_when is the fail-open channel's planned per-flag suppression predicate"
     },

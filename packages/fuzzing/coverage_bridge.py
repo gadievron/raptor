@@ -91,7 +91,7 @@ def _default_runner(
     memory through ``capture_output``); gcov's parsed report is
     truncated at ``_MAX_CAPTURE_BYTES``.
     """
-    from core.sandbox import run as _sandbox_run
+    from core.sandbox import keeps_exploits_contained, run as _sandbox_run
     from core.sandbox.context import untrusted_fresh_procfs_required
     from core.sandbox.python_paths import python_tool_paths
     from core.sandbox.tool_folders import file_folder, program_folder
@@ -121,6 +121,7 @@ def _default_runner(
         fresh_procfs = untrusted_fresh_procfs_required()
         return _sandbox_run(
             cmd,
+            keep_limits=keeps_exploits_contained(),
             block_network=True,
             require_fresh_procfs=fresh_procfs,
             omit_proc_reads=not fresh_procfs,
@@ -146,6 +147,7 @@ def _default_runner(
             tempfile.TemporaryFile() as err_fh:
         proc = _sandbox_run(
             cmd,
+            keep_limits=keeps_exploits_contained(),
             block_network=True,
             restrict_reads=True,
             tool_paths=[program_folder(os.path.realpath(cmd[0]))],

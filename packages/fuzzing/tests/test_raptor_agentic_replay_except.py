@@ -73,6 +73,23 @@ class _ReplayCase(unittest.TestCase):
         self.out_dir = Path(self.tmp) / "out"
 
 
+class TestReplayKeepsItsSandbox(_ReplayCase):
+    """--no-sandbox does not cover the fuzzed program unless the user says so."""
+
+    def test_limits_follow_the_exploit_option(self):
+        from core.sandbox import state
+        from raptor_agentic import _replay_fuzz_crashes
+        for disabled, exploits, kept in (
+                (False, False, False), (True, False, True), (True, True, False)):
+            with self.subTest(disabled=disabled, exploits=exploits), \
+                    patch.object(state, "_cli_sandbox_disabled", disabled), \
+                    patch.object(state, "_cli_sandbox_exploits_bare", exploits), \
+                    patch("core.sandbox.run", side_effect=OSError("stop")) as run:
+                _replay_fuzz_crashes(binary_path=self.binary, crash_files=[self.crash_file],
+                                     out_dir=self.out_dir)
+                self.assertEqual({call.kwargs["keep_limits"] for call in run.call_args_list}, {kept})
+
+
 class TestReplayExceptNarrowing(_ReplayCase):
     """The except clause in _replay_fuzz_crashes only catches the
     documented narrow tuple. Other exceptions propagate."""

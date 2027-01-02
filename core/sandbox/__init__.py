@@ -722,6 +722,8 @@ from ._capture import capture_truncated, is_synthetic
 from .cli import (
     add_cli_args,
     apply_cli_args,
+    keeps_exploits_contained,
+    options_for_workers,
     disable_from_cli,
     set_cli_profile,
 )
@@ -837,6 +839,8 @@ __all__ = [
     # CLI surface
     "add_cli_args",
     "apply_cli_args",
+    "keeps_exploits_contained",
+    "options_for_workers",
     # Out-of-band capture-truncation facts (the in-band marker is
     # display-only; trusted decisions read this flag)
     "capture_truncated",

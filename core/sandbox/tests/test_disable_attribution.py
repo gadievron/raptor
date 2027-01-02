@@ -84,13 +84,13 @@ class TestParentMemory:
         b = tmp_path / "b"
         a.mkdir()
         b.mkdir()
-        summary_mod.record_cli_disable(a, "nonce")
-        assert summary_mod.get_cli_disable(a) == "nonce"
+        summary_mod.record_cli_disable(a, "user")
+        assert summary_mod.get_cli_disable(a) == "user"
         assert summary_mod.get_cli_disable(b) is None
 
     def test_first_writer_wins(self, tmp_path):
         summary_mod.record_cli_disable(tmp_path, "interactive-tty")
-        summary_mod.record_cli_disable(tmp_path, "nonce")
+        summary_mod.record_cli_disable(tmp_path, "user")
         assert summary_mod.get_cli_disable(tmp_path) == "interactive-tty"
 
 
@@ -124,16 +124,16 @@ class TestSummaryAnnotation:
         b = tmp_path / "b"
         a.mkdir()
         b.mkdir()
-        summary_mod.record_cli_disable(a, "nonce")
+        summary_mod.record_cli_disable(a, "user")
         assert summary_mod.summarize_and_write(b) is None
         assert not (b / summary_mod.SUMMARY_FILE).exists()
 
     def test_annotation_joins_denial_summary(self, tmp_path):
-        summary_mod.record_cli_disable(tmp_path, "nonce")
+        summary_mod.record_cli_disable(tmp_path, "user")
         written = _write_real_denial_summary(tmp_path)
         assert written["total_denials"] == 1
         assert written["cli_sandbox_disabled"] is True
-        assert written["disable_consent"] == "nonce"
+        assert written["disable_consent"] == "user"
 
     def test_annotated_summary_verifies(self, tmp_path):
         summary_mod.record_cli_disable(tmp_path, "interactive-tty")
@@ -170,7 +170,7 @@ class TestSummaryAnnotation:
     def test_rewriting_consent_breaks_the_token(self, tmp_path):
         result = self._tamper(
             tmp_path,
-            lambda p: p.__setitem__("disable_consent", "nonce"))
+            lambda p: p.__setitem__("disable_consent", "user"))
         assert (result["inputs"]["integrity"]["sandbox_summary"]
                 == "tampered")
 
@@ -255,13 +255,13 @@ class TestWiring:
         out.mkdir()
         summary_mod.set_active_run_dir(out)
         try:
-            assert summary_mod.get_cli_disable(out) == "nonce"
+            assert summary_mod.get_cli_disable(out) == "user"
         finally:
             summary_mod.set_active_run_dir(None)
         written = summary_mod.summarize_and_write(out)
         assert written is not None
         assert written["cli_sandbox_disabled"] is True
-        assert written["disable_consent"] == "nonce"
+        assert written["disable_consent"] == "user"
 
     def test_run_activation_without_disable_records_nothing(
             self, tmp_path):
@@ -284,7 +284,7 @@ class TestWiring:
         with sandbox(profile="full", audit_run_dir=str(out)) as run:
             result = run(["echo", "ok"], capture_output=True, text=True)
         assert result.returncode == 0
-        assert summary_mod.get_cli_disable(out) == "nonce"
+        assert summary_mod.get_cli_disable(out) == "user"
 
 
 class TestVerifiedOutcomesCli:

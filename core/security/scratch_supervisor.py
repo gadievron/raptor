@@ -309,7 +309,10 @@ def _try_delegated(metadata: Path, session_id: str, command: list[str]) -> int |
         value['delegation_attempt'] = attempt
         lifecycle._write(node, session_id + '.json', value)
     runner = ['/usr/bin/systemd-run', '--user', '--scope', '--quiet', '-p', 'Delegate=yes',
-              sys.executable, '-I', '-B', str(Path(__file__).resolve()), '--delegated',
+              sys.executable, '-I', '-B', str(Path(__file__).resolve()),
+              # Above the front end this supervisor takes the place of its starter.
+              *(['--without-sandbox'] if sys.argv[1:2] == ['--without-sandbox'] else []),
+              '--delegated',
               '--metadata', str(metadata), '--attempt', attempt, '--', *command]
     try:
         process = subprocess.Popen(runner)
@@ -386,6 +389,8 @@ def supervise(metadata: Path, command: list[str], *, delegated: bool = False,
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    # Only a mark for core/sandbox/disable_consent.py. It must come first.
+    parser.add_argument('--without-sandbox', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--metadata', type=Path, required=True)
     parser.add_argument('--delegated', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--attempt', help=argparse.SUPPRESS)

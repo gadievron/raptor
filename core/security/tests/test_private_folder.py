@@ -201,12 +201,9 @@ elif name == "fuzzing memory":
 else:
     # These use the account's home, not HOME.
     import types
-    from core.sandbox import disable_consent, host_consent, telemetry_mac
+    from core.sandbox import telemetry_mac
     account = types.SimpleNamespace(pw_dir=str(Path.home()))
-    if name == "sandbox consent":
-        disable_consent.pwd = types.SimpleNamespace(getpwuid=lambda uid: account)
-        disable_consent._mint_nonce()
-    elif name == "telemetry key":
+    if name == "telemetry key":
         telemetry_mac.pwd = types.SimpleNamespace(getpwuid=lambda uid: account)
         assert telemetry_mac._load_or_create_key()
     else:
@@ -218,7 +215,7 @@ else:
 @pytest.mark.parametrize("writer", [
     "project", "session", "journal key", "other key", "strict key", "corpus history", "heap ledger",
     "protected session", "title", "consent",
-    "fuzzing memory", "sandbox consent", "telemetry key"])
+    "fuzzing memory", "telemetry key"])
 def test_first_writer_leaves_private_folders(writer, mask):
     # The first command decides the mode of the shared data folder.
     with standalone_cli_env() as env:

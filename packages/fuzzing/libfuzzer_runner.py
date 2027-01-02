@@ -34,7 +34,7 @@ from core.atomic_fs import open_exclusive_artifact, write_new_bytes
 from core.config import RaptorConfig
 from core.paths import confine
 from core.logging import get_logger
-from core.sandbox import run as _run_in_sandbox
+from core.sandbox import keeps_exploits_contained, run as _run_in_sandbox
 from core.sandbox import state as sandbox_state
 from core.sandbox.context import untrusted_fresh_procfs_required
 from core.sandbox.preexec import cpu_limits_for_wall_time
@@ -57,7 +57,8 @@ _TOOL_SETTINGS = (
 
 def _sandbox_run(cmd: list[str], *, env: dict, **kwargs):
     """Launch for every engine here; its settings also reach it beside a config."""
-    return _run_in_sandbox(bind_settings(cmd, env, _TOOL_SETTINGS), env=env, **kwargs)
+    return _run_in_sandbox(bind_settings(cmd, env, _TOOL_SETTINGS), env=env,
+                           keep_limits=keeps_exploits_contained(), **kwargs)
 
 # libFuzzer status-line grammar, shared by every libFuzzer-driven
 # engine (native harnesses here, atheris in atheris_runner — atheris
@@ -405,9 +406,9 @@ class LibFuzzerRunner:
         from packages.fuzzing.env_hygiene import scrub_identity_env
         env = scrub_identity_env(RaptorConfig.get_safe_env())
         # LeakSanitizer cannot run in the sandbox: it ends every clean campaign
-        # with a fatal error, which libFuzzer saves as a crash. With the sandbox
-        # switched off (--no-sandbox) its reports are real, so it stays on.
-        leaks = int(sandbox_state._cli_sandbox_disabled)
+        # with a fatal error, which libFuzzer saves as a crash. Without the
+        # sandbox its reports are real, so it stays on.
+        leaks = int(sandbox_state._cli_sandbox_disabled and not keeps_exploits_contained())
         env.setdefault(
             "ASAN_OPTIONS",
             f"abort_on_error=1:symbolize=1:detect_leaks={leaks}:detect_stack_use_after_return=1",

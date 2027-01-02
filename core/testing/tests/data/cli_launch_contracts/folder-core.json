@@ -359,7 +359,7 @@
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
     "core/run/tests/test_agentic_built_program.py": "0d702eb8dca1ff9e3db19303ba7f1b12a428bc6af42af7f82f80c2afaac9e1ad",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "52844223eaca3db1a20a592593d100b435a978a1849da7c7193bf76b94717bd6",
-    "core/run/tests/test_agentic_final_report.py": "d23e6bb645457a4101ed6b406e1cc957ba5ed9f290abd6e68240e727ada9cd4b",
+    "core/run/tests/test_agentic_final_report.py": "f4a8a9f71c62a5e1546beb0ac8068c0040b6c5728cb4e16f8b20e00bb254085b",
     "core/run/tests/test_agentic_keys.py": "7181c0721e9c6e63ab34c24058dc78b7873389b469105b1420cc057f7510258e",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
@@ -436,12 +436,12 @@
     "core/sage/tests/test_understand_recall_gate.py": "ab0b39762813bac1110962f03a8385dab9ad9c46103861ea716ea701bfef02d6",
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
     "core/sandbox/tests/capability.py": "9a0459671d486de971f49a2c63b9ddb39820acb2ce9bfd7ad11432fd7edf5b9a",
-    "core/sandbox/tests/conftest.py": "06dd6335db2e587659e8277935e1faf0b99435b85d5d4829cadb8a70fcc5aebb",
+    "core/sandbox/tests/conftest.py": "90bc3fded8087a8e0cdb119b59ab211c633b4b8863fd328e334971f9d97cbe08",
     "core/sandbox/tests/direct_storage.py": "148326cf62ebc85ca943c43d9aa828e07ff82fdb34d9e1a380696b330120258a",
     "core/sandbox/tests/pipe_host.py": "b11e01696e4167a02dfe78f1b036da61af62f9614f3e71f8d3f07c2c5aff74fe",
     "core/sandbox/tests/socket_server.py": "ea1f08384fd16cb00f2a05002b4e5a0899ed867359cf10470ee7df20875130d6",
     "core/sandbox/tests/test_audit_failclosed.py": "cd72b7e6b0bb6ceb5d9a39748f9e1a619348447ea717d276f08189e807454242",
-    "core/sandbox/tests/test_audit_propagation.py": "15d5f153af9977947299b2dc82d1c28b3e9cba94fe3750be687aa9c37f35eeb8",
+    "core/sandbox/tests/test_audit_propagation.py": "5493afabccf20fe379690dfde3217c743c77202384e543bcc324fca76cac8507",
     "core/sandbox/tests/test_bare_run_attribution.py": "08692ac249c3e3e459093f4cf77251fabb10b4256b002c9562c809583b7d1b2e",
     "core/sandbox/tests/test_calibrate_binary_io.py": "58fac48ef0fa98883b9e0f607d91bfa2fe9f8a487409ae138776e061c6dd94a4",
     "core/sandbox/tests/test_calibrate_cache_io.py": "707fe3c22e592b546263cf6be2e9b2ebf882a40b25bb50836904dd4cf36a0be5",
@@ -464,9 +464,8 @@
     "core/sandbox/tests/test_death_pipe_atfork_failure.py": "26f924c0ce8bb49fb7194665cb9191674673ee072efb0cb6f85a9571d2407503",
     "core/sandbox/tests/test_death_pipe_sibling_fds.py": "8c938a831bb74555ea8b74a51f5a184e17ed938e96a37dc157d379ae6cb62e54",
     "core/sandbox/tests/test_default_exec_path.py": "f5ebe2379c8941fed1fcec78b4a88f754a2d31e410771cda53b572de16a214c6",
-    "core/sandbox/tests/test_disable_attribution.py": "19ede63970028600fb75e4e4a58336189591c80e72bd1f06dc51b4d008342a37",
-    "core/sandbox/tests/test_disable_consent.py": "4b0a37b6a27b650cd2b96900a9a206d09a2caa3ab8936cf075acde5ab4656115",
-    "core/sandbox/tests/test_disable_consent_read_io.py": "4d4705074c0fae1f0eefe558224691b7d653103d5eb77194dfd3b3216c9e957e",
+    "core/sandbox/tests/test_disable_attribution.py": "aaed55507b06d1bf46153d6c5a7bb5d09bbb93dbb6d37ea0ac385a72a0f2c890",
+    "core/sandbox/tests/test_disable_consent.py": "08433cd4165854c79c61b0f38245621bf7031dfdea579e6f9466430b2d04dbc6",
     "core/sandbox/tests/test_e2e_sandbox.py": "2205cc8ff86d4a2ebfc2f33827f3b64556ee90af0625fb065093dd4731f8b389",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "601be89b5c5b3f8c63edf263620899bfa4ed263b1f78a00bae8489717f50b30b",
     "core/sandbox/tests/test_engagement_failloud.py": "5a7a1d76e10f9efe96452c6b52332facc4f2871bda1534441299015191c3a337",
@@ -541,7 +540,7 @@
     "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "f798893efbe36261fd92a97a4d88a2069410ff1fbcc59378f366d89fd1f89960",
     "core/sandbox/tests/test_run_sandboxed_folders.py": "ae0bfe921bef016af2695e33b294df1b3e52542b7c10fade8257698a224b7a77",
     "core/sandbox/tests/test_run_sandboxed_timeout.py": "dc3f8055e58673c27a2b0aa6861655fcbd1f139abfdc4f8e905b17b82ac0c26d",
-    "core/sandbox/tests/test_sandbox.py": "5f2082abac3f615fca2d86679d865812e0089ad42a650f6b334e9e026d88e670",
+    "core/sandbox/tests/test_sandbox.py": "362890d24ee627f754f140dd948e6efdb9f2d837f6e69a7fad44ea41aa903275",
     "core/sandbox/tests/test_sandbox_attack_scenarios.py": "65a090d60dfe178ff3ba619344cb1b20e72fb3086d916a3b6f81c9bee76b126a",
     "core/sandbox/tests/test_sandbox_live_adversarial.py": "c4fb1218262ea7792069b50acd47c2e862ef6170b8ec86c1d3b1c07e711db7bf",
     "core/sandbox/tests/test_scan_preflight.py": "da09f80672b41f8334f04529de6094243a5c2733b0c5739679c7c673f84a0511",
@@ -619,7 +618,7 @@
     "core/security/tests/test_original_store_native_view.py": "b8f1c94cf7ffa8ef7e975b154dd1f4c3cea2b93c0d3fda301ece6c549761cbad",
     "core/security/tests/test_overlapping_launch_secrets.py": "4d972023e06d396c9194cf28b96878e737d067c61ecaa0fe3125c8b20019ce46",
     "core/security/tests/test_overlapping_launches.py": "e4fe9231f5395f4e35f33696d892c2a8851f78bff502c1d1dc2598f3af820012",
-    "core/security/tests/test_private_folder.py": "80b10f878bf04d471c2aeea4d6848c1a81928b45a45203d3a5510db9bd22952d",
+    "core/security/tests/test_private_folder.py": "5a7979b225766dcdd8fbc542e47d7c0f9c21d74b339cfea254bd3427fba04c39",
     "core/security/tests/test_private_parent_refusal_message.py": "ae819e9a94ca74a1a12c320e259c24ebe5a7a53e928468db2206a7815dd90611",
     "core/security/tests/test_proxied_launch_retirement.py": "f559d8e715086483b036f85900d64ccc114ea0c4744dd77bd7b2164da0ba2894",
     "core/security/tests/test_python_imports.py": "430ab0305fd14ddfae18be7f911331a2a0cd68a6aede65e8b4f9c5f179f3256e",
@@ -645,7 +644,7 @@
     "core/startup/tests/test_config_folder.py": "b121bd4287f351b846333fe87d8c838e0f5ed2ed1093f236c44fa0b1b5e310c5",
     "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
-    "core/startup/tests/test_install_launcher.py": "f18abe24ba1727dc87e6a8f233ee08c6c95da721183a875cdbefc4bc0057502d",
+    "core/startup/tests/test_install_launcher.py": "d67d8af413e9a9a753af48f738efa43f73a2699353dfaac6a23dbb8e92db2070",
     "core/startup/tests/test_install_mount_acceptance.py": "2a0354497d5d6405776c0a854c43bd21fd3c238a164abc06738208322b21f5b9",
     "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
@@ -8375,7 +8374,7 @@
       "purpose": "Start a lock holder and allow five seconds for it to acknowledge termination. Check that it keeps the lock while finishing work and releases it on exit."
     },
     {
-      "index": 7607,
+      "index": 2948,
       "path": "core/audit/tests/test_run_lock.py",
       "scope": "test_only_a_concluded_run_leaves_no_holder",
       "signature": "04e477e60a76df07e2f1b3096aa9a3de658f0065f013c9d80f46bb66d4011abf",
@@ -24406,110 +24405,11 @@
     {
       "index": 2937,
       "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestEnvPolicy.test_mint_script_exists_and_mints_valid_consent",
-      "signature": "948021295bd8a549a7c6aa4e5b324567c6e6b22e83f4b2bd4f5c63aaf9ab5d01",
+      "scope": "TestSession.test_real_processes",
+      "signature": "0853992c19790d5443834675b56999a3d6817f4ffed7229199ade2e443dc9ed2",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": "Give the consent utility 60 seconds to create a test token in temporary storage and check that the reader accepts both its format and its value."
-    },
-    {
-      "index": 2938,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_minted_nonce_accepts",
-      "signature": "54c823da17077f67678a696798ca0a3d16f0ef25ae61ecff4aae9038c823cbe2",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Supply valid test consent and check that the requested change succeeds and identifies the token as the source of consent."
-    },
-    {
-      "index": 2939,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_nonce_without_flag_has_no_effect",
-      "signature": "b8fabfb12833a2d70a810710105081d0402a1c556583a063f800b9ef8e156772",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Check that the sandbox remains active when a consent token is present but no change was requested. Allow 60 seconds for the child to finish."
-    },
-    {
-      "index": 2940,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_piped_invocation_refuses",
-      "signature": "0b70e7788d2b0300e7d862c9e973ccb58f1b3b446930e01608337aefa55cdc52",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Check that a piped request without consent returns 2, explains the refusal and leaves the sandbox enabled."
-    },
-    {
-      "index": 2941,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_piped_invocation_with_bogus_nonce_refuses",
-      "signature": "484b7f18c9de2bb84c36429713d16e83893aad1fbbf0d3ecf03a2a4f7f6271c2",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Give the piped request an invalid consent token and check that it is refused with exit code 2."
-    },
-    {
-      "index": 2942,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_pty_fork_wrap_refuses",
-      "signature": "8a43a599c37d02988850480354a1fa93d85b5ebacdacc174509d405bdc110d47",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Run the consent check in a Python-created test terminal with a 60-second timeout. Expect refusal and exit code 2 without a valid token."
-    },
-    {
-      "index": 2943,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_script_pty_wrap_refuses",
-      "signature": "5ca35e74e82b3a2a1429b3e66a170c152cfe424d9145ce8c530e35b1b39270bd",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Run the consent check under a terminal recording utility for up to 60 seconds. Expect a refusal message and exit code 2."
-    },
-    {
-      "index": 2944,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_tty_on_stderr_only_refuses",
-      "signature": "295b2c9ec7ff20925e158ab122c2cb3422bbbbe02328f2d7a76159536ca7b413",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Attach only the child's error stream to a test terminal and allow 60 seconds. Check that the request is refused with exit code 2."
-    },
-    {
-      "index": 2945,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_tty_on_stdin_only_refuses",
-      "signature": "1977001e1be7e810788d8c9af96b33f4ee1a4c0fbc030c2e3882c9305688cc0a",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Give only the child's input stream a test terminal. Expect a refusal on standard error and exit code 2 within 60 seconds."
-    },
-    {
-      "index": 2946,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "TestInvocationShapes.test_tty_without_nonce_refuses",
-      "signature": "fe10ac43707d7a320c0fe359256b5118eb1b31dc5d90196da14932991ce1bfba",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Give the child a test terminal for both input and errors but no consent token. Check that the sandbox remains enabled and the child exits with code 2 within 60 seconds."
-    },
-    {
-      "index": 2947,
-      "path": "core/sandbox/tests/test_disable_consent.py",
-      "scope": "_run_gate",
-      "signature": "dda59130c19a9789dcdcdf2369dbc2a1f6ad6e24f7cd6153992a950f9bcb650d",
-      "count": 1,
-      "contract": "owned-session-or-refusal",
-      "purpose": "Run the consent check in a Python child with piped input and the supplied test settings. Capture the response with a 60-second timeout."
-    },
-    {
-      "index": 2948,
-      "path": "core/sandbox/tests/test_disable_consent_read_io.py",
-      "scope": "test_fifo_without_writer_is_refused_without_blocking",
-      "signature": "9e92dcc9ceed971c7d4fd574c6f05d97ed27bc64c55886d015eb10f7f8516d80",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Give the consent reader a named pipe with no writer. Check that it refuses the input before a three-second alarm fires, with a 30-second limit on the child process."
+      "purpose": "Start a stand-in supervisor, a front end and a RAPTOR command below each other for at most 60 seconds and check whether the command may switch the sandbox off."
     },
     {
       "index": 2949,
@@ -32756,6 +32656,42 @@
       "purpose": "Give the launcher 10 seconds to recognize a standard stream referring to protected content by file identity. Require status 126 and unchanged file contents."
     },
     {
+      "index": 2938,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "_plain_install.start",
+      "signature": "be117a4e090cdd495bacf233302c2acb3a7c86cfc0b8aea5226d53b5865108f9",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start the launcher from a temporary installation with a stand-in front end for at most 60 seconds and check which session options it applies."
+    },
+    {
+      "index": 2939,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_no_sandbox_and_protection_exclude_each_other",
+      "signature": "9258384992bf86d3478b1ef46c4bb75c50a7522e7474399f307260f46889ec38",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start the launcher with two options that exclude each other and check within 60 seconds that it stops before a front end starts."
+    },
+    {
+      "index": 2940,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_only_the_option_starts_a_session_without_the_sandbox",
+      "signature": "280fbeb7875f851c152b4b6c5b08e9a475cc73c1b8f3082397e6c391c1aa3ebc",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start the launcher with one set of options and check within 60 seconds whether the supervisor carries the mark for a session without the sandbox."
+    },
+    {
+      "index": 2941,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_only_the_option_starts_a_session_without_the_sandbox",
+      "signature": "9258384992bf86d3478b1ef46c4bb75c50a7522e7474399f307260f46889ec38",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start the launcher with one set of options and check within 60 seconds whether the supervisor carries the mark for a session without the sandbox."
+    },
+    {
       "index": 3579,
       "path": "core/startup/tests/test_install_launcher.py",
       "scope": "test_install_protection_is_explicit_opt_in",
@@ -34862,6 +34798,15 @@
       "purpose": "Check whether the selected compiler can build and run the sanitizer sample. Skip tests that need a runtime if it is unavailable."
     },
     {
+      "index": 2947,
+      "path": "core/testing/config_pair.py",
+      "scope": "reports_with_and_without_config",
+      "signature": "fbbe0bf814fdaacfae174cef1347ac168f4c36452138ab8a6ac504fc7d0a9072",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the same Python worker with a private models configuration and with a missing file, one after the other or both at once. Return both reports for the caller to compare."
+    },
+    {
       "index": 6821,
       "path": "core/testing/config_pair.py",
       "scope": "_report",
@@ -34878,15 +34823,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give each configuration worker its own temporary home and scratch directory."
-    },
-    {
-      "index": 7606,
-      "path": "core/testing/config_pair.py",
-      "scope": "reports_with_and_without_config",
-      "signature": "fbbe0bf814fdaacfae174cef1347ac168f4c36452138ab8a6ac504fc7d0a9072",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the same Python worker with a private models configuration and with a missing file, one after the other or both at once. Return both reports for the caller to compare."
     },
     {
       "index": 3803,

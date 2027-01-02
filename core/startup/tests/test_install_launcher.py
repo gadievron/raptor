@@ -268,3 +268,61 @@ exit 0
     assert result.returncode == 126, result.stderr
     assert 'python3 found first on PATH did not set up the installation protection' in result.stderr
     assert 'started' not in result.stdout
+
+
+@pytest.mark.parametrize('args, expected', [
+    ([], False), (['--no-sandbox'], True), (['--model', '--no-sandbox'], False),
+    (['--', '--no-sandbox'], False)])
+def test_only_the_option_starts_a_session_without_the_sandbox(tmp_path, args, expected):
+    """The supervisor gets its mark from the option, never from the caller's variables."""
+    start = _plain_install(tmp_path)
+    result = start(args, _RAPTOR_START_NO_SANDBOX='1')
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == expected
+    assert result.stderr.count('runs without the sandbox') == (1 if expected else 0)
+
+
+def test_no_sandbox_and_protection_exclude_each_other(tmp_path):
+    result = _plain_install(tmp_path)(['--no-sandbox', '--protect-install'])
+    assert result.returncode == 1
+    assert 'cannot be used together' in result.stderr
+    assert not result.stdout
+
+
+def _plain_install(tmp_path):
+    """An installation whose front end prints the mark it was started with."""
+    install = tmp_path / 'install'
+    for folder in ('bin', 'core/security', 'core/startup', 'libexec'):
+        (install / folder).mkdir(parents=True)
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt',
+                 'core/startup/python_version.py', 'core/security/launch_scratch.py',
+                 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
+                 'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py',
+                 'core/security/log_sanitisation.py'):
+        shutil.copyfile(ROOT / name, install / name)
+    for name, body in (
+        ('raptor-cc-trust-check', 'exit 0'),
+        ('raptor-startup-check', "printf 'RAPTOR_RESOLVED_PROJECT=-\\nRAPTOR_SEEDED_BY=bookmark\\n'"),
+    ):
+        path = install / 'libexec' / name
+        path.write_text('#!/bin/bash\n' + body + '\n')
+        path.chmod(0o755)
+    stubs = tmp_path / 'stubs'
+    stubs.mkdir()
+    frontend = stubs / 'claude'
+    frontend.write_text(f'#!{sys.executable}\nimport json, os\n'
+                        "import subprocess\n"
+                        "above = subprocess.run(['ps', '-ww', '-o', 'args=', '-p', str(os.getppid())],\n"
+                        "                       capture_output=True, text=True, check=True).stdout\n"
+                        "print(json.dumps('scratch_supervisor.py --without-sandbox ' in above))\n")
+    frontend.chmod(0o755)
+    home, scratch = tmp_path / 'home', tmp_path / 'scratch'
+    home.mkdir()
+    scratch.mkdir()
+
+    def start(args, **extra):
+        env = {'HOME': str(home), 'TMPDIR': str(scratch),
+               'PATH': f'{stubs}:{os.path.dirname(sys.executable)}:/usr/bin:/bin', **extra}
+        return subprocess.run(['/bin/bash', str(install / 'bin/raptor'), *args],
+                              env=env, capture_output=True, text=True, timeout=60)
+    return start

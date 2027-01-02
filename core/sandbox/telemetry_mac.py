@@ -136,8 +136,7 @@ def _data_home() -> Path:
     an env-steered base would let any composed invocation relocate the
     MAC key to an attacker-writable directory (a known key forges
     provenance tokens). The passwd entry for the current euid is
-    kernel-account truth that argv/env composition cannot move (same
-    derivation as ``disable_consent._consents_dir``)."""
+    kernel-account truth that argv/env composition cannot move."""
     return Path(pwd.getpwuid(os.geteuid()).pw_dir) / ".local" / "share"
 
 

@@ -1319,7 +1319,6 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
 
     try:
         from core.config import RaptorConfig
-        from core.sandbox.disable_consent import passthrough_nonce_env
         audit_path = None
         if out_dir is not None:
             from core.llm.dispatcher.lifecycle import audit_path_for_run_dir
@@ -1345,14 +1344,6 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
                 worker_env = RaptorConfig.get_llm_env(
                     include_python_user_base=True,
                 )
-            # This process forwards argv to raptor_<mode>.py without
-            # parsing the sandbox flags itself, so an inherited
-            # RAPTOR_NO_SANDBOX_NONCE must ride to the child that DOES
-            # run the disable-consent gate — the safe-env scrub would
-            # otherwise drop a CI-minted consent before it could be
-            # validated. Forwarding grants nothing by itself: the child
-            # validates against the uid-owned consent file.
-            passthrough_nonce_env(worker_env)
             if script_path.parent.name == "web":
                 _pass_on_web_settings(worker_env)
             proc = spawn_worker(
@@ -1371,8 +1362,6 @@ def _run_script(script_path: Path, args: list, out_dir: Path | None = None) -> i
         # spawned ``raptor_<mode>.py`` subprocess.
         _announce_env_direct_downgrade(script_path.name, out_dir)
         fallback_env = RaptorConfig.get_llm_env(include_python_user_base=True)
-        # Same nonce forwarding as the dispatcher path above.
-        passthrough_nonce_env(fallback_env)
         if script_path.parent.name == "web":
             _pass_on_web_settings(fallback_env)
         result = subprocess.run(
@@ -2007,6 +1996,8 @@ not before; the top-level parser does not declare them directly):
                         'strict' fails closed instead of degrading and
                         denies $HOME reads by default
   --no-sandbox          Alias for --sandbox none
+  --no-sandbox-for-exploits
+                        With --no-sandbox: exploits and fuzzing too
   --audit               Log what enforcement WOULD have blocked
                         (composes with --sandbox profiles other than 'none')
   --audit-verbose       With --audit, log every traced syscall

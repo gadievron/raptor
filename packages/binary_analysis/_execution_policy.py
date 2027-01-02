@@ -16,7 +16,9 @@ def crash_execution_policy(directory) -> dict:
     # consumers while retaining the debugger's narrow seccomp exception.
     from core.sandbox.context import untrusted_fresh_procfs_required
     fresh = untrusted_fresh_procfs_required()
+    from core.sandbox import keeps_exploits_contained
     policy = dict(
+        keep_limits=keeps_exploits_contained(),
         block_network=True,
         require_fresh_procfs=fresh,
         omit_proc_reads=not fresh,

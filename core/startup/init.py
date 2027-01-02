@@ -1007,6 +1007,13 @@ def check_env(unavailable_features: set) -> tuple[list, list]:
     if not os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
         warnings.append("/oss-forensics unavailable — BigQuery not configured")
 
+    from core.sandbox.disable_consent import BANNER_ENV_VAR
+    if os.getenv(BANNER_ENV_VAR) == "1":
+        warnings.append(
+            "This session runs without the sandbox (--no-sandbox): code from a "
+            "scanned project can read, change or delete anything your account can"
+        )
+
     # Subprocess sandboxing. Layers reported per-platform:
     #   Linux: net + mount + landlock + seccomp (any combination — see
     #     core/sandbox/__init__.py module docstring)

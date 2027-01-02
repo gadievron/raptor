@@ -6,7 +6,6 @@ snapshot them before every test and restore afterwards as a safety net
 — individual tests are still free to mutate them deliberately.
 """
 
-import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -176,94 +175,24 @@ def _trust_anchors_in_tmp(tmp_path):
 
 @pytest.fixture(autouse=True)
 def _consent_env_guard(monkeypatch):
-    """Strip the consent variables around every test.
+    """Strip RAPTOR_ALLOW_DEGRADED_UNTRUSTED around every test.
 
-    RAPTOR_ALLOW_DEGRADED_UNTRUSTED steers untrusted-run refusal
-    behaviour, so a shell or CI job exporting it flips fail-closed
-    expectations across this directory (four refusal tests turn red
-    under an exported consent). RAPTOR_NO_SANDBOX_NONCE gets the same
-    treatment: an ambient nonce exported by an operator's shell would
-    let in-process disable-gate tests resolve a consent the test never
-    granted. Tests that exercise the opt-ins set them explicitly via
-    monkeypatch.setenv (or the ``no_sandbox_consent`` fixture), which
-    composes with this guard: the guard strips first, the test sets,
-    both restore in LIFO order.
+    A shell or CI job that exports it turns the refusal tests of this
+    directory red. Tests that need it set it with monkeypatch.
     """
-    _vars = ("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", "RAPTOR_NO_SANDBOX_NONCE")
-    # Share the test's undo stack. A separate manual restore runs before
-    # monkeypatch teardown, whose undo would then erase the restored ambient
-    # consent when a test temporarily set its own nonce.
+    _vars = ("RAPTOR_ALLOW_DEGRADED_UNTRUSTED",)
     for v in _vars:
         monkeypatch.delenv(v, raising=False)
 
 
 @pytest.fixture
-def no_sandbox_consent(monkeypatch, tmp_path):
-    """Mint a real, test-scoped consent for the CLI sandbox disable.
+def no_sandbox_consent(monkeypatch):
+    """Let the user's own command switch the sandbox off in this test.
 
-    THE migration path for tests that legitimately drive
-    ``set_cli_profile("none")`` / ``disable_from_cli()`` /
-    ``--no-sandbox`` in-process: the gate's only consent source is a
-    minted nonce backed by a uid-owned consent file — terminal
-    presence grants nothing — so without one the disable refuses
-    regardless of the test process's fd shape. This fixture goes through
-    the REAL validation path — a digest-content consent file, mode
-    0600, in a consents directory redirected to tmp_path — rather
-    than stubbing the gate, so migrated tests still exercise the
-    production consent logic. This conftest is also the designated
-    OUT-OF-RUNTIME mint surface for the test suite (the runtime
-    module only ever re-exports an already-accepted consent).
-
-    Returns the nonce string (already exported via monkeypatch.setenv).
+    The tests may run below an agent, whose commands are refused.
     """
-    import secrets
-
     from core.sandbox import disable_consent as dc
-
-    d = tmp_path / "consents.d"
-    d.mkdir(mode=0o700)
-    monkeypatch.setattr(dc, "_consents_dir", lambda: d)
-    nonce = secrets.token_hex(dc.NONCE_HEX_LEN // 2)
-    path = d / dc._nonce_filename(nonce)
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(fd, dc._consent_payload(nonce).encode("ascii"))
-    finally:
-        os.close(fd)
-    monkeypatch.setenv(dc.NONCE_ENV_VAR, nonce)
-    return nonce
-
-
-@pytest.fixture
-def no_sandbox_consent_subprocess(tmp_path):
-    """Mint a disable consent a SUBPROCESS can validate.
-
-    Yield the nonce and its scratch directory. The test's child harness
-    redirects ONLY the storage lookup to that directory; the real nonce
-    format, ownership, permissions, digest and expiry checks still run.
-    Tests must never mint real sandbox-disable authority in the operator's
-    passwd-derived home, including when a child cannot inherit monkeypatch.
-    """
-    import secrets
-
-    from core.sandbox import disable_consent as dc
-
-    d = tmp_path / "consents.d"
-    d.mkdir(mode=0o700, parents=True, exist_ok=True)
-    nonce = secrets.token_hex(dc.NONCE_HEX_LEN // 2)
-    path = d / dc._nonce_filename(nonce)
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        os.write(fd, dc._consent_payload(nonce).encode("ascii"))
-    finally:
-        os.close(fd)
-    try:
-        yield nonce, d
-    finally:
-        try:
-            path.unlink()
-        except OSError:
-            pass
+    monkeypatch.setattr(dc, "_in_agent_session", lambda: False)
 
 
 @pytest.fixture

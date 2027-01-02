@@ -4858,7 +4858,10 @@ def main() -> int:
     from packages.llm_analysis.cli import build_parser
 
     ap = build_parser()
+    from core.sandbox import add_cli_args, apply_cli_args
+    add_cli_args(ap)
     args = ap.parse_args()
+    apply_cli_args(args, parser=ap)
     from core.reporting.options import ReportOptions, options_from_args
     from packages.llm_analysis.reporting import prepare as prepare_report, emit as emit_report
     report_options = options_from_args(args, ap)

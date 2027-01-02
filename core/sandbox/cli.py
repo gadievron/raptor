@@ -11,6 +11,7 @@ during parser construction and `apply_cli_args` right after `parse_args`.
 
 import argparse
 import logging
+import os
 import sys
 
 from core.security.log_sanitisation import sanitise_for_terminal
@@ -36,20 +37,11 @@ def _set_cli_state(profile: str) -> None:
     Single source of truth for transitions so disable_from_cli() and
     set_cli_profile() can't desync the globals.
 
-    ``profile == "none"`` is the consent chokepoint: the disable is a
-    REQUEST for tier NONE, honoured only when
-    ``disable_consent.resolve_disable_consent`` finds a consent of
-    matching authority (a validated minted nonce — the sole consent
-    source; terminal presence on the process fds carries no
-    authority). Without one the request
-    raises :class:`~core.sandbox.errors.SandboxDisableRefusedError` —
-    a refusal that stops the run, never a silent re-enable and never
-    a downgrade. Gating here (state-set time) covers every
-    argv-reachable route — ``--no-sandbox``, ``--sandbox none``, and
-    programmatic ``set_cli_profile("none")`` from argv-parsing entry
-    points — in one place; the per-call ``sandbox(disabled=True)``
-    kwarg is deliberately NOT gated (it is not argv-reachable, and
-    the threat is command-line composition).
+    ``profile == "none"`` passes the one gate for switching the sandbox
+    off: ``disable_consent.resolve_disable_consent`` must name the user's
+    choice, otherwise :class:`~core.sandbox.errors.SandboxDisableRefusedError`
+    stops the run and the state stays as it was. The per-call
+    ``sandbox(disabled=True)`` keyword is not gated: no command line reaches it.
     """
     if profile not in PROFILES:
         msg = (
@@ -61,12 +53,62 @@ def _set_cli_state(profile: str) -> None:
         from . import disable_consent as _dc
         consent = _dc.resolve_disable_consent()
         if consent is None:
-            raise SandboxDisableRefusedError(_dc.REFUSAL_MESSAGE)
+            raise SandboxDisableRefusedError(_dc.refusal_message())
         state._cli_sandbox_disable_consent = consent
     else:
         state._cli_sandbox_disable_consent = None
+        state._cli_sandbox_exploits_bare = False
     state._cli_sandbox_profile = profile  # type: ignore[assignment]
     state._cli_sandbox_disabled = (profile == "none")
+
+
+def _warn_user() -> None:
+    """Say once, to the user, what a run without the sandbox means."""
+    if os.environ.get("RAPTOR_PARENT_WATCHDOG"):
+        return  # A worker of a RAPTOR program that has said so already.
+    from . import disable_consent as _dc
+    print(_dc.WARNING, file=sys.stderr)
+    print(_dc.EXPLOITS_TOO if state._cli_sandbox_exploits_bare else _dc.EXPLOITS_KEPT,
+          file=sys.stderr, flush=True)
+
+
+def keeps_exploits_contained() -> bool:
+    """Whether a launch of an exploit or a fuzzed program keeps its limits.
+
+    Pass the answer as ``keep_limits``. Switching the sandbox off does not
+    cover these launches unless the user asks for that as well.
+    """
+    return state._cli_sandbox_disabled and not state._cli_sandbox_exploits_bare
+
+
+def options_for_workers() -> list[str]:
+    """This process's sandbox choice as options for its worker programs.
+
+    The state belongs to one process. A worker that is not told the whole
+    choice would use its own default, which can be less protection.
+    """
+    options: list[str] = []
+    if state._cli_sandbox_disabled:
+        options.append("--no-sandbox")
+        if state._cli_sandbox_exploits_bare:
+            options.append("--no-sandbox-for-exploits")
+    elif state._cli_sandbox_profile is not None:
+        options += ["--sandbox", state._cli_sandbox_profile]
+    if state._cli_sandbox_audit:
+        options.append("--audit")
+        if state._cli_sandbox_audit_verbose:
+            options.append("--audit-verbose")
+        if state._cli_sandbox_audit_budget is not None:
+            options += ["--audit-budget", str(state._cli_sandbox_audit_budget)]
+    if state._cli_sandbox_floor is not None:
+        options += ["--sandbox-floor", state._cli_sandbox_floor]
+    readable: list[str] = state._cli_sandbox_readable_paths or []
+    tools: list[str] = state._cli_sandbox_tool_paths or []
+    for folder in readable:
+        options += ["--sandbox-readable-path", str(folder)]
+    for folder in tools:
+        options += ["--sandbox-tool-path", str(folder)]
+    return options
 
 
 def disable_from_cli() -> None:
@@ -268,7 +310,13 @@ def add_cli_args(parser: argparse.ArgumentParser) -> None:
     )
     group.add_argument(
         "--no-sandbox", action="store_true", dest="no_sandbox",
-        help="Alias for --sandbox none. Disables all subprocess isolation.",
+        help="Alias for --sandbox none. Runs RAPTOR's tools and the project's "
+             "build without the sandbox. Exploits and fuzzing stay in it.",
+    )
+    parser.add_argument(
+        "--no-sandbox-for-exploits", action="store_true",
+        dest="no_sandbox_for_exploits",
+        help="With --no-sandbox: run exploits and fuzzing without the sandbox too.",
     )
     parser.add_argument(
         "--audit", action="store_true", dest="audit",
@@ -394,10 +442,23 @@ def apply_cli_args(
     tool_dirs = getattr(args, "sandbox_tool_paths", None)
     floor = getattr(args, "sandbox_floor", None)
 
+    exploits_too = bool(getattr(args, "no_sandbox_for_exploits", False))
+
     def _fail(msg: str) -> None:
         if parser is not None:
             parser.error(msg)  # exits with code 2, clean UX
         raise ValueError(msg)
+
+    # A session started with ``raptor --no-sandbox`` runs its commands like
+    # that, except one that asks for a sandbox setting of its own. A worker is
+    # told the choice of the program that started it and adds nothing.
+    if not (os.environ.get("RAPTOR_PARENT_WATCHDOG") or no_sandbox or profile or audit or floor or readable or tool_dirs):
+        from .disable_consent import session_without_sandbox
+        if session_without_sandbox():
+            # Kept in args: pipeline commands pass their options on from there.
+            no_sandbox = args.no_sandbox = True
+    if exploits_too and not (no_sandbox or profile == "none"):
+        _fail("--no-sandbox-for-exploits needs --no-sandbox")
 
     # Validate audit combinations BEFORE mutating state.
     if verbose and not audit:
@@ -507,14 +568,9 @@ def apply_cli_args(
                     )
                 _validated_tools.append(str(rp))
 
-    # Consent-gated disable: SandboxDisableRefusedError is a refusal,
-    # not a validation typo — but at a CLI boundary it gets the same
-    # clean parser.error UX as the incoherence checks above (single
-    # line, exit 2, no traceback). Library callers (parser=None) see
-    # the exception itself, NOT a ValueError downgrade: the refusal
-    # must keep its BaseException lineage so a broad `except
-    # Exception` between here and the run can never swallow it and
-    # proceed at a posture the gate refused to decide.
+    # A refused disable ends like any other wrong option: one line, exit 2.
+    # Library callers (parser=None) get the exception itself, which a broad
+    # ``except Exception`` cannot swallow.
     if no_sandbox:
         try:
             disable_from_cli()
@@ -529,6 +585,9 @@ def apply_cli_args(
             if parser is not None:
                 parser.error(str(exc))
             raise
+    if state._cli_sandbox_disabled:
+        state._cli_sandbox_exploits_bare = exploits_too
+        _warn_user()
     if floor is not None:
         set_cli_sandbox_floor(floor)
     if audit:

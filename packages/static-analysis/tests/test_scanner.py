@@ -112,6 +112,19 @@ class TestRunCodeqlDelegation:
         assert cmd[cmd.index("--sandbox-readable-path") + 1] == str(readable_dir)
         assert mock_proc.call_args.kwargs["env"]["PATH"].split(os.pathsep)[0] == str(tool_dir)
 
+    @pytest.mark.parametrize("field, value, options", [
+        ("_cli_sandbox_profile", "full", ["--sandbox", "full"]),
+        ("_cli_sandbox_audit", True, ["--audit"]),
+        ("_cli_sandbox_disabled", True, ["--no-sandbox"])])
+    def test_agent_gets_the_sandbox_choice(self, tmp_path, monkeypatch, field, value, options):
+        from core.sandbox import state
+        monkeypatch.setattr(state, field, value)
+        with mock_module_attribute(codeql, "shutil", "which", return_value="/usr/bin/codeql"), \
+             mock_module_attribute(_scanner_mod, "subprocess", "Popen") as mock_proc:
+            mock_proc.return_value = _fake_popen()
+            run_codeql(tmp_path, tmp_path / "out", languages=None)
+        assert mock_proc.call_args.args[0][-len(options):] == options
+
     def test_popen_uses_new_session_for_orphan_cleanup(self, tmp_path):
         """Without start_new_session=True, SIGKILL on the agent
         leaves codeql grandchildren as orphans holding cache locks

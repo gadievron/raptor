@@ -79,7 +79,7 @@ directory -- it resolves the RAPTOR installation, remembers the directory you la
 from (so commands like `/scan` default to it), runs the pre-flight trust and project
 checks, loads the coverage-tracking plugin, and sanitises the environment before handing
 off to Claude Code. It also takes an optional target path and flags like `--project`,
-`--continue`, and `--model` -- see `raptor --help`.
+`--continue`, `--model` and [`--no-sandbox`](sandbox.md#disabling-the-sandbox) -- see `raptor --help`.
 
 Running plain `claude` from inside the repo directory also works -- Claude Code picks up
 RAPTOR's configuration from the checkout -- but you skip everything the launcher does

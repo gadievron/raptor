@@ -4901,7 +4901,7 @@
       "purpose": "Run the required CodeQL status check with simulated job results and a five-second timeout. Accept intentional skips and reject failures or cancellations."
     },
     {
-      "index": 7603,
+      "index": 2944,
       "path": ".github/tests/test_collect_native_notices.py",
       "scope": "test_help_skips_collection_imports",
       "signature": "f11e5de7fdd47ff38de8748d9705925e07eee72acb6234de7a03bacc7a49dc25",
@@ -5729,7 +5729,7 @@
       "purpose": "Check that the failure report identifies both the check that rejected the marker and the patch that introduced it."
     },
     {
-      "index": 7604,
+      "index": 2945,
       "path": ".github/tests/test_container_npm_notices.py",
       "scope": "HelpTests.test_help_skips_installation_imports",
       "signature": "ad6f6a6bd594e907545e070d19690c661da587324905e3e9e56d436fe6df3ab4",
@@ -7295,7 +7295,7 @@
       "purpose": "Give the isolated timing worker five seconds without site packages to distinguish an ordinary literal from an expression it cannot parse."
     },
     {
-      "index": 7602,
+      "index": 2943,
       "path": ".github/tests/test_refresh_npm_notices.py",
       "scope": "HelpTests.test_help_skips_download_imports",
       "signature": "ad6f6a6bd594e907545e070d19690c661da587324905e3e9e56d436fe6df3ab4",
@@ -7304,7 +7304,7 @@
       "purpose": "Check npm notice refresh help in an isolated interpreter without site imports. Require the package root option and no URL request or error imports."
     },
     {
-      "index": 7601,
+      "index": 2942,
       "path": ".github/tests/test_refresh_python_notices.py",
       "scope": "HelpTests.test_help_skips_download_and_metadata_imports",
       "signature": "ad6f6a6bd594e907545e070d19690c661da587324905e3e9e56d436fe6df3ab4",
@@ -9086,7 +9086,7 @@
       "purpose": "Simulate a browser with all dependencies installed. Check that setup skips the browser packages but still installs any requested parser packages."
     },
     {
-      "index": 7605,
+      "index": 2946,
       "path": ".github/tests/test_use_system_node.py",
       "scope": "test_help_skips_distribution_metadata",
       "signature": "ad6f6a6bd594e907545e070d19690c661da587324905e3e9e56d436fe6df3ab4",

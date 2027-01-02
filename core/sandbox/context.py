@@ -3513,8 +3513,10 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     _retire_refused_lane_dir,
                 )
 
-    if effectively_disabled and not _cli_disabled:
-        logger.info("Sandbox disabled for this call")
+    if effectively_disabled:
+        # A choice on the command line was already announced there.
+        if not _cli_disabled:
+            logger.info("Sandbox disabled for this call")
     elif not use_sandbox:
         if state.warn_once("_sandbox_unavailable_warned"):
             logger.warning(
@@ -4326,13 +4328,20 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         from core.security.mac_key import ExistingKeyRefused
         # The caller applied no read limits because there was nothing to guard.
         _no_key_expected = kwargs.pop("require_no_key", False) is not False
+        # The user switched the sandbox off for this run and was told that the
+        # keys are then readable. Nothing is left to protect them with. A call
+        # that is merely made with disabled=True keeps the rule.
+        _user_runs_bare = (effectively_disabled and _cli_disabled
+                           and state._cli_sandbox_disable_consent is not None)
         try:
-            _key_launch_exclusions = prepare_key_descriptor_exclusion(kwargs)
+            _key_launch_exclusions = (
+                frozenset() if _user_runs_bare
+                else prepare_key_descriptor_exclusion(kwargs))
         except (ExistingKeyRefused, OSError) as error:
             raise _errors.SandboxSetupError(
                 "live key custody could not be admitted for child execution"
             ) from error
-        if _no_key_expected:
+        if _no_key_expected and not _user_runs_bare:
             from core.security.operator_folders import nothing_to_guard
             if _key_launch_exclusions or not nothing_to_guard():
                 raise _errors.LiveKeyModeRefused(
@@ -5535,15 +5544,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # it no longer carries authority.
         _keep_for_dispatch = keep_trust_markers_for_dispatch
         if _keep_for_dispatch:
-            # Keep-trust keeps the trust markers and session
-            # credential ONLY. The sandbox-disable consent nonce is a
-            # different authority and strips here too: a dispatched
-            # child that can drive libexec helpers must still not
-            # inherit a live disable-consent it could replay on a
-            # composed RAPTOR invocation (same contract as the
-            # seatbelt shim's keep arm).
-            _not_for_dispatch = {"_RAPTOR_KEEP_TRUST_MARKERS",
-                                 "RAPTOR_NO_SANDBOX_NONCE"}
+            # Keep-trust keeps the trust markers and session credential only.
+            _not_for_dispatch = {"_RAPTOR_KEEP_TRUST_MARKERS"}
             if not effectively_disabled:
                 # The launcher's scratch authority names an issuer by
                 # host pid and a session directory this sandbox does not
@@ -11439,6 +11441,8 @@ def run_untrusted(cmd: list[str], *, target: str | None = None, output: str | No
         # sandbox() seam check, not an isolation control — the
         # containment posture is identical either way.
         "output_run_root_ok",
+        # Keeps the limits although the user switched the sandbox off.
+        "keep_limits",
         # Durable home for the egress audit stream. Allowed through
         # because it is a parent-side write destination only — never
         # granted to the child — and anonymous-workspace callers
@@ -11667,6 +11671,8 @@ def run_untrusted_networked(
         # write the run's own artifacts by contract, so the seam
         # warning's ack must be expressible on this helper.
         "output_run_root_ok",
+        # Keeps the limits although the user switched the sandbox off.
+        "keep_limits",
         # Durable home for the egress audit stream (see the
         # run_untrusted allowlist entry) — on this helper it matters
         # most: every networked run produces proxy events, and an

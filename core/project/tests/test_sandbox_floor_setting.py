@@ -244,14 +244,14 @@ class TestConsumption(SandboxFloorFixture):
         """banner=False callers have machine-parsed stdout: the
         disable notice rides the log stream, never print()."""
         self._set_floor("landlock")
-        self._with_cli_disable("nonce")
+        self._with_cli_disable("user")
         with self.assertLogs("core.project.trust",
                              level="WARNING") as logs:
             applied, out = self._apply(banner=False)
         self.assertIsNone(applied)
         self.assertEqual(out, "")
         self.assertTrue(any("sandbox DISABLED" in m
-                            and "consent: nonce" in m
+                            and "consent: user" in m
                             for m in logs.output), logs.output)
 
     def test_operator_disable_leaves_trust_gate_fail_closed(self):

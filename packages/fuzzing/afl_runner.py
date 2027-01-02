@@ -41,7 +41,7 @@ from core.atomic_fs import (
 from core.binary.inspect import inspect_binary as _inspect_binary
 from core.logging import get_logger
 from core.sandbox import SandboxLaunchCancelledError, SandboxSetupError
-from core.sandbox import run as _sandbox_run
+from core.sandbox import keeps_exploits_contained, run as _sandbox_run
 from core.sandbox import run_trusted as _run_trusted
 from core.sandbox.context import untrusted_fresh_procfs_required
 from core.sandbox.preexec import cpu_limits_for_wall_time
@@ -253,6 +253,7 @@ class _SandboxedAFLInstance:
                                         long_running=f"AFL instance {self.name}"):
                     self.result = _sandbox_run(
                         _bind_tool_env(self.cmd, self.env),
+                        keep_limits=keeps_exploits_contained(),
                         block_network=True,
                         require_fresh_procfs=fresh_procfs,
                         omit_proc_reads=not fresh_procfs,
@@ -2223,6 +2224,7 @@ class AFLRunner:
                 fresh_procfs = untrusted_fresh_procfs_required()
                 _sandbox_run(
                     showmap_cmd,
+                    keep_limits=keeps_exploits_contained(),
                     block_network=True,
                     require_fresh_procfs=fresh_procfs,
                     omit_proc_reads=not fresh_procfs,

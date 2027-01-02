@@ -50,7 +50,8 @@ from core.run.scratch import scratch_dir
 from core.run.parent_liveness import maybe_start_orphan_watchdog
 from core.run.safe_io import safe_run_mkdir
 from core.run.waiting_notice import StderrRelay
-from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig, state
+from core.sandbox import (
+    SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, options_for_workers, set_pdeathsig, state)
 
 # Parent-death preexec for detached child spawns, built once at import:
 # the factory primes the libc cache parent-side (find_library may shell
@@ -1767,12 +1768,8 @@ def run_codeql(
     if traced_build:
         cmd.append("--traced-build")
     # The CodeQL agent is a separate Python process. Sandbox CLI state is
-    # process-local, so forward the operator's validated path grants here.
-    # These are read/execute grants only; no writable mount is added.
-    for path in state._cli_sandbox_readable_paths or []:
-        cmd.extend(["--sandbox-readable-path", str(path)])
-    for path in state._cli_sandbox_tool_paths or []:
-        cmd.extend(["--sandbox-tool-path", str(path)])
+    # process-local, so pass the whole choice on.
+    cmd.extend(options_for_workers())
 
     logger.info("Delegating CodeQL stage to %s", agent_script.name)
     # subprocess.run + timeout SIGKILLs the immediate child only,

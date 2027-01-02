@@ -130,19 +130,9 @@ class SandboxDisableRefusedError(SandboxSetupError):
     """A CLI sandbox disable (``--no-sandbox`` / ``--sandbox none``)
     was requested without a matching-authority consent — refused.
 
-    The disable is a request for tier NONE, honoured only when
-    ``core.sandbox.disable_consent.resolve_disable_consent`` finds a
-    validated consent nonce: ``RAPTOR_NO_SANDBOX_NONCE`` backed by a
-    fresh mode-0600, uid-owned consent file — minted explicitly by the
-    operator/CI mint script, or extended across RAPTOR's own worker
-    spine (``export_disable_consent``) from a process that already
-    holds an accepted consent. There is deliberately NO
-    interactive-TTY consent arm: real TTYs on stdin/stderr are one pty
-    wrapper away for any composed child and carry no authority (see
-    disable_consent.py). Refusal means the run STOPS — the
-    request is never silently downgraded to "run sandboxed anyway"
-    (which would quietly invert the operator's stated intent) and
-    never granted with a warning.
+    ``core.sandbox.disable_consent.resolve_disable_consent`` decides whether
+    the user made the choice. Refusal means the run stops: it neither goes on
+    with the sandbox, which was not asked for, nor without it.
 
     BaseException semantics are inherited deliberately: a broad
     ``except Exception`` between the argparse boundary and the run

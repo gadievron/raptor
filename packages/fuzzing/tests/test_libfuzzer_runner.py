@@ -361,11 +361,17 @@ class TestSeedWorkingCorpusSymlinks(unittest.TestCase):
             self.assertEqual((dest / "seed0").read_bytes(), b"A")
 
 
-@pytest.mark.parametrize("disabled, leaks", [(False, "0"), (True, "1")])
-def test_leak_checks_run_only_without_the_sandbox(tmp_path, monkeypatch, disabled, leaks):
-    """LeakSanitizer fails in the sandbox; with --no-sandbox its reports are real."""
+@pytest.mark.parametrize("disabled, exploits, leaks", [
+    (False, False, "0"), (True, False, "0"), (True, True, "1")])
+def test_leak_checks_run_only_without_the_sandbox(
+        tmp_path, monkeypatch, disabled, exploits, leaks):
+    """LeakSanitizer fails in the sandbox; without one its reports are real.
+
+    --no-sandbox alone leaves fuzzing in the sandbox.
+    """
     from core.sandbox import state
     monkeypatch.setattr(state, "_cli_sandbox_disabled", disabled)
+    monkeypatch.setattr(state, "_cli_sandbox_exploits_bare", exploits)
     harness = tmp_path / "harness"
     harness.write_text("")
     harness.chmod(0o755)

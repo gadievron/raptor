@@ -2165,8 +2165,8 @@ class TestCliProfile(unittest.TestCase):
     # disable-after-full, CLI-none-overrides-code-profile) and the
     # --no-sandbox apply_cli_args case migrated to module-level
     # pytest functions right below this class: setting profile "none"
-    # is now consent-gated, and the ``no_sandbox_consent`` fixture
-    # (conftest) is the designated mint path for tests.
+    # must be the user's choice, which the ``no_sandbox_consent`` fixture
+    # (conftest) stands for.
 
     def test_add_cli_args_adds_both_flags(self):
         """add_cli_args attaches --sandbox and --no-sandbox to an argparse parser."""
@@ -2234,9 +2234,8 @@ class TestCliProfile(unittest.TestCase):
 
 
 # --- profile "none" transitions (consent-gated) -----------------------
-# Migrated out of TestCliProfile: setting profile "none" now requires a
-# disable consent, minted per-test by the ``no_sandbox_consent``
-# fixture (conftest — the designated test-suite mint path). State
+# Setting profile "none" must be the user's choice, which the
+# ``no_sandbox_consent`` fixture (conftest) stands for. State
 # restore rides the autouse ``_sandbox_state_guard``.
 
 
@@ -2249,7 +2248,7 @@ def test_set_cli_profile_none_also_disables(no_sandbox_consent):
     set_cli_profile("none")
     assert mod_state._cli_sandbox_profile == "none"
     assert mod_state._cli_sandbox_disabled
-    assert mod_state._cli_sandbox_disable_consent == "nonce"
+    assert mod_state._cli_sandbox_disable_consent == "user"
 
 
 def test_set_cli_profile_switches_coherently(no_sandbox_consent):

@@ -37,28 +37,9 @@ class TestAgenticPropagatesSandboxFlags:
     the scanner.py and codeql/agent.py subprocess invocations. Without
     this, audit mode dies at the agentic-process boundary."""
 
-    def test_agentic_source_builds_passthrough_list(self):
+    def test_agentic_hands_on_its_whole_choice(self):
         src = (REPO_ROOT / "raptor_agentic.py").read_text()
-        # Pin the contract: the four canonical sandbox flags are
-        # checked on `args` and forwarded.
-        assert "sandbox_passthrough" in src, (
-            "raptor_agentic.py must build a sandbox_passthrough list "
-            "to forward --sandbox / --audit / --audit-verbose to "
-            "scanner subprocesses; without it, audit dies at the "
-            "process boundary"
-        )
-        for flag, attr in [
-            ("--sandbox", "sandbox"),
-            ("--no-sandbox", "no_sandbox"),
-            ("--audit", "audit"),
-            ("--audit-verbose", "audit_verbose"),
-        ]:
-            assert flag in src, f"raptor_agentic.py missing {flag} forward"
-            assert f'getattr(args, "{attr}"' in src, (
-                f"raptor_agentic.py must read args.{attr} to forward "
-                f"{flag} (use getattr to avoid AttributeError if the "
-                f"sandbox CLI surface drifts)"
-            )
+        assert "sandbox_passthrough = options_for_workers()" in src
 
     def test_agentic_includes_passthrough_in_semgrep_cmd(self):
         src = (REPO_ROOT / "raptor_agentic.py").read_text()

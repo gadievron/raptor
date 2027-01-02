@@ -204,7 +204,6 @@ class RunCommandStreamingTimeoutTests(unittest.TestCase):
             mock.patch.object(config, "llm_routing_env", return_value={}),
             mock.patch.dict(run_command_streaming.__globals__, {
                 "_parent_death_preexec": lambda: None,
-                "_export_disable_consent": lambda env: None,
                 "_kill_process_tree": kill,
             }),
             mock.patch("subprocess.Popen", side_effect=failure) as spawn,
@@ -226,7 +225,6 @@ class RunCommandStreamingTimeoutTests(unittest.TestCase):
             mock.patch.object(config, "llm_routing_env", return_value={}),
             mock.patch.dict(run_command_streaming.__globals__, {
                 "_parent_death_preexec": lambda: None,
-                "_export_disable_consent": lambda env: None,
                 "_kill_process_tree": kill,
             }),
             mock.patch("subprocess.Popen", side_effect=failure) as spawn,

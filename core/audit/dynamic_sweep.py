@@ -342,7 +342,7 @@ def _run_c_harness(
     # warning (SandboxSetupError caught BY NAME below — the documented
     # exception to its except-Exception-proof design) rather than
     # executing LLM-generated code on the bare host.
-    from core.sandbox import SandboxSetupError, run_untrusted
+    from core.sandbox import SandboxSetupError, keeps_exploits_contained, run_untrusted
     from core.sandbox.settings import bind_settings
 
     with tempfile.TemporaryDirectory(
@@ -363,6 +363,7 @@ def _run_c_harness(
         try:
             compile_result = run_untrusted(
                 compile_cmd,
+                keep_limits=keeps_exploits_contained(),
                 target=str(target_path),
                 output=tmpdir,
                 cwd=tmpdir,
@@ -400,6 +401,7 @@ def _run_c_harness(
             try:
                 run_result = run_untrusted(
                     run_cmd,
+                    keep_limits=keeps_exploits_contained(),
                     target=str(target_path),
                     output=tmpdir,
                     cwd=tmpdir,
@@ -486,7 +488,7 @@ def _run_python_harness(
     # PYTHONPATH: run_untrusted()'s strict_env strips PYTHONPATH (it's
     # in DANGEROUS_ENV_VARS), and the prelude gives identical import
     # behaviour without weakening that contract.
-    from core.sandbox import SandboxSetupError, run_untrusted
+    from core.sandbox import SandboxSetupError, keeps_exploits_contained, run_untrusted
     from core.sandbox.python_paths import python_runtime_tool_paths
 
     with tempfile.TemporaryDirectory(
@@ -501,6 +503,7 @@ def _run_python_harness(
             try:
                 run_result = run_untrusted(
                     [sys.executable, str(harness_path)],
+                    keep_limits=keeps_exploits_contained(),
                     target=str(target_path),
                     output=tmpdir,
                     cwd=tmpdir,

@@ -590,7 +590,7 @@ def _reproduce_replay(
     try:
         from core.config import RaptorConfig
         from core.sandbox import executable_stage as _executable_stage
-        from core.sandbox import run_untrusted as sandbox_run_untrusted
+        from core.sandbox import keeps_exploits_contained, run_untrusted as sandbox_run_untrusted
         from core.witness import outcome_from_sandbox_info
     except ImportError as e:
         return ReproductionResult(
@@ -618,6 +618,7 @@ def _reproduce_replay(
                 with _executable_stage(binary_path) as _staged:
                     result = sandbox_run_untrusted(
                         [str(_staged)],
+                        keep_limits=keeps_exploits_contained(),
                         target=str(_staged.parent),
                         output=str(_staged.parent),
                         capture_output=True,

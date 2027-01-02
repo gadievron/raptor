@@ -188,7 +188,7 @@ autonomous analysis pipeline.
 | `--threat-models <csv>` | `local` | Threat models enabled on the standard suite (`--threat-model=<name>` per entry) |
 | `--no-threat-models` | off | Pass no `--threat-model` flag (stock remote-only source models) |
 | `--sandbox <profile>` | full | [Sandbox](sandbox.md) profile (`full` / `strict` / `target_run` / `debug` / `rr` / `frida` / `chromium` / `network-only` / `none`) |
-| `--no-sandbox` | off | Alias for `--sandbox none` (consent-gated — see [Sandbox](sandbox.md#disabling-the-sandbox)) |
+| `--no-sandbox` | off | Alias for `--sandbox none` (from your own terminal, see [Sandbox](sandbox.md#disabling-the-sandbox)) |
 | `--sandbox-floor <tier>` | none | Per-run containment floor, overriding the project's `sandbox-floor` setting (see [Sandbox](sandbox.md)) |
 | `--sandbox-readable-path <path>` | none | Extend the sandbox read allowlist (repeatable) |
 | `--sandbox-tool-path <dir>` | none | Extend the sandbox tool-path allowlist (repeatable) |
@@ -762,8 +762,7 @@ Rust extractor get a clear skip.
   Claude Code. See [LLM providers](llm.md). Not needed for `--scan-only`.
 
 All subprocess invocations run inside the RAPTOR [sandbox](sandbox.md)
-by default. Pass `--no-sandbox` to disable (consent-gated: an
-interactive terminal or a minted nonce — see
+by default. Pass `--no-sandbox` in your own terminal to run without it (see
 [Sandbox](sandbox.md#disabling-the-sandbox)).
 
 Query evaluation scopes filesystem access to the database, result directory,

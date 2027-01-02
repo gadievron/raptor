@@ -157,8 +157,7 @@ def _data_home() -> Path:
     let a composed invocation point marker validation at a directory
     the composer can write (a planted marker lowers the floor). The
     passwd entry for the current euid is kernel-account truth that
-    argv/env composition cannot move (same derivation as
-    ``disable_consent._consents_dir``)."""
+    argv/env composition cannot move."""
     return Path(pwd.getpwuid(os.geteuid()).pw_dir) / ".local" / "share"
 
 

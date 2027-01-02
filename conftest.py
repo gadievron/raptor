@@ -675,6 +675,7 @@ def _process_pin_state(_registry_paths):
         scope.enter_context(isolated_module_state(state, {
             "_cli_sandbox_disabled": False, "_cli_sandbox_profile": None,
             "_cli_sandbox_disable_consent": None,
+            "_cli_sandbox_exploits_bare": False,
         }))
         yield
 

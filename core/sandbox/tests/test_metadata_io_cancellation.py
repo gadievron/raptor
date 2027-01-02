@@ -7,7 +7,7 @@ from types import ModuleType
 
 import pytest
 
-from core.sandbox import calibrate as cal, disable_consent as dc, host_consent as hc
+from core.sandbox import calibrate as cal, host_consent as hc
 from core.testing.state_isolation import pin_user_state_dirs
 
 
@@ -15,8 +15,7 @@ class Cancelled(BaseException):
     pass
 
 
-OPERATIONS = ['cache-stat', 'cache-read', 'host-stat', 'host-read',
-              'nonce-stat', 'nonce-read', 'nonce-write']
+OPERATIONS = ['cache-stat', 'cache-read', 'host-stat', 'host-read']
 
 
 @pytest.fixture
@@ -33,14 +32,6 @@ def owned(tmp_path, monkeypatch, request):
     marker.write_text(json.dumps({'schema': 1, 'owned': 'marker'}))
     marker.chmod(0o600)
     monkeypatch.setattr(hc, 'marker_path', lambda: marker)
-    nonce = 'a' * dc.NONCE_HEX_LEN
-    consents = tmp_path / 'consents'
-    consents.mkdir()
-    consent = consents / dc._nonce_filename(nonce)
-    consent.write_text(dc._consent_payload(nonce))
-    consent.chmod(0o600)
-    monkeypatch.setattr(dc, '_consents_dir', lambda: consents)
-    mint_dir = tmp_path / 'mint'
     opened, closed, released = [], [], set()
     close_error = OSError(errno.EIO, 'owned close failure')
     controls = {'close_fails': False, 'primary': None, 'phase': None}
@@ -72,23 +63,18 @@ def owned(tmp_path, monkeypatch, request):
             return real(*args, **kwargs)
         return invoke
 
-    for module in (cal, hc, dc):
+    for module in (cal, hc):
         private = ModuleType('owned_metadata_os')
         vars(private).update(vars(os))
         private.open, private.close = open_fd, close
         private.fstat = fault('stat', os.fstat)
         private.read = fault('read', os.read)
-        private.write = fault('write', os.write)
         monkeypatch.setattr(module, 'os', private)
 
     def invoke(operation):
         if operation.startswith('cache'):
             return cal._read_cache_profile(cache)
-        if operation.startswith('host'):
-            return hc._read_marker_record(marker)
-        if operation == 'nonce-write':
-            return dc._mint_nonce(mint_dir)
-        return dc._nonce_file_consents(consent, nonce)
+        return hc._read_marker_record(marker)
 
     def assert_released():
         assert len(opened) == 1
@@ -97,7 +83,7 @@ def owned(tmp_path, monkeypatch, request):
             os.fstat(opened[0])
         assert error.value.errno == errno.EBADF
 
-    return invoke, controls, close_error, assert_released, nonce, profile
+    return invoke, controls, close_error, assert_released, profile
 
 
 @pytest.mark.parametrize('operation', OPERATIONS)
@@ -105,7 +91,7 @@ def owned(tmp_path, monkeypatch, request):
                          ids=['interrupt', 'exit', 'base-cancellation'])
 @pytest.mark.parametrize('close_fails', [False, True], ids=['close-ok', 'close-error'])
 def test_primary_cancellation_survives_cleanup(owned, operation, error_type, close_fails):
-    invoke, controls, _close_error, assert_released, _nonce, _profile = owned
+    invoke, controls, _close_error, assert_released, _profile = owned
     primary = error_type('owned primary cancellation')
     controls.update(primary=primary, phase=operation.split('-')[1], close_fails=close_fails)
     with pytest.raises(error_type) as caught:
@@ -114,10 +100,10 @@ def test_primary_cancellation_survives_cleanup(owned, operation, error_type, clo
     assert caught.value is primary
 
 
-@pytest.mark.parametrize('operation', ['cache-read', 'host-read', 'nonce-read', 'nonce-write'])
+@pytest.mark.parametrize('operation', ['cache-read', 'host-read'])
 @pytest.mark.parametrize('close_fails', [False, True], ids=['close-ok', 'close-error'])
 def test_successful_body_keeps_close_failure_authoritative(owned, operation, close_fails):
-    invoke, controls, close_error, assert_released, _nonce, profile = owned
+    invoke, controls, close_error, assert_released, profile = owned
     controls['close_fails'] = close_fails
     if close_fails:
         with pytest.raises(OSError) as caught:
@@ -127,35 +113,20 @@ def test_successful_body_keeps_close_failure_authoritative(owned, operation, clo
         result = invoke(operation)
         if operation.startswith('cache'):
             assert result == profile
-        elif operation.startswith('host'):
-            assert result == ({'schema': 1, 'owned': 'marker'}, None)
-        elif operation == 'nonce-write':
-            assert isinstance(result, str) and len(result) == dc.NONCE_HEX_LEN
         else:
-            assert result is True
+            assert result == ({'schema': 1, 'owned': 'marker'}, None)
     assert_released()
 
 
-@pytest.mark.parametrize('close_fails', [False, True], ids=['close-ok', 'close-error'])
-def test_nonce_write_error_identity_survives_cleanup(owned, close_fails):
-    invoke, controls, _close_error, assert_released, _nonce, _profile = owned
-    primary = OSError(errno.ENOSPC, 'owned primary write error')
-    controls.update(primary=primary, phase='write', close_fails=close_fails)
-    with pytest.raises(OSError) as caught:
-        invoke('nonce-write')
-    assert_released()
-    assert caught.value is primary
-
-
-@pytest.mark.parametrize('route', ['cache', 'host', 'nonce'])
+@pytest.mark.parametrize('route', ['cache', 'host'])
 @pytest.mark.parametrize('phase', ['stat', 'read'])
 def test_public_readers_do_not_turn_cancellation_into_fallback(owned, monkeypatch, route, phase):
-    _invoke, controls, _close_error, assert_released, nonce, _profile = owned
+    _invoke, controls, _close_error, assert_released, _profile = owned
     primary = KeyboardInterrupt('owned cancellation')
     controls.update(primary=primary, phase=phase, close_fails=True)
     if route == 'cache':
         call = lambda: cal._load_from_cache('entry')
-    elif route == 'host':
+    else:
         # Reach the reader without inspecting the operator's host.
         private_sys = ModuleType('owned_host_sys')
         vars(private_sys).update(vars(hc.sys))
@@ -163,27 +134,23 @@ def test_public_readers_do_not_turn_cancellation_into_fallback(owned, monkeypatc
         monkeypatch.setattr(hc, 'sys', private_sys)
         monkeypatch.setattr(hc, '_is_wsl', lambda: True)
         call = hc.applied_consent
-    else:
-        call = lambda: dc._presented_nonce_valid(nonce)
     with pytest.raises(KeyboardInterrupt) as caught:
         call()
     assert_released()
     assert caught.value is primary
 
 
-@pytest.mark.parametrize('route', ['cache', 'host', 'nonce'])
+@pytest.mark.parametrize('route', ['cache', 'host'])
 def test_public_readers_still_fail_closed_on_close_only_error(owned, monkeypatch, route):
-    _invoke, controls, _close_error, assert_released, nonce, _profile = owned
+    _invoke, controls, _close_error, assert_released, _profile = owned
     controls['close_fails'] = True
     if route == 'cache':
         assert cal._load_from_cache('entry') is None
-    elif route == 'host':
+    else:
         private_sys = ModuleType('owned_host_sys')
         vars(private_sys).update(vars(hc.sys))
         private_sys.platform = 'linux'
         monkeypatch.setattr(hc, 'sys', private_sys)
         monkeypatch.setattr(hc, '_is_wsl', lambda: True)
         assert hc.applied_consent() is None
-    else:
-        assert dc._presented_nonce_valid(nonce) is False
     assert_released()
