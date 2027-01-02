@@ -291,9 +291,16 @@ def _parse_kv(args_text: str) -> dict:
             key = tok.upper()
             # Collect everything up to the next known key.
             j = i + 1
-            value_parts = []
-            while j < len(tokens) and tokens[j].upper() not in KEYS:
-                value_parts.append(tokens[j])
+            value_parts: list[str] = []
+            while j < len(tokens):
+                part = tokens[j]
+                # CMake keywords are uppercase. Keep a literal first value
+                # such as GIT_TAG [[url]], while still accepting lowercase
+                # option names after a value or a flag.
+                first_value = not value_parts and key in {"GIT_TAG", "GIT_REPOSITORY", "URL"}
+                if (part if first_value else part.upper()) in KEYS:
+                    break
+                value_parts.append(part)
                 j += 1
             out[key] = " ".join(value_parts).strip()
             i = j

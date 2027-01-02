@@ -75,3 +75,27 @@ def test_escaped_space_before_brackets_in_url(tmp_path: Path) -> None:
     assert [dep.name for dep in parse_cmake_lists(path)] == ["lib"]
     assert _tokenise(r"URL prefix\ [[suffix.zip") == ["URL", "prefix [[suffix.zip"]
     assert _tokenise(r"URL first\\ [[second]]") == ["URL", "first\\", "second"]
+
+
+@pytest.mark.parametrize(("tag", "expected"), [
+    ("[[url]]", "url"), ("[=[Url]=]", "Url"), ('"url"', "url"),
+    ("url", "url"), ("[[system]]", "system"),
+])
+def test_tag_named_like_keyword(tmp_path: Path, tag: str, expected: str) -> None:
+    path = tmp_path / "CMakeLists.txt"
+    path.write_text(
+        "FetchContent_Declare(lib GIT_REPOSITORY https://github.com/team/lib.git "
+        f"GIT_TAG {tag} GIT_SHALLOW TRUE)"
+    )
+    [dep] = parse_cmake_lists(path)
+    assert dep.version == expected
+    assert dep.pin_style.value == "git"
+    assert dep.purl == f"pkg:github/team/lib@{expected}"
+
+
+def test_uppercase_bracket_keyword_starts_option(tmp_path: Path) -> None:
+    path = tmp_path / "CMakeLists.txt"
+    path.write_text("FetchContent_Declare(lib GIT_REPOSITORY local.git GIT_TAG [[URL]] local.zip)")
+    [dep] = parse_cmake_lists(path)
+    assert not dep.version
+    assert dep.pin_style.value == "wildcard"
