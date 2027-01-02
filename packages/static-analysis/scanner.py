@@ -957,6 +957,7 @@ def run_single_semgrep(
     # A previous run's (or hostile sibling's) leftover at the child
     # path must not be misattributed to this run.
     json_out_child.unlink(missing_ok=True)
+    json_out.unlink(missing_ok=True)
 
     logger.debug("Starting Semgrep scan: %s", name)
 
@@ -1192,6 +1193,10 @@ def run_single_semgrep(
         # we don't want a single bad byte to crash the write).
         sarif.write_text(so, encoding="utf-8", errors="replace")
         sarif_written = True
+        # Semgrep names some errors only in its results, which are not kept for a failed pack.
+        named = _error_in_results(json_out) if rc not in (0, 1) else ""
+        if named and not named.startswith(_SAYS_LITTLE) and named not in (se or ""):
+            se = f"{(se or '').rstrip()}\n{named}\n".lstrip()
         stderr_log.write_text(se or "", encoding="utf-8", errors="replace")
         exit_file.write_text(str(rc), encoding="utf-8")
 
@@ -1228,12 +1233,14 @@ def run_single_semgrep(
         # condition, so failing on the first is correct.
         raise
     except Exception as e:  # noqa: BLE001
-        logger.error("Semgrep scan '%s' failed: %s", name, e)
+        # The exception would begin with the whole command line.
+        what = f"Semgrep timed out after {e.timeout:g} seconds" if isinstance(e, subprocess.TimeoutExpired) else str(e)
+        logger.error("Semgrep scan '%s' failed: %s", name, what)
         # Preserve output saved by this invocation if a later artifact write
         # fails. An older report is not evidence from this invocation.
         # If Semgrep itself failed, its own ending says more than the unusable output.
         semgrep_failed = rc not in (None, 0, 1)
-        recovery_writes = [(stderr_log, (semgrep_failed and se) or str(e)),
+        recovery_writes = [(stderr_log, (semgrep_failed and se) or what),
                            (exit_file, str(rc) if semgrep_failed else "-1")]
         if not sarif_written:
             recovery_writes.insert(0, (sarif, '{"runs": []}'))
@@ -3610,13 +3617,27 @@ def cleanup_per_pack_artifacts(out_dir: Path, *, merged_inputs=None) -> int:
     return removed
 
 
+_NO_CONNECTION = re.compile(r"requests\.exceptions\.\w+: HTTPS?ConnectionPool\(host='([\w.-]{1,253})'")
+_SAYS_LITTLE = "invalid configuration file found"
+
+
+def _error_in_results(results: Path) -> str:
+    """The first error that Semgrep names in its own results, rather one that says more than that a rule file is invalid."""
+    data = load_json(results, max_bytes=_MAX_TOOL_JSON_BYTES)
+    errors = data.get("errors") if isinstance(data, dict) else None
+    said = [" ".join(error["message"][:2000].split()) for error in (errors if isinstance(errors, list) else ())
+            if isinstance(error, dict) and error.get("level") == "error" and isinstance(error.get("message"), str)]
+    said = [text for text in said if text]
+    return next((text for text in said if not text.startswith(_SAYS_LITTLE)), said[0] if said else "")
+
+
 def _semgrep_failure_reason(failed: list[str], out_dir: Path, rules: Sequence[str] = ()) -> dict | None:
     """Why rule packs failed, in Semgrep's words if it said something.
 
     The most frequent reason, the log file it stands in, and how many other
     reasons there are. Whoever prints the text must escape it.
     """
-    logs: dict[tuple[str, bool], list[str]] = {}
+    logs: dict[tuple[str, bool], list[tuple[str, str]]] = {}
     for name in failed:
         stem = f"semgrep_{_sanitize_pack_name(name)}"
         log = out_dir / f"{stem}.stderr.log"
@@ -3629,16 +3650,21 @@ def _semgrep_failure_reason(failed: list[str], out_dir: Path, rules: Sequence[st
             reason, quoted = f"Semgrep was {stopped}", False
         elif code in (0, 1, None):
             reason, quoted = "Semgrep ended without a usable result file", False
+        elif (error := _error_in_results(out_dir / f"{stem}.json")) and not (said and error.startswith(_SAYS_LITTLE)):
+            reason, quoted = error, True
+        elif no_connection := _NO_CONNECTION.match(said):
+            reason, quoted = f"Semgrep could not connect to {no_connection[1]}", False
         elif said:
             reason, quoted = said, True
         else:
             reason, quoted = f"Semgrep ended with exit code {code} and gave no message", False
-        logs.setdefault((reason[:1000], quoted), []).append(str(log))
+        # Each pack has an address of its own; that does not make it another reason.
+        logs.setdefault((re.sub(r"https?://\S+", "", reason[:1000]), quoted), []).append((reason[:1000], str(log)))
     if not logs:
         return None
-    text, quoted = max(logs, key=lambda key: len(logs[key]))
-    text = shorten_rule_paths(text, *rules)
-    return {"text": text, "quoted": quoted, "log": logs[text, quoted][0], "other_reasons": len(logs) - 1}
+    most = max(logs, key=lambda key: len(logs[key]))
+    text, first_log = logs[most][0]
+    return {"text": shorten_rule_paths(text, *rules), "quoted": most[1], "log": first_log, "other_reasons": len(logs) - 1}
 
 
 def _semgrep_program() -> str | None:

@@ -318,7 +318,7 @@
     "packages/static-analysis/tests/test_scanner_semgrep_parallel.py": "89f6426cbc35e472a7fc3b71bb8bef423d5dbebc89376ddfd1849734885140fe",
     "packages/static-analysis/tests/test_scanner_source_wrappers.py": "562ce453380849c76ad6ede5ed65826fafbe18a5992307cda1ce29a900bfbc89",
     "packages/static-analysis/tests/test_scanner_verification.py": "8ea5f8f0f348971a4531807af95a53a191422a72df774c301002b698761e6280",
-    "packages/static-analysis/tests/test_semgrep_stopped.py": "571b741b7802ab4ee31b09b41590ce44cbf107b02fdd050db8b5b2817e4774d4",
+    "packages/static-analysis/tests/test_semgrep_stopped.py": "5561955c8a3d7f8c69a4abb163434701ce470801fcda28d523b370ccb77a6369",
     "packages/static-analysis/tests/test_stage_lanes.py": "56b2dfd6bdc46d4a509f35720937da80e21eaaab46b0794505128a14c5567917",
     "packages/strategy_eval/tests/test_libexec_shim.py": "735bb5fa586574bca7e7813176c08993e615a7edb6c353e554d99fd5592ed853",
     "packages/web/api_testing.py": "97d7607c275f922fc2604c6474b7318ae8d7355d2d8f4325f723dc8cf183510e",

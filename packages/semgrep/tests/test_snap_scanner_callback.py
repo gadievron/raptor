@@ -112,7 +112,8 @@ def test_scanner_converts_one_json_scan_and_preserves_actual_metadata(tmp_path, 
            'shorten_rule_names': shorten_rule_names,
            '__file__': str(SOURCE), '_MAX_TOOL_JSON_BYTES': 1024 * 1024,
            'validate_sarif': lambda path: json.loads(path.read_text())['version'] == '2.1.0',
-           'SandboxSetupError': RuntimeError, 'os': __import__('os'), 're': __import__('re')}
+           'SandboxSetupError': RuntimeError, 'os': __import__('os'), 're': __import__('re'),
+           'subprocess': __import__('subprocess')}
     functions = _functions(['run_single_semgrep', '_sanitize_pack_name', '_semgrep_program'], env,
                            {'importlib.util': util,
                             'packages.semgrep.runner': SimpleNamespace(

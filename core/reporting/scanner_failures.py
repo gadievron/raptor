@@ -30,6 +30,13 @@ MORE_PROCESSOR_TIME = ('In ~/.config/raptor/sandbox.json, set "cpu_seconds" to a
 _USED_UP = "it used up the processor time that the sandbox allows"
 
 _PACK = re.compile(r"(?:p|category)/[a-z0-9][a-z0-9._-]*")
+#: Lines that Semgrep prints after any scan, also a failed one.
+_SAYS_NOTHING = re.compile(r"(not )?sending pseudonymous metrics|(\[[\d.]+\]\[WARNING\]: )?!!! You're using one or more options",
+                           re.IGNORECASE)
+#: How Semgrep's own message names a rule pack that the server does not have.
+_PACK_NOT_FOUND = re.compile(r"Failed to download configuration from https?://\S+ HTTP 404\b")
+PACK_NOT_FOUND = ("The server does not have this rule pack now. If it was renamed or removed, running the scan again will "
+                  "not help; look for a newer version of RAPTOR.")
 _FAILURE_WORDS = re.compile(
     r"error|fail|exception|cannot|could not|unable|not found|denied|no space|killed|invalid", re.IGNORECASE)
 
@@ -41,7 +48,8 @@ def telling_line(text: str | None) -> str:
     """The line of a program's output that says what went wrong, or ``""``."""
     lines = [line.strip() for line in (text or "").splitlines()]
     # Semgrep lists the names of its rules and rule files, which may contain any word.
-    lines = [line for line in lines if line and not line.startswith(("- ", "running "))]
+    lines = [line for line in lines
+             if line and not line.startswith(("- ", "running ")) and not _SAYS_NOTHING.match(line)]
     line = next((line for line in reversed(lines) if _FAILURE_WORDS.search(line)), lines[-1] if lines else "")
     return re.sub(r"^(✗ )?Fatal error: ", "", line)
 
@@ -105,6 +113,8 @@ def semgrep_failure_reason(metrics: dict) -> str:
 def after_semgrep_failure(metrics: dict) -> str:
     """The next step after the failure that :func:`semgrep_failure_reason` tells."""
     said = metrics.get("semgrep_failure_reason")
+    if isinstance(said, dict) and said.get("quoted") and _PACK_NOT_FOUND.match(str(said.get("text"))):
+        return PACK_NOT_FOUND
     return after(str(said.get("text")) if isinstance(said, dict) and not said.get("quoted") else "")
 
 
@@ -155,6 +165,7 @@ __all__ = [
     "NOT_APPLICABLE",
     "NOT_INSTALLED",
     "NO_CODEQL_LANGUAGE",
+    "PACK_NOT_FOUND",
     "SEE_ABOVE",
     "after",
     "after_semgrep_failure",

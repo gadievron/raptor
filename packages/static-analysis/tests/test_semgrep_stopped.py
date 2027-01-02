@@ -11,10 +11,13 @@ import pytest
 from core.reporting.scan_coverage import scan_gaps
 from core.reporting.scanner_failures import (
     MORE_PROCESSOR_TIME,
+    PACK_NOT_FOUND,
     SEE_ABOVE,
     after_semgrep_failure,
     codeql_failure,
     how_it_ended,
+    semgrep_failure_reason,
+    telling_line,
 )
 from packages.semgrep.runner import run_rule
 from packages.semgrep.runtime import SnapRuntime
@@ -112,7 +115,7 @@ def test_the_next_step_names_the_setting_only_after_a_processor_time_stop(text, 
 def test_a_scan_names_its_time_limit(scan):
     success, _found, reason = scan("exec sleep 20", timeout=1)
     assert not success
-    assert "timed out after 1 seconds" in reason and "processor time" not in reason
+    assert reason == "Semgrep timed out after 1 seconds" and "processor time" not in reason
 
 
 def test_output_that_cannot_be_read_is_still_named_after_an_ordinary_end(scan):
@@ -156,3 +159,82 @@ def test_a_single_rule_names_the_used_up_processor_time_first(rule, ending, outp
 def test_a_single_rule_names_its_time_limit(rule):
     result = rule("exec sleep 20", timeout=1)
     assert result.timed_out and result.errors == ["Timeout after 1s"]
+
+
+_NO_METRICS = ("Not sending pseudonymous metrics since metrics are configured to OFF, registry usage is True, "
+               "and login status is False")
+_NOT_FOUND = "Failed to download configuration from https://semgrep.dev/c/p/some-pack HTTP 404."
+_INVALID = "invalid configuration file found (1 configs were invalid)"
+
+
+def _failed_pack(folder, code, log, errors):
+    (folder / "semgrep_pack.exit").write_text(str(code))
+    (folder / "semgrep_pack.stderr.log").write_text(log)
+    (folder / "semgrep_pack.json").write_text(json.dumps({"errors": errors}))
+    return {"semgrep_failed_packs": ["pack"], "semgrep_failure_reason": scanner._semgrep_failure_reason(["pack"], folder)}
+
+
+def _error(message, level="error"):
+    return {"code": 2, "level": level, "type": "SemgrepError", "message": message}
+
+
+@pytest.mark.parametrize(("log", "errors", "said"), [
+    ("", [_error("unused option", "warn"), _error(_INVALID), _error(_NOT_FOUND)], f'Semgrep says: "{_NOT_FOUND}"'),
+    ("Error: the disk is full\n", [_error("bad rule:\n  foo(")], 'Semgrep says: "bad rule: foo("'),
+    ("Error: the disk is full\n", [_error(_INVALID)], 'Semgrep says: "Error: the disk is full"'),
+    ("", [_error(_INVALID)], f'Semgrep says: "{_INVALID}"'),
+    ("", [None, _error(5), {"message": "no level"}], "Reason: Semgrep ended with exit code 7 and gave no message"),
+    ("", "damaged", "Reason: Semgrep ended with exit code 7 and gave no message"),
+    ("requests.exceptions.ProxyError: HTTPSConnectionPool(host='semgrep.dev', port=443): Max retries exceeded\n", [],
+     "Reason: Semgrep could not connect to semgrep.dev"),
+])
+def test_a_failed_pack_names_the_cause(tmp_path, log, errors, said):
+    metrics = _failed_pack(tmp_path, 7, f"{log}{_NO_METRICS}\n", errors)
+    assert semgrep_failure_reason(metrics).startswith(f"{said} (log: ")
+
+
+def test_a_hostile_message_is_bounded_and_escaped(tmp_path):
+    shown = semgrep_failure_reason(_failed_pack(tmp_path, 2, "", [_error("bad \x1b[2J" + "x" * 10**6)]))
+    assert "bad " in shown and "\x1b" not in shown and len(shown) < 1000
+
+
+def test_a_pack_that_is_gone_is_not_to_be_tried_again(tmp_path):
+    assert after_semgrep_failure(_failed_pack(tmp_path, 7, "", [_error(_NOT_FOUND)])) == PACK_NOT_FOUND
+    other = _error(_NOT_FOUND.replace("404", "503"))
+    assert after_semgrep_failure(_failed_pack(tmp_path, 7, "", [other])) == SEE_ABOVE
+
+
+def test_lines_that_semgrep_always_prints_are_no_reason():
+    option = "[00.95][WARNING]: !!! You're using one or more options starting with '--x-'."
+    assert telling_line(f"{option}\n{_NO_METRICS}\n") == ""
+    assert telling_line(f"no space left\n{_NO_METRICS}\n") == "no space left"
+
+
+def test_results_of_an_earlier_scan_give_no_reason(scan, tmp_path):
+    (tmp_path / "out" / "semgrep_pack.json").write_text(json.dumps({"errors": [_error("old")]}))
+    assert "old" not in scan("echo 'Error: new' >&2; exit 2")[2]
+
+
+def test_two_packs_that_are_gone_have_the_same_reason(tmp_path):
+    for name in ("one", "two"):
+        _failed_pack(tmp_path, 7, "", [_error(_NOT_FOUND.replace("some-pack", name))])
+        for file in list(tmp_path.glob("semgrep_pack.*")):
+            file.rename(file.with_name(file.name.replace("pack", name)))
+    reason = scanner._semgrep_failure_reason(["one", "two"], tmp_path)
+    assert (reason["other_reasons"], "/c/p/one HTTP 404" in reason["text"]) == (0, True)
+
+
+@pytest.mark.parametrize("scan", ["program"], indirect=True)
+def test_the_log_has_an_error_that_only_the_results_name(scan, tmp_path):
+    results = tmp_path / "out" / "semgrep-child" / "semgrep_pack.json"
+    text = json.dumps({"errors": [_error(_NOT_FOUND)]})
+    assert scan(f"echo '{_NO_METRICS}' >&2; echo '{text}' > {results}; exit 7", "whole")[2] == _NOT_FOUND
+    log = (tmp_path / "out" / "semgrep_pack.stderr.log").read_text()
+    assert log == f"{_NO_METRICS}\n{_NOT_FOUND}\n"
+
+
+@pytest.mark.parametrize("scan", ["program"], indirect=True)
+def test_the_log_is_more_exact_than_an_invalid_rule_file(scan, tmp_path):
+    results = tmp_path / "out" / "semgrep-child" / "semgrep_pack.json"
+    text = json.dumps({"errors": [_error(_INVALID)]})
+    assert scan(f"echo 'Error: the disk is full' >&2; echo '{text}' > {results}; exit 7", "whole")[2] == "Error: the disk is full"
