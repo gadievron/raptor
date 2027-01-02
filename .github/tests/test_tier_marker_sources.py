@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
+from functools import lru_cache
 import shlex
 import sys
 from pathlib import Path
@@ -30,8 +32,19 @@ def _workflow_reader():
 _YAML = _workflow_reader()
 
 
+@lru_cache(maxsize=3)
+def _parsed_workflow(text):
+    """Retain the two workflow sources and the current fixture variant."""
+    return _YAML.load_mapping(text)
+
+
+def _workflow(name):
+    text = (ROOT / '.github/workflows' / name).read_text()
+    return deepcopy(_parsed_workflow(text))
+
+
 def _nightly_steps(job_name):
-    jobs = _YAML.load_mapping((ROOT / '.github/workflows/nightly.yml').read_text())['jobs']
+    jobs = _workflow('nightly.yml')['jobs']
     items = jobs[job_name].get('steps')
     assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
     return items
@@ -39,7 +52,7 @@ def _nightly_steps(job_name):
 
 
 def _native_tier_settings(tier):
-    jobs = _YAML.load_mapping((ROOT / '.github/workflows/tests.yml').read_text())['jobs']
+    jobs = _workflow('tests.yml')['jobs']
     name = 'source-intel' if tier == 'source_intel' else tier
     job = jobs['python-unit-tests-' + name]
     inputs = job.get('with')
@@ -189,7 +202,7 @@ def test_semgrep_native_fixture_checks_keep_their_nightly_owner():
 @pytest.mark.parametrize('variant,accepted', [('flow-jobs', True), ('renamed-labels', True), ('duplicate-integration', False), ('missing-integration', False), ('duplicate-semgrep', False), ('semgrep-env-decoy', False)])
 def test_owned_nightly_native_source_owners_ignore_layout(tmp_path, monkeypatch, variant, accepted):
     import json
-    source = _YAML.load_mapping((ROOT / '.github/workflows/nightly.yml').read_text())
+    source = _workflow('nightly.yml')
     integration = next(item for item in source['jobs']['slow-integration']['steps'] if item.get('id') == 'integration_tests')
     donors = [item for item in source['jobs']['semgrep-regressions']['steps']
               if isinstance(item.get('run'), str) and 'python -m pytest engine/semgrep/tests' in item['run']]
@@ -232,7 +245,7 @@ def test_owned_nightly_native_source_owners_ignore_layout(tmp_path, monkeypatch,
 def test_nightly_fixture_donor_survives_upstream_semgrep_title_change(tmp_path, monkeypatch):
     import json
     original_root = ROOT
-    source = _YAML.load_mapping((ROOT / '.github/workflows/nightly.yml').read_text())
+    source = _workflow('nightly.yml')
     owners = [item for item in source['jobs']['semgrep-regressions']['steps']
               if isinstance(item.get('run'), str) and 'python -m pytest engine/semgrep/tests' in item['run']]
     assert len(owners) == 1
