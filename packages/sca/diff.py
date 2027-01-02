@@ -35,6 +35,7 @@ from typing import Any, TYPE_CHECKING
 from core.json import dumps_artifact
 from . import _md
 from .findings import severity_rank
+from .kinds import EPSS_MISSING, KEV_MISSING, SCAN_HEALTH_PREFIX
 from .rows import FindingRow
 
 if TYPE_CHECKING:
@@ -139,6 +140,11 @@ class DeltaResult:
     persistent: list[dict[str, Any]] = field(default_factory=list)
 
 
+#: Scan health that is reported only beside vulnerabilities. It goes away with
+#: the last one, which says nothing about the missing data.
+_WITH_FINDINGS_ONLY = frozenset(SCAN_HEALTH_PREFIX + kind for kind in (KEV_MISSING, EPSS_MISSING))
+
+
 def compute_delta(
     rows_a: Iterable[dict[str, Any]],
     rows_b: Iterable[dict[str, Any]],
@@ -183,6 +189,8 @@ def compute_delta(
         if key in b_full:
             continue
         if row.suppressed and not include_suppressed:
+            continue
+        if row.vuln_type in _WITH_FINDINGS_ONLY:
             continue
         resolved.append(row.raw)
 

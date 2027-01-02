@@ -37,6 +37,9 @@ HYGIENE_PREFIX = "sca:hygiene:"
 SUPPLY_CHAIN_PREFIX = "sca:supply_chain:"
 LICENSE_PREFIX = "sca:license:"
 SCAN_HEALTH_PREFIX = "sca:scan_health:"
+#: Scan health: "not on the KEV list" means unknown, because the list was not read.
+KEV_MISSING = "kev_data_missing"
+EPSS_MISSING = "epss_data_missing"
 
 # Full vuln_type values that gates / planners dispatch on individually.
 SUPPLY_CHAIN_IMAGE_CAPABILITY_DRIFT = (

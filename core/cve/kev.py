@@ -78,6 +78,12 @@ class KevClient:
     def is_loaded(self) -> bool:
         return self._loaded
 
+    def has_catalog(self) -> bool:
+        """Whether ``contains`` can answer. Without a catalog, False means unknown."""
+        if not self._loaded:
+            self._load()
+        return bool(self._cve_set)
+
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------

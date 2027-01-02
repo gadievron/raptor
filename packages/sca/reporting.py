@@ -10,6 +10,8 @@ from core.reporting.adapters import native_findings
 from core.reporting.builders import build_document
 from core.reporting.document import Block, Inline, MAX_FINDINGS, ReportContext, StageEnvelope
 
+from .kinds import KEV_MISSING, SCAN_HEALTH_PREFIX
+
 
 class InvalidSuppressionError(ValueError):
     """A saved suppression field cannot be projected consistently."""
@@ -39,6 +41,8 @@ def build_sca_document(*, rows: Iterable[dict], target: Path, output_dir: Path, 
             health.append(row)
         kev += bool(kind == "sca:vulnerable_dependency" and isinstance(row.get("sca"), dict)
                     and row["sca"].get("in_kev") is True and row.get("suppressed") is not True)
+    # Without the list, "not on it" means unknown.
+    kev_known = all(row["vuln_type"] != SCAN_HEALTH_PREFIX + KEV_MISSING for row in health)
     if invalid:
         diagnostics.append(f"{invalid} non-object row(s) omitted from reporting; original input retained")
     if rerender:
@@ -69,10 +73,11 @@ def build_sca_document(*, rows: Iterable[dict], target: Path, output_dir: Path, 
                                             "Cache hits": cache_hits, "Cache misses": cache_misses,
                                             "Cache evictions": cache_evictions,
                                             "Project license": project_license or "not recorded"}
-    blocks = [Block("paragraph", inline=[Inline("strong", "KEV"), Inline("text", f": {kev} unsuppressed known-exploited advisory matches.")]),
+    blocks = [Block("paragraph", inline=[Inline("strong", "KEV"), Inline("text", f": {kev} unsuppressed known-exploited advisory matches." if kev_known else
+                                                                                ": unknown, because the list of exploited vulnerabilities could not be read.")]),
               Block("paragraph", text="Advisory matches and supply-chain signals do not by themselves establish exploitability. Reachability, suppression, and evidence retain their recorded meanings."),
               Block("table", title="Finding classes", columns=["Class", "Recorded rows"], rows=[[k, v] for k, v in sorted(counts.items())])]
-    blocks.extend(_overview_blocks(captured))
+    blocks.extend(_overview_blocks(captured, kev_known))
     details = []
     for index, row in enumerate(captured, 1):
         raw_sca = row.get("sca")
@@ -80,7 +85,7 @@ def build_sca_document(*, rows: Iterable[dict], target: Path, output_dir: Path, 
         reachability = data.get("reachability") or {}
         reachability = reachability.get("verdict") or reachability.get("status", "not recorded") if isinstance(reachability, dict) else str(reachability)
         fields = [["Package", data.get("name")], ["Ecosystem", data.get("ecosystem")], ["Version", data.get("version")],
-                  ["Fixed version", data.get("fixed_version")], ["KEV", data.get("in_kev")], ["EPSS", data.get("epss")],
+                  ["Fixed version", data.get("fixed_version")], ["KEV", _kev(data, kev_known)], ["EPSS", data.get("epss")],
                   ["Reachability", reachability], ["CVSS", data.get("cvss_score")], ["Suppressed", row.get("suppressed")],
                   ["Suppression reason", row.get("suppression_reason")]]
         query = data.get("advisory_package")
@@ -94,7 +99,7 @@ def build_sca_document(*, rows: Iterable[dict], target: Path, output_dir: Path, 
                                        Block("code", title="Recorded dependency evidence", text=json.dumps(data, ensure_ascii=True, sort_keys=True, indent=2), language="json")]))
     blocks.append(Block("section", title="Dependency and policy evidence", children=details))
     document = build_document(context, title=f"SCA Report — {target}", blocks=blocks)
-    document.summary.update({"Dependencies analysed": deps_analysed, "KEV matches": kev, "Cache hits": cache_hits,
+    document.summary.update({"Dependencies analysed": deps_analysed, "KEV matches": kev if kev_known else "unknown", "Cache hits": cache_hits,
                              "Cache misses": cache_misses, "Cache evictions": cache_evictions,
                              "Project license": project_license or "not recorded"})
     return context, document
@@ -109,7 +114,11 @@ def _source_fix(data):
     return isinstance(query, dict) and (query.get("name"), query.get("version")) != (data.get("name"), data.get("version"))
 
 
-def _overview_blocks(rows):
+def _kev(data, known):
+    return "unknown" if data.get("in_kev") is False and not known else data.get("in_kev")
+
+
+def _overview_blocks(rows, kev_known=True):
     """Portable overview shared by live scan and row-only regeneration."""
     from collections import defaultdict
     from .findings import severity_rank
@@ -126,7 +135,7 @@ def _overview_blocks(rows):
     blocks = [Block("section", title="Dependency summary", children=[
         Block("table", columns=["Severity", "Count"], rows=[[k.title(), v] for k, v in sorted(severity.items(), key=lambda kv: -severity_rank(kv[0]))]),
         metric("Vulnerable findings", len(vulns)), metric("active", len(active)), metric("suppressed", suppressed),
-        metric("KEV-listed", sum(r.sca.get("in_kev") is True for r in active)),
+        metric("KEV-listed", sum(r.sca.get("in_kev") is True for r in active) if kev_known else "unknown"),
         Block("table", title="Reachability breakdown", columns=["Verdict", "Count"], rows=[[REACHABILITY_LABELS.get(k, k), v] for k, v in sorted(reach.items())]),
     ])]
     if vulns:
@@ -143,7 +152,7 @@ def _overview_blocks(rows):
                             f"{data.get('ecosystem', '')}:{data.get('name', '')}@{data.get('version', '')}",
                             str(adv.get("id") or "") + (f" ({alias})" if alias else ""),
                             REACHABILITY_LABELS.get(r.reachability_verdict, r.reachability_verdict),
-                            data.get("in_kev"), data.get("epss"),
+                            _kev(data, kev_known), data.get("epss"),
                             (f"Source package {_package_label(data['advisory_package'])}: {data.get('fixed_version') or 'not recorded'}"
                              if _source_fix(data) else data.get("fixed_version"))])
         blocks.append(Block("table", title="Vulnerable dependencies", columns=["Severity", "Dep", "Advisory", "Reachability", "KEV", "EPSS", "Fix"], rows=records))

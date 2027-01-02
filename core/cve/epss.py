@@ -74,6 +74,8 @@ class EpssClient:
         self._cache = cache
         self._offline = offline
         self._ttl = ttl_seconds
+        #: Ids whose score could not be asked for: offline, or the service failed.
+        self.unresolved: set[str] = set()
 
     # ------------------------------------------------------------------
     # Public API
@@ -103,10 +105,14 @@ class EpssClient:
             if score is not None:
                 result[cve] = score
 
-        if uncached and not self._offline:
+        self.unresolved.difference_update(clean)
+        if self._offline:
+            self.unresolved.update(uncached)
+        elif uncached:
             for chunk in _chunked(uncached, _BATCH_SIZE):
                 fetched = self._fetch_chunk(chunk)
                 if fetched is None:
+                    self.unresolved.update(chunk)
                     continue
                 # Cache every requested CVE — even ones without coverage,
                 # using a sentinel so we don't refetch a known no-data row.

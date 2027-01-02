@@ -37,6 +37,7 @@ from .rows import FindingRow
 from .findings import build_vuln_findings, write_findings_json
 from .hygiene import evaluate as evaluate_hygiene
 from .join import join as join_deps
+from .kinds import EPSS_MISSING, KEV_MISSING
 from .models import (
     Dependency,
     Manifest,
@@ -303,6 +304,22 @@ def _suppression_entry_label(entry: _suppressions.SuppressionEntry) -> str:
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
+
+def _missing_enrichment(kev: KevClient | None, epss: EpssClient | None) -> list[dict]:
+    """Scan-health entries for data without which "not listed" means unknown."""
+    missing: list[dict] = []
+    if kev is not None and not kev.has_catalog():
+        missing.append({"kind": KEV_MISSING, "detail": (
+            "CISA's list of vulnerabilities that are exploited in attacks (KEV) could not be read, so this scan "
+            "does not know which findings are on it. Run the scan once with access to the internet; the list is "
+            "then stored.")})
+    if epss is not None and epss.unresolved:
+        number = len(epss.unresolved)
+        missing.append({"kind": EPSS_MISSING, "evidence": {"cves": number}, "detail": (
+            f"The likelihood of an attack (EPSS) could not be read for {number} "
+            f"CVE{'' if number == 1 else 's'}. An empty EPSS field means unknown there, not unlikely.")})
+    return missing
+
 
 def run_sca(
     target: Path,
@@ -995,6 +1012,7 @@ def _run_sca(
         reachability=reachability_map,
         vulnrichment=vulnrichment,
     )
+    scan_health.extend(_missing_enrichment(kev if vuln_findings else None, epss))
 
     # 7a-bis. Annotate each finding with exploit-existence
     # signals from the calibration corpus (KEV + Exploit-DB
