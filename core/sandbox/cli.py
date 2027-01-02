@@ -15,6 +15,7 @@ import os
 import sys
 
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.startup.policy_file import FULL_PROFILES, full_sandbox_message
 
 from . import state
 from . import tiers as _tiers
@@ -49,6 +50,10 @@ def _set_cli_state(profile: str) -> None:
             f"Valid profiles: {sorted(PROFILES)}."
         )
         raise ValueError(msg)
+    if profile not in FULL_PROFILES and profile != "none":
+        by_policy = full_sandbox_message(f"--sandbox {profile}")
+        if by_policy:
+            raise SandboxDisableRefusedError(by_policy)
     if profile == "none":
         from . import disable_consent as _dc
         consent = _dc.resolve_disable_consent()
@@ -502,7 +507,15 @@ def apply_cli_args(
             "compare against. Use --sandbox full --audit (default) "
             "to engage audit mode."
         )
+    if audit:
+        by_policy = full_sandbox_message("--audit")
+        if by_policy:
+            _fail(by_policy)
     if floor is not None:
+        by_policy = "" if floor == "mount-ns" else full_sandbox_message(
+            f"--sandbox-floor {floor}")
+        if by_policy:
+            _fail(by_policy)
         if no_sandbox or profile == "none":
             _fail(
                 "--sandbox-floor is incoherent with --sandbox none / "

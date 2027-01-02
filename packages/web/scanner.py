@@ -4154,6 +4154,11 @@ def main():
     args = parser.parse_args()
     if args.allow_unsandboxed_chromium and not args.browser:
         parser.error("--allow-unsandboxed-chromium requires --browser")
+    if args.allow_unsandboxed_chromium:
+        from core.startup.policy_file import full_sandbox_message
+        by_policy = full_sandbox_message("--allow-unsandboxed-chromium")
+        if by_policy:
+            parser.error(by_policy)
     if args.ca_file is not None and (args.insecure or args.browser):
         parser.error(_ONE_OF_BOTH if args.insecure else NO_BROWSER)
     from core.security.operator_folders import in_agent_session

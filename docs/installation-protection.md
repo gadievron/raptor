@@ -17,6 +17,9 @@ by the launcher: those of the `python3` found first on `PATH`, for example an
 active virtual environment. If that program does not set up the protection,
 RAPTOR refuses to start. Updating those dependencies requires an ordinary session.
 
+To use this mode for every session, set `protect_install = true` in a
+[policy file](configuration.md#policy-file).
+
 Your home directory, Claude account and settings, editor state, projects, and
 temporary files retain their normal filesystem permissions. Existing `HOME`,
 `CLAUDE_CONFIG_DIR`, `EDITOR`, and `VISUAL` settings are preserved. No account

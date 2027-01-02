@@ -9,8 +9,8 @@ got an unisolated one with no signal.
 
 This module is the single policy point for that seam. It deliberately
 does NOT import ``core.sandbox`` (it is consulted precisely when that
-import failed) and has no dependencies beyond stdlib +
-``core.logging``.
+import failed) and has no dependencies beyond stdlib,
+``core.logging`` and ``core.startup.policy_file``.
 
 Semantics:
 
@@ -30,6 +30,7 @@ import logging
 import os
 
 from core.logging import log_security_event
+from core.startup.policy_file import current
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class SandboxUnavailableError(RuntimeError):
 
 def unsandboxed_optout_active() -> bool:
     """Whether the operator has explicitly waived sandbox isolation."""
-    return os.environ.get(ALLOW_UNSANDBOXED_ENV) == "1"
+    return os.environ.get(ALLOW_UNSANDBOXED_ENV) == "1" and not current().full_sandbox
 
 
 def require_sandbox_or_optout(tool: str, exc: BaseException | None) -> None:

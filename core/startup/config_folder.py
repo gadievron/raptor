@@ -79,8 +79,8 @@ def at_process_start() -> None:
     """Fix each enabled folder, with one line on stderr for each.
 
     First the scanned project's programs are taken off PATH, also in a child.
-    Nothing here raises, except that a protection with a wrong value ends the
-    program: RAPTOR must not run with less than the user asked for.
+    Nothing here raises, except that a protection with a wrong value, also one
+    in a policy file, ends the program: RAPTOR must not run with less than the user asked for.
     """
     global _started
     if _started:
@@ -96,6 +96,13 @@ def at_process_start() -> None:
         keep_protections()
     except SettingError as exc:
         raise SystemExit(f"RAPTOR: {exc}") from None
+    from core.startup import policy_file
+    try:
+        ignored = policy_file.at_start(os.environ)
+    except policy_file.PolicyError as exc:
+        raise SystemExit(f"RAPTOR: {exc}") from None
+    if ignored:
+        sys.stderr.write(f"RAPTOR: {ignored}\n")
     try:
         if _sandboxed_child() or _guard_in_use():
             return

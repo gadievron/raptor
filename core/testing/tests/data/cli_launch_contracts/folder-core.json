@@ -641,19 +641,20 @@
     "core/startup/process_init.py": "56dfa5a022877022d1da16cef5a8d76d9121c54e9a8dec4d9a710c0f2e4caf95",
     "core/startup/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/startup/tests/conftest.py": "0843ce576a93d826b2dea17ab7ee6a9ee18ccfa4c94425bb643600d79dad42e2",
-    "core/startup/tests/test_cleanup_approval.py": "090e594efdabba3a2311909efc0626f9f9dcb512ac6af1ed1669d7e5eeb1f120",
+    "core/startup/tests/test_cleanup_approval.py": "0681d97e819335d7fc86c4a44197ed80e64c1a5d329b704e58127bda7b912a96",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
-    "core/startup/tests/test_config_folder.py": "ceb28794ef1dccdae2c729624c34d49df21ad4b74cfc32c295ef857ca979ef28",
+    "core/startup/tests/test_config_folder.py": "73a11e905d06febb444671de7e2cc68c10a68aa772a24dfb43746d3f3750c682",
     "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
-    "core/startup/tests/test_install_launcher.py": "d67d8af413e9a9a753af48f738efa43f73a2699353dfaac6a23dbb8e92db2070",
+    "core/startup/tests/test_install_launcher.py": "c156267642dbcb1e0145501942ff55aaf256d9c3358b317b71326354e88ea879",
     "core/startup/tests/test_install_mount_acceptance.py": "2a0354497d5d6405776c0a854c43bd21fd3c238a164abc06738208322b21f5b9",
     "core/startup/tests/test_install_namespace.py": "eecd5b53c47ef63c82944789135199541d6442776a19b7ec725dc3ec99bf1001",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/startup/tests/test_launcher_guards.py": "d9a11b6e02db14ac1d606a49cd370edd174a8e3518c08509ed80a3867d71f7d2",
     "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
     "core/startup/tests/test_operator_settings.py": "f8736bb03524f4a301f945be66e99dc4a0b76bcab7935a178710f90c77c0e543",
+    "core/startup/tests/test_policy_file.py": "9672ef861ac5e2b056437092a2a97895b1b2b38506ac79b14173ab5c5533ee2e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_project_path.py": "b3d98fc914b1adab7654bf4d64f4ad7abb5b0c7f0434497c977cc82db6866823",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
@@ -33073,6 +33074,33 @@
       "purpose": "Uses the helper start to check that the Python that sets up the protection also verifies it, and that the frontend does not start when that check fails."
     },
     {
+      "index": 7668,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_the_launcher_follows_the_policy_file",
+      "signature": "0447891780fad9d729ad4305e7038c03357d0349d97ea5346f82c113e79a72c0",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start a copy of the launcher with a policy file in the home folder. Check within 60 seconds that the file is followed and that a mistake in it stops the start."
+    },
+    {
+      "index": 7669,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_the_launcher_follows_the_policy_file",
+      "signature": "54b92874b8f405f0299da87085eac4408876f3668e4f00bf406266418f077289",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start a copy of the launcher with a policy file in the home folder. Check within 60 seconds that the file is followed and that a mistake in it stops the start."
+    },
+    {
+      "index": 7670,
+      "path": "core/startup/tests/test_install_launcher.py",
+      "scope": "test_the_launcher_follows_the_policy_file",
+      "signature": "9258384992bf86d3478b1ef46c4bb75c50a7522e7474399f307260f46889ec38",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Start a copy of the launcher with a policy file in the home folder. Check within 60 seconds that the file is followed and that a mistake in it stops the start."
+    },
+    {
       "index": 3590,
       "path": "core/startup/tests/test_install_mount_acceptance.py",
       "scope": "test_ancestor_rename_cannot_substitute_installation",
@@ -33674,6 +33702,15 @@
       "purpose": "Runs raptor.py analyze through the helper start. Checks that the stand-in for claude is started when no setting forbids it.",
       "scope": "test_without_the_setting_claude_is_started",
       "signature": "d5e9b7e3b0896aeebdca0753525e045463c28415b131cff9e476238a7c29ef5d"
+    },
+    {
+      "index": 7671,
+      "path": "core/startup/tests/test_policy_file.py",
+      "scope": "test_what_the_launcher_learns",
+      "signature": "208cae14534260050462010a10d69c4a9cde36c390955607d8163e9a59f69f48",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start the policy file reader the way the launcher does, with a temporary home and files. Check the answer and the exit code that the launcher acts on."
     },
     {
       "index": 3654,

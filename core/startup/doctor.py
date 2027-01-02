@@ -404,6 +404,8 @@ def _gather() -> tuple[
         # Advisory severity — rendered outside the failure/warning
         # counts, never affects the exit code (even under --strict).
         advisories = _imported_annotation_advisories()
+        from .policy_file import describe
+        advisories = [*describe(), *advisories]
     finally:
         logging.disable(logging.NOTSET)
 

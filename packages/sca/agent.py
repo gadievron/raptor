@@ -296,6 +296,13 @@ def main(argv=None) -> int:
     # before forwarding; SCA only needs to silently ignore any that
     # leak through.
     args, _unknown = ap.parse_known_args(argv)
+    from core.startup.policy_file import FULL_PROFILES, full_sandbox_message
+    option = ("--no-sandbox" if args.no_sandbox else
+              f"--sandbox {args.sandbox}" if args.sandbox and args.sandbox not in FULL_PROFILES else
+              "--audit" if args.audit else "")
+    by_policy = full_sandbox_message(option) if option else ""
+    if by_policy:
+        ap.error(by_policy)
 
     sarif_dirs = [Path(p) for p in args.sarif_dirs] if args.sarif_dirs else None
     target = Path(args.repo).resolve()

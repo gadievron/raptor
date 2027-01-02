@@ -22,7 +22,7 @@ def test_protection_bootstrap_skips_environment_site_hooks(tmp_path):
         f'import pathlib; pathlib.Path({str(marker)!r}).write_text("executed")\n')
     install = tmp_path / 'install'
     for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt',
-                 'core/startup/python_version.py', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
+                 'core/startup/python_version.py', 'core/startup/policy_file.py', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py',
                  'core/security/log_sanitisation.py'):
         destination = install / name
@@ -63,7 +63,7 @@ def test_install_protection_is_explicit_opt_in(tmp_path, args, blocked, request)
     install = tmp_path / 'install'
     for folder in ('bin', 'core/security', 'core/startup', 'libexec'):
         (install / folder).mkdir(parents=True)
-    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py', 'core/startup/policy_file.py', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py', 'core/security/log_sanitisation.py', 'core/startup/install_guard.py', 'core/startup/_install_namespace.py'):
         shutil.copyfile(ROOT / name, install / name)
     (install / 'source.py').write_text('VALUE = 1\n')
@@ -118,7 +118,7 @@ def test_protected_reexec_preserves_frontend_arguments(tmp_path, extra):
     install = tmp_path / 'install'
     for folder in ('bin', 'core/security', 'core/startup', 'libexec'):
         (install / folder).mkdir(parents=True)
-    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py', 'core/startup/policy_file.py', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py', 'core/security/log_sanitisation.py'):
         shutil.copyfile(ROOT / name, install / name)
     scratch_module = install / 'core/security/launch_scratch.py'
@@ -172,7 +172,7 @@ _SEALED_METADATA = "if require_sealed and value['protected'] and not os.fstatvfs
 def _staged_install(tmp_path, guard):
     """A copy of the launcher with *guard* in place of the protection step."""
     install = tmp_path / 'install'
-    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py',
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt', 'core/startup/python_version.py', 'core/startup/policy_file.py',
                  'core/security/launch_scratch.py', 'core/security/private_folder.py',
                  'core/security/scratch_lifecycle.py', 'core/security/scratch_supervisor.py',
                  'core/security/cgroup_scope.py', 'core/security/log_sanitisation.py'):
@@ -289,13 +289,36 @@ def test_no_sandbox_and_protection_exclude_each_other(tmp_path):
     assert not result.stdout
 
 
+@pytest.mark.parametrize('text, code, said', [
+    ('protect_install = true', 126, 'policy.toml asks for --protect-install'),
+    ('minimum_sandbox = "full"', 0, ''),
+    ('minimum_sandbox = "ful"', 1, 'policy.toml, line 2: minimum_sandbox can only be "full"')])
+def test_the_launcher_follows_the_policy_file(tmp_path, text, code, said):
+    """The python3 found first reads it, as the system's own can be too old."""
+    start = _plain_install(tmp_path)
+    python, log = tmp_path / 'stubs/python3', tmp_path / 'python-log'
+    python.write_text(f'#!/bin/sh\necho "$*" >> "{log}"\nexec "{sys.executable}" "$@"\n')
+    python.chmod(0o755)
+    policy = tmp_path / 'home/.config/raptor/policy.toml'
+    policy.parent.mkdir(parents=True, mode=0o700)
+    policy.write_text(f'[protection]\n{text}\n')
+    result = start([])
+    assert said in result.stderr and 'Traceback' not in result.stderr
+    assert (result.returncode == 0) == (code == 0), result.stderr
+    assert bool(result.stdout) == (code == 0)
+    assert '/core/startup/policy_file.py' in log.read_text()
+    if code == 0:
+        refused = start(['--no-sandbox'])
+        assert refused.returncode == 1 and 'minimum_sandbox = "full"' in refused.stderr
+
+
 def _plain_install(tmp_path):
     """An installation whose front end prints the mark it was started with."""
     install = tmp_path / 'install'
     for folder in ('bin', 'core/security', 'core/startup', 'libexec'):
         (install / folder).mkdir(parents=True)
     for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt',
-                 'core/startup/python_version.py', 'core/security/launch_scratch.py',
+                 'core/startup/python_version.py', 'core/startup/policy_file.py', 'core/security/launch_scratch.py',
                  'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py',
                  'core/security/log_sanitisation.py'):

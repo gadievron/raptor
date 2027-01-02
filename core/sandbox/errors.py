@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.startup.policy_file import full_sandbox_message
+
 if TYPE_CHECKING:  # annotation-only; no runtime import (tiers imports us)
     from .tiers import ContainmentTier
 
@@ -186,6 +188,9 @@ class SandboxFloorError(SandboxSetupError):
                  achievable: "ContainmentTier",
                  floor: "ContainmentTier",
                  setup_category: str | None = None) -> None:
+        by_policy = full_sandbox_message("A weaker level is")
+        if by_policy:
+            instructions = f"{instructions} {by_policy}".strip()
         super().__init__(reason, instructions,
                          setup_category=setup_category)
         self.achievable = achievable

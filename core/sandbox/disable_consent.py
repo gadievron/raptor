@@ -20,6 +20,9 @@ import os
 import subprocess
 import sys
 
+from core.startup.policy_file import current as current_policy
+from core.startup.policy_file import full_sandbox_message
+
 # Sources of an accepted choice, stamped into state and sandbox_info.
 CONSENT_USER = "user"
 CONSENT_SESSION = "session"
@@ -49,8 +52,9 @@ REFUSAL_MESSAGE = (
 )
 HIDDEN_START_MESSAGE = (
     "--no-sandbox / --sandbox none refused: RAPTOR cannot see here how this "
-    "agent session was started, because another sandbox, such as Claude Code's "
-    "own, hides it. Run this command in your own terminal instead."
+    "agent session was started. Another sandbox, such as Claude Code's own, may "
+    "hide it: run this command in your own terminal instead. If this is your own "
+    "terminal, the computer hides the processes of other users from you."
 )
 
 
@@ -88,9 +92,12 @@ def session_without_sandbox() -> bool:
     """Whether the user started this agent session with ``--no-sandbox``.
 
     Only the supervisor's own options count, not the words after ``--``, which
-    it passes on. Every doubt answers no.
+    it passes on. Every doubt answers no, and so does a policy file that asks
+    for the full sandbox.
     """
     try:
+        if current_policy().full_sandbox:
+            return False
         own = _started_by().partition(" -- ")[0]
         return _in_agent_session() and f"{_SUPERVISOR} " in f"{own} "
     except Exception:  # noqa: BLE001 - doubt keeps the sandbox on
@@ -98,7 +105,10 @@ def session_without_sandbox() -> bool:
 
 
 def refusal_message() -> str:
-    """Why an agent session may not switch the sandbox off, and what to do."""
+    """Why the sandbox may not be switched off here, and what to do."""
+    by_policy = full_sandbox_message("--no-sandbox / --sandbox none")
+    if by_policy:
+        return by_policy
     try:
         _started_by()
     except Exception:  # noqa: BLE001 - the reason does not matter
@@ -108,6 +118,8 @@ def refusal_message() -> str:
 
 def resolve_disable_consent() -> str | None:
     """Where the user's choice comes from, or None: refuse."""
+    if current_policy().full_sandbox:
+        return None
     try:
         if not _in_agent_session():
             return CONSENT_USER

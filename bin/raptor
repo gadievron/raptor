@@ -874,6 +874,17 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# The policy files can ask for a protected session, or forbid one without sandbox.
+if [ -z "$_scratch_inside" ]; then
+    # Python as checked above; the system's own can be older.
+    _policy="$(python3 -I -S -B "$RAPTOR_DIR/core/startup/policy_file.py" \
+        ${_RAPTOR_START_NO_SANDBOX:+--no-sandbox})" || exit 1
+    if [ "$_policy" = protect ]; then
+        PROTECT_INSTALL=1
+    fi
+    unset _policy
+fi
+
 if [ -n "${_RAPTOR_START_NO_SANDBOX:-}" ]; then
     if [ -n "$PROTECT_INSTALL" ]; then
         echo "raptor: --no-sandbox and --protect-install cannot be used together" >&2

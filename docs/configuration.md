@@ -66,6 +66,37 @@ SCA disk budgets are soft: periodic maintenance runs between online scans,
 while active scans can temporarily exceed them. See [SCA cache cleanup](sca.md#cache-cleanup).
 
 
+## Policy file
+
+With a policy file you ask for more protection once, and it holds for every
+RAPTOR command and session. There are two places. Both are optional:
+
+| File | Applies to |
+|---|---|
+| `/etc/raptor/policy.toml` | Everyone on the computer. If it belongs to root, programs running as you, such as an AI agent, cannot change it. |
+| `~/.config/raptor/policy.toml` | You. Programs running as you can change it. |
+
+```toml
+[protection]
+minimum_sandbox = "full"
+protect_install = true
+```
+
+| Name | Effect |
+|---|---|
+| `minimum_sandbox = "full"` | Code from a scanned project runs in the [full sandbox](sandbox.md#containment-floor) or not at all. Refused are `--no-sandbox`, `--sandbox` with anything but `full` or `strict`, a weaker `--sandbox-floor`, `--audit`, and `--allow-unsandboxed-chromium`. `RAPTOR_ALLOW_DEGRADED_UNTRUSTED`, `RAPTOR_ALLOW_UNSANDBOXED_TOOLS`, a weaker project setting `sandbox-floor` and a saved WSL consent are ignored. |
+| `protect_install = true` | `raptor` starts every session with [`--protect-install`](installation-protection.md) (Linux). |
+
+`raptor-sandbox-observe`, which runs a program to record what it does, keeps its
+own limits under `minimum_sandbox`.
+
+A policy file can only ask for more protection. If one of the two files asks for
+something, the other cannot take it back. An unknown name, a wrong value or a file
+that cannot be read stops RAPTOR, and the message names the file and, where there is
+one, the line. Only `raptor cleanup` still works then.
+`raptor doctor` lists what the files ask for.
+
+
 ## Environment variables
 
 The canonical, drift-checked registry of every environment variable —

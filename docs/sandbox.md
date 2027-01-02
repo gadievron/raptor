@@ -423,6 +423,9 @@ wins):
                         >  WSL host-consent marker  >  default (refuse)
 ```
 
+A [policy file](configuration.md#policy-file) with `minimum_sandbox = "full"`
+sets all of these aside: the default then always applies.
+
 * **`--sandbox-floor {mount-ns,mountless-ns,ns-only,landlock,none}`**
   — per-run consent, parsed only from entry-point argparse (same
   prompt-injection posture as `--sandbox`). It works in **both

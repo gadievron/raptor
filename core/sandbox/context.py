@@ -31,6 +31,7 @@ from typing import Any, TypeVar
 
 from core.security.log_sanitisation import sanitise_exception_message, sanitise_for_terminal
 from core.security._journal_refusal import JournalProtectionRefused as _JournalProtectionRefused
+from core.startup.policy_file import current as _current_policy, full_sandbox_message as _full_sandbox_message
 from core.llm.budget_errors import LLMBudgetExceededError as _OriginalBudgetExceededError
 from core.security._journal_native_route import (
     original_context_preparation as _original_context_preparation,
@@ -3822,6 +3823,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     "the project), or set "
                     "RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1 (host-wide)."
                 )
+                _by_policy = _full_sandbox_message("A weaker level is")
+                if _by_policy:
+                    _ll_fix = f"Upgrade to kernel 5.13+ for Landlock. {_by_policy}"
                 if _consent_src in (_tiers.FLOOR_SOURCE_FLAG,
                                     _tiers.FLOOR_SOURCE_PROJECT):
                     # Honesty rule: an explicitly pinned floor is not
@@ -11168,7 +11172,7 @@ def _degraded_untrusted_waiver() -> bool:
     never consents the network axis; sharing the value grammar just
     prevents the three inline copies drifting on what "set" means.
     """
-    return os.environ.get(
+    return not _current_policy().full_sandbox and os.environ.get(
         "RAPTOR_ALLOW_DEGRADED_UNTRUSTED", ""
     ).strip().lower() in ("1", "true", "yes", "on")
 
@@ -11181,6 +11185,8 @@ def _explicit_untrusted_floor() -> (
     plumbing populated (core.sandbox.cli setters) — never the
     environment, never project files, never repo content.
     """
+    if _current_policy().full_sandbox:
+        return None, None
     label = state._cli_sandbox_floor
     if label is not None:
         return _tiers.label_tier(label), _tiers.FLOOR_SOURCE_FLAG
@@ -11240,7 +11246,7 @@ def _host_consented_floor() -> "_tiers.ContainmentTier | None":
     requires. Off-WSL the cached detection short-circuits, so
     non-WSL hosts pay no marker I/O.
     """
-    if sys.platform != "linux":
+    if sys.platform != "linux" or _current_policy().full_sandbox:
         return None
     try:
         from . import host_consent
@@ -11256,7 +11262,9 @@ def _host_consented_floor() -> "_tiers.ContainmentTier | None":
 def resolve_untrusted_floor() -> "tuple[_tiers.ContainmentTier, str]":
     """Resolve the untrusted containment floor from the consent chain.
 
-    Precedence (highest wins), evaluated fresh on every call:
+    A policy file that asks for the full sandbox silences every source but
+    the class default. Precedence (highest wins), evaluated fresh on every
+    call:
 
         per-run ``--sandbox-floor`` flag  >  project ``sandbox-floor``
         setting  >  legacy env var  >  host-consent marker  >  class

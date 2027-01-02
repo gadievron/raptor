@@ -3,7 +3,7 @@
   "shell_routers": {
     "bin/cve-diff": "04d0ac22e6d4537b0cbf65aea33d6ed0b4a46cd7abbf7cdd46b576fcddda67cd",
     "bin/cve-env": "bbfcf030f253794635e9577fa0d85a39362b1d2504685617d7bdd1559728e7e4",
-    "bin/raptor": "8d7b6244b1c06a21626680c889967069aa01bf58aed0cb5f64ea1639d2ed167e",
+    "bin/raptor": "550ebe6afab41b5352348d2c2551b3748b9358d8302351c3927d37d62974eb70",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a"
   },
   "sites": []
