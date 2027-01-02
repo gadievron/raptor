@@ -245,9 +245,16 @@ def main() -> int:
         for relay in relays:
             relay.stdin.close()
             relay.wait()
-    if result.returncode and out_dir and local_attach and _sandbox_kept_from_attaching(out_dir):
-        print("raptor-frida: Frida runs in a sandbox and may not attach to a process outside "
-              "it.\n" + _attach_advice(cmd), file=sys.stderr)
+    if result.returncode and out_dir and local_attach:
+        reason = _how_the_sandbox_stopped_it(out_dir)
+        target = _flag_value(cmd, "--target") or ""
+        if reason and "/" in target and not Path(target).exists():
+            # A path with a mistake in it was taken for the name of a program.
+            from core.security.log_sanitisation import sanitise_for_terminal
+            print(f"raptor-frida: There is no file {sanitise_for_terminal(target)}. Check the path "
+                  "of --target.", file=sys.stderr)
+        elif reason:
+            print(f"raptor-frida: {reason}\n{_attach_advice(cmd)}", file=sys.stderr)
     return result.returncode
 
 
@@ -276,19 +283,25 @@ def _raptor_command(cmd: list[str], *extra: str) -> str:
     return sanitise_for_terminal(command, max_len=8000)
 
 
-def _sandbox_kept_from_attaching(out_dir: str) -> bool:
-    """Whether the record of the run says that Frida had no right to attach."""
+def _how_the_sandbox_stopped_it(out_dir: str) -> str:
+    """Why Frida could not attach, if the record of the run points to the sandbox, or ""."""
     from core.json import load_json
     run = load_json(Path(out_dir) / "metadata.json", max_bytes=1024 * 1024)
     error = str(run.get("error")) if isinstance(run, dict) else ""
+    if sys.platform != "linux":
+        return ""
+    if error.startswith("ProcessNotFoundError: unable to find process with name "):
+        from core.sandbox.landlock import check_landlock_available
+        return ("Inside its sandbox Frida cannot see your other programs, so RAPTOR cannot say "
+                "whether one with this name is running." if check_landlock_available() else "")
     # The record has the process only after an attach, but the refusal names it.
     refused = re.match(r"PermissionDeniedError\b.*\bpid (\d+)", error)
-    if sys.platform != "linux" or refused is None:
-        return False
     try:  # For another user's process the sandbox is not the reason.
-        return os.stat(f"/proc/{refused[1]}").st_uid == os.geteuid()
+        if refused is None or os.stat(f"/proc/{refused[1]}").st_uid != os.geteuid():
+            return ""
     except OSError:
-        return False
+        return ""
+    return "Frida runs in a sandbox and may not attach to a process outside it."
 
 
 def _attach_advice(cmd: list[str]) -> str:

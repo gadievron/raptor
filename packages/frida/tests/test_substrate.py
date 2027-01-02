@@ -293,7 +293,8 @@ class TestSandboxedMain:
     @pytest.mark.parametrize("error, pid, told", [
         ("PermissionDeniedError: unable to access process with pid {pid}", None, True),
         ("PermissionDeniedError: unable to access something else", None, False),
-        ("ProcessNotFoundError: no such process", None, False),
+        ("ProcessNotFoundError: unable to find process with name 'my app'", None, True),
+        ("ProcessNotFoundError: unable to find process with pid 999999999", None, False),
         ("PermissionDeniedError: unable to access process with pid {pid}", 1, False),  # another user's process
     ])
     def test_a_refused_attach_is_explained_where_the_sandbox_is_the_reason(
@@ -311,8 +312,12 @@ class TestSandboxedMain:
             "sandboxed", "--out", str(tmp_path), "--", "python3", "-m", "packages.frida.cli",
             "--target", "my app", "--out", str(tmp_path), "--", "--out"])
         command = "frida --unsafe-attach --target 'my app' -- --out\n"
+        monkeypatch.setattr("core.sandbox.landlock.check_landlock_available", lambda: True)
         assert sandboxed.main() == 1
-        assert (command in capsys.readouterr().err) is told
+        said = capsys.readouterr().err
+        assert (command in said) is told
+        # Whether a program with that name runs is not known, so nothing is claimed.
+        assert ("cannot say whether one with this name is running" in said) == ("with name" in error)
 
         def refused(*_a):
             from core.sandbox import SandboxSetupError
@@ -321,6 +326,22 @@ class TestSandboxedMain:
         assert sandboxed.main() != 0
         said = capsys.readouterr().err
         assert "models config or signing key" in said and command in said
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
+    def test_a_mistyped_path_is_no_reason_to_leave_out_the_sandbox(self, tmp_path, monkeypatch, capsys):
+        from packages.frida import sandboxed
+        (tmp_path / "metadata.json").write_text(json.dumps(
+            {"error": "ProcessNotFoundError: unable to find process with name './victm'"}))
+        monkeypatch.setattr(sandboxed, "_launch", lambda *_a: SimpleNamespace(returncode=1))
+        monkeypatch.setattr(sandboxed, "_find_frida_site", lambda: None)
+        monkeypatch.setattr("core.sandbox.landlock.check_landlock_available", lambda: True)
+        monkeypatch.setenv("RAPTOR_DIR", str(Path(sandboxed.__file__).resolve().parents[2]))
+        monkeypatch.setattr(sys, "argv", [
+            "sandboxed", "--out", str(tmp_path), "--", "python3", "-m", "packages.frida.cli",
+            "--target", "./victm", "--out", str(tmp_path)])
+        assert sandboxed.main() == 1
+        said = capsys.readouterr().err
+        assert "There is no file ./victm" in said and "--unsafe-attach" not in said
 
     def test_python_runtime_prefixes_are_allowlisted(self, tmp_path):
         """Framework/venv Python roots must be readable for inner re-exec."""
