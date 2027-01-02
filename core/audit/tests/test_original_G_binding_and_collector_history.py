@@ -96,6 +96,7 @@ def test_signed_original_row_and_artifact_cannot_move_to_another_actual_root(sdk
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_original_collector_enrichment_returns_exact_fresh_descriptor_history(sdk_clients,tmp_path):
     seen=[]
@@ -203,6 +204,7 @@ def test_non_G_key_history_mutation_cannot_be_signed_as_actual_outcome(sdk_clien
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('field',['body','verdict','cost_usd'])
 def test_original_constructed_entry_cannot_rebaseline_mapped_fields(sdk_clients,tmp_path,field):

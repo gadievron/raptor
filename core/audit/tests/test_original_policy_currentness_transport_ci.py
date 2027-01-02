@@ -37,6 +37,7 @@ def _closed(state):
     assert not panel._SESSIONS and not panel._SESSION_PINS and not panel._MEMBERS and not panel._MEMBER_PINS
     assert not producer._ISSUED and not producer._HANDOFF_PINS and not producer._SCHEDULED
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('fault',['config-unit','joint-unit','bool-unit'])
 def test_actual_final_policy_drift_denies_without_joint_rebaseline(tmp_path,monkeypatch,sdk_clients,fault):

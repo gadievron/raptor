@@ -17,6 +17,7 @@ from core.run.metadata import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('case,function,cwe,hypothesis', [
     ('js-case01','bad6','CWE-89','SQL injection through user input concatenated into a query'),
@@ -104,6 +105,7 @@ def test_original_sdk_review_is_not_promoted_by_lexical_candidate_only(
         assert len(selected)==1 and selected[0]['status'] in ('suspicious','dark')
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('location',['target','other_function','checked','missing_inventory',
                                     'same_name_other_line','ambiguous_same_line','old_cache_poison','stale_inventory',

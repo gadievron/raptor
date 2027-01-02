@@ -122,6 +122,7 @@ def test_original_copied_fullfile_focus_with_currentness(
             assert plan.unavailable[request.request_id] == "ambiguous_identifier_material"
 
 
+@pytest.mark.fresh_process
 @pytest.mark.parametrize("subject", ["c_helper", "caller"], ids=["included-helper", "same-declaration-anchor"])
 @pytest.mark.slow
 def test_original_c_copy_focus_resolves_real_included_helper(

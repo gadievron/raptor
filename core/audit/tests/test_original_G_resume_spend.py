@@ -18,6 +18,7 @@ def _admitted_once(runtime,config,bundle):
     return loaded
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('mutation',['missing_field','negative','bool','missing_role'])
 def test_actual_admitted_G_mutated_before_spend_extraction_never_falls_back(
@@ -46,6 +47,7 @@ def test_actual_admitted_G_mutated_before_spend_extraction_never_falls_back(
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_original_G_extractor_failure_after_valid_prefix_refuses_partial_floor(
         sdk_clients,tmp_path,monkeypatch):

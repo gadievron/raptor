@@ -111,6 +111,7 @@ def test_source_owner_without_original_G_ack_cannot_select_flow(sdk_clients,tmp_
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_unrelated_original_unit_progresses_during_actual_flow_SDK(sdk_clients,tmp_path):
     from core.audit import ordinary_primary_publication as publication

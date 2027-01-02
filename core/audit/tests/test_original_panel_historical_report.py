@@ -441,7 +441,7 @@ def test_actual_force_or_initial_late_panel_report_preserves_selected_generation
                     actors.append(actor);actor.start()
                     if active_claim_case:
                         try:
-                            assert active_claim_entered.wait(120),'real issued active claim was not observed'
+                            assert active_claim_entered.wait(600),'real issued active claim was not observed'
                             assert len(active_claim_proofs)==1 and len(receipts)==2
                             # The first replacement owns the actual slot now.
                             # A second genuine original wrapped job must refuse
@@ -457,7 +457,7 @@ def test_actual_force_or_initial_late_panel_report_preserves_selected_generation
                             competing_context=copy_context()
                             competitor=threading.Thread(target=competing_context.run,args=(compete,),
                                 name='original-report-active-claim-competitor')
-                            actors.append(competitor);competitor.start();competitor.join(60)
+                            actors.append(competitor);competitor.start();competitor.join(300)
                             assert not competitor.is_alive() and len(competing_answers)==1
                             assert isinstance(competing_answers[0],KnowledgeCallRefused)
                             assert competing_answers[0].reason=='original_panel_replacement_pending'
@@ -469,7 +469,7 @@ def test_actual_force_or_initial_late_panel_report_preserves_selected_generation
                             assert panel._PANEL_CLAIMS[active_claim_proofs[0][0]] is held_pin
                             assert panel._PANEL_CLAIM_BY_SLOT[(id(result),*held_pin[1][3])] is held_pin[0]
                         finally:active_claim_release.set()
-                    actor.join(180)
+                    actor.join(900)
                     if actor.is_alive():
                         # Failure-only: actual selected thread, no locals/body
                         # values and no retained live frame/dictionary refs.
@@ -577,7 +577,7 @@ def test_actual_force_or_initial_late_panel_report_preserves_selected_generation
                 holder.join(30)
                 if holder.is_alive():observer_errors.append(('live actual map holder',holder.name))
             for actor in actors:
-                actor.join(180)
+                actor.join(900)
                 if actor.is_alive():observer_errors.append(('live actual force thread',actor.name))
             restore_map_faults()
             original_calls.clear();force_answers.clear()

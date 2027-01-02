@@ -17,6 +17,7 @@ from core.audit.tests.test_original_panel_canonical_retry import (
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault', ['none', 'copy-record', 'copy-pin', 'pin-values',
     'reader-return-pin', 'reader-return-registry', 'reader-return-issuance', 'foreign-reader'])
 def test_actual_differential_record_is_not_a_retry(sdk_clients,tmp_path,fault):
@@ -79,6 +80,7 @@ def test_actual_differential_record_is_not_a_retry(sdk_clients,tmp_path,fault):
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault',['erase-marker','copy-pin','copy-record','truncate-six'])
 def test_actual_original_retry_cannot_be_downgraded_to_scalar(
         sdk_clients,tmp_path,monkeypatch,fault):
@@ -117,6 +119,7 @@ def test_actual_original_retry_cannot_be_downgraded_to_scalar(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('which',['registry','issuance'])
 @pytest.mark.parametrize('when',['before-reader','reader-return'])
 def test_actual_identity_map_foreign_collision_runs_no_equality(sdk_clients,tmp_path,which,when):

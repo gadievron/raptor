@@ -15,6 +15,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.coverage import journal
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('array_only', [False, True])
 def test_actual_sdk_acknowledged_reasoned_concern_keeps_same_object(sdk_clients, tmp_path, array_only):
@@ -71,6 +72,7 @@ def test_actual_sdk_acknowledged_reasoned_concern_keeps_same_object(sdk_clients,
         assert publication.current_reasoned_concern_view(outcome) is None
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('fault', ['source', 'new_owner', 'copied', 'donor_config',
                                   'unknown', 'composition', 'retired', 'foreign_list',
@@ -139,6 +141,7 @@ def test_actual_sdk_reasoned_retention_refuses_changed_join(sdk_clients, tmp_pat
         assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_raw_clean_counter_is_not_affirmative_model_concern(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, ctx, bundle):
@@ -164,6 +167,7 @@ def test_raw_clean_counter_is_not_affirmative_model_concern(sdk_clients, tmp_pat
         assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_refinement_current_fresh_affirmative_concern_can_retain(sdk_clients, tmp_path):
     from core.audit.tests.test_original_G_default_generations import refinement
@@ -182,6 +186,7 @@ def test_actual_refinement_current_fresh_affirmative_concern_can_retain(sdk_clie
         assert publication.require_original_completion_or_publication(outcome) is completion
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('payload', [
     {'hypothesis': '', 'body': 'An overflow is mentioned only in body text.'},
@@ -201,6 +206,7 @@ def test_actual_raw_negative_or_body_only_is_not_affirmative(sdk_clients, tmp_pa
         assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('where', ['epoch', 'carrier_values'])
 def test_actual_sdk_callback_cannot_reenroll_rebased_storage(sdk_clients, tmp_path, where):
@@ -236,6 +242,7 @@ def test_actual_sdk_callback_cannot_reenroll_rebased_storage(sdk_clients, tmp_pa
         assert all(publication.current_reasoned_concern_view(value) is None for value in result.outcomes)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('where', ['property', 'foreign_key'])
 def test_actual_sdk_owner_occurrence_substitution_never_calls_foreign_code(
@@ -298,6 +305,7 @@ def test_actual_sdk_owner_occurrence_substitution_never_calls_foreign_code(
         assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('primary', ['', 'Withdrawn concern', 'WITHDRAWN CONCERN '])
 def test_actual_sdk_explicitly_refuted_mechanism_cannot_retain(sdk_clients, tmp_path, primary):
@@ -317,6 +325,7 @@ def test_actual_sdk_explicitly_refuted_mechanism_cannot_retain(sdk_clients, tmp_
         assert bundle.client.reported_spend_usd == before
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('where', ['runtime', 'registry'])
 def test_actual_sdk_live_view_never_gets_a_lock_property_after_physical(
@@ -348,6 +357,7 @@ def test_actual_sdk_live_view_never_gets_a_lock_property_after_physical(
         assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_sdk_strong_storage_stays_alive_until_unlocked_close_cleanup(sdk_clients, tmp_path):
     from weakref import ref
@@ -384,6 +394,7 @@ def test_actual_sdk_strong_storage_stays_alive_until_unlocked_close_cleanup(sdk_
         assert publication.current_reasoned_concern_view(outcome) is None
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_close_revokes_only_its_own_original_epoch(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path / 'first', token_cap=30000) as (first, first_config, _, first_bundle):

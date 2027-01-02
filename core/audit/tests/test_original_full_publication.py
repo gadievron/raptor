@@ -40,6 +40,7 @@ def actual_publish(config,outcome):
         gap={'file':outcome.file,'name':outcome.function,'line_start':1,'line_end':2})
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("study_job_call_limit", [2, None])
 def test_actual_full_publication_shared_answers_then_original_continuation(
@@ -178,6 +179,7 @@ def test_actual_full_publication_shared_answers_then_original_continuation(
         assert all(runtime._calls[key]==controller.state.floor(key)['calls']==4 for key in keys)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('fault',['copied-outcome','direct-helper','source-drift','writer-replaced','post-fsync-drift'])
 def test_no_field_match_or_uncertain_write_issues_private_full_publication(
@@ -217,6 +219,7 @@ def test_no_field_match_or_uncertain_write_issues_private_full_publication(
         assert all(runtime._calls[runtime._key(value[3].origin)]==2 for value in records)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('terminal_kind',['budget-subclass','interrupt','system-exit','admission-subclass','async-cancelled'])
 def test_real_wal_ack_terminal_survives_independent_unknown_cleanup_failure(
@@ -262,6 +265,7 @@ def test_real_wal_ack_terminal_survives_independent_unknown_cleanup_failure(
                 for key in (('first.py','first',1),('second.py','second',1)))
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('phase',['before-native-debit','after-actual-wire'])
 def test_full_question_delegate_replacement_never_refunds_or_issues_answers(
@@ -321,6 +325,7 @@ def test_full_question_delegate_replacement_never_refunds_or_issues_answers(
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_mixed_original_ordinary_and_published_full_questions_keep_both_families(
         tmp_path,sdk_clients,monkeypatch):
@@ -383,6 +388,7 @@ def test_mixed_original_ordinary_and_published_full_questions_keep_both_families
             for request in (*full_requests,*ordinary))
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('phase',['before-wal','after-wal-source-drift','after-wal-ack-error'])
 def test_original_full_source_reservation_failure_consumes_every_durable_floor(
@@ -436,6 +442,7 @@ def test_original_full_source_reservation_failure_consumes_every_durable_floor(
                        for answer in runtime._source_answers.get(request.request_id,()))
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('kind',['budget-subclass','admission-subclass'])
 def test_actual_publication_strict_fsync_preserves_original_typed_aftereffect_stop(
@@ -479,6 +486,7 @@ def test_actual_publication_strict_fsync_preserves_original_typed_aftereffect_st
         assert (config.out_dir/journal.JOURNAL_FILENAME).read_bytes()==actual[0]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_genuine_empty_question_fulls_get_original_strict_private_publication(
         tmp_path,sdk_clients,monkeypatch):
@@ -518,6 +526,7 @@ def test_genuine_empty_question_fulls_get_original_strict_private_publication(
         assert runtime.requests()==() and runtime.caller_requests()==()
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('field',['cost','model','provider'])
 def test_result_preserving_native_metadata_coerce_replacement_refuses_publication(
@@ -551,6 +560,7 @@ def test_result_preserving_native_metadata_coerce_replacement_refuses_publicatio
         assert all(row['billing_state']=='reported' for row in bundle.client._attempt_reservation_store._rows.values())
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('field',['cost_usd','model'])
 def test_native_outcome_metadata_cannot_be_rewritten_before_canonical_publication(
@@ -569,6 +579,7 @@ def test_native_outcome_metadata_cannot_be_rewritten_before_canonical_publicatio
         assert all(runtime._calls[runtime._key(record[3].origin)]==2 for record in records)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('field',['body','status','evidence_tool','result-body','result-status','result-cwe'])
 def test_original_normalized_full_material_cannot_rebase_at_publication(
@@ -596,6 +607,7 @@ def test_original_normalized_full_material_cannot_rebase_at_publication(
         assert all(runtime._calls[runtime._key(record[3].origin)]==2 for record in records)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('phase',['after-source-measurement','after-actual-strict-fsync'])
 def test_canonical_callbacks_cannot_replace_original_normalized_material(
@@ -643,6 +655,7 @@ def test_canonical_callbacks_cannot_replace_original_normalized_material(
         assert all(runtime._calls[runtime._key(record[3].origin)]==2 for record in records)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_full_source_live_receipts_then_close_do_not_global_root_runtime(
         tmp_path,sdk_clients,monkeypatch):
@@ -727,6 +740,7 @@ def test_actual_full_source_live_receipts_then_close_do_not_global_root_runtime(
     assert observed['key'] not in study._FULL_SOURCE_PRODUCERS
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_real_full_outcome_mutation_before_union_join_cannot_fall_back_to_legacy(
         tmp_path,sdk_clients):
@@ -751,6 +765,7 @@ def test_real_full_outcome_mutation_before_union_join_cannot_fall_back_to_legacy
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('field',['outcome-body','normalized-result'])
 def test_actual_runtime_history_transition_cannot_bless_other_material_changes(

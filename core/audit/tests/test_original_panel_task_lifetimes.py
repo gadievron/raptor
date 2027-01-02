@@ -82,6 +82,7 @@ def assert_caps_and_known(bundle,calls):
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_original_four_sdk_panel_replacement_requires_actual_task_terminal_publication(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=65000,model_name=MODEL,
@@ -123,6 +124,7 @@ def test_original_four_sdk_panel_replacement_requires_actual_task_terminal_publi
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('protected_abort',[False,True])
 def test_actual_competing_plan_cannot_remove_newer_original_G_ack(
         sdk_clients,tmp_path,protected_abort):
@@ -190,6 +192,7 @@ def test_actual_competing_plan_cannot_remove_newer_original_G_ack(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_early_completed_actual_future_while_task_return_is_held_cannot_publish(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=65000,model_name=MODEL,
@@ -281,6 +284,7 @@ def _tracebacks(tb):
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_two_real_quiescence_readers_observe_one_original_terminal_notification(
         sdk_clients,tmp_path):
     import linecache
@@ -374,6 +378,7 @@ def test_two_real_quiescence_readers_observe_one_original_terminal_notification(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_waiter_publishes_proof_before_delayed_callback_tombstone(
         sdk_clients,tmp_path):
     import linecache
@@ -448,6 +453,7 @@ def test_actual_waiter_publishes_proof_before_delayed_callback_tombstone(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_destroyed_workitem_releases_poisoned_physical_rows_without_admission(
         sdk_clients,tmp_path,caplog):
     with original_native_case(sdk_clients,tmp_path,token_cap=65000,model_name=MODEL,
@@ -572,6 +578,7 @@ def test_actual_destroyed_workitem_releases_poisoned_physical_rows_without_admis
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_copied_context_losing_original_unit_is_refused_before_enqueue(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=65000,model_name=MODEL,
@@ -615,6 +622,7 @@ def test_actual_copied_context_losing_original_unit_is_refused_before_enqueue(
             assert not any(row[1][0] is runtime for row in mapping.values())
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_task_protected_return_preserves_primary_and_settled_invoices(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=65000,model_name=MODEL,
@@ -676,6 +684,7 @@ def _traceback_frames(traceback):
         traceback=traceback.tb_next
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_wait_boundary_timeout_retains_live_task_until_original_terminal(
         sdk_clients,tmp_path):
     from concurrent.futures import as_completed

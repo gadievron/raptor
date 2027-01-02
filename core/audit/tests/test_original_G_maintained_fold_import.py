@@ -232,6 +232,7 @@ def test_a_finished_review_is_reused_any_number_of_times(sdk_clients,tmp_path,mo
     assert max(sizes[2:])-min(sizes[2:])<64  # Only the names of the folders differ.
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_import_signed_artifact_failure_keeps_gap_and_earns_no_tally(
         sdk_clients,tmp_path,monkeypatch):
@@ -258,6 +259,7 @@ def test_actual_import_signed_artifact_failure_keeps_gap_and_earns_no_tally(
         _zero_invoice(bundle)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('fault',['copy','map_DATA','row','occurrence','foreign_pin'])
 def test_actual_import_ACK_return_mutation_cannot_suppress_other_or_current_gap(

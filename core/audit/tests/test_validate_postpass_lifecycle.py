@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
+from types import EllipsisType, SimpleNamespace
 
 import pytest
 
@@ -35,7 +35,7 @@ pytestmark = pytest.mark.usefixtures("cc_spawn_machinery_enabled")
 
 
 def _write_run_marker(run_dir: Path, *, command: str, target: Path,
-                      project: str | None = ..., status: str = "running",
+                      project: str | EllipsisType | None = ..., status: str = "running",
                       ) -> None:
     """Write a ``.raptor-run.json`` run marker.
 
@@ -160,6 +160,7 @@ def _postpass_record(out_dir: Path) -> dict:
 
 # These integration checks exercise the shipped lifecycle subprocesses.
 @pytest.mark.slow
+@pytest.mark.fresh_process
 class TestPostpassReachesRunningValidate:
     def test_postpass_starts_and_completes_in_the_parents_project(
             self, seam):

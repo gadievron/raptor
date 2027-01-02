@@ -39,6 +39,7 @@ def configure_panel(bundle, config, shared, gap):
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_members_share_outer_unit_wallet_and_publish_one_G_ack(sdk_clients, tmp_path, monkeypatch):
     with original_native_case(sdk_clients, tmp_path, token_cap=65000,
                              model_name='gpt-4o-mini', include_unrelated=True,
@@ -123,6 +124,7 @@ def test_actual_members_share_outer_unit_wallet_and_publish_one_G_ack(sdk_client
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mode', ['copied_native', 'source_drift'])
 def test_actual_paid_member_copy_or_stale_source_cannot_publish(sdk_clients, tmp_path,
                                                               monkeypatch, mode):
@@ -184,6 +186,7 @@ def test_original_panel_producer_is_in_required_source_fingerprint():
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_suspicious_panel_final_resolution_rejournals_full_invoice_provenance(sdk_clients, tmp_path):
     from core.audit import orchestrator as orch
     from core.coverage import journal
@@ -226,6 +229,7 @@ def test_actual_suspicious_panel_final_resolution_rejournals_full_invoice_proven
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_panel_retirement_fault_cannot_leave_original_processor_epoch_active(sdk_clients,tmp_path,monkeypatch):
     import sys
     before = sys.getprofile()
@@ -273,6 +277,7 @@ def test_panel_metadata_fault_cannot_skip_original_runtime_close(sdk_clients,tmp
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mutation',['closed','members','owner_pin','member_invoices'])
 def test_paid_session_mutation_denies_without_foreign_callbacks_or_rebaseline(
         sdk_clients,tmp_path,monkeypatch,mutation):
@@ -354,6 +359,7 @@ def test_panel_ticket_transition_has_separate_original_seal():
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize(('phase','mutation'),[
     ('physical','selected'),('physical','owner_pin'),('physical','members'),
     ('identity','member_invoices'),
@@ -417,6 +423,7 @@ def test_actual_last_native_checker_return_cannot_evade_final_custody_comparison
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault',['ordinary-stop','budget-stop','interrupt'])
 def test_actual_post_WAL_abort_keeps_floor_releases_gate_and_refuses_copied_debit(
         sdk_clients,tmp_path,monkeypatch,fault):
@@ -493,6 +500,7 @@ def _foreign_panel_reader(*args,**kwargs):
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('traffic',['ordinary','panel'])
 @pytest.mark.parametrize('reader',[
     'original_panel_evidence_current','original_panel_ticket',
@@ -578,6 +586,7 @@ def test_original_panel_reader_declaration_keeps_required_None_keyword_metadata(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('reader',['_bound','_original_panel_bound'])
 @pytest.mark.parametrize('mutation',['replacement','code','kwdefaults'])
 def test_actual_panel_close_drops_original_custody_while_reader_stays_invalid(
@@ -629,6 +638,7 @@ def test_actual_panel_close_drops_original_custody_while_reader_stays_invalid(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_panel_result_finalizer_runs_after_original_custody_lock_release(
         sdk_clients,tmp_path,monkeypatch):
     import gc
@@ -667,6 +677,7 @@ def test_actual_panel_result_finalizer_runs_after_original_custody_lock_release(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_panel_poisoned_closed_finalizer_runs_outside_cleanup_lock(
         sdk_clients,tmp_path):
     import gc
@@ -709,6 +720,7 @@ def test_actual_panel_poisoned_closed_finalizer_runs_outside_cleanup_lock(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_concurrent_annotation_and_member_return_share_native_first_lock_order(
         sdk_clients,tmp_path):
     import threading
@@ -793,6 +805,7 @@ def test_actual_concurrent_annotation_and_member_return_share_native_first_lock_
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mode',[
     'self-consistency','adversarial','duplicate-models','width-four',
     'malformed-models','full-profile','malformed-factory-map','factory-code',
@@ -867,6 +880,7 @@ def test_actual_held_native_panel_modes_cannot_buy_legacy_fallback_or_submit(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mutation', [None, 'widen', 'reorder', 'replace', 'foreign-name', 'foreign-factory'])
 def test_original_cross_model_selection_pins_default_width_and_names(
         sdk_clients, tmp_path, mutation):

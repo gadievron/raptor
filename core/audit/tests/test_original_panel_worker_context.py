@@ -57,6 +57,7 @@ def test_original_panel_lookup_preserves_requested_endpoint(name):
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_panel_start_retains_real_workitem_frame_and_future(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=65000, model_name=MODEL,
             include_unrelated=True, before_runtime_configure=lifetime_before_factory) as (runtime, config, ctx, bundle):
@@ -91,6 +92,7 @@ def test_actual_panel_start_retains_real_workitem_frame_and_future(sdk_clients, 
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault', [
     'executor-resolver', 'executor-context-factory', 'worker-run', 'worker-prepare',
 ])
@@ -162,6 +164,7 @@ def test_actual_panel_worker_factory_drift_refuses_before_enqueue(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault', ['copied-workitem-task', 'different-context', 'copied-worker-task-local'])
 def test_actual_panel_start_requires_exact_context_and_task_identity(
         sdk_clients, tmp_path, fault):

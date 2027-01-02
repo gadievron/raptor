@@ -24,6 +24,7 @@ def no_G(config):
     assert journal.load_entries(config.out_dir,fresh=True)==[]
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_same_model_original_slots_share_wallet_and_publish_full_G(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=65000,model_name=MODEL,
             include_unrelated=True,before_runtime_configure=select_before_factory) as (runtime,config,ctx,bundle):
@@ -74,6 +75,7 @@ def test_actual_same_model_original_slots_share_wallet_and_publish_full_G(sdk_cl
         assert not panel.original_panel_participant_current(seen[0][0].owner)
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mutation',['after-factory','copied-factory','factory-code','factory-keywords','changed-role','changed-model'])
 def test_actual_same_model_selection_is_original_before_factory(sdk_clients,tmp_path,monkeypatch,mutation):
     from types import FunctionType
@@ -113,6 +115,7 @@ def test_actual_same_model_selection_is_original_before_factory(sdk_clients,tmp_
         assert store.reported()==[] and store.pending()==[] and store.known_spend_usd==0
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault',['copied-member','changed-paid-role','unknown'])
 def test_actual_same_model_paid_failures_preserve_accounting_without_G(sdk_clients,tmp_path,monkeypatch,fault):
     from dataclasses import replace
@@ -123,8 +126,9 @@ def test_actual_same_model_paid_failures_preserve_accounting_without_G(sdk_clien
         both=Barrier(2)
         if fault=='unknown':
             # Both tasks are already issued; the maintained identical-key
-            # client lock serializes their actual wires. Missing usage keeps
-            # each real unknown reservation; it does not refund or grant G.
+            # client lock serializes their actual wires. The first answer
+            # without usage ends the panel, which may stop the second request
+            # before it is sent. Both keep their reservation: they were admitted.
             bundle.state['usage']='missing'
         else:
             actual=orch._outcome_to_panel_result
@@ -137,7 +141,8 @@ def test_actual_same_model_paid_failures_preserve_accounting_without_G(sdk_clien
         with g._original_ordinary_g_candidate(config,runtime):
             try: invoke_actual_processor(runtime,config,bundle)
             except (KnowledgeCallRefused,ValueError): pass
-        assert len(bundle.state['requests'])==bundle.client._governed_calls==2
+        sent=len(bundle.state['requests'])
+        assert bundle.client._governed_calls==2 and sent in ((1,2) if fault=='unknown' else (2,))
         no_G(config)
         store=bundle.client._attempt_reservation_store
         if fault=='unknown':
@@ -147,6 +152,7 @@ def test_actual_same_model_paid_failures_preserve_accounting_without_G(sdk_clien
             assert store.known_spend_usd==pytest.approx(sum(r['cost_usd'] for r in store.reported()))
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 def test_actual_same_model_real_close_revokes_late_workers_through_quiescence(sdk_clients,tmp_path,monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from core.audit import orchestrator as orch
@@ -215,6 +221,7 @@ def test_actual_same_model_real_close_revokes_late_workers_through_quiescence(sd
         assert all(not panel.original_panel_participant_current(r.owner) for r in seen)
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mutation',['replacement','code','keywords'])
 def test_actual_same_model_adapter_metadata_denies_before_callback_through_close(sdk_clients,tmp_path,monkeypatch,mutation):
     import builtins
@@ -255,6 +262,7 @@ def test_actual_same_model_adapter_metadata_denies_before_callback_through_close
             assert callbacks==[]
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('mutation',['audit-correlate-shadow','subclass-select-shadow','audit-alias'])
 def test_actual_paid_same_model_inherited_shadow_and_alias_denied_before_callback(sdk_clients,tmp_path,monkeypatch,mutation):
     import builtins
@@ -294,6 +302,7 @@ def test_actual_paid_same_model_inherited_shadow_and_alias_denied_before_callbac
             assert callbacks==[]
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('traffic',['same-model','cross-model'])
 @pytest.mark.parametrize('mutation',['ctor-replacement','ctor-code','ctor-keydict','ctor-keyvalue','audit-alias'])
 def test_actual_original_constructor_and_alias_validation_precedes_calls(sdk_clients,tmp_path,monkeypatch,traffic,mutation):
@@ -344,6 +353,7 @@ def test_authentic_original_constructor_None_keyword_dictionary_is_supported():
     assert g._original_panel_bound('original_self_consistency_selected') is panel.original_self_consistency_selected
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize(('phase','mutation'),[
     ('dispatch','audit-shadow'),('dispatch','audit-alias'),
     ('dispatch','instance-merge'),('dispatch','ctor-derived-item_id'),

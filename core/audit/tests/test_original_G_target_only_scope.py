@@ -55,6 +55,7 @@ def test_actual_source_only_sdk_has_no_extra_scope_but_real_target_ACK(sdk_clien
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('field',['source_inputs','reference_inputs','binary_inputs'])
 @pytest.mark.slow
 def test_none_scope_cannot_erase_a_declared_supplemental_channel(sdk_clients,tmp_path,field):

@@ -27,6 +27,7 @@ def poison_live(row):
     row.review_claims['review']['observer_mutated'] = True
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('serve', ['checked','latest','index','grade'])
 def test_artifact_io_mutation_cannot_change_exact_admitted_data(

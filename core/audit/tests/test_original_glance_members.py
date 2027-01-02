@@ -99,6 +99,7 @@ def original_batch(runtime,config,contexts,bundle):
     return make_batch_review_fn(bundle.client,original_runtime=runtime)(contexts,config)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_original_shared_glance_full_and_caller_question_union(tmp_path,sdk_clients,monkeypatch):
     with original_case(tmp_path,sdk_clients) as (runtime,config,contexts,bundle):
@@ -217,6 +218,7 @@ def test_original_shared_glance_full_and_caller_question_union(tmp_path,sdk_clie
             sum(row['cost_usd'] for row in store.reported()))
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_one_exhausted_beneficiary_refuses_whole_original_batch(tmp_path,sdk_clients):
     with original_case(tmp_path,sdk_clients) as (runtime,config,contexts,bundle):
@@ -244,6 +246,7 @@ def test_one_exhausted_beneficiary_refuses_whole_original_batch(tmp_path,sdk_cli
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('phase',['after_prompt_before_wal','after_real_wal','after_real_wal_ack_error'])
 def test_source_drift_refuses_all_beneficiaries_without_partial_native_commit(tmp_path,sdk_clients,monkeypatch,phase):
@@ -288,6 +291,7 @@ def test_source_drift_refuses_all_beneficiaries_without_partial_native_commit(tm
         assert bundle.client.reported_spend_usd==0
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('change',['copied_result','changed_result','changed_source'])
 def test_only_original_unchanged_member_can_enter_full(tmp_path,sdk_clients,change):
@@ -324,6 +328,7 @@ def test_original_post_inventory_attach_has_no_foreign_or_partial_rebind(tmp_pat
         assert bundle.state['requests']==[]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_public_worker_markers_do_not_issue_original_full_questions(tmp_path,sdk_clients):
     with original_case(tmp_path,sdk_clients) as (runtime,config,contexts,bundle):
@@ -345,6 +350,7 @@ def test_public_worker_markers_do_not_issue_original_full_questions(tmp_path,sdk
                    for r in requests)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_full_native_return_question_mutation_does_not_issue_union(tmp_path,sdk_clients):
     with original_case(tmp_path,sdk_clients) as (runtime,config,contexts,bundle):
@@ -364,6 +370,7 @@ def test_actual_full_native_return_question_mutation_does_not_issue_union(tmp_pa
         assert original_controller(runtime).state.floor(('first.py','first',1))['calls']==2
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('kind',['direct_fake','delegating_fake','class_override','custom_client'])
 def test_public_client_wrappers_cannot_replace_native_full_return(tmp_path,sdk_clients,monkeypatch,kind):
@@ -403,6 +410,7 @@ def test_public_client_wrappers_cannot_replace_native_full_return(tmp_path,sdk_c
                    for ctx in contexts)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('change',['copied_coerce','inplace_coerce'])
 def test_original_sdk_result_cannot_be_replaced_or_mutated_by_coerce(tmp_path,sdk_clients,monkeypatch,change,caplog):
@@ -432,6 +440,7 @@ def test_original_sdk_result_cannot_be_replaced_or_mutated_by_coerce(tmp_path,sd
 
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_post_wire_method_replacement_retains_real_return_and_consumed_floor(tmp_path,sdk_clients,monkeypatch):
     from core.llm.budget_errors import LLMCallAdmissionRefused

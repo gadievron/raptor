@@ -113,6 +113,7 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None,**settings
         assert (target/'unit.py').read_bytes()==before
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('provider',['openai','anthropic'])
 def test_actual_sdk_cache_hit_is_past_DATA_with_zero_new_invoice(sdk_clients,tmp_path,provider):
@@ -141,6 +142,7 @@ def test_actual_sdk_cache_hit_is_past_DATA_with_zero_new_invoice(sdk_clients,tmp
         assert bundle.client.config.primary_model.max_tokens==16
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_answer_is_still_accepted_after_the_source_was_saved_without_changes(sdk_clients,tmp_path):
     with cross_run_case(sdk_clients,tmp_path,damage='source-saved-again') as (prior,current):
@@ -155,6 +157,7 @@ def test_answer_is_still_accepted_after_the_source_was_saved_without_changes(sdk
 
 # Two genuine client lifecycles plus durable cache/journal I/O belong in
 # the slow tier; keep the default-tier wall-clock budget unchanged.
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('damage,reason',[
     ('artifact-byte-change','stored_answer_altered'),
@@ -180,6 +183,7 @@ def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(
         assert journal.load_entries(config.out_dir,fresh=True)==[]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('field,value',[('body','foreign source callback body'),('status','finding')])
 def test_actual_warm_annotation_physical_callback_cannot_rebaseline_model_DATA(sdk_clients,tmp_path,monkeypatch,field,value):
@@ -204,6 +208,7 @@ def test_actual_warm_annotation_physical_callback_cannot_rebaseline_model_DATA(s
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_warm_constructor_refuses_body_normalizer_epoch_change_after_normalized(sdk_clients,tmp_path,monkeypatch):
     from core.audit import ordinary_warm_cache as warm,evidence_grade
@@ -229,6 +234,7 @@ def _link(client):
     return links[0] if links else None
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('damage,settings,why',[
     ('link-removed',{},'no finished review'),('artifact-removed',{},'was deleted'),('run-removed',{},'was deleted'),
@@ -268,6 +274,7 @@ def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
         assert latest_row(config).review_claims[KEY]['predecessor_commit']['descriptor']==row.review_claims[KEY]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_a_resume_with_more_calls_for_each_function_keeps_the_stored_answers(sdk_clients,tmp_path):
     def more_calls(config):config.unit_model_call_limit=9
@@ -279,6 +286,7 @@ def test_a_resume_with_more_calls_for_each_function_keeps_the_stored_answers(sdk
         assert bundle.state['requests']==[] and bundle.client.cache_hits==1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('speed',['slow','too-slow','end-of-the-audit'])
 def test_stored_answer_waits_for_a_slow_machine_and_is_never_used_unchecked(sdk_clients,tmp_path,monkeypatch,speed):
@@ -335,6 +343,7 @@ def test_each_review_keeps_its_own_reason_for_a_failed_record(tmp_path,monkeypat
             assert list(workers.map(record,order))==[(None,function=='slow') for function in order]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('ending',[False,True])
 def test_a_machine_that_gets_slow_later_is_named_as_the_reason(sdk_clients,tmp_path,monkeypatch,ending):
@@ -378,6 +387,7 @@ def test_a_machine_that_gets_slow_later_is_named_as_the_reason(sdk_clients,tmp_p
             assert recorded==([True] if in_time==15 or ending else [])  # A written review stays valid.
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('change,recorded',[
     ('link-renewed',True),('link-removed',True),('link-altered',False),('review-altered',False)])
@@ -421,6 +431,7 @@ def test_an_accepted_answer_outlives_only_a_link_of_another_audit(sdk_clients,tm
         if recorded:primary._require_completion_or_publication(outcome)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_a_reused_answer_is_recorded_without_a_warning(sdk_clients,tmp_path,monkeypatch):
     from core.audit import orchestrator
@@ -437,6 +448,7 @@ def test_a_reused_answer_is_recorded_without_a_warning(sdk_clients,tmp_path,monk
         assert config.prepared_claim_pipeline._source_claim_publications==[]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_model_is_not_asked_twice_in_one_audit(sdk_clients,tmp_path,monkeypatch):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000,enable_caching=True) as (runtime,config,ctx,bundle):
@@ -450,6 +462,7 @@ def test_model_is_not_asked_twice_in_one_audit(sdk_clients,tmp_path,monkeypatch)
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_copies_of_a_project_keep_their_own_answers(sdk_clients,tmp_path):
     asked=[]
@@ -471,6 +484,7 @@ def test_copies_of_a_project_keep_their_own_answers(sdk_clients,tmp_path):
     assert asked==[(0,1),(0,1)]
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_answer_and_link_of_an_audit_that_finished_first_are_kept(sdk_clients,tmp_path,monkeypatch):
     from core.audit import ordinary_warm_cache as warm
@@ -506,6 +520,7 @@ def test_answer_and_link_of_an_audit_that_finished_first_are_kept(sdk_clients,tm
         assert kept['configuration']==json.loads(written)['configuration']
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_each_audit_asks_once_and_says_so_while_no_link_can_be_written(sdk_clients,tmp_path,monkeypatch,caplog):
     """A machine too slow for the link pays one question in each new audit, not more."""
@@ -531,6 +546,7 @@ def test_each_audit_asks_once_and_says_so_while_no_link_can_be_written(sdk_clien
             target=config.target_path
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_link_is_not_written_beside_the_answer_of_another_audit(sdk_clients,tmp_path,monkeypatch):
     from core.audit import ordinary_warm_cache as warm

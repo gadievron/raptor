@@ -10,6 +10,7 @@ from core.audit.tests.test_original_ordinary_shared_return import SHARED_SOURCE,
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('fault', ['source_after_wal', 'lost_ack', 'terminal_with_retention_fault'])
 def test_genuine_shared_failed_wal_retains_all_unit_and_job_floors(sdk_clients, tmp_path, monkeypatch, fault):

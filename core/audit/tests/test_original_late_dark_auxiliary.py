@@ -20,7 +20,7 @@ from core.coverage.ordinary_commit import committed_snapshot
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
-_FOREIGN_DARK_CALLS=[]
+_FOREIGN_DARK_CALLS:list[str]=[]
 
 
 def _foreign_dark_callback(*args,**kwargs):
@@ -48,6 +48,7 @@ _LATE_STORAGE_BINDING_FAULTS = tuple(
         'storage_paid_return_foreign_key')
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('fault', ['healthy', 'post_wal_source', 'post_wal_active', 'copied_outcome',
     *_WAL_BINDING_FAULTS, *_LATE_STORAGE_BINDING_FAULTS])

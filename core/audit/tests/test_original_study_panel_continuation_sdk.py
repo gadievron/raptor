@@ -33,6 +33,7 @@ from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('semantic_cap', [None, 2], ids=['physical-only', 'semantic2'])
 @pytest.mark.parametrize('fault', [None, 'changed-status', 'clean-return', 'null-return', 'ihv', 'stronger-prior', 'mixed-history',
     'copy-reservation', 'copy-handoff', 'copy-packet', 'copy-main-outcome',

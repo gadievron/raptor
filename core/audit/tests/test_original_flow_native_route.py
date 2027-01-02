@@ -86,6 +86,7 @@ def original_two_member_flow(sdk_clients, tmp_path, *, include_unrelated=False):
         yield runtime, config, bundle, checklist, trace, assemble, owners, quotes
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_two_member_flow_one_sdk_attempt_and_one_price(sdk_clients, tmp_path, monkeypatch):
     events = []
@@ -120,6 +121,7 @@ def test_actual_two_member_flow_one_sdk_attempt_and_one_price(sdk_clients, tmp_p
         assert len({attempt for attempt, _, _ in quotes}) == 3
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("fault", ["source_after_wal", "lost_ack", "terminal_after_wal"])
 def test_original_all_member_wal_fault_consumes_every_floor_without_third_wire(
@@ -157,6 +159,7 @@ def test_original_all_member_wal_fault_consumes_every_floor_without_third_wire(
         assert all(controller.state.floor(key)["calls"] >= before[key] + 1 for key in keys)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_public_native_wrapper_cannot_delegate_then_substitute_flow_return(sdk_clients, tmp_path, monkeypatch):
     with original_two_member_flow(sdk_clients, tmp_path) as (runtime, config, bundle, checklist, trace, assemble, owners, quotes):
@@ -176,6 +179,7 @@ def test_public_native_wrapper_cannot_delegate_then_substitute_flow_return(sdk_c
         assert runtime._calls == before
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_original_formatter_source_drift_refuses_before_any_flow_wal(sdk_clients, tmp_path, monkeypatch):
     with original_two_member_flow(sdk_clients, tmp_path) as (runtime, config, bundle, checklist, trace, assemble, owners, quotes):
@@ -198,6 +202,7 @@ def test_original_formatter_source_drift_refuses_before_any_flow_wal(sdk_clients
         assert all(controller.state.floor(key) == value for key, value in before.items())
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_pre_and_post_wal_measurements_do_not_inherit_any_metadata_gate(
         sdk_clients, tmp_path, monkeypatch):
@@ -223,6 +228,7 @@ def test_actual_pre_and_post_wal_measurements_do_not_inherit_any_metadata_gate(
         assert len(bundle.state["requests"]) == 3
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_competing_original_unit_cannot_use_flow_pending_floor_gap(
         sdk_clients, tmp_path, monkeypatch):
@@ -260,6 +266,7 @@ def test_actual_competing_original_unit_cannot_use_flow_pending_floor_gap(
         assert all(controller.state.floor(key)["calls"] >= before[key] + 1 for key in keys)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_original_flow_helper_runs_before_runtime_source_close(sdk_clients, tmp_path):
     from core.audit.orchestrator import OrchestratorResult
@@ -278,6 +285,7 @@ def test_actual_original_flow_helper_runs_before_runtime_source_close(sdk_client
         assert len(bundle.state["requests"]) == 3
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("changed", ["result", "price", "model"])
 def test_actual_sdk_return_cannot_be_replaced_by_coercion(sdk_clients, tmp_path, monkeypatch, changed):
@@ -305,6 +313,7 @@ def test_actual_sdk_return_cannot_be_replaced_by_coercion(sdk_clients, tmp_path,
         assert bundle.client._attempt_reservation_store.known_spend_usd > 0
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("missing", ["accepted", "response"])
 def test_actual_counter_receipt_without_whole_sdk_observation_marks_every_member_unknown(
@@ -328,6 +337,7 @@ def test_actual_counter_receipt_without_whole_sdk_observation_marks_every_member
         assert bundle.client._attempt_reservation_store.known_spend_usd > 0
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_unknown_usage_is_not_reported_as_a_zero_price_flow(sdk_clients, tmp_path):
     with original_two_member_flow(sdk_clients, tmp_path) as (runtime, config, bundle, checklist, trace, assemble, owners, quotes):
@@ -343,6 +353,7 @@ def test_actual_unknown_usage_is_not_reported_as_a_zero_price_flow(sdk_clients, 
         assert all(owner.occurrence in runtime._unknown_calls for owner in owners)
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_authenticated_cache_hit_does_not_clear_unobserved_native_reservation(
         sdk_clients, tmp_path, monkeypatch):
@@ -372,6 +383,7 @@ def test_actual_authenticated_cache_hit_does_not_clear_unobserved_native_reserva
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_original_sdk_refusal_identity_wins_over_new_finalization_terminal(
         sdk_clients, tmp_path, monkeypatch):

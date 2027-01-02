@@ -35,6 +35,7 @@ from core.run import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize('width,cross,fault,unit_limit', [
     (3,False,None,7),(4,False,None,9),(16,False,None,33),

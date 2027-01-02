@@ -7,6 +7,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('semantic_cap', [None, 2], ids=['physical-only','semantic2'])
 @pytest.mark.parametrize('variant', ['no-ACK-postprocess-cancel','budget-after-ACK',
     'clean-budget-after-ACK','task-budget-context','schema-budget-text',
@@ -21,6 +22,7 @@ def test_actual_original_study_failure_keeps_history_and_terminal(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('semantic_cap', [None, 2], ids=['physical-only','semantic2'])
 @pytest.mark.parametrize('variant', ['counterfeit-fail','counterfeit-complete','unrelated-publication','reference-only',
     'config-model-final','semantic-policy-final'])

@@ -18,6 +18,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize('fault',[None,'stale-owner','copied-prior','copied-member',
     'source-before','unknown-new','lost-ACK','protected','paid-material','occurrence-foreign',
     'restoration-reused-foreign','restoration-cost-foreign','projection-values-after-check'])

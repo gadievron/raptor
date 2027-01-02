@@ -24,6 +24,7 @@ def selected_inputs(ctx):
     return checklist, trace
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_actual_owner_selection_is_nonmutating_and_copy_is_not_issued(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, ctx, bundle):
@@ -47,6 +48,7 @@ def test_actual_owner_selection_is_nonmutating_and_copy_is_not_issued(sdk_client
         assert len(bundle.state["requests"]) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("drift", ["physical", "context", "row_copy", "trace"])
 def test_actual_selection_refuses_drift_after_callback(sdk_clients, tmp_path, drift):
@@ -69,6 +71,7 @@ def test_actual_selection_refuses_drift_after_callback(sdk_clients, tmp_path, dr
         assert len(bundle.state["requests"]) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_preparation_terminal_releases_only_winning_reservation(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, ctx, bundle):
@@ -91,6 +94,7 @@ def test_preparation_terminal_releases_only_winning_reservation(sdk_clients, tmp
         assert len(bundle.state["requests"]) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 def test_retired_original_owner_invalidates_flow_without_replacement_by_flow(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, ctx, bundle):
@@ -105,6 +109,7 @@ def test_retired_original_owner_invalidates_flow_without_replacement_by_flow(sdk
         assert len(bundle.state["requests"]) == 1
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("mutation", ["unchanged", "equal_bool", "int_subclass", "nested_object"])
 def test_original_assembler_trace_type_mutation_is_observed_and_refused(
@@ -144,6 +149,7 @@ def test_original_assembler_trace_type_mutation_is_observed_and_refused(
             assert flow._issued_flow_current(runtime, fresh) is fresh
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("drift", ["unchanged", "target", "output", "store"])
 def test_original_owner_namespace_is_not_rebased_at_flow_entry(sdk_clients, tmp_path, drift):
@@ -192,6 +198,7 @@ def test_original_owner_namespace_is_not_rebased_at_flow_entry(sdk_clients, tmp_
             assert flow._measure_flow(runtime, fresh) is fresh
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.parametrize("drift", ["target", "output", "store"])
 def test_original_namespace_callback_change_cannot_pass_final_pure_cas(sdk_clients, tmp_path, drift):

@@ -19,6 +19,7 @@ from core.testing.wallclock import wall_deadline
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.parametrize("initial_status", ["clean", "suspicious"])
 @pytest.mark.parametrize("separate_root", [False, True], ids=["target", "study-root"])
 @pytest.mark.parametrize("reuse", [False, True], ids=["coverage", "reuse"])
