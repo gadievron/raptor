@@ -311,3 +311,28 @@ def test_archive_does_not_cache_visited_members(monkeypatch):
     assert notices["MIT.txt"][0] == b"original"
     assert len(opened) == 2
     assert all(not archive.members for archive in opened)
+
+
+def test_published_payload_releases_members_after_hashing(monkeypatch):
+    from core.testing.module_bindings import patch_module_attribute
+
+    raw = _source({
+        "Cargo.toml": b"generated",
+        "Cargo.toml.orig": b"original",
+        "Cargo.lock": b"lock",
+        "src/lib.rs": b"source",
+    })
+    opened = []
+
+    def track(*args, **kwargs):
+        archive = tarfile.open(*args, **kwargs)
+        opened.append(archive)
+        return archive
+
+    patch_module_attribute(monkeypatch, tool, "tarfile", "open", track)
+    assert tool._published_payload(raw) == {
+        "Cargo.toml": hashlib.sha256(b"original").hexdigest(),
+        "src/lib.rs": hashlib.sha256(b"source").hexdigest(),
+    }
+    assert len(opened) == 1
+    assert not opened[0].members

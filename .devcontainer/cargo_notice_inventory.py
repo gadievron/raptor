@@ -222,7 +222,7 @@ def _published_payload(raw, *, generated_manifest=True):
     cannot be compared byte for byte to an upstream working tree.
     """
     result = {}
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz") as archive:
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz", stream=True) as archive:
         for member in archive:
             if not member.isfile():
                 continue
