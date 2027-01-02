@@ -180,7 +180,7 @@ class TestCodeqlUnsupportedQueryId:
         qfile = tmp_path / "custom.ql"
         qfile.write_text("select 1")
         monkeypatch.setattr(
-            _cwe, "codeql_query_for_cwe", lambda cwe: str(qfile),
+            _cwe, "codeql_queries_for_cwe", lambda cwe: [str(qfile)],
         )
         chain = _cwe_fallback_chain("CWE-78")
         codeql_entries = [e for e in chain if e["type"] == "codeql"]

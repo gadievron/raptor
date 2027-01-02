@@ -32,7 +32,7 @@
     "core/audit/tests/_review_keys.py": "334126b801ba448847a06fb1553100ea4f8cf55e3b77492a0e4ecd1515f65de3",
     "core/audit/tests/_targeted_frame_observer.py": "d4a85a3bcfdd5948f33226ddf07b26308057cb0d4f7146b8fe9db9d87ad09fa7",
     "core/audit/tests/checklist_corpus.py": "9b128263f07150ec75f765601963b2d14dac2897ba0cab67c5b6ec0c13de941c",
-    "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
+    "core/audit/tests/codeql_catalogue.py": "922e905c49e54e7985c5cb202427aea1cf7a658a8c331bdbf061d2345fa9bf29",
     "core/audit/tests/conftest.py": "2151102b3020b2be7ed4c95f2bd313373461b03b388040bfa193f2fdc9e04183",
     "core/audit/tests/reuse_foundation_fixtures.py": "543bdd218b79b9d5f4b905dab415901576768d453ba24577e1bc664db4fdafdd",
     "core/audit/tests/test_audit_cli_lifecycle.py": "33205879f8a675fd41b5d8b00863d088a6c1d2ba28e95892b0afa53657cf5833",

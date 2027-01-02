@@ -23148,16 +23148,14 @@ def _hypothesis_to_tool_chain(
 
     if cwe and "codeql" not in seen_types:
         try:
-            from .cwe_dispatch import codeql_query_for_cwe
+            from .cwe_dispatch import codeql_queries_for_cwe
         except ImportError:
             pass
         else:
-            codeql_query = _resolved_codeql_query(
-                codeql_query_for_cwe(cwe) or "",
+            chain.extend(_codeql_chain_entries(
+                codeql_queries_for_cwe(cwe),
                 file_path=file_path, language=language,
-            )
-            if codeql_query:
-                chain.append({"type": "codeql", "config": {"query": codeql_query}})
+            ))
 
     if "integer_truncation" not in seen_types:
         try:
@@ -23940,6 +23938,16 @@ def _resolved_codeql_query(
     return None
 
 
+def _codeql_chain_entries(
+    queries: list[str], *, file_path: str = "", language: str | None = None,
+) -> list[dict[str, Any]]:
+    """One codeql chain entry per query that can be dispatched, in order."""
+    resolved = (_resolved_codeql_query(query, file_path=file_path, language=language)
+                for query in queries)
+    return [{"type": "codeql", "config": {"query": path}}
+            for path in dict.fromkeys(resolved) if path]
+
+
 def _note_codeql_unsupported_query_id(
     query: str, file_path: str = "", function_name: str = "",
 ) -> None:
@@ -24082,7 +24090,7 @@ def _cwe_fallback_chain(
     chain: list[dict[str, Any]] = []
     try:
         from .cwe_dispatch import (
-            codeql_query_for_cwe,
+            codeql_queries_for_cwe,
             joern_applicable,
             resolve_cocci_rules_for_cwe,
             resolve_semgrep_rule_for_cwe,
@@ -24211,12 +24219,10 @@ def _cwe_fallback_chain(
         for cocci_rule in resolve_cocci_rules_for_cwe(cwe)
     )
 
-    codeql_query = _resolved_codeql_query(
-        codeql_query_for_cwe(cwe) or "",
+    chain.extend(_codeql_chain_entries(
+        codeql_queries_for_cwe(cwe),
         file_path=file_path, language=language,
-    )
-    if codeql_query:
-        chain.append({"type": "codeql", "config": {"query": codeql_query}})
+    ))
 
     if joern_applicable(cwe, file_path):
         sinks = sinks_for_cwe(cwe)

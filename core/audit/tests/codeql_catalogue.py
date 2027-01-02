@@ -12,12 +12,11 @@ from core.testing.module_state import isolated_module_state
 def owned_codeql_catalogue(root):
     from core.audit import codeql_query_resolver as resolver
     from core.audit import orchestrator
-    from core.audit.cwe_dispatch import CWE_TO_TOOL_DISPATCH
+    from core.audit.cwe_dispatch import codeql_query_ids_by_pack
 
     packs = {}
     queries = {}
-    ids = {entry["codeql"] for entry in CWE_TO_TOOL_DISPATCH.values()
-           if entry.get("codeql")}
+    ids = {query for pack_ids in codeql_query_ids_by_pack().values() for query in pack_ids}
     for index, query in enumerate(sorted(ids)):
         pack = resolver._LANG_PREFIX_TO_PACK.get(query.partition("/")[0])
         if pack is None:

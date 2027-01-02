@@ -15,6 +15,7 @@ import json
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -649,14 +650,14 @@ class TestDispatchQueryMenu:
     def test_menu_grouped_by_pack_prefix(self):
         from core.audit.cwe_dispatch import (
             CWE_TO_TOOL_DISPATCH,
+            codeql_queries_for_cwe,
             codeql_query_ids_by_pack,
         )
 
         menu = codeql_query_ids_by_pack()
         flat = {q for ids in menu.values() for q in ids}
         table = {
-            e["codeql"] for e in CWE_TO_TOOL_DISPATCH.values()
-            if e.get("codeql")
+            query for cwe in CWE_TO_TOOL_DISPATCH for query in codeql_queries_for_cwe(cwe)
         }
         assert flat == table
         for pack, ids in menu.items():
@@ -1074,7 +1075,7 @@ class TestWarmupSandboxAndGuard:
         monkeypatch.setattr(sweep_mod, "warm_codeql_memo", boom)
 
         guard = SimpleNamespace(holdoff=lambda: True)
-        config = SimpleNamespace(
+        config: Any = SimpleNamespace(
             codeql_db_paths=[str(db_a)],
             codeql_memo=BoundedMemo(4),
             environment_guard_state=guard,
@@ -1117,7 +1118,7 @@ class TestWarmupSandboxAndGuard:
         monkeypatch.setattr(sweep_mod, "warm_codeql_memo", fake_warm)
 
         guard = SimpleNamespace(holdoff=lambda: state["holdoff"])
-        config = SimpleNamespace(
+        config: Any = SimpleNamespace(
             codeql_db_paths=[str(d) for d in dbs],
             codeql_memo=BoundedMemo(4),
             environment_guard_state=guard,
@@ -1215,7 +1216,7 @@ class TestWarmupSeamPinAtLaunch:
         import core.sandbox as sandbox_mod
         monkeypatch.setattr(sandbox_mod, "run", self._surface(launch_calls))
 
-        config = SimpleNamespace(
+        config: Any = SimpleNamespace(
             codeql_db_paths=[str(db)], codeql_memo=BoundedMemo(4),
         )
         orch_mod._launch_codeql_warmup(config)
@@ -1285,7 +1286,7 @@ class TestWarmupSeamPinAtLaunch:
         import core.dataflow.codeql_augmented_run as car
         monkeypatch.setattr(car, "analyze", plain_analyze)
 
-        captured: dict[str, object] = {}
+        captured: dict[str, Any] = {}
 
         class _CapturingThread:
             def __init__(self, *args, **kwargs) -> None:
@@ -1303,7 +1304,7 @@ class TestWarmupSeamPinAtLaunch:
         import core.sandbox as sandbox_mod
         monkeypatch.setattr(sandbox_mod, "run", self._surface(launch_calls))
 
-        config = SimpleNamespace(
+        config: Any = SimpleNamespace(
             codeql_db_paths=[str(db)], codeql_memo=BoundedMemo(4),
         )
         orch_mod._launch_codeql_warmup(config)

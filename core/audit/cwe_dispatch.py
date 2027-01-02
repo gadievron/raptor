@@ -1912,12 +1912,30 @@ def resolve_semgrep_rule_for_cwe(
     return str(path)
 
 
+def _codeql_queries(entry: dict[str, Any]) -> list[str]:
+    """The CodeQL query IDs of a table entry: none, one or a list."""
+    value = entry.get("codeql")
+    if not value:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(dict.fromkeys(query for query in value if query))
+    return [value]
+
+
 def codeql_query_for_cwe(cwe: str) -> str | None:
-    """Return the CodeQL query ID for a CWE, or None."""
+    """Return the primary CodeQL query ID for a CWE, or None.
+
+    A dispatch entry may carry a list of query IDs; the first is the
+    primary. Use :func:`codeql_queries_for_cwe` to get all of them.
+    """
+    queries = codeql_queries_for_cwe(cwe)
+    return queries[0] if queries else None
+
+
+def codeql_queries_for_cwe(cwe: str) -> list[str]:
+    """Return ALL CodeQL query IDs for a CWE (possibly [])."""
     entry = lookup(cwe)
-    if entry is None:
-        return None
-    return entry.get("codeql")
+    return [] if entry is None else _codeql_queries(entry)
 
 
 def codeql_query_ids_by_pack() -> dict[str, list[str]]:
@@ -1931,10 +1949,9 @@ def codeql_query_ids_by_pack() -> dict[str, list[str]]:
     """
     by_pack: dict[str, set[str]] = {}
     for entry in CWE_TO_TOOL_DISPATCH.values():
-        query = entry.get("codeql")
-        if not query or "/" not in query:
-            continue
-        by_pack.setdefault(query.split("/", 1)[0], set()).add(query)
+        for query in _codeql_queries(entry):
+            if "/" in query:
+                by_pack.setdefault(query.split("/", 1)[0], set()).add(query)
     return {pack: sorted(ids) for pack, ids in sorted(by_pack.items())}
 
 
