@@ -71,7 +71,7 @@ class LimitedSource:
 def release_files(data):
     files = {}
     total = 0
-    with tarfile.open(fileobj=LimitedSource(data), mode="r|") as archive:
+    with tarfile.open(fileobj=LimitedSource(data), mode="r|", stream=True) as archive:
         for number, member in enumerate(archive):
             if number >= 50000:
                 raise ValueError("release contains too many entries")

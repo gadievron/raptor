@@ -251,6 +251,22 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reviewed recipe"):
             self.refresh()
 
+    def test_release_does_not_cache_visited_members(self):
+        files = [("package/LICENSE", b"notice"), ("package/README", b"text")]
+        opened = []
+
+        def track(*args, **kwargs):
+            archive = tarfile.open(*args, **kwargs)
+            opened.append(archive)
+            return archive
+
+        with patch.object(REFRESH, "tarfile", wraps=tarfile) as reader:
+            reader.open.side_effect = track
+            result = REFRESH.release_files(_archive_bytes(files))
+        self.assertEqual(result, dict(files))
+        self.assertEqual(len(opened), 1)
+        self.assertFalse(opened[0].members)
+
     def test_release_files_builds_one_path_per_member(self):
         files = [("package/LICENSE", b"notice"), ("package/lib/index.js", b"code")]
         data = _archive_bytes(files)
