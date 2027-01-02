@@ -14,7 +14,7 @@ def original_module_origin():
     assert Path(strategy_stats.__file__).resolve() == expected
 
 
-def history(root, name, manifest):
+def _history(root, name, manifest):
     sibling = root / name
     sibling.mkdir()
     row = {"action": "orchestrator_review", "status": "finding",
@@ -26,7 +26,7 @@ def history(root, name, manifest):
 
 @pytest.mark.parametrize("manifest", [[], "text", 7, True])
 def test_filtered_discovery_declines_nonobject_roots(tmp_path, manifest):
-    history(tmp_path, "prior", manifest)
+    _history(tmp_path, "prior", manifest)
     assert strategy_stats.find_project_log_dirs(
         tmp_path / "current", target_path=tmp_path / "target",
     ) == []
@@ -34,14 +34,14 @@ def test_filtered_discovery_declines_nonobject_roots(tmp_path, manifest):
 
 def test_target_looking_object_in_array_is_not_a_manifest(tmp_path):
     target = tmp_path / "target"
-    history(tmp_path, "prior", [{"target_path": str(target)}])
+    _history(tmp_path, "prior", [{"target_path": str(target)}])
     assert strategy_stats.find_project_log_dirs(
         tmp_path / "current", target_path=target,
     ) == []
 
 
 def test_null_manifest_remains_unavailable(tmp_path):
-    history(tmp_path, "prior", None)
+    _history(tmp_path, "prior", None)
     assert strategy_stats.find_project_log_dirs(
         tmp_path / "current", target_path=tmp_path / "target",
     ) == []
@@ -50,7 +50,7 @@ def test_null_manifest_remains_unavailable(tmp_path):
 @pytest.mark.parametrize("field", ["target_path", "target"])
 def test_object_identity_preserves_canonical_and_legacy_fields(tmp_path, field):
     target = tmp_path / "target"
-    sibling = history(tmp_path, "prior", {field: str(target)})
+    sibling = _history(tmp_path, "prior", {field: str(target)})
     assert strategy_stats.find_project_log_dirs(
         tmp_path / "current", target_path=target,
     ) == [sibling]
@@ -58,13 +58,13 @@ def test_object_identity_preserves_canonical_and_legacy_fields(tmp_path, field):
 
 def test_nonobject_sibling_does_not_abort_valid_history(tmp_path):
     target = tmp_path / "target"
-    history(tmp_path, "invalid", [])
-    history(tmp_path, "valid", {"target_path": str(target)})
+    _history(tmp_path, "invalid", [])
+    _history(tmp_path, "valid", {"target_path": str(target)})
     assert strategy_stats.load_strategy_weights(
         tmp_path / "current", target_path=target, min_samples=1,
     ) == {"general": 1.5}
 
 
 def test_unfiltered_discovery_still_does_not_require_manifest_schema(tmp_path):
-    sibling = history(tmp_path, "prior", [])
+    sibling = _history(tmp_path, "prior", [])
     assert strategy_stats.find_project_log_dirs(tmp_path / "current") == [sibling]
