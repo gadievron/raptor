@@ -216,21 +216,15 @@ COMPILER_CWE_MAP: dict[str, FamilySpec] = {
         reliable=False,
     ),
     # Return of stack variable address / use of pointer to stale frame.
+    # Includes putenv of automatic variable (dangling env pointer).
     "CWE-562": FamilySpec(
-        gcc_ids=("-Wanalyzer-use-of-pointer-in-stale-stack-frame",),
+        gcc_ids=(
+            "-Wanalyzer-use-of-pointer-in-stale-stack-frame",
+            "-Wanalyzer-putenv-of-auto-var",
+        ),
         gcc_flags=(),
         clang_engine="analyze",
-        clang_ids=("core.StackAddressEscape",),
-        clang_flags=(),
-        clang_message_re="",
-        reliable=False,
-    ),
-    # putenv of automatic (stack) variable — dangling env pointer.
-    "CWE-761": FamilySpec(
-        gcc_ids=("-Wanalyzer-putenv-of-auto-var",),
-        gcc_flags=(),
-        clang_engine="analyze",
-        clang_ids=("security.PutenvStackArray",),
+        clang_ids=("core.StackAddressEscape", "security.PutenvStackArray"),
         clang_flags=(),
         clang_message_re="",
         reliable=False,
@@ -393,7 +387,7 @@ _DIAGNOSTIC_REPORTING_CWES = {
     "-Wanalyzer-free-of-non-heap": "CWE-590",
     "-Wanalyzer-mismatching-deallocation": "CWE-762",
     "-Wanalyzer-use-of-pointer-in-stale-stack-frame": "CWE-562",
-    "-Wanalyzer-putenv-of-auto-var": "CWE-761",
+    "-Wanalyzer-putenv-of-auto-var": "CWE-562",
     "-Wanalyzer-double-fclose": "CWE-675",
     "-Wanalyzer-file-leak": "CWE-772",
     "-Wanalyzer-undefined-behavior-ptrdiff": "CWE-468",

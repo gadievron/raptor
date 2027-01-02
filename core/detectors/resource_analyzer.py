@@ -55,7 +55,7 @@ _GCC_ID_TO_CWE: dict[str, str] = {
     "-Wanalyzer-double-fclose": "CWE-675",
     "-Wanalyzer-file-leak": "CWE-772",
     "-Wanalyzer-undefined-behavior-ptrdiff": "CWE-468",
-    "-Wanalyzer-putenv-of-auto-var": "CWE-761",
+    "-Wanalyzer-putenv-of-auto-var": "CWE-562",
 }
 
 _CLANG_IDS: tuple[str, ...] = (

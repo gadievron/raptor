@@ -32,7 +32,7 @@ class TestGccIdCoverage:
         assert _GCC_ID_TO_CWE["-Wanalyzer-double-fclose"] == "CWE-675"
         assert _GCC_ID_TO_CWE["-Wanalyzer-file-leak"] == "CWE-772"
         assert _GCC_ID_TO_CWE["-Wanalyzer-undefined-behavior-ptrdiff"] == "CWE-468"
-        assert _GCC_ID_TO_CWE["-Wanalyzer-putenv-of-auto-var"] == "CWE-761"
+        assert _GCC_ID_TO_CWE["-Wanalyzer-putenv-of-auto-var"] == "CWE-562"
 
     def test_candidate_ids_matches_gcc_ids(self) -> None:
         assert CANDIDATE_IDS == _GCC_IDS
@@ -159,7 +159,7 @@ class TestCandidateSelection:
         })
         result = _select_candidates(state)
         assert result.status == "complete"
-        assert state.candidate_cwes["test.c"][("test.c", 12)] == "CWE-761"
+        assert state.candidate_cwes["test.c"][("test.c", 12)] == "CWE-562"
 
     def test_multiple_families_same_tu(self) -> None:
         state = self._make_state({

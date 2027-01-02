@@ -52,7 +52,7 @@ class TestMapIntegrity:
 class TestNewCweEntries:
 
     @pytest.mark.parametrize("cwe", [
-        "CWE-590", "CWE-762", "CWE-562", "CWE-761", "CWE-675",
+        "CWE-590", "CWE-762", "CWE-562", "CWE-675",
         "CWE-772", "CWE-468", "CWE-672", "CWE-775", "CWE-479",
         "CWE-131", "CWE-369",
     ])
@@ -61,7 +61,7 @@ class TestNewCweEntries:
         assert compiler_applicable(cwe)
 
     @pytest.mark.parametrize("cwe", [
-        "CWE-590", "CWE-762", "CWE-562", "CWE-761", "CWE-675",
+        "CWE-590", "CWE-762", "CWE-562", "CWE-675",
         "CWE-772", "CWE-468", "CWE-672", "CWE-775", "CWE-479",
         "CWE-131", "CWE-369",
     ])
@@ -69,7 +69,7 @@ class TestNewCweEntries:
         assert not COMPILER_CWE_MAP[cwe].reliable
 
     @pytest.mark.parametrize("cwe", [
-        "CWE-590", "CWE-762", "CWE-562", "CWE-761", "CWE-675",
+        "CWE-590", "CWE-762", "CWE-562", "CWE-675",
         "CWE-772", "CWE-468", "CWE-672", "CWE-775", "CWE-479",
         "CWE-131", "CWE-369",
     ])
@@ -89,7 +89,7 @@ class TestNewCweEntries:
 class TestTriangulableFamilies:
 
     @pytest.mark.parametrize("cwe", [
-        "CWE-590", "CWE-762", "CWE-562", "CWE-761",
+        "CWE-590", "CWE-762", "CWE-562",
         "CWE-675", "CWE-772", "CWE-468",
     ])
     def test_has_both_gcc_and_clang(self, cwe: str) -> None:
@@ -127,7 +127,7 @@ class TestDiagnosticReportingCwes:
         ("-Wanalyzer-free-of-non-heap", "CWE-590"),
         ("-Wanalyzer-mismatching-deallocation", "CWE-762"),
         ("-Wanalyzer-use-of-pointer-in-stale-stack-frame", "CWE-562"),
-        ("-Wanalyzer-putenv-of-auto-var", "CWE-761"),
+        ("-Wanalyzer-putenv-of-auto-var", "CWE-562"),
         ("-Wanalyzer-double-fclose", "CWE-675"),
         ("-Wanalyzer-file-leak", "CWE-772"),
         ("-Wanalyzer-undefined-behavior-ptrdiff", "CWE-468"),
