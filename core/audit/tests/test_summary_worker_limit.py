@@ -36,7 +36,7 @@ class CapacityClient:
                 self.active -= 1
 
 
-def invoke_actual_pool(tmp_path, monkeypatch, client, workers):
+def _invoke_actual_pool(tmp_path, monkeypatch, client, workers):
     candidates = []
     for i in range(4):
         (tmp_path / f'f{i}.c').write_text(f'int fn{i}(int len) {{\n  return len;\n}}\n')
@@ -57,7 +57,7 @@ def invoke_actual_pool(tmp_path, monkeypatch, client, workers):
 
 def test_explicit_serial_summary_does_not_exhaust_inflight_capacity(tmp_path, monkeypatch):
     client = CapacityClient(recommended=8, capacity=1)
-    observed = invoke_actual_pool(tmp_path, monkeypatch, client, 1)
+    observed = _invoke_actual_pool(tmp_path, monkeypatch, client, 1)
     assert observed == [1]
     assert client.peak == 1
     assert client.refusals == 0
@@ -67,6 +67,6 @@ def test_explicit_serial_summary_does_not_exhaust_inflight_capacity(tmp_path, mo
 def test_summary_auto_and_explicit_override_keep_original_policy(
         tmp_path, monkeypatch, requested, recommended, expected):
     client = CapacityClient(recommended)
-    observed = invoke_actual_pool(tmp_path, monkeypatch, client, requested)
+    observed = _invoke_actual_pool(tmp_path, monkeypatch, client, requested)
     assert observed == [expected]
     assert client.refusals == 0
