@@ -1,8 +1,15 @@
 """Tests for the copy_size_swap Coccinelle rule."""
 
 from pathlib import Path
+import shutil
+
+import pytest
 
 from engine.coccinelle.tests._rule_runner import run_rule
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("spatch") is None, reason="coccinelle not installed",
+)
 
 RULE = Path(__file__).resolve().parents[1] / "rules" / "copy_size_swap.cocci"
 
