@@ -120,20 +120,37 @@ def _quoted_end(text: str, start: int) -> int:
     return start
 
 
-def _mask_comments(text: str) -> str:
+def _mask_comments(text: str, *, mask_brackets: bool = False) -> str:
     """Hide comments without moving offsets or changing quoted arguments."""
     parts: list[str] = []
     start = pos = 0
+    escaped_end = -1
     while match := _COMMENT_OR_LITERAL.search(text, pos):
         pos = match.end()
+        if text[match.start()] == "\\":
+            escaped_end = pos
+            continue
         if text[match.start()] == '"':
             pos = _quoted_end(text, pos)
             continue
         if match[1] is not None:
+            # Brackets within an unquoted word are ordinary characters.
+            start_arg = match.start()
+            if text[start_arg] == "[" and start_arg:
+                previous = text[start_arg - 1]
+                if start_arg == escaped_end or (not previous.isspace() and previous not in "()"):
+                    continue
             # Bracket comments and bracket arguments may span lines.
             close = "]" + match[1] + "]"
             end = text.find(close, pos)
             pos = len(text) if end < 0 else end + len(close)
+            if mask_brackets and text[match.start()] == "[":
+                # A literal may contain a closing parenthesis or a declaration.
+                # Keep its width and a non-space marker for the argument limit.
+                parts.append(text[start:match.start()])
+                parts.append("[" * (pos - match.start()))
+                start = pos
+                continue
         if text[match.start()] == "#":
             parts.append(text[start:match.start()])
             parts.append(" " * (pos - match.start()))
@@ -144,14 +161,17 @@ def _mask_comments(text: str) -> str:
 
 def _iter_declarations(text: str) -> Iterator[tuple[str, str]]:
     """Yield ``(name, args_block)`` per matching declaration."""
-    masked = _mask_comments(text)
+    masked = _mask_comments(text, mask_brackets=True)
     for m in _FETCHCONTENT_RE.finditer(masked):
         # The separator after the name can absorb a masked leading comment.
         # Only original whitespace may fall outside the argument limit.
         cutoff = m.end("args") - _MAX_ARGS
         if cutoff > m.end("name") and not text[m.end("name"):cutoff].isspace():
             continue
-        yield m.group("name"), m.group("args")
+        args = m.group("args")
+        if "[" in args:
+            args = _mask_comments(text[m.start("args"):m.end("args")])
+        yield m.group("name"), args
 
 
 def _build_dep(
@@ -283,18 +303,22 @@ def _parse_kv(args_text: str) -> dict:
 
 
 def _tokenise(text: str) -> list[str]:
-    """Whitespace-split with quoted-string awareness.
-
-    CMake's quote rules are simple — ``"..."`` produces a single
-    token preserving inner whitespace. Anything else splits on
-    whitespace.
-    """
+    """Split arguments while retaining quoted and bracket values as single tokens."""
     tokens: list[str] = []
     i = 0
     while i < len(text):
         c = text[i]
         if c.isspace():
             i += 1
+            continue
+        if c == "[" and (opening := _COMMENT_OR_LITERAL.match(text, i)):
+            close = "]" + opening[1] + "]"
+            end = text.find(close, opening.end())
+            if end < 0:
+                return []
+            value = text[opening.end():end].replace("\r\n", "\n")
+            tokens.append(value.removeprefix("\n"))
+            i = end + len(close)
             continue
         if c == '"':
             j = text.find('"', i + 1)
@@ -305,11 +329,15 @@ def _tokenise(text: str) -> list[str]:
             tokens.append(text[i + 1:j])
             i = j + 1
         else:
-            j = i
-            while j < len(text) and not text[j].isspace():
-                j += 1
-            tokens.append(text[i:j])
-            i = j
+            word: list[str] = []
+            while i < len(text) and not text[i].isspace():
+                if text[i] == "\\" and i + 1 < len(text):
+                    # An escaped separator cannot start a bracket argument.
+                    if text[i + 1].isspace() or text[i + 1] == "\\":
+                        i += 1
+                word.append(text[i])
+                i += 1
+            tokens.append("".join(word))
     return tokens
 
 
