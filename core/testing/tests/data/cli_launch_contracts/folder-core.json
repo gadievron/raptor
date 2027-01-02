@@ -649,7 +649,7 @@
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
     "core/startup/tests/test_install_launcher.py": "d67d8af413e9a9a753af48f738efa43f73a2699353dfaac6a23dbb8e92db2070",
     "core/startup/tests/test_install_mount_acceptance.py": "2a0354497d5d6405776c0a854c43bd21fd3c238a164abc06738208322b21f5b9",
-    "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
+    "core/startup/tests/test_install_namespace.py": "eecd5b53c47ef63c82944789135199541d6442776a19b7ec725dc3ec99bf1001",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/startup/tests/test_launcher_guards.py": "d9a11b6e02db14ac1d606a49cd370edd174a8e3518c08509ed80a3867d71f7d2",
     "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
@@ -33251,6 +33251,15 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Check within five seconds that namespace startup closes inherited host descriptors before creating the frontend and that the simulated cleanup failure is detected."
+    },
+    {
+      "index": 7667,
+      "path": "core/startup/tests/test_install_namespace.py",
+      "scope": "test_a_thread_that_is_just_ending_does_not_stop_the_start",
+      "signature": "8b493ff7be60eff25a1405f53fc459dd83310eaedea58841c909c468efac0d5c",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start Python, end a helper thread and enter new namespaces at once. Check that the start waits until the kernel has removed the thread."
     },
     {
       "index": 6978,

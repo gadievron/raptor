@@ -1,6 +1,7 @@
 """Fail-closed native setup checks; real namespace behavior is host acceptance."""
 from pathlib import Path
 import os
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -187,3 +188,15 @@ def test_parent_pins_cannot_reopen_writable_holes_beneath_installation(native, m
     native._setup_mounts([], [], [(Path('/install'), 1), (Path('/install/venv/lib/python'), 2)],
                         [(Path('/install/venv/lib'), 3)])
     assert not any(args[0] == '/proc/self/fd/3' for args in binds)
+
+
+def test_a_thread_that_is_just_ending_does_not_stop_the_start(require_install_mounts):
+    helper = Path(__file__).resolve().parents[1] / '_install_namespace.py'
+    code = ('import importlib.util, sys, threading, time\n'
+            'spec = importlib.util.spec_from_file_location("namespace", sys.argv[1])\n'
+            'module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)\n'
+            'threading.Thread(target=time.sleep, args=(0.3,)).start()\n'
+            'module._user_namespace(0, 0, mount_namespace=True)\n')
+    done = subprocess.run([sys.executable, '-I', '-c', code, str(helper)],
+                          capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr

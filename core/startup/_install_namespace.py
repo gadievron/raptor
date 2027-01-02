@@ -15,6 +15,7 @@ import signal
 import stat
 import sys
 import tempfile
+import time
 import select
 
 USER, MOUNT, PID = 0x10000000, 0x00020000, 0x20000000
@@ -72,8 +73,20 @@ def _mount_attributes(path: str, *, set_flags: int = 0, clear_flags: int = 0, re
                          ctypes.byref(attr), ctypes.sizeof(attr)), f'mount_setattr {path}')
 
 
+def _wait_for_ended_threads(seconds: float = 5.0) -> None:
+    """Linux refuses a user namespace (EINVAL) while the process has a second thread.
+
+    Python calls a thread finished a moment before the kernel has removed it, for
+    example the one that served the workers of the bytecode compilation.
+    """
+    deadline = time.monotonic() + seconds
+    while len(os.listdir('/proc/self/task')) > 1 and time.monotonic() < deadline:
+        time.sleep(0.001)
+
+
 def _user_namespace(inside_uid: int, inside_gid: int, *, mount_namespace: bool = False) -> None:
     uid, gid = os.geteuid(), os.getegid()
+    _wait_for_ended_threads()
     checked(_LIBC.unshare(USER | (MOUNT if mount_namespace else 0)), 'unshare user/mount')
     # These are launcher self-mappings, not a replacement for target idmap
     # helpers. No subordinate IDs or privileged helper are requested.
