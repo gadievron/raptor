@@ -52,6 +52,17 @@ def api_for(data, calls):
     return api
 
 
+def _two_job_api(data, first, second):
+    original = api_for(data, [])
+
+    def api(endpoint):
+        if "/jobs?" in endpoint:
+            return {"total_count": 2, "jobs": [first, second]}
+        return original(endpoint)
+
+    return api
+
+
 @pytest.mark.parametrize("workflow", base_scope.CHECKPOINT_JOBS)
 def test_verified_checkpoint_keeps_cancelled_push_changes(workflow):
     data, calls = payloads(workflow), []
@@ -188,12 +199,7 @@ def test_targeted_recovery_retains_successful_scope_from_earlier_attempt(workflo
                                "name": "Native tests", "status": "completed", "conclusion": "success",
                            }])
     data["job"]["run_attempt"] = 1
-    original = api_for(data, [])
-
-    def api(endpoint):
-        if "/jobs?" in endpoint:
-            return {"total_count": 2, "jobs": [recovered, data["job"]]}
-        return original(endpoint)
+    api = _two_job_api(data, recovered, data["job"])
 
     assert base_scope.checkpoint("owner/repo", "main", HEAD, "99", workflow,
                                  api=api)[0] == BASE
@@ -208,12 +214,7 @@ def test_new_scope_execution_cannot_fall_back_to_an_older_marker(newer_failed):
         data["job"]["conclusion"] = "failure"
     else:
         data["job"]["steps"] = []
-    original = api_for(data, [])
-
-    def api(endpoint):
-        if "/jobs?" in endpoint:
-            return {"total_count": 2, "jobs": [data["job"], old]}
-        return original(endpoint)
+    api = _two_job_api(data, data["job"], old)
 
     with pytest.raises(ValueError):
         base_scope.checkpoint("owner/repo", "main", HEAD, "99", "tests.yml", api=api)
@@ -223,11 +224,6 @@ def test_new_successful_scope_supersedes_earlier_failed_execution():
     data = payloads()
     old = deepcopy(data["job"])
     old.update(run_attempt=1, conclusion="failure", steps=[])
-    original = api_for(data, [])
-
-    def api(endpoint):
-        if "/jobs?" in endpoint:
-            return {"total_count": 2, "jobs": [old, data["job"]]}
-        return original(endpoint)
+    api = _two_job_api(data, old, data["job"])
 
     assert base_scope.checkpoint("owner/repo", "main", HEAD, "99", "tests.yml", api=api)[0] == BASE
