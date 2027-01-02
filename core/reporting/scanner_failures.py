@@ -11,6 +11,7 @@ import stat
 from pathlib import Path
 
 from core.security.log_sanitisation import sanitise_excerpt
+from core.startup import air_gap
 
 #: ``execution_status`` in codeql_report.json for a project without a language CodeQL can analyse.
 NOT_APPLICABLE = "not_applicable"
@@ -130,8 +131,11 @@ def packs_left_out(metrics: dict) -> list[tuple[str, str]]:
     told = [f"{words}: {', '.join(names)}" for words, names in
             (("not on this machine", missing), ("damaged", damaged)) if names]
     names = ",".join(name.removeprefix("p/") for name in (*missing, *damaged))
+    switched_on_by = air_gap.source()
+    mode = (f"the air gap mode is on ({switched_on_by})" if switched_on_by
+            else "offline mode is on (RAPTOR_SEMGREP_OFFLINE=1)")
     return [(
-        "Semgrep rule packs are left out of this scan, because offline mode is on (RAPTOR_SEMGREP_OFFLINE=1) "
+        f"Semgrep rule packs are left out of this scan, because {mode} "
         f"and they cannot be used ({'; '.join(told)}). What they would find is missing.",
         f"To add them: in the RAPTOR folder of a machine with internet access, run {_PACK_TOOL} fetch "
         f"--packs {names} --output semgrep-packs.zip. Copy that file to the RAPTOR folder here and run "
