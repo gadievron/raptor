@@ -57,8 +57,15 @@ def _relative(parent, name):
             parts.append(part)
     return str(PurePosixPath(*parts))
 
+def _notice_identifiers(expression):
+    return set(re.findall(r"[A-Za-z0-9][A-Za-z0-9.+-]*", expression or "")) - {"AND", "OR", "WITH"}
+
+
 def _notice(path, expression=""):
-    identifiers = set(re.findall(r"[A-Za-z0-9][A-Za-z0-9.+-]*", expression or "")) - {"AND", "OR", "WITH"}
+    return _notice_name(path, _notice_identifiers(expression))
+
+
+def _notice_name(path, identifiers):
     return (bool(NOTICE.fullmatch(path.name)) or path.stem in identifiers
             or any(part.lower() in {"licenses", "licences"} for part in path.parts[:-1]))
 
@@ -127,11 +134,12 @@ def _archive(raw, header_reader=None):
     expressions = " ".join(m.get("package", {}).get("license", "") for m in manifests.values()
                            if isinstance(m.get("package", {}).get("license"), str))
     if requested or expressions:
+        identifiers = _notice_identifiers(expressions)
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r|gz") as archive:
             for member in archive:
                 path = _path(member.name.rstrip("/"))
                 relative = PurePosixPath(*path.parts[1:])
-                if str(relative) not in requested and not _notice(relative, expressions):
+                if str(relative) not in requested and not _notice_name(relative, identifiers):
                     continue
                 if member.isdir() and str(relative) not in requested:
                     continue

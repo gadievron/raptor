@@ -235,3 +235,29 @@ def test_distributor_transport_failure_preserves_other_package_notices(monkeypat
     result = tool.collect_cargo_notices(lock, lambda url, **kwargs: bad if '/missing/' in url else good)
     assert result.summary['captured'] == result.summary['unavailable'] == 1
     assert list(result.contents.values()) == [b'Publisher copyright and original grant']
+
+
+def test_archive_splits_combined_licences_once(monkeypatch):
+    from core.testing.module_bindings import patch_module_attribute
+
+    raw = _source({
+        "Cargo.toml": b'[package]\nlicense="MIT OR Apache-2.0"\n',
+        "sub/Cargo.toml": b'[package]\nlicense="ISC"\n',
+        "MIT.txt": b"first",
+        "sub/ISC.txt": b"second",
+        "OR.txt": b"operator",
+    })
+    expressions = []
+    original = tool.re.findall
+
+    def counted(pattern, expression):
+        if expression:
+            expressions.append(expression)
+        return original(pattern, expression)
+
+    patch_module_attribute(monkeypatch, tool, "re", "findall", counted)
+    _, _, notices = tool._archive(raw)
+    assert {name: data for name, (data, _) in notices.items()} == {
+        "MIT.txt": b"first", "sub/ISC.txt": b"second",
+    }
+    assert expressions == ["MIT OR Apache-2.0 ISC"]
