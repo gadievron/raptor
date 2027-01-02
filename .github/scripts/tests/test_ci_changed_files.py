@@ -477,12 +477,20 @@ def test_lint_preserves_filename_boundaries_and_failure_status(tmp_path, monkeyp
 
 
 
-def test_no_work_never_starts_linter(tmp_path, monkeypatch):
+@pytest.mark.parametrize('with_output', [False, True])
+def test_no_work_never_starts_linter(tmp_path, monkeypatch, with_output):
+    output = tmp_path / 'outputs'
+    if with_output:
+        monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    else:
+        monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('EVENT', 'pull_request')
     monkeypatch.setattr(scope, 'changed_paths', lambda *args: [])
     monkeypatch.setattr(scope, 'subprocess', SimpleNamespace(run=lambda *args, **kwargs: pytest.fail('empty lint')))
     assert scope.main(['--lint']) == 0
+    if with_output:
+        assert output.read_text() == 'pins_run=false\n'
 
 
 
