@@ -105,6 +105,33 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(self.notice.read_bytes(), b"new upstream notice")
         self.assertFalse(self.refresh(check=True))
 
+    def test_refresh_reads_source_archive_once(self):
+        with patch.object(REFRESH, "LimitedSource", wraps=REFRESH.LimitedSource) as opened:
+            self.refresh()
+        self.assertEqual(opened.call_count, 1)
+        self.assertEqual(self.notice.read_bytes(), b"new upstream notice")
+
+    def test_metadata_mismatch_precedes_oversized_notice(self):
+        self.source = source_archive({
+            "example-2.0/LICENSE": b"x" * (REFRESH.MAX_TEXT + 1),
+            "example-2.0/PKG-INFO": self.metadata.replace(b"MIT", b"Apache-2.0"),
+        })
+        self.release["urls"][0]["digests"]["sha256"] = hashlib.sha256(self.source).hexdigest()
+        with self.assertRaisesRegex(ValueError, "wheel and source metadata disagree"):
+            self.refresh()
+
+    def test_pinned_notice_reads_only_metadata_before_repository_lookup(self):
+        entry = dict(self.entry, source_kind="pinned_upstream_repository")
+        with (
+            patch.object(REFRESH, "tar_files", wraps=REFRESH.tar_files) as read,
+            patch.object(REFRESH, "repository_notice", return_value=(b"repository notice", {})) as lookup,
+        ):
+            updated, notice = REFRESH.refresh_entry(entry, "2.0")
+        read.assert_called_once_with(self.source, {"example-2.0/PKG-INFO"})
+        lookup.assert_called_once_with(entry, "2.0", self.source, "example-2.0")
+        self.assertEqual(notice, b"repository notice")
+        self.assertEqual(updated["source_archive_sha256"], hashlib.sha256(self.source).hexdigest())
+
     def test_check_never_writes(self):
         before = self.manifest.read_bytes()
         with self.assertRaisesRegex(ValueError, "needs refreshing"):

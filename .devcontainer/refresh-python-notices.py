@@ -19,6 +19,7 @@ import sysconfig
 import tarfile
 from urllib.parse import quote, urlparse
 import zipfile
+import zlib
 
 
 ROOT = Path(__file__).resolve().parent
@@ -154,6 +155,20 @@ def repository_notice(entry, version, source, source_root):
     }
 
 
+def _source_files(source, source_root, entry):
+    metadata = source_root + "/PKG-INFO"
+    old_path = entry.get("source_path")
+    if ("source_kind" in entry and entry["source_kind"] != "pinned_upstream_repository"
+            and isinstance(old_path, str) and "/" in old_path):
+        path = source_root + "/" + old_path.split("/", 1)[1]
+        try:
+            return tar_files(source, {metadata, path})
+        except (ValueError, tarfile.TarError, OSError, EOFError, zlib.error):
+            # Retry separately so metadata errors still precede notice errors.
+            pass
+    return tar_files(source, {metadata})
+
+
 def refresh_entry(entry, version):
     from urllib.error import HTTPError
 
@@ -174,7 +189,8 @@ def refresh_entry(entry, version):
     if _name_key(values["Name"]) != _name_key(entry["name"]) or values["Version"] != version:
         raise ValueError("release identity mismatch")
     source = checked_download(sdists[0]); source_root = sdists[0]["filename"][:-7]
-    pkginfo = tar_files(source, {source_root + "/PKG-INFO"})[source_root + "/PKG-INFO"]
+    archived = _source_files(source, source_root, entry)
+    pkginfo = archived[source_root + "/PKG-INFO"]
     source_values, source_header = identity(pkginfo)
     if (_name_key(source_values["Name"]), source_values["Version"], source_values[source_header]) != (
         _name_key(entry["name"]), version, values[header],
@@ -188,7 +204,7 @@ def refresh_entry(entry, version):
         else:
             relative = entry["source_path"].split("/", 1)[1]
             path = source_root + "/" + relative
-            notice = tar_files(source, {path})[path]
+            notice = archived[path] if path in archived else tar_files(source, {path})[path]
             provenance = {"source_url": sdists[0]["url"], "source_sha256": sdists[0]["digests"]["sha256"], "source_path": path}
     except (MissingArchivePath, HTTPError) as exc:
         if isinstance(exc, HTTPError) and exc.code != 404:
