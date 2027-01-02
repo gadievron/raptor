@@ -145,7 +145,7 @@ def release_notices(data, definitions=(), source_members=None):
     expanded = 0
     source_members = source_members or {}
     seen_sources = set()
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r|gz") as archive:
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r|gz", stream=True) as archive:
         for index, member in enumerate(archive):
             if index >= 100000:
                 raise ValueError("release archive exceeds entry budget")

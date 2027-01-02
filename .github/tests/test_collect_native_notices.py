@@ -63,6 +63,33 @@ def test_collects_nested_notices_without_extracting_paths():
     assert all("/" not in filename for filename in texts)
 
 
+def test_release_notices_does_not_cache_tar_members(monkeypatch):
+    from contextlib import contextmanager
+    import hashlib
+
+    from core.testing.module_bindings import patch_module_attribute
+    from core.testing.module_views import scoped_function_imports
+
+    data = _archive([("p/src/a.c", b"code"), ("p/LICENSE", b"terms")])
+    cached_counts = []
+
+    @contextmanager
+    def tracked_open(*args, **kwargs):
+        with tarfile.open(*args, **kwargs) as archive:
+            yield archive
+            cached_counts.append(len(archive.members))
+
+    with scoped_function_imports(tool, ("release_notices",), {"tarfile": tarfile}) as imports:
+        patch_module_attribute(monkeypatch, imports, "tarfile", "open", tracked_open)
+        records, texts = tool.release_notices(data)
+
+    digest = hashlib.sha256(b"terms").hexdigest()
+    filename = f"LICENSE-{digest}.txt"
+    assert records == [{"source_member": "p/LICENSE", "file": filename, "sha256": digest}]
+    assert texts == {filename: b"terms"}
+    assert cached_counts == [0]
+
+
 @pytest.mark.parametrize("entries", [
     [("../LICENSE", b"text")], [("/LICENSE", b"text")],
     [("p/LICENSE", b"first"), ("p/LICENSE", b"duplicate")],
