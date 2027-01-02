@@ -188,6 +188,7 @@ def test_cli_outputs_are_small_and_the_week_does_not_affect_venv_identity(repo, 
     monkeypatch.setattr(cache, 'interpreter_identity', lambda: deepcopy(PYTHON))
     monkeypatch.setenv('VENV_CACHE_PREFIX', 'venv')
     monkeypatch.setenv('VENV_CACHE_EXPORT_ARGS', '')
+    monkeypatch.delenv('VENV_CACHE_INSTALL_METHOD', raising=False)
     monkeypatch.setenv('VENV_PATH', '.venv')
     output = repo / 'output'
     monkeypatch.setenv('GITHUB_OUTPUT', str(output))
