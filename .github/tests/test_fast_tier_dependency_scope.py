@@ -1,5 +1,7 @@
 """The grammar-enabled fast tier does not consume the base venv warmer."""
 
+from copy import deepcopy
+from functools import lru_cache
 from itertools import product
 from pathlib import Path
 import re
@@ -22,10 +24,15 @@ if (_SOURCE.__file__ is None
     raise ImportError('workflow source reader belongs to a different checkout')
 
 
+@lru_cache(maxsize=1)
+def _workflow(text):
+    return _SOURCE.load_mapping(text)
+
+
 def _job(name):
-    owner = _SOURCE.load_mapping(WORKFLOW.read_text())['jobs'][name]
+    owner = _workflow(WORKFLOW.read_text())['jobs'][name]
     assert isinstance(owner, dict), 'literal job required: ' + name
-    return owner
+    return deepcopy(owner)
 
 
 def _base_dependencies_selected(outputs):
@@ -86,7 +93,7 @@ def test_base_consumers_and_required_status_keep_dependencies():
 def test_owned_fast_dependency_contract_reads_fields_not_yaml_spelling(tmp_path, monkeypatch, variant, accepted):
     text = WORKFLOW.read_text()
     if variant == 'flow-layout':
-        text = json.dumps(_SOURCE.load_mapping(text))
+        text = json.dumps(_workflow(text))
     elif variant == 'quoted-job-key':
         text = text.replace('  python-unit-tests-fast:\n', "  'python-unit-tests-fast':\n")
     elif variant in {'wrong-profile-decoy', 'disabled-save-decoy'}:
