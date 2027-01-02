@@ -591,6 +591,7 @@ class RaptorConfig:
         "RAPTOR_CODEQL_AUTO_INSTALL",
         "RAPTOR_SEMGREP_OFFLINE",
         "RAPTOR_CODEQL_OFFLINE",
+        "RAPTOR_AIRGAP",
         # Explicit operator tool selection; needed by imported offline CLIs
         # that are cached outside PATH. Same operator-controlled axis as PATH.
         "CODEQL_CLI",

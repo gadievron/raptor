@@ -32,6 +32,8 @@ _MAX_BYTES = 64 * 1024
 
 #: Variables that accept less than the full sandbox.
 LOWERING_VARIABLES = ("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", "RAPTOR_ALLOW_UNSANDBOXED_TOOLS")
+#: Turns the air gap mode on without a file.
+AIR_GAP_VARIABLE = "RAPTOR_AIRGAP"
 #: The values of ``--sandbox`` that leave out no part of the full sandbox.
 FULL_PROFILES = frozenset({"full", "strict"})
 
@@ -45,6 +47,7 @@ class Policy(NamedTuple):
 
     full_sandbox: str = ""
     protect_install: str = ""
+    air_gap: str = ""
 
 
 def _hidden_by_a_sandbox() -> bool:
@@ -99,16 +102,19 @@ def _parse(path: Path, text: str) -> Policy:
     if not isinstance(section, dict):
         raise wrong("protection", "write it as a section: [protection]")
     for name in section:
-        if name not in ("minimum_sandbox", "protect_install"):
-            raise wrong(name, f"unknown name {name!r}. Known: minimum_sandbox, protect_install")
+        if name not in ("minimum_sandbox", "protect_install", "air_gap"):
+            raise wrong(name, f"unknown name {name!r}. Known: minimum_sandbox, protect_install, air_gap")
     sandbox = section.get("minimum_sandbox", "full")
     if sandbox != "full":
         raise wrong("minimum_sandbox", 'minimum_sandbox can only be "full"')
     install = section.get("protect_install", False)
     if not isinstance(install, bool):
         raise wrong("protect_install", "protect_install must be true or false")
+    air_gap = section.get("air_gap", False)
+    if not isinstance(air_gap, bool):
+        raise wrong("air_gap", "air_gap must be true or false")
     return Policy(str(path) if "minimum_sandbox" in section else "",
-                  str(path) if install else "")
+                  str(path) if install else "", str(path) if air_gap else "")
 
 
 def read(path: Path, *, must_see: bool = False) -> Policy:
@@ -138,15 +144,30 @@ def _joined(*, must_see: bool = False) -> Policy:
     return Policy(*(first or second for first, second in zip(machine, user, strict=True)))
 
 
+def _air_gap_variable() -> bool:
+    # An unclear value counts as on. ``operator_settings`` names it at the start.
+    return os.environ.get(AIR_GAP_VARIABLE, "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
 @functools.cache
 def current() -> Policy:
-    """The policy of this process, read once."""
-    return _joined()
+    """The policy of this process, read once. The air gap mode needs the full sandbox."""
+    policy = _joined()
+    if _air_gap_variable():
+        policy = policy._replace(air_gap=AIR_GAP_VARIABLE)
+    return policy._replace(full_sandbox=policy.full_sandbox or policy.air_gap)
+
+
+def air_gap_refusal(asked: str, where: str) -> str:
+    """Why *asked* is refused in the air gap mode, which *where* turned on."""
+    return f"{asked} refused: the air gap mode is on ({where}). Nothing may leave this computer."
 
 
 def full_sandbox_message(asked: str) -> str:
     """Why *asked* is refused, or an empty text if no policy forbids it."""
     path = current().full_sandbox
+    if path and path == current().air_gap:
+        return f"{asked} refused: the air gap mode is on ({path}) and needs the full sandbox."
     return (f'{asked} refused: {path} says minimum_sandbox = "full". To allow less, '
             "change that file.") if path else ""
 
@@ -157,8 +178,9 @@ def at_start(environment: MutableMapping[str, str]) -> str:
     names = [name for name in LOWERING_VARIABLES if environment.get(name)] if path else []
     for name in names:
         del environment[name]
-    return (f'{" and ".join(names)} ignored: {path} says minimum_sandbox = "full".'
-            if names else "")
+    why = ("the air gap mode needs the full sandbox" if path == current().air_gap
+           else f'{path} says minimum_sandbox = "full"')
+    return f'{" and ".join(names)} ignored: {why}.' if names else ""
 
 
 def describe() -> list[str]:
@@ -180,12 +202,24 @@ def describe() -> list[str]:
         if policy.protect_install:
             lines.append(f"{path}: protect_install = true. Sessions start with "
                          f"--protect-install ({who})")
+        if policy.air_gap:
+            lines.append(f"{path}: air_gap = true. RAPTOR makes no connection that leaves "
+                         f"this computer ({who})")
     return lines
 
 
 def _launcher(arguments: list[str]) -> int:
     """For bin/raptor: print ``protect`` if the session needs it."""
     policy = _joined(must_see=True)
+    where = policy.air_gap or (AIR_GAP_VARIABLE if _air_gap_variable() else "")
+    if "--downloads" in arguments:
+        if where:
+            raise PolicyError(air_gap_refusal("Setting this up needs downloads, which are", where))
+        return 0
+    if where:
+        raise PolicyError(f"no session can start: the air gap mode is on ({where}), and a session "
+                          "sends what it reads to its provider. Use python3 raptor.py in your "
+                          "terminal; docs/air-gap.md shows how")
     if "--no-sandbox" in arguments:
         for path, line in ((policy.full_sandbox, 'minimum_sandbox = "full"'),
                            (policy.protect_install, "protect_install = true")):

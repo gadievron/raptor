@@ -21,6 +21,7 @@ import uuid
 
 from core.json import load_json, save_json
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.startup import air_gap
 
 logger = logging.getLogger(__name__)
 
@@ -56,14 +57,15 @@ def _run_folder() -> str:
     return os.path.abspath(active) if active is not None else ""
 
 
-def note(event: dict[str, Any], *, shared: bool) -> None:
+def note(event: dict[str, Any], *, shared: bool, otherwise: str = "") -> None:
     """Keep *event* of the proxy's main entry. Never raises.
 
     *shared*: a sandbox without an entry of its own, as on macOS, was open.
+    *otherwise*: the run folder if this process works for none at the moment.
     """
     global _registered
     try:
-        folder = _run_folder()
+        folder = _run_folder() or otherwise
         with _lock:
             kept = _events.setdefault(folder, [])
             if len(kept) < _MAX_EVENTS:
@@ -99,9 +101,21 @@ def _count(events: list[tuple[dict[str, Any], bool]]) -> list[dict[str, Any]]:
                   key=lambda row: (row["host"], row["port"]))
 
 
+def _adopt_refused(run_dir: str = "") -> None:
+    """Connections that the air gap mode refused before they reached a proxy."""
+    refused, more = air_gap.take_refused()
+    for event in refused:
+        note(event, shared=False, otherwise=run_dir)
+    if more:
+        folder = _run_folder() or run_dir
+        with _lock:
+            _dropped[folder] = _dropped.get(folder, 0) + more
+
+
 def write(run_dir: Path) -> None:
     """Write what this process has noted for *run_dir*. May be repeated."""
     global _name
+    _adopt_refused(os.path.abspath(run_dir))
     with _lock:
         kept, dropped = list(_events.get(os.path.abspath(run_dir), ())), _dropped.get(os.path.abspath(run_dir), 0)
         if not _name.startswith(f"{os.getpid()}-"):  # A forked child writes its own file.
@@ -125,11 +139,12 @@ def write(run_dir: Path) -> None:
 
 def write_all() -> None:
     """At exit: write every run's file; name hosts that belong to no run folder."""
+    _adopt_refused()
     for folder in list(_events):
         try:
             if folder:
                 write(Path(folder))
-            elif rows := _count(_events[folder]):
+            elif rows := [row for row in _count(_events[folder]) if row["connected"]]:
                 logger.info("RAPTOR connected to %s. This process has no run folder to record it in.",
                             sanitise_for_terminal(", ".join(row["host"] for row in rows), max_len=500))
         except Exception:  # noqa: BLE001 - the record never changes how a command ends

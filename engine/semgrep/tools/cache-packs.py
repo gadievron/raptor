@@ -653,5 +653,17 @@ def main() -> None:
     cmds[args.command](args)
 
 
+def _keep_to_air_gap() -> None:
+    """Download nothing in air gap mode. A copy of this file alone has no such mode."""
+    root = Path(__file__).resolve().parent.parent.parent.parent
+    if (root / "core/startup/air_gap.py").is_file():
+        import sys
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from core.startup import air_gap
+        air_gap.at_start()
+
+
 if __name__ == "__main__":
+    _keep_to_air_gap()
     main()

@@ -2068,6 +2068,17 @@ def main():
         _TRUST_REPO_SEEN = True
         sys.argv = [a for a in sys.argv if a != "--trust-repo"]
 
+    from core.startup import air_gap, policy_file
+    if air_gap.OPTION in sys.argv:
+        from core.startup.config_folder import refuse_in_a_session
+        sys.argv = [a for a in sys.argv if a != air_gap.OPTION]
+        refuse_in_a_session()
+        air_gap.switch_on(os.environ)
+        ignored = policy_file.at_start(os.environ)
+        if ignored:
+            print(f"RAPTOR: {ignored}", file=sys.stderr)
+        air_gap.guard()
+
     # If no arguments provided, show help
     if len(sys.argv) == 1:
         parser = argparse.ArgumentParser(
@@ -2181,6 +2192,11 @@ def main():
         print("\nRun 'python3 raptor.py --help' for more information", file=sys.stderr)
         return 1
     
+    refused = air_gap.only_online(f"raptor-{mode}")
+    if refused:
+        print(f"✗ {refused}", file=sys.stderr)
+        return 1
+
     # Execute the mode handler
     handler = mode_handlers[mode]
     if not _wants_help(remaining):

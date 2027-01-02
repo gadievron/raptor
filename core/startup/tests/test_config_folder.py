@@ -259,7 +259,8 @@ def test_pytest_inside_the_checkout_changes_nothing(home, tmp_path):
     """The documented virtual environment is in the checkout."""
     home.make(0o755)
     root = tmp_path / "checkout"
-    for name in ("core/__init__.py", "core/startup/__init__.py", "core/startup/config_folder.py",
+    for name in ("core/__init__.py", "core/startup/__init__.py", "core/startup/air_gap.py",
+                 "core/startup/config_folder.py",
                  "core/startup/operator_settings.py", "core/startup/policy_file.py",
                  "core/startup/project_path.py",
                  "core/security/__init__.py",

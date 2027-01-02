@@ -48,7 +48,7 @@ def test_without_files_nothing_changes(files):
 def test_either_file_is_enough(files, which):
     files[which].write_text(FULL)
     files[1 - which].write_text("[protection]\nprotect_install = true\n")
-    assert policy_file.current() == (str(files[which]), str(files[1 - which]))
+    assert policy_file.current() == (str(files[which]), str(files[1 - which]), "")
 
 
 def test_the_user_cannot_take_back_what_the_machine_asks(files):

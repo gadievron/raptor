@@ -545,4 +545,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from core.startup import air_gap
+    air_gap.at_start()
     main()

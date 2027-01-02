@@ -13,4 +13,6 @@ pin_raptor_dir_in_environ()
 from packages.codeql.offline import main  # noqa: E402
 
 if __name__ == '__main__':
+    from core.startup import air_gap
+    air_gap.at_start()
     raise SystemExit(main())

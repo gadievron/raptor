@@ -217,6 +217,9 @@ for arg in "$@"; do
     esac
 done
 _ORIG_ARGS=("$@")
+if [ "$MODE" = "install" ]; then
+    python3 -I -S -B "$RAPTOR_DIR/core/startup/policy_file.py" --downloads || exit 1
+fi
 
 # Exported for the python children (seed_sage_knowledge.py /
 # register_agents.py): script-mode invocations resolve the repo root

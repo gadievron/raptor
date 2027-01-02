@@ -56,6 +56,8 @@ import time
 import warnings
 from collections.abc import Callable, Iterable
 
+from core.startup.air_gap import in_sandboxed_child as _in_sandboxed_child
+
 from ._capture import record_truncation as _record_truncation
 from ._exec_signals import restore_exec_signals
 from ._stdio import preserve_output_sources as _preserve_output_sources
@@ -801,6 +803,7 @@ def run_landlock_audit(
                 # caller's dict verbatim (including {} = empty env),
                 # or the scrubbed allowlist when the caller passed
                 # None — never the full parent environment.
+                _in_sandboxed_child()
                 os.execvpe(cmd[0], list(cmd), env)
             except FileNotFoundError:
                 os._exit(127)

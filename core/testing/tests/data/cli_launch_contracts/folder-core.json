@@ -643,10 +643,11 @@
     "core/startup/process_init.py": "56dfa5a022877022d1da16cef5a8d76d9121c54e9a8dec4d9a710c0f2e4caf95",
     "core/startup/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/startup/tests/conftest.py": "0843ce576a93d826b2dea17ab7ee6a9ee18ccfa4c94425bb643600d79dad42e2",
+    "core/startup/tests/test_air_gap.py": "f9410942fb62326e72532fd52a24eaee75608a78cee598cd53a8ca44cf12205f",
     "core/startup/tests/test_cleanup_approval.py": "0681d97e819335d7fc86c4a44197ed80e64c1a5d329b704e58127bda7b912a96",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
-    "core/startup/tests/test_config_folder.py": "73a11e905d06febb444671de7e2cc68c10a68aa772a24dfb43746d3f3750c682",
+    "core/startup/tests/test_config_folder.py": "016a53c0a63230a2d58f99228ca0e66a191e8d2323f719cac08992d0a328062b",
     "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
     "core/startup/tests/test_install_launcher.py": "c156267642dbcb1e0145501942ff55aaf256d9c3358b317b71326354e88ea879",
@@ -655,8 +656,8 @@
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/startup/tests/test_launcher_guards.py": "d9a11b6e02db14ac1d606a49cd370edd174a8e3518c08509ed80a3867d71f7d2",
     "core/startup/tests/test_launcher_hardening.py": "335a28d4b43c499bdd9888cacb132736085a6915032500c620a9a6f2ff685fcb",
-    "core/startup/tests/test_operator_settings.py": "f8736bb03524f4a301f945be66e99dc4a0b76bcab7935a178710f90c77c0e543",
-    "core/startup/tests/test_policy_file.py": "1f4f5445d3e4f8b94360ae5bdeaff0eff130d3d19acf9fe32db99e1bc937b1ed",
+    "core/startup/tests/test_operator_settings.py": "d9e3148b8203e86d774fe7a840f55a3788b4e664d51ddba7b8c326e230689440",
+    "core/startup/tests/test_policy_file.py": "824eae7ad9625fea4fe33c6518c621d06dd1f8c6e243d5d6a5f3aced058c833e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_project_path.py": "b3d98fc914b1adab7654bf4d64f4ad7abb5b0c7f0434497c977cc82db6866823",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
@@ -32534,6 +32535,33 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Give the Linux installation fixture five seconds to check namespace support. Skip unavailable hosts unless installation protection is required, in which case the test fails."
+    },
+    {
+      "index": 7681,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_raptor_py_refuses_in_an_agent_session",
+      "signature": "e52d5cc1617ef44ddf4809a7171dce00ec8c6fe25468ec3308a3034c3adcb9b6",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start raptor.py with --airgap and --version, with and without the variable of an agent session. Check that only the session is refused."
+    },
+    {
+      "index": 7682,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_the_launcher_starts_no_session",
+      "signature": "ef8f502f18fbd89e7e6a309f3a5e4bf1b577f3cc69d53394017559a1129a5004",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start the policy check of the launcher with the air gap mode on and a temporary home. Check that it refuses to start a session and says why."
+    },
+    {
+      "index": 7683,
+      "path": "core/startup/tests/test_air_gap.py",
+      "scope": "test_the_programs_own_connections_are_refused_and_recorded",
+      "signature": "c90f870a389b8956aedcc620443f192a801390d851981a4451138b395b4648bc",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a short Python program with the air gap mode on that tries to reach addresses kept for documentation. Check that every attempt is refused before it leaves the computer and is recorded, and that connections to this computer still work."
     },
     {
       "index": 3533,

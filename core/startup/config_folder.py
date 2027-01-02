@@ -96,13 +96,18 @@ def at_process_start() -> None:
         keep_protections()
     except SettingError as exc:
         raise SystemExit(f"RAPTOR: {exc}") from None
-    from core.startup import policy_file
+    from core.startup import air_gap, policy_file
     try:
         ignored = policy_file.at_start(os.environ)
+        air_gap.at_start()
     except policy_file.PolicyError as exc:
         raise SystemExit(f"RAPTOR: {exc}") from None
     if ignored:
         sys.stderr.write(f"RAPTOR: {ignored}\n")
+    if air_gap.source():
+        refuse_in_a_session()
+        if refused := air_gap.only_online(Path(sys.argv[0]).name):
+            raise SystemExit(f"RAPTOR: {refused}")
     try:
         if _sandboxed_child() or _guard_in_use():
             return
@@ -121,6 +126,14 @@ def at_process_start() -> None:
             sys.stderr.flush()
         except (AttributeError, OSError, ValueError):
             pass
+
+
+def refuse_in_a_session() -> None:
+    """End the program if the air gap mode meets Claude Code or Codex."""
+    from core.security.operator_folders import agent_session_found
+    from core.startup.air_gap import IN_A_SESSION
+    if agent_session_found():
+        raise SystemExit(f"RAPTOR: {IN_A_SESSION}.")
 
 
 def notices() -> tuple[str, ...]:

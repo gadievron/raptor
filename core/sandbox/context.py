@@ -16,6 +16,7 @@ import os
 import resource
 import shutil
 import signal
+import socket
 import stat
 import math
 import subprocess
@@ -31,7 +32,9 @@ from typing import Any, TypeVar
 
 from core.security.log_sanitisation import sanitise_exception_message, sanitise_for_terminal
 from core.security._journal_refusal import JournalProtectionRefused as _JournalProtectionRefused
-from core.startup.policy_file import current as _current_policy, full_sandbox_message as _full_sandbox_message
+from core.startup import air_gap as _air_gap
+from core.startup import policy_file as _policy_file
+from core.startup.policy_file import full_sandbox_message as _full_sandbox_message
 from core.llm.budget_errors import LLMBudgetExceededError as _OriginalBudgetExceededError
 from core.security._journal_native_route import (
     original_context_preparation as _original_context_preparation,
@@ -516,6 +519,14 @@ def _validate_output_redirections(kwargs: dict) -> None:
             ) from exc
 
 
+def _current_policy() -> _policy_file.Policy:
+    """The user's policy. Without a readable one nothing starts."""
+    try:
+        return _policy_file.current()
+    except _policy_file.PolicyError as exc:
+        raise _errors.SandboxSetupError(str(exc)) from exc
+
+
 def _run_teardown_first_timeout(
     cmd: list, pk: dict, death_w_holder: list, start_new_session: bool,
     *, max_capture_bytes: int | None = None, teardown_first: bool = True,
@@ -573,7 +584,8 @@ def _run_teardown_first_timeout(
     _retirement = sys.modules.get("core.security._normal_launch_retirement")
     if _retirement is not None:
         _retirement.note_non_native_execution()
-    proc = subprocess.Popen(cmd, start_new_session=start_new_session, **pk)
+    with _air_gap.sandboxed_start():
+        proc = subprocess.Popen(cmd, start_new_session=start_new_session, **pk)
     primary_failure: BaseException | None = None
     try:
         if bounded is not None:
@@ -2462,6 +2474,21 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # release path doesn't fire (which it does, but defensive).
     _cli_profile = state._cli_sandbox_profile
     _cli_disabled = bool(state._cli_sandbox_disabled)
+    if _current_policy().air_gap:
+        # Whatever the caller asked for: no start has a network that leads
+        # out. A start without isolation keeps its file access and loses
+        # only the network. Programs behind the egress proxy need a network
+        # namespace, where nothing but the proxy can be reached; the proxy
+        # itself refuses every other computer.
+        if _cli_disabled or _cli_profile == "none":
+            raise _errors.SandboxSetupError(_air_gap.refusal("A start without the sandbox is"))
+        if not (check_seatbelt_available() if sys.platform == "darwin" else check_net_available()):
+            raise _errors.SandboxSetupError(
+                "the air gap mode cannot take the network away from programs on this computer",
+                "`python3 raptor.py doctor` says what the sandbox lacks.")
+        if disabled or profile == "none":
+            disabled, profile = False, "network-only"
+        block_network, allowed_tcp_ports, require_proxy_netns = True, None, True
     if keep_limits and (
             _cli_disabled or (_cli_profile is not None
                               and not PROFILES.get(_cli_profile, {}).get("use_landlock", True))):
@@ -5213,6 +5240,10 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             _executed._floor_checked = True  # type: ignore[attr-defined]
             return _executed
         _inherit_netns = kwargs.pop("inherit_netns", False)
+        if (_inherit_netns and _air_gap.source()
+                # Programs of one run may share a namespace without a way out.
+                and any(name != "lo" for _, name in socket.if_nameindex())):
+            raise _errors.SandboxSetupError(_air_gap.refusal("A start that keeps the caller's network is"))
         # inherit_netns drops CLONE_NEWNET / `--net` from every Linux
         # lane, so a block_network run keeps the CALLER's network
         # namespace — the sanctioned use (netns-coordinator paired
@@ -9093,20 +9124,21 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     ),
                             )
                         else:
-                            result = _dispatch_floor_check(
-                                "Landlock-only subprocess",
-                                cap=_plain_lane_cap,
-                                cause=_spawn_ladder_err,
-                                detail=_fallback_floor_detail,
-                                remedy=_fallback_floor_remedy,
-                                executor=lambda: subprocess.run(
-                                    cmd,
-                                    start_new_session=(
-                                        _start_new_session),
-                                    **_pk,
-                                    check=False,
-                                ),
-                            )
+                            with _air_gap.sandboxed_start():
+                                result = _dispatch_floor_check(
+                                    "Landlock-only subprocess",
+                                    cap=_plain_lane_cap,
+                                    cause=_spawn_ladder_err,
+                                    detail=_fallback_floor_detail,
+                                    remedy=_fallback_floor_remedy,
+                                    executor=lambda: subprocess.run(
+                                        cmd,
+                                        start_new_session=(
+                                            _start_new_session),
+                                        **_pk,
+                                        check=False,
+                                    ),
+                                )
                     except OSError as _ebadf:
                         if (_ebadf.errno != errno.EBADF
                                 or getattr(_ebadf, "sandbox_cleanup_pending", False)):

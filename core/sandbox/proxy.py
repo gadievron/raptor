@@ -119,6 +119,7 @@ from typing import Optional, Protocol, TypedDict, cast
 from urllib.parse import SplitResult, unquote_to_bytes, urlsplit
 
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.startup import air_gap
 
 from . import audit_budget, escalation_signatures, own_connections, parser_jail
 from ._request_head import CENSUS_CONNECT, CENSUS_NON_CONNECT, ParseRefusal
@@ -4271,6 +4272,16 @@ class EgressProxy:
                 await self._write_error(writer, 400, "Bad Request")
                 return
 
+        # The air gap mode comes first: no allowlist and no audit setting
+        # opens it, and the name of a refused host is not looked up.
+        _closed = air_gap.source()
+        if _closed and not air_gap.is_this_computer(host):
+            logger.warning("egress proxy: DENY %s:%s — air gap mode", host, port)
+            event.update(result="denied_host", reason="air gap mode", duration=time.monotonic() - t_start)
+            self._record(event)
+            await self._write_error(writer, 403, "Forbidden")
+            return
+
         # Policy gate 1: hostname allowlist. A lane carrying its own
         # allowlist additionally scopes the connection to the hosts
         # ITS sandbox registered: the process-global set is a UNION
@@ -4359,7 +4370,7 @@ class EgressProxy:
             return
 
         # Decide path: direct or via upstream proxy.
-        use_upstream = (self._upstream is not None
+        use_upstream = (self._upstream is not None and not _closed
                         and not _host_in_no_proxy(host, self._no_proxy_patterns))
 
         if use_upstream:

@@ -8,7 +8,7 @@
     "libexec/raptor-llm-scorecard": "31fa177428a230218aac659d42287f99b013892d452adda65fed7914099b7c2c",
     "libexec/raptor-openant": "1525462ff2fde4ec188decf449b3ec3aac0f58175a52099fae285390f88cff32",
     "libexec/raptor-sage-mcp": "284f2fdcd1f4749a3d78faae7c2ea7b1878489fa6eccd7987c2d0e07d3f5141e",
-    "libexec/raptor-sage-setup": "9f51b0155bf33dd74022f7bf0e065250ce5799128a11bbd3648ae539feb7cbac",
+    "libexec/raptor-sage-setup": "e2d0f1d5ce424a32bf9d1be88aefb5ccccb5be6c2b9384b49a61be0360317cb2",
     "libexec/raptor-threat-model": "1da5f7ae2fd18454410775dfe16d152a7fb1c5a2b147e0aa2bd2a615d60132a5"
   },
   "sites": []

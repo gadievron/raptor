@@ -52,7 +52,8 @@ def test_settings_reach_own_programs_only(monkeypatch):
 def test_external_tools_get_none_of_them(monkeypatch):
     for name in SETTINGS:
         monkeypatch.setenv(name, "1")
-    assert not SETTINGS.keys() & RaptorConfig.get_safe_env(preserve_proxy=True).keys()
+    # The air gap mode must hold in every program of RAPTOR, however it is started.
+    assert SETTINGS.keys() & RaptorConfig.get_safe_env(preserve_proxy=True).keys() == {"RAPTOR_AIRGAP"}
 
 
 @pytest.mark.parametrize("started, arrives", [

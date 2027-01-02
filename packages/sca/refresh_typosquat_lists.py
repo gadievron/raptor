@@ -519,4 +519,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    from core.startup import air_gap
+    air_gap.at_start()
     sys.exit(main())

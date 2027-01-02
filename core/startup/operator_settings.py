@@ -119,6 +119,7 @@ _ANY_VALUE = Setting("protect", rule=Rule(bool, False, "any value"))
 
 SETTINGS: dict[str, Setting] = {
     # Protections.
+    "RAPTOR_AIRGAP": _SWITCH,
     "RAPTOR_HITL_TTY_MAX_AGE_S": Setting("protect", rule=Rule(
         _terminal_age, -86400.0, "a number of seconds")),
     "RAPTOR_LLM_EGRESS_STRICT": _SWITCH,

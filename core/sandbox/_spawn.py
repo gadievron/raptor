@@ -80,6 +80,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
+from core.startup.air_gap import in_sandboxed_child as _in_sandboxed_child
+
 from . import _pathpin, state
 from ._attestation import decode_attestation_bytes as _decode_attestation
 from ._attestation import record_pidns_attestation as _record_pidns_attestation
@@ -5423,6 +5425,7 @@ def run_sandboxed(
                 if restore_signals:
                     restore_exec_signals()
                 _write_setup_status(status_w, b"G")
+                _in_sandboxed_child()
                 try:
                     # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
                     os.execvpe(_exec_cmd[0], list(_exec_cmd), exec_env)
