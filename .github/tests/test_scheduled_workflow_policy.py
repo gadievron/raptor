@@ -44,7 +44,7 @@ _preflight_steps = _schedule._preflight_steps
 _preflight_step = _schedule._preflight_step
 
 
-def job_fields(file, name):
+def _job_fields(file, name):
     owner = job(file, name)
     return owner, steps(owner)
 
@@ -64,7 +64,7 @@ def _run_owner(items, marker):
     return matches[0]
 
 
-def pinned_action_step(source, action):
+def _pinned_action_step(source, action):
     """Select the unique action owner, independent of its display label."""
     owners = [item for item in steps(source) if isinstance(item.get('uses'), str)
               and (item['uses'] == action or item['uses'].startswith(action + '@'))]
@@ -121,7 +121,7 @@ def test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inp
                 assert 'export UV_TOOL_BIN_DIR="$RUNNER_TEMP/semgrep-bin"' in install
                 assert 'echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"' in install
                 continue
-            setup = pinned_action_step(body, 'astral-sh/setup-uv')
+            setup = _pinned_action_step(body, 'astral-sh/setup-uv')
             inputs = setup.get('with', {}).get('cache-dependency-glob')
             assert isinstance(inputs, str), 'literal cache dependency globs required'
             assert {'uv.lock', 'pyproject.toml', 'uv.toml', PIN} <= set(inputs.splitlines())
@@ -133,7 +133,7 @@ def test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inp
     ('weekly_corpus.yml', 'corpus-drivers'), ('preflight.yml', 'preflight'),
 ])
 def test_scheduled_jobs_use_shared_exact_venv_and_save_successful_rebuilds(file, name):
-    _, items = job_fields(file, name)
+    _, items = _job_fields(file, name)
     restores = [(index, item) for index,item in enumerate(items)
                 if item.get('uses') == './.github/actions/setup-venv']
     assert len(restores) == 1, 'one shared venv action required'
@@ -156,7 +156,7 @@ def test_scheduled_jobs_use_shared_exact_venv_and_save_successful_rebuilds(file,
 
 
 def test_canary_still_probes_and_asserts_the_real_host_before_cache_restore():
-    source, items = job_fields('ubuntu26-canary.yml', 'sandbox-canary')
+    source, items = _job_fields('ubuntu26-canary.yml', 'sandbox-canary')
     assert source.get('runs-on') == 'ubuntu-26.04'
     restores = [index for index,item in enumerate(items) if item.get('uses') == './.github/actions/setup-venv']
     assert len(restores) == 1
@@ -171,7 +171,7 @@ def test_canary_still_probes_and_asserts_the_real_host_before_cache_restore():
 
 
 def test_selftest_still_runs_the_full_tier_zero_and_refuses_missing_toolchains():
-    _, items = job_fields('nightly-self-test.yml', 'self-test')
+    _, items = _job_fields('nightly-self-test.yml', 'self-test')
     run_index, _, run = _run_owner(items, 'python libexec/raptor-self-test')
     assert '--timeout 600' in run
     refuse_index, refuse, refusal = _run_owner(items, 'command -v r2')
@@ -209,7 +209,7 @@ def test_shuffled_nightly_reuses_grammar_profile_and_keeps_order_coverage():
 
 
 def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
-    _, items = job_fields('weekly_corpus.yml', 'corpus-drivers')
+    _, items = _job_fields('weekly_corpus.yml', 'corpus-drivers')
     _, _, run = _run_owner(items, 'python -m pytest -m corpus core/analysis/tests/test_binary_oracle_precision.py')
     assert '--junitxml="$RUNNER_TEMP/corpus-results.xml"' in run
     _run_owner(items, 'rustup component add llvm-tools')
@@ -224,7 +224,7 @@ def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
     ('nightly.yml', 'intentional-crashes'), ('mypy-nightly.yml', 'mypy'),
 ])
 def test_warm_venv_callers_do_not_restore_an_unused_uv_download_cache(file, name):
-    _, items = job_fields(file, name)
+    _, items = _job_fields(file, name)
     actions = [item['uses'] for item in items if isinstance(item.get('uses'), str)]
     assert all(action.split('@', 1)[0] != 'astral-sh/setup-uv' for action in actions)
     commands = '\n'.join(body for _,_,body in _run_bodies(items))
@@ -256,7 +256,7 @@ def test_preflight_activates_cached_environment_before_all_hazard_checks():
     ('tests.yml', 'python-unit-tests-exploit-feasibility'),
 ])
 def test_remaining_consumers_save_exact_fallback_before_checks(file, name):
-    _, items = job_fields(file, name)
+    _, items = _job_fields(file, name)
     restores = [(index, item) for index,item in enumerate(items) if item.get('uses') == './.github/actions/setup-venv']
     assert len(restores) == 1
     index, restore = restores[0]
@@ -279,7 +279,7 @@ def test_floor_canary_owns_its_inputs_and_keeps_fresh_install_and_same_test_subs
         'pyproject.toml', 'uv.lock', 'uv.toml', '.github/workflows/python-floor-canary.yml',
         '.github/scripts/pytest_workers.py', '.github/actions/enable-userns/action.yml',
     }
-    body, items = job_fields('python-floor-canary.yml', 'floor-canary')
+    body, items = _job_fields('python-floor-canary.yml', 'floor-canary')
     userns = [i for i,item in enumerate(items) if item.get('uses') == './.github/actions/enable-userns']
     checkout = [i for i,item in enumerate(items) if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/checkout@')]
     assert len(userns) == len(checkout) == 1
@@ -298,7 +298,7 @@ def test_floor_canary_owns_its_inputs_and_keeps_fresh_install_and_same_test_subs
 
 
 def test_mypy_remains_a_full_tree_type_check_after_restore():
-    _, items = job_fields('mypy-nightly.yml', 'mypy')
+    _, items = _job_fields('mypy-nightly.yml', 'mypy')
     run, _, command = _run_owner(items, 'python .github/scripts/check_mypy_universe.py')
     assert 'source $VENV_PATH/bin/activate' in command
     restores = [index for index,item in enumerate(items) if item.get('uses') == './.github/actions/setup-venv']
@@ -307,7 +307,7 @@ def test_mypy_remains_a_full_tree_type_check_after_restore():
 
 @pytest.mark.parametrize('file,name', RUNTIME_CONSUMERS)
 def test_sca_consumers_share_only_the_runtime_profile(file, name):
-    source, items = job_fields(file, name)
+    source, items = _job_fields(file, name)
     restore = named_step(source, 'Restore or rebuild runtime venv')
     assert restore.get('uses') == './.github/actions/setup-venv'
     inputs = restore['with']
@@ -349,7 +349,7 @@ def test_runtime_cache_does_not_replace_the_compromise_or_reaudit_checks():
 
 @pytest.mark.parametrize('file,name,prefix,args', CVSS_CONSUMERS)
 def test_cvss_jobs_cache_the_locked_extra_and_keep_dependency_groups(file, name, prefix, args):
-    source, items = job_fields(file, name)
+    source, items = _job_fields(file, name)
     restore = named_step(source, 'Restore or rebuild CVSS venv')
     assert restore.get('uses') == './.github/actions/setup-venv'
     inputs = restore['with']
@@ -507,7 +507,7 @@ def test_semgrep_installer_contract_has_no_population_quota(tmp_path, monkeypatc
                 if 'run' in item:
                     item['run'] = item['run'].replace('"$(cat ' + PIN + ')"', '"semgrep==9.9.9"')
         elif variant == "missing-cache-input":
-            setup = pinned_action_step(donor, 'astral-sh/setup-uv')
+            setup = _pinned_action_step(donor, 'astral-sh/setup-uv')
             setup['with']['cache-dependency-glob'] = '\n'.join(line for line in setup['with']['cache-dependency-glob'].splitlines() if line != PIN)
         path = workflows / "nightly-self-test.yml"
         source = _workflow_source.load_mapping(path.read_text())
@@ -790,7 +790,7 @@ def test_owned_scheduled_readers_decode_fields_without_executing_them(tmp_path, 
     monkeypatch.setitem(vars(_schedule), 'ROOT', tmp_path)
     def read():
         owner = job('owned.yml', 'owned')
-        pinned_action_step(owner, 'astral-sh/setup-uv')
+        _pinned_action_step(owner, 'astral-sh/setup-uv')
         return script(named_step(owner, 'Command')).strip()
     if accepted:
         assert read() == program

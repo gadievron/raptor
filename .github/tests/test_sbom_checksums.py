@@ -30,23 +30,23 @@ with fresh_module_tree('write_sbom_checksums'), fresh_module_tree('ci_workflow_y
         sys.path = _original_sys_path
 
 
-def workflow():
+def _workflow():
     return _YAML.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
 
 
-def owner(items, identity):
+def _owner(items, identity):
     matches = [(index, item) for index,item in enumerate(items) if item.get('id') == identity]
     assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
     return matches[0]
 
 
-def build_steps(source):
+def _build_steps(source):
     items = source['jobs']['build-push'].get('steps')
     assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
     return items
 
 
-def command(item):
+def _command(item):
     body = item.get('run')
     assert isinstance(body, str), 'literal run field required'
     return body
@@ -131,7 +131,7 @@ def test_refused_internal_open_leaves_no_partial_manifest(evidence, monkeypatch)
 
 
 def test_attestation_uses_a_separate_digest_only_signing_job():
-    source = workflow()
+    source = _workflow()
     jobs = source['jobs']
     build = jobs['build-push']
     signing = jobs['authenticate-evidence']
@@ -140,7 +140,7 @@ def test_attestation_uses_a_separate_digest_only_signing_job():
         assert signing.get('permissions', {}).get(key) == 'write'
         assert all(job.get('permissions', {}).get(key) != 'write' for name, job in jobs.items() if name != 'authenticate-evidence')
     assert build.get('outputs', {}).get('evidence_digest') == '${{ steps.evidence_checksums.outputs.digest }}'
-    commands = '\n'.join(command(item) for item in build_steps(source) if 'run' in item)
+    commands = '\n'.join(_command(item) for item in _build_steps(source) if 'run' in item)
     assert commands.count(HASH_FILE_CODE) == 5
     assert 'sha256sum' not in str(source)
     assert signing.get('needs') == 'build-push'
@@ -148,9 +148,9 @@ def test_attestation_uses_a_separate_digest_only_signing_job():
     assert signing.get('continue-on-error') == 'true'
     items = signing['steps']
     assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
-    attest, attestation = owner(items, 'evidence_attestation')
-    retain_signature, signature_retention = owner(items, 'retain_attestation')
-    retain, retention = owner(items, 'retain_authentication')
+    attest, attestation = _owner(items, 'evidence_attestation')
+    retain_signature, signature_retention = _owner(items, 'retain_attestation')
+    retain, retention = _owner(items, 'retain_authentication')
     artifacts = [(index, item) for index, item in enumerate(items) if str(item.get('uses', '')).startswith('actions/upload-artifact@') and item.get('with', {}).get('name') == 'container-sbom-authentication']
     assert len(artifacts) == 1 and attest < retain_signature < retain == artifacts[0][0]
     assert artifacts[0][1] is retention, 'retention is the owned authentication upload step'
@@ -164,27 +164,27 @@ def test_attestation_uses_a_separate_digest_only_signing_job():
     assert 'GH_TOKEN' not in str(signing) and 'github.token' not in str(signing)
     assert 'Container evidence authentication unavailable' in str(items)
     assert 'steps.retain_authentication.outcome' in str(items)
-    assert 'attestation' not in str(owner(build_steps(source), 'publish')[1])
+    assert 'attestation' not in str(_owner(_build_steps(source), 'publish')[1])
 
 
 def test_uv_signature_result_is_required_before_reporting_authenticated_origin():
-    source = workflow()
-    items = build_steps(source)
-    binding, _ = owner(items, 'uv_binding')
-    readable, _ = owner(items, 'audit_readable')
-    verify, verification = owner(items, 'uv_attestation')
-    report, status = owner(items, 'uv_status')
-    checksums, _ = owner(items, 'evidence_checksums')
+    source = _workflow()
+    items = _build_steps(source)
+    binding, _ = _owner(items, 'uv_binding')
+    readable, _ = _owner(items, 'audit_readable')
+    verify, verification = _owner(items, 'uv_attestation')
+    report, status = _owner(items, 'uv_status')
+    checksums, _ = _owner(items, 'evidence_checksums')
     assert binding < readable < verify < report < checksums
     assert "steps.uv_binding.outcome == 'success'" in verification.get('if', '')
-    block = command(verification)
+    block = _command(verification)
     assert 'set -euo pipefail' in block and verification.get('continue-on-error') == 'true'
     assert 'gh attestation verify index.json --repo astral-sh/uv' in block
     assert 'GH_TOKEN' not in str(verification) and 'github.token' not in str(verification)
     assert '--signer-workflow astral-sh/uv/.github/workflows/build-docker.yml' in block
     assert '--deny-self-hosted-runners --bundle uv-publisher-attestation.jsonl' in block
     assert status.get('env', {}).get('UV_ATTESTATION_OUTCOME') == '${{ steps.uv_attestation.outcome }}'
-    assert '::warning::uv publisher provenance unavailable' in command(status)
+    assert '::warning::uv publisher provenance unavailable' in _command(status)
 
 
 @pytest.mark.parametrize('variant,accepted', [

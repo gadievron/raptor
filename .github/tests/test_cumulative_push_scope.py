@@ -148,7 +148,7 @@ def test_primary_interrupt_survives_diagnostic_failure(
     assert error.value is primary_error
 
 
-def job_block(source, name):
+def _job_block(source, name):
     match = re.search(r"^  " + re.escape(name) + r":\n(.*?)(?=^  [A-Za-z][A-Za-z0-9_-]*:|\Z)",
                       source.split("\njobs:\n", 1)[1], re.M | re.S)
     assert match is not None
@@ -161,7 +161,7 @@ def test_push_policy_is_wired_without_event_before_fallback(workflow, job):
     concurrency = source.split("\nconcurrency:\n", 1)[1].split("\n", 3)[:3]
     expected = "== 'pull_request'" if workflow == "codeql.yml" else "!= 'push'"
     assert "cancel-in-progress: ${{ github.event_name " + expected + " }}" in "\n".join(concurrency)
-    block = job_block(source, job)
+    block = _job_block(source, job)
     assert "id: push_base" in block
     assert "if: github.event_name == 'push'" in block
     assert f"ci_push_base.py --workflow {workflow}" in block
@@ -178,7 +178,7 @@ def test_push_policy_is_wired_without_event_before_fallback(workflow, job):
 
 def test_lint_invariant_rider_also_uses_verified_base():
     source = (ROOT / ".github/workflows/lint.yml").read_text()
-    block = job_block(source, "repo-invariants")
+    block = _job_block(source, "repo-invariants")
     assert "ci_push_base.py --workflow lint.yml" in block
     assert "steps.push_base.outputs.base" in block and "github.event.before" not in block
     assert "actions: read" in block
@@ -187,7 +187,7 @@ def test_lint_invariant_rider_also_uses_verified_base():
 @pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
 def test_scope_job_declares_required_metadata_read_permissions(workflow):
     source = (ROOT / ".github/workflows" / workflow).read_text()
-    block = job_block(source, "changes")
+    block = _job_block(source, "changes")
     # A job-level permissions map replaces the inherited workflow map.
     permissions = block if "    permissions:\n" in block else source.split("\njobs:\n", 1)[0]
     lines = {line.strip() for line in permissions.splitlines()}

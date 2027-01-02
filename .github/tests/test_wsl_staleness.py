@@ -83,7 +83,7 @@ def test_threshold_default_documented_both_directions():
 
 # ── Workflow wiring ──────────────────────────────────────────────────────
 
-def workflow_jobs() -> dict[str, str]:
+def _workflow_jobs() -> dict[str, str]:
     text = (ROOT / ".github/workflows/wsl.yml").read_text()
     body = text.split("\njobs:\n", 1)[1]
     parts = re.split(r"^  (\S+):\n", body, flags=re.MULTILINE)
@@ -112,7 +112,7 @@ def test_detected_skip_jobs_run_the_staleness_check(job_id):
 
 
 def test_wsl1_capture_exports_its_setup_outcome():
-    jobs = workflow_jobs()
+    jobs = _workflow_jobs()
     assert "setup_outcome: ${{ steps.setup.outcome }}" in jobs["wsl1-capture"]
     marker_body = jobs["wsl1-report-unavailable"]
     assert "needs: wsl1-capture" in marker_body
@@ -121,12 +121,12 @@ def test_wsl1_capture_exports_its_setup_outcome():
 
 @pytest.mark.parametrize("job_id", ["probe", "verify-live", "wsl-tests", "sandbox-live"])
 def test_wsl2_jobs_use_the_preinstalled_wsl2_runner(job_id):
-    body = workflow_jobs()[job_id]
+    body = _workflow_jobs()[job_id]
     assert "runs-on: windows-2025" in body
     assert "wsl-version: 2" in body
 
 
 def test_wsl1_capture_uses_modern_host_without_changing_distro_version():
-    body = workflow_jobs()["wsl1-capture"]
+    body = _workflow_jobs()["wsl1-capture"]
     assert "runs-on: windows-2025" in body
     assert "wsl-version: 1" in body
