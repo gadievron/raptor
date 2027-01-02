@@ -6046,6 +6046,34 @@ def _reviewable_item_count(
     return count
 
 
+def _nothing_to_review(
+    checklist: dict[str, Any], target: Path | str | None, include_kinds: set | None,
+) -> str:
+    """Why an audit has nothing to review, and what the user can change.
+
+    The function list is made or renewed at every start, so making it again
+    would not help.
+    """
+    from core.security.log_sanitisation import sanitise_for_terminal
+
+    files = [entry for entry in checklist.get("files") or [] if isinstance(entry, dict)]
+    listed = sum(isinstance(item, dict) for entry in files
+                 for item in entry.get("items", entry.get("functions")) or [])
+    where = sanitise_for_terminal(str(target or checklist.get("target_path") or "the target"), max_len=300)
+    if listed and include_kinds:
+        chosen = sanitise_for_terminal(",".join(sorted(map(str, include_kinds))), max_len=200)
+        return (f"nothing to review in {where}: none of the {listed} item(s) found there is of a kind that "
+                f"--include-kinds {chosen} selects. Change that option or leave it out.")
+    if listed:
+        return (f"nothing to review in {where}: RAPTOR found only {listed} item(s) there, such as declarations and "
+                "constants, but no function. Give the folder with the source code that uses them.")
+    if files:
+        return (f"nothing to review in {where}: RAPTOR read {len(files)} file(s) there and found no function in "
+                "them. Give the folder with the source code of the program.")
+    return (f"nothing to review in {where}: there is no source code there in a language that RAPTOR can "
+            "review. Give the folder with the source code of the program.")
+
+
 def _call_edges_need_bootstrap(context_map: dict[str, Any]) -> bool:
     """True when the audit should build call edges in memory.
 
@@ -6414,26 +6442,8 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         checklist, getattr(config, "include_kinds", None),
     )
     if _item_count == 0:
-        _cl_path = config.out_dir / "checklist.json"
-        _raw_count = sum(
-            sum(1 for it in (fe.get("items", fe.get("functions")) or [])
-                if isinstance(it, dict))
-            for fe in checklist.get("files") or []
-            if isinstance(fe, dict)
-        )
-        raise EmptyInventoryError(
-            f"empty inventory: {_cl_path} holds {_item_count} reviewable "
-            f"items ({_raw_count} raw items, none dispatchable under "
-            f"this run's --include-kinds; recorded target_path: "
-            f"{checklist.get('target_path') or '<none recorded>'}) — "
-            "refusing to run a review loop that would complete as a "
-            "silent no-op. Likely causes: wrong target kind (e.g. a "
-            "binary or generated tree inventoried as source), a binary "
-            "target with no RE database attached, or a stale checklist "
-            "inherited from a different target. Rebuild with: "
-            "libexec/raptor-build-checklist <target> <out_dir>, or "
-            "re-run against the intended target."
-        )
+        raise EmptyInventoryError(_nothing_to_review(
+            checklist, config.target_path, getattr(config, "include_kinds", None)))
 
     _phase("prep_context_map")
     context_map = load_context_map(config.out_dir)

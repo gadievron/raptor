@@ -71,7 +71,7 @@
     "core/audit/tests/test_e2e.py": "1399facea4e704cbc38e77bee0fdc00f8e3c9239a7a8bb5761ab21ebf10973e3",
     "core/audit/tests/test_e2e_orchestrator_signals.py": "e032b92aeb0f27735d4d14e8238a7e538d76ec5069691ce67b2510e78017f388",
     "core/audit/tests/test_edge_review.py": "af1bf9d03b3501f1dbc787de96b19cbbaf716cae5b63bc389d17d274e467b884",
-    "core/audit/tests/test_empty_inventory_guard.py": "c7dc2b06ebb132bcad99e36fe88b0f66ae6ef477e465935ddb6cdca25411d6e9",
+    "core/audit/tests/test_empty_inventory_guard.py": "5a165327381dadca5e51fd6803e534d7ab4298f0647b73dad500f0b109a8bf49",
     "core/audit/tests/test_encoding_rules_c.py": "12d6688e412cd9e9101c936e6848f5a2b9ad770b286c35ec322a70e2a13dded0",
     "core/audit/tests/test_executor_imports.py": "4c8d144bbd6c723e013addd953e864eed1f1e330b12e1ede400028abe34be77a",
     "core/audit/tests/test_expanded_semgrep.py": "75628b772a66b7db38a3237ea68c579c2d3cbd42cb44b3ba0e4c2a135e319be5",

@@ -25,6 +25,7 @@ from core.testing.module_registry import module_registry_scope
 from core.audit.orchestrator import (
     OrchestratorConfig,
     ReviewOutcome,
+    _nothing_to_review,
     _reviewable_item_count,
     run_orchestrator,
 )
@@ -130,6 +131,19 @@ class TestReviewableItemCount:
         assert _reviewable_item_count(forged) == 1
 
 
+@pytest.mark.parametrize(("files", "kinds", "says"), [
+    ([], None, "no source code there in a language that RAPTOR can review"),
+    ([{"path": "a.c", "items": []}, {"path": "b.c", "items": []}], None, "read 2 file(s) there and found no function"),
+    ([{"path": "a.h", "items": [{"name": "M", "kind": "constant_macro"}]}], None, "found only 1 item(s) there, such as"),
+    ([{"path": "a.h", "items": [{"name": "M", "kind": "constant_macro"}]}], {"none"},
+     "none of the 1 item(s) found there is of a kind that --include-kinds none selects"),
+])
+def test_the_message_says_why_and_what_to_change(files, kinds, says):
+    text = _nothing_to_review({"files": files}, Path("/src/project"), kinds)
+    assert text.startswith("nothing to review in /src/project: ")
+    assert says in text
+
+
 @pytest.mark.slow
 class TestEmptyInventoryRefusal:
     def test_empty_files_list_refuses(self, tmp_path: Path):
@@ -163,7 +177,7 @@ class TestEmptyInventoryRefusal:
         assert result.terminated_by == "empty_inventory"
         assert result.reviewed == 0
 
-    def test_refusal_names_checklist_and_target(self, tmp_path: Path, caplog):
+    def test_refusal_names_the_target(self, tmp_path: Path, caplog):
         target, out = _write_out_dir(tmp_path, {
             "target_path": str(tmp_path / "target"),
             "files": [],
@@ -174,9 +188,9 @@ class TestEmptyInventoryRefusal:
         with caplog.at_level("ERROR", logger="core.audit.orchestrator"):
             run_orchestrator(config, _clean_review)
         text = "\n".join(r.getMessage() for r in caplog.records)
-        assert "empty inventory" in text
-        assert str(out / "checklist.json") in text
-        assert str(tmp_path / "target") in text
+        assert "nothing to review" in text
+        assert str(target) in text
+        assert "raptor-build-checklist" not in text
 
     def test_artifact_kind_only_checklist_refuses(self, tmp_path: Path):
         # Items exist but every one is an extraction-artifact kind the

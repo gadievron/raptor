@@ -2650,10 +2650,8 @@ def _finalize_run(
     # cause (checklist path, item count, recorded target_path).
     if result.terminated_by == "empty_inventory":
         print(
-            "Audit refused: the inventory (checklist.json) holds zero "
-            "reviewable items — nothing was reviewed. See the error "
-            "above for the checklist path, its recorded target_path, "
-            "and likely causes.",
+            "Audit refused: there is nothing to review. The message "
+            "above says why and what you can change.",
             file=sys.stderr, flush=True,
         )
         _lifecycle_fail(
