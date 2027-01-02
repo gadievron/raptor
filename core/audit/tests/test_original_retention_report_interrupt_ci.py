@@ -47,11 +47,22 @@ def test_actual_interrupted_receipt_refuses_foreign_reader_and_preserves_primary
         if event=='line' and frame.f_lineno==cleanup_line and fault=='report-and-cleanup' and not seen.get('cleanup'):
             seen['cleanup']=True
             raise cleanup_error
-        if event=='return':
-            if fault=='reader-replacement':failure_data.original_study_failure_snapshot=reader
-            elif fault=='copied-row' and seen.get('changed') and seen['table'].get(seen['key']) is seen['copied']:seen['table'][seen['key']]=seen['original']
         return trace
+    def restore_reader():
+        failure_data.original_study_failure_snapshot=reader
+        if fault=='copied-row' and seen.get('changed') and seen['table'].get(seen['key']) is seen['copied']:seen['table'][seen['key']]=seen['original']
     def observe(frame,event,value):
+        if frame.f_code is finalizer.__code__:
+            # Line events are needed in this frame only. Traced from the start,
+            # the whole audit becomes slower than its own deadline allows.
+            if event=='call':
+                assert sys.gettrace() is None
+                frame.f_trace=trace
+                sys.settrace(trace)
+            else:
+                sys.settrace(None)
+                restore_reader()
+            return
         if event=='call' and fault.startswith('report-'):
             assert frame.f_code is report.__code__
             parent=frame.f_back
@@ -60,18 +71,16 @@ def test_actual_interrupted_receipt_refuses_foreign_reader_and_preserves_primary
             assert not seen.get('report')
             seen['report']=True
             raise report_error
-    observer=TargetedFrameObserver(observe,((report.__code__,('call',)),),all_threads=True).start()
-    sys.settrace(trace);threading.settrace(trace)
+    observer=TargetedFrameObserver(observe,((report.__code__,('call',)),(finalizer.__code__,('call','return'))),all_threads=True).start()
     try:
         # The unchanged helper requires a complete exported report. These
         # deliberate report refusals must reach precisely that strict assertion.
         with pytest.raises(KeyError,match='retained_dispositions') as caught:
             _exercise(tmp_path,monkeypatch,sdk_clients,2,'postprocess-cancel',failure_variant='persistence-cancel')
     finally:
-        threading.settrace(previous_threads);sys.settrace(previous)
+        sys.settrace(previous)
         observer.close()
-        failure_data.original_study_failure_snapshot=reader
-        if fault=='copied-row' and seen.get('changed') and seen['table'].get(seen['key']) is seen['copied']:seen['table'][seen['key']]=seen['original']
+        restore_reader()
     assert not foreign
     tb=BaseException.__traceback__.__get__(caught.value)
     while tb is not None and tb.tb_frame.f_code is not _exercise.__code__:tb=tb.tb_next
