@@ -11,9 +11,8 @@ Usage:
 `grant` is the operator ceremony: it displays what will change (the
 untrusted containment floor on THIS machine becomes ns-only WHERE
 Landlock is unavailable on THIS WSL kernel family), requires the tier
-label typed back, and HARD-REFUSES a non-TTY stdin — an agent, script,
-or injected instruction can never self-grant (the same gate as
-`raptor-sage-setup review --approve`). `revoke` is deliberately NOT
+label typed back, and HARD-REFUSES a non-TTY stdin and an agent session
+— an agent, script, or injected instruction can never self-grant. `revoke` is deliberately NOT
 TTY-gated: removing consent only raises the floor (fail-safe), so
 unattended sessions may always revoke. `status` is read-only.
 
@@ -121,7 +120,18 @@ def cmd_grant() -> int:
             "Run at your terminal:\n"
             "  bin/raptor wsl-consent grant\n")
         return 3
-    from core.sandbox import host_consent
+    from core.sandbox import host_consent, session_choice
+    from core.sandbox.errors import SessionChoiceRefused
+    from core.security.log_sanitisation import sanitise_for_terminal
+    try:
+        session_choice.check_consent("wsl-consent grant")
+    except SessionChoiceRefused as refused:
+        # Not the command it was started with: that is this internal script.
+        sys.stderr.write(
+            f"{sanitise_for_terminal(refused.reason)}.\n"
+            "Run at your own terminal, outside the session:\n"
+            "  bin/raptor wsl-consent grant\n")
+        return 3
     try:
         evidence = host_consent.grant_preflight()
     except host_consent.HostConsentError as exc:

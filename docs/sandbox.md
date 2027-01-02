@@ -476,7 +476,8 @@ the command for you to run in your own terminal:
   sandbox-floor` if the project would get less protection without the setting.
   Deleting or renaming such a project, or importing over it, is refused too;
 * `--sandbox` with `network-only`, `target_run`, `frida` or `chromium`.
-  RAPTOR's own commands for Frida and the browser still use their profiles.
+  RAPTOR's own commands for Frida and the browser still use their profiles;
+* `bin/raptor wsl-consent grant`.
 
 Raising the level, or naming the one you have already chosen, works in a session.
 So do `--sandbox debug`, `rr`, `full` and `strict`. Your own terminal and jobs

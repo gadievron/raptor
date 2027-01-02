@@ -139,7 +139,8 @@ bin/raptor wsl-consent revoke    # remove it (floor returns to default)
 
 `grant` is an operator ceremony: it shows exactly what will change
 and the evidence it was granted against, requires the tier label
-typed back, and **hard-refuses a non-TTY stdin** — an agent, script,
+typed back, and **hard-refuses a non-TTY stdin** and an agent session
+(Claude Code or Codex) — an agent, script,
 or pasted instruction cannot self-grant. `revoke` is deliberately
 not gated (removing consent only raises the floor, so unattended
 sessions may always revoke).

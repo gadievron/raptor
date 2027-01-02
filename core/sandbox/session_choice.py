@@ -84,6 +84,12 @@ def check_floor(label: str | None, args: argparse.Namespace | None = None) -> No
     _refuse_lower(label, _level_of_this_run(args), f"--sandbox-floor {label}")
 
 
+def check_consent(what: str) -> None:
+    """Refuse to record a standing or passing agreement to less protection."""
+    if in_session():
+        _refuse(f"{what} agrees to less protection.")
+
+
 def check_project_floor(name: str, before: str | None, after: str | None) -> None:
     """Refuse a change of the level of project *name* from *before* to a lower one.
 

@@ -256,3 +256,34 @@ def test_every_command_that_takes_a_profile_asks():
             if takes.search(text) and not asks.search(text) and name not in known:
                 missing.append(name)
     assert missing == []
+
+
+_CONSENT_SCRIPTS = {
+    "wsl": ["libexec/raptor-wsl-consent", "grant"],
+}
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs process names")
+@pytest.mark.parametrize("name", ["claude", "codex"])
+@pytest.mark.parametrize("script", _CONSENT_SCRIPTS)
+def test_a_session_records_no_consent(tmp_path, script, name):
+    import pty
+
+    from core.testing.stand_in_account import stand_in_interpreter
+    home = tmp_path / "home"
+    home.mkdir()
+    command, *options = _CONSENT_SCRIPTS[script]
+    ours, terminal = pty.openpty()
+    try:
+        done = subprocess.run(
+            [sys.executable, str(_ROOT / "core/testing/front_end.py"), "--name", name, "--",
+             str(stand_in_interpreter(tmp_path, home)), "-I", str(_ROOT / command), *options],
+            env=dict(os.environ, HOME=str(home), _RAPTOR_TRUSTED="1"), stdin=terminal,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+    finally:
+        os.close(ours)
+        os.close(terminal)
+    assert done.returncode == 3, done.stdout
+    assert "because only you can choose less protection" in done.stdout
+    assert "outside the session" in done.stdout
+    assert [path for path in home.rglob("*") if path.is_file()] == []
