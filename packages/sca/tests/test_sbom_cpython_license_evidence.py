@@ -13,7 +13,7 @@ OTHER = 'sha256:' + 'b' * 64
 NOTICE = Path(__file__).parent / 'fixtures/licenses/cpython-LICENSE'
 
 
-def evidence(version='3.14.10', prefix='/usr/local', abi='3.14'):
+def _evidence(version='3.14.10', prefix='/usr/local', abi='3.14'):
     artifact = {'id': 'python', 'name': 'python', 'version': version, 'type': 'binary', 'licenses': [],
                 'locations': [{'path': f'{prefix}/bin/python{abi}', 'layerID': LAYER},
                               {'path': f'{prefix}/lib/libpython{abi}.so.1.0', 'layerID': LAYER}]}
@@ -30,7 +30,7 @@ def evidence(version='3.14.10', prefix='/usr/local', abi='3.14'):
     ('3.14.10', '/usr/local', '3.14t'),
 ])
 def test_unchanged_project_notice_survives_version_and_prefix_updates(version, prefix, abi):
-    artifact, files, blobs = evidence(version, prefix, abi)
+    artifact, files, blobs = _evidence(version, prefix, abi)
     before = deepcopy(artifact)
     declaration = recover_cpython_license(artifact, files, blobs)
     assert declaration['expression'] == 'PSF-2.0'
@@ -43,7 +43,7 @@ def test_unchanged_project_notice_survives_version_and_prefix_updates(version, p
 
 @pytest.mark.parametrize('problem', ['name', 'version', 'path', 'prefix', 'layer', 'abi', 'kind', 'missing'])
 def test_unbound_installations_stay_unresolved(problem):
-    artifact, files, blobs = evidence()
+    artifact, files, blobs = _evidence()
     if problem == 'name': artifact['name'] = 'other'
     elif problem == 'version': artifact['version'] = '3.15.0'
     elif problem == 'path': artifact['locations'][0]['path'] = '/usr/local/bin/not-python'
@@ -58,7 +58,7 @@ def test_unbound_installations_stay_unresolved(problem):
 
 @pytest.mark.parametrize('problem', ['changed', 'truncated', 'missing', 'duplicate', 'wrong-layer', 'wrong-kind', 'hash'])
 def test_complete_scoped_notice_is_required(problem):
-    artifact, files, blobs = evidence()
+    artifact, files, blobs = _evidence()
     sha = files[0]['sha256']
     if problem in {'changed', 'truncated'}:
         data = blobs.pop(sha)
@@ -79,13 +79,13 @@ def test_complete_scoped_notice_is_required(problem):
     [{'value': 'NONE'}], [{'value': 'UNLICENSED'}], ['bad'], None,
 ])
 def test_existing_conflicting_or_non_grant_claims_are_preserved(claims):
-    artifact, files, blobs = evidence()
+    artifact, files, blobs = _evidence()
     artifact['licenses'] = claims
     assert recover_cpython_license(artifact, files, blobs) is None
 
 
 def test_cpython_declaration_snapshots_catalogue_claims():
-    artifact, files, blobs = evidence()
+    artifact, files, blobs = _evidence()
     artifact['licenses'] = [{'value': 'UNKNOWN', 'locations': [{'path': 'original'}]}]
     result = recover_cpython_license(artifact, files, blobs)
     claims = result['original_catalogue_licenses']
